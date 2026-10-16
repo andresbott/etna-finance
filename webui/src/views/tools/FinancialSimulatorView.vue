@@ -17,8 +17,9 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import { listCases, createCase, deleteCase, getCaseAttachmentUrl } from '@/lib/api/ToolsData'
-import type { CaseStudy, RealEstateSimulatorParams } from '@/lib/api/ToolsData'
-import { computeRealEstateAnnualYield } from '@/lib/simulators/realEstate'
+import type { CaseStudy } from '@/lib/api/ToolsData'
+import { computeRealEstateAnnualYield, normalizeRealEstateParams } from '@/lib/simulators/realEstate'
+import type { StoredRealEstateParams } from '@/lib/simulators/realEstate'
 import DeleteDialog from '@/components/common/ConfirmDialog.vue'
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent])
@@ -189,7 +190,9 @@ function applyChartSettings() {
 function computeCumulativeGrowth(cs: CaseStudy, years: number, inflation: number): number[] {
     let annualYields: number[]
     if (cs.toolType === 'real-estate-simulator') {
-        annualYields = computeRealEstateAnnualYield(cs.params as unknown as RealEstateSimulatorParams, years)
+        // Read stored cases the way the simulator page does, so old cases chart the same
+        const params = normalizeRealEstateParams(cs.params as unknown as StoredRealEstateParams)
+        annualYields = computeRealEstateAnnualYield(params, years)
     } else {
         // Portfolio: flat annual return
         annualYields = Array(years).fill(cs.expectedAnnualReturn)

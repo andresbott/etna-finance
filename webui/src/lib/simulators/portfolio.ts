@@ -136,8 +136,3 @@ export function computePortfolioProjection(params: PortfolioSimulatorParams, dur
         },
     }
 }
-
-export function computePortfolioNetWorth20Y(params: PortfolioSimulatorParams, durationYears?: number): number[] {
-    const result = computePortfolioProjection(params, durationYears)
-    return result.series.netWorth
-}

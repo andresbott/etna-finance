@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computePortfolioProjection, computePortfolioExpectedReturn, computePortfolioNetWorth20Y } from './portfolio'
+import { computePortfolioProjection, computePortfolioExpectedReturn } from './portfolio'
 import type { PortfolioSimulatorParams } from '@/lib/api/ToolsData'
 
 const BASE_PARAMS: PortfolioSimulatorParams = {
@@ -172,15 +172,6 @@ describe('computePortfolioExpectedReturn', () => {
         // estimatedTaxDrag = (19/100) * 6.8 = 1.292
         // expected = 6.8 - 1.292 = 5.508
         expect(result).toBeCloseTo(5.508, 2)
-    })
-})
-
-describe('computePortfolioNetWorth20Y', () => {
-    it('returns 21 net worth values', () => {
-        const values = computePortfolioNetWorth20Y(BASE_PARAMS)
-        expect(values).toHaveLength(21)
-        expect(values[0]).toBe(BASE_PARAMS.initialContribution)
-        expect(values[20]).toBeGreaterThan(0)
     })
 })
 

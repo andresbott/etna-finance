@@ -29,6 +29,8 @@ export interface RealEstateSimulatorParams {
     marketValue: number
     squareMeters: number
     monthlyRent: number
+    // false when the owner lives in it (no rent income); older cases lack it and are rentals
+    isRental?: boolean
     propertyTax: number
     insurance: number
     maintenancePct?: number

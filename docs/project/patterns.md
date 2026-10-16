@@ -90,6 +90,7 @@ Views follow a consistent structure:
 - `<script setup>` with local PrimeVue imports (not globally registered)
 - Data fetching via TanStack Query composables (e.g. `useAccounts()`)
 - Template uses PrimeFlex utility classes for layout
+- Simulator math lives in `webui/src/lib/simulators/`: the view builds the params object, gets its numbers from library functions (`computeRealEstateSnapshot`, `computeBuyVsRentSummary`, plus the schedule and projection helpers) and formats them. The view-side math still left is tracked in `TODO.md` (Fin calculator → Code health). Stored real-estate cases go through `normalizeRealEstateParams` before any math, so every screen reads old cases the same way.
 
 ### PrimeVue 4 Tabs
 Use the new API: `Tabs` > `TabList` > `Tab` + `TabPanels` > `TabPanel`. Not the old `TabView`/`TabPanel` API.

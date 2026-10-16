@@ -22,9 +22,11 @@ import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/compon
 import { getCase, createCase, updateCase, uploadCaseAttachment, getCaseAttachmentUrl, deleteCaseAttachment } from '@/lib/api/ToolsData'
 import type { RealEstateSimulatorParams } from '@/lib/api/ToolsData'
 import {
-    calcMonthlyPayment,
-    calcTotalInterest,
     computeAmortizationSchedule,
+    computeRealEstateSnapshot,
+    defaultRealEstateParams,
+    normalizeRealEstateParams,
+    swissMortgageRules,
 } from '@/lib/simulators/realEstate'
 import FileInput from '@/components/common/FileInput.vue'
 import { useToast } from 'primevue/usetoast'
@@ -38,36 +40,30 @@ use([CanvasRenderer, LineChart, BarChart, GridComponent, TooltipComponent, Legen
 const leftSidebarCollapsed = ref(true)
 
 // ── Form inputs (defaults) ──────────────────────────────────────────
-const purchasePrice = ref(1000000)
-const marketValue = ref(1000000)
-const squareMeters = ref(80)
-const monthlyRent = ref(1500)
-const propertyTax = ref(1000)
-const insurance = ref(500)
-const maintenancePct = ref(0.7)
-const otherCosts = ref(0)
-const vacancyPct = ref(3)
-const managementPct = ref(5)
-const useSimpleCosts = ref(true)
-const renovationFund = ref(2500)
-const incidentalPct = ref(1)
-const transferTaxPct = ref(3)
-const notaryFeePct = ref(0.2)
-const landRegistryPct = ref(0.1)
-const mortgageDeedCost = ref(1500)
-const cashEquity = ref(100000)
-const additionalEquity = ref<Array<{ name: string; amount: number }>>([])
-const mortgages = ref<Array<{
-    name: string
-    splitPct: number
-    interestRate: number
-    termYears: number
-    amortize: boolean
-}>>([
-    { name: '1st Mortgage', splitPct: 100, interestRate: 1.5, termYears: 25, amortize: true }
-])
-const grossAnnualIncome = ref(96000)
-const housingPriceIncreasePct = ref(2)
+const defaults = defaultRealEstateParams()
+const purchasePrice = ref(defaults.purchasePrice)
+const marketValue = ref(defaults.marketValue)
+const squareMeters = ref(defaults.squareMeters)
+const monthlyRent = ref(defaults.monthlyRent)
+const isRental = ref(defaults.isRental)
+const propertyTax = ref(defaults.propertyTax)
+const insurance = ref(defaults.insurance)
+const maintenancePct = ref(defaults.maintenancePct)
+const otherCosts = ref(defaults.otherCosts)
+const vacancyPct = ref(defaults.vacancyPct)
+const managementPct = ref(defaults.managementPct)
+const useSimpleCosts = ref(defaults.useSimpleCosts)
+const renovationFund = ref(defaults.renovationFund)
+const incidentalPct = ref(defaults.incidentalPct)
+const transferTaxPct = ref(defaults.transferTaxPct)
+const notaryFeePct = ref(defaults.notaryFeePct)
+const landRegistryPct = ref(defaults.landRegistryPct)
+const mortgageDeedCost = ref(defaults.mortgageDeedCost)
+const cashEquity = ref(defaults.cashEquity)
+const additionalEquity = ref(defaults.additionalEquity)
+const mortgages = ref(defaults.mortgages)
+const grossAnnualIncome = ref(defaults.grossAnnualIncome)
+const housingPriceIncreasePct = ref(defaults.housingPriceIncreasePct)
 
 // ── Dynamic list helpers ────────────────────────────────────────────
 function addEquitySource() {
@@ -108,76 +104,14 @@ function updateSplitPct(index: number, value: number) {
 }
 
 function updatePrincipal(index: number, value: number) {
-    const needed = totalMortgageNeeded.value
+    const needed = snapshot.value.totalMortgageNeeded
     if (needed <= 0) return
     const pct = Math.min(100, Math.max(0, (value / needed) * 100))
     updateSplitPct(index, pct)
 }
 
-// ── Derived values ──────────────────────────────────────────────────
-const totalEquity = computed(() => {
-    const additional = additionalEquity.value.reduce((sum, e) => sum + (e.amount ?? 0), 0)
-    return (cashEquity.value ?? 0) + additional
-})
-
-const maintenanceCost = computed(() => (marketValue.value ?? 0) * (maintenancePct.value ?? 0) / 100)
-const incidentalCost = computed(() => (purchasePrice.value ?? 0) * (incidentalPct.value ?? 0) / 100)
-const transferTaxCost = computed(() => (purchasePrice.value ?? 0) * (transferTaxPct.value ?? 0) / 100)
-const notaryFeeCost = computed(() => (purchasePrice.value ?? 0) * (notaryFeePct.value ?? 0) / 100)
-const landRegistryCost = computed(() => (purchasePrice.value ?? 0) * (landRegistryPct.value ?? 0) / 100)
-const totalOneTimeCosts = computed(() => transferTaxCost.value + notaryFeeCost.value + landRegistryCost.value + (mortgageDeedCost.value ?? 0))
-const totalPurchaseCost = computed(() => (purchasePrice.value ?? 0) + totalOneTimeCosts.value)
-
-const detailedRecurringCosts = computed(() => {
-    return (propertyTax.value ?? 0) + (insurance.value ?? 0) + maintenanceCost.value + (renovationFund.value ?? 0) + vacancyCost.value + managementCost.value
-})
-
-const simpleRecurringCosts = computed(() => {
-    return incidentalCost.value + (otherCosts.value ?? 0)
-})
-
-const totalRecurringCosts = computed(() => {
-    return useSimpleCosts.value ? simpleRecurringCosts.value : detailedRecurringCosts.value
-})
-
-const grossAnnualRent = computed(() => (monthlyRent.value ?? 0) * 12)
-const vacancyCost = computed(() => grossAnnualRent.value * (vacancyPct.value ?? 0) / 100)
-const managementCost = computed(() => grossAnnualRent.value * (managementPct.value ?? 0) / 100)
-const annualRent = computed(() => grossAnnualRent.value)
-
-const totalMortgageNeeded = computed(() => Math.max(0, (purchasePrice.value ?? 0) - totalEquity.value))
-
-function mortgagePrincipal(m: { splitPct: number }): number {
-    return totalMortgageNeeded.value * (m.splitPct ?? 0) / 100
-}
-
-const totalSplitPct = computed(() => mortgages.value.reduce((sum, m) => sum + (m.splitPct ?? 0), 0))
-
-// ── Mortgage payment calculation (delegated to shared utility) ───────
-
-const mortgageDetails = computed(() => {
-    return mortgages.value.map((m) => {
-        const principal = mortgagePrincipal(m)
-        const monthly = calcMonthlyPayment(principal, m.interestRate, m.termYears, m.amortize)
-        const totalInterest = calcTotalInterest(principal, m.interestRate, m.termYears, m.amortize)
-        return {
-            ...m,
-            principal,
-            monthlyPayment: monthly,
-            annualPayment: monthly * 12,
-            totalInterest,
-            interestToPrincipalRatio: principal > 0 ? (totalInterest / principal) * 100 : 0
-        }
-    })
-})
-
-const totalAnnualMortgagePayments = computed(() => {
-    return mortgageDetails.value.reduce((sum, m) => sum + m.annualPayment, 0)
-})
-
-const totalMonthlyMortgagePayments = computed(() => {
-    return mortgageDetails.value.reduce((sum, m) => sum + m.monthlyPayment, 0)
-})
+// ── Derived values (all computed in lib/simulators/realEstate.ts) ───
+const snapshot = computed(() => computeRealEstateSnapshot(getCurrentParams()))
 
 function interestRatioColor(ratio: number): string {
     if (ratio <= 20) return 'var(--c-green-500)'
@@ -185,119 +119,53 @@ function interestRatioColor(ratio: number): string {
     return 'var(--c-red-500)'
 }
 
-// ── Rentability metrics ─────────────────────────────────────────────
-const noi = computed(() => annualRent.value - totalRecurringCosts.value)
+// ── Swiss mortgage reference (limits at the minimum down payment) ───
+const swissRules = computed(() => swissMortgageRules(isRental.value))
+const propertyUseLabel = computed(() => isRental.value ? 'rental property' : 'own use')
 
-const grossAnnualReturn = computed(() => {
-    const mv = marketValue.value ?? 0
-    return mv > 0 ? (annualRent.value / mv) * 100 : 0
+const swissReferenceHelp = computed(() => {
+    const r = swissRules.value
+    const current = isRental.value ? 'a <strong>rental property</strong>' : '<strong>own use</strong> (you live in it)'
+    return '<p>Under Swiss banking rules, a mortgage is split at 2/3 of the lending value (the lower of the purchase price and the market value):</p>'
+        + '<ul><li><strong>1st Mortgage</strong> — the part of the loan up to 2/3. Does not need to be amortized (interest-only).</li>'
+        + '<li><strong>2nd Mortgage</strong> — the part of the loan above 2/3. Must be amortized within 15 years; for a rental property banks usually want it within 10 years. Many banks also want it paid off by retirement.</li>'
+        + '<li><strong>Minimum Equity</strong> — at least 10% of the lending value must be a direct contribution, not pension funds (2nd pillar). For a home you live in, banks usually lend at most 80%, so at least 20% is your own money and pension funds can cover the rest. For a rental property banks usually lend at most 75%, so at least 25% is your own money, and pension funds cannot be used at all. More equity is needed if the price is above the market value.</li></ul>'
+        + '<p><strong>Rentals since 2025:</strong> the 25% equity and 10-year limits were Swiss Bankers Association rules from 2020 to 2024. Since 2025 the minimum rules are the same for all properties, but FINMA asks banks to be stricter with rentals, and many still apply these limits.</p>'
+        + `<p>This case is set as ${current}; change it with the <strong>Rented out</strong> switch in the Income section of the Cash Flow tab. `
+        + `The amounts shown are the limits for this purchase price at the minimum ${r.minEquityPct}% down payment: the 2nd mortgage then covers 2/3 to ${r.maxLtvPct}%. `
+        + 'A bigger down payment makes the 2nd mortgage smaller, and with a down payment of 1/3 or more there is no 2nd mortgage.</p>'
 })
 
-const capRate = computed(() => {
-    const mv = marketValue.value ?? 0
-    return mv > 0 ? (noi.value / mv) * 100 : 0
-})
-
-const leveragedCashFlow = computed(() => noi.value - totalAnnualMortgagePayments.value)
-
-const year1EquityBuildup = computed(() => {
-    const schedule = amortizationSchedule.value
-    return schedule.length > 0 ? schedule[0].totalPrincipal : 0
-})
-
-const breakevenMonthlyRent = computed(() => {
-    return (totalRecurringCosts.value + totalAnnualMortgagePayments.value) / 12
-})
-
-const leveredYield = computed(() => {
-    const eq = totalEquity.value
-    return eq > 0 ? ((leveragedCashFlow.value + year1EquityBuildup.value) / eq) * 100 : 0
-})
-
-const avgLeveredYield = computed(() => {
-    const eq = totalEquity.value
-    const linearEquityBuildup = mortgageDetails.value.reduce((sum, m) => {
-        return sum + (m.amortize && m.termYears > 0 ? m.principal / m.termYears : 0)
-    }, 0)
-    return eq > 0 ? ((leveragedCashFlow.value + linearEquityBuildup) / eq) * 100 : 0
-})
-
-const annualPropertyAppreciation = computed(() => {
-    return (marketValue.value ?? 0) * (housingPriceIncreasePct.value ?? 0) / 100
-})
-
-const totalLeveredYield = computed(() => {
-    const eq = totalEquity.value
-    return eq > 0 ? ((leveragedCashFlow.value + year1EquityBuildup.value + annualPropertyAppreciation.value) / eq) * 100 : 0
-})
-
-const avgTotalLeveredYield = computed(() => {
-    const eq = totalEquity.value
-    const linearEquityBuildup = mortgageDetails.value.reduce((sum, m) => {
-        return sum + (m.amortize && m.termYears > 0 ? m.principal / m.termYears : 0)
-    }, 0)
-    return eq > 0 ? ((leveragedCashFlow.value + linearEquityBuildup + annualPropertyAppreciation.value) / eq) * 100 : 0
-})
-
-// ── Swiss mortgage reference (2/3 – 1/3 rule) ──────────────────────
-const swissFirstMortgage = computed(() => {
-    const pp = purchasePrice.value ?? 0
-    return pp * 2 / 3
-})
-
-const swissSecondMortgage = computed(() => {
-    const pp = purchasePrice.value ?? 0
-    return Math.max(0, pp * 0.8 - swissFirstMortgage.value)
-})
-
-const swissMinEquity = computed(() => {
-    const pp = purchasePrice.value ?? 0
-    return pp * 0.2
-})
-
-// ── Rent equivalent (dead money) & principal buildup ────────────────
-const totalAnnualInterestOnly = computed(() => {
-    return mortgageDetails.value.reduce((sum, m) => {
-        return sum + m.principal * (m.interestRate ?? 0) / 100
-    }, 0)
-})
-
-const monthlyRentEquivalent = computed(() => {
-    return (totalAnnualInterestOnly.value + totalRecurringCosts.value) / 12
-})
-
-const monthlyLinearPrincipal = computed(() => {
-    return mortgageDetails.value.reduce((sum, m) => {
-        return sum + (m.amortize && m.termYears > 0 ? m.principal / m.termYears / 12 : 0)
-    }, 0)
-})
-
-// ── Affordability metrics ───────────────────────────────────────────
-const totalMonthlyHousingCost = computed(() => {
-    return totalMonthlyMortgagePayments.value + totalRecurringCosts.value / 12
-})
-
-const affordabilityRatio = computed(() => {
-    const monthlyIncome = (grossAnnualIncome.value ?? 0) / 12
-    return monthlyIncome > 0 ? (totalMonthlyHousingCost.value / monthlyIncome) * 100 : 0
-})
-
-const equityContributionPct = computed(() => {
-    const pp = purchasePrice.value ?? 0
-    return pp > 0 ? (totalEquity.value / pp) * 100 : 0
-})
-
+// ── Affordability and LTV display ───────────────────────────────────
 function affordabilityColor(ratio: number): string {
     if (ratio < 25) return 'var(--c-green-500)'
     if (ratio <= 33) return 'var(--c-orange-500)'
     return 'var(--c-red-500)'
 }
 
-function equityColor(pct: number): string {
-    if (pct >= 33.3) return 'var(--c-green-500)'
-    if (pct >= 20) return 'var(--c-orange-500)'
+function ltvColor(pct: number): string {
+    if (pct <= 66.7) return 'var(--c-green-500)'
+    if (pct <= swissRules.value.maxLtvPct) return 'var(--c-orange-500)'
     return 'var(--c-red-500)'
 }
+
+const ltvHelp = computed(() => {
+    const r = swissRules.value
+    const equity = isRental.value
+        ? `<li>For a property you rent out, banks usually require at least <strong>${r.minEquityPct}%</strong> equity, i.e. a maximum LTV of <strong>${r.maxLtvPct}%</strong>.</li>`
+            + '<li>Pension funds (2nd pillar) can only be used for a home you live in, so all the equity must be a direct contribution.</li>'
+        : '<li>Since 2012, Swiss banking guidelines prohibit the financing of mortgages without a minimum of <strong>10%</strong> of a home\'s collateral value as a down payment.</li>'
+            + `<li>Most banks will require a <strong>${r.minEquityPct}%</strong> down payment, i.e. a maximum LTV of <strong>${r.maxLtvPct}%</strong>.</li>`
+            + '<li>While you can use the 2nd pillar to finance, at least <strong>10%</strong> needs to be a direct contribution.</li>'
+    return '<p>The share of the property value financed by the mortgage. Lower is safer.</p>'
+        + '<p><strong>Formula:</strong> Mortgage / Lending Value</p>'
+        + '<p><strong>Lending value</strong> is the lower of the purchase price and the market value. Banks lend against this value, so anything paid above the market value must be covered by your own equity.</p>'
+        + `<p><strong>Thresholds</strong> (${propertyUseLabel.value}):</p>`
+        + '<ul><li><strong>Up to 66.7% (2/3)</strong> — 1st mortgage only, no mandatory amortization.</li>'
+        + `<li><strong>66.7% – ${r.maxLtvPct}%</strong> — the part above 2/3 is a 2nd mortgage, to be amortized within ${r.amortizationYears} years.</li>`
+        + `<li><strong>Above ${r.maxLtvPct}%</strong> — more than banks normally lend; more equity is needed.</li></ul>`
+        + `<p><strong>Equity considerations:</strong></p><ul>${equity}</ul>`
+})
 
 // ── Amortization schedule (delegated to shared utility) ──────────────
 
@@ -394,6 +262,7 @@ function getCurrentParams(): RealEstateSimulatorParams {
         marketValue: marketValue.value,
         squareMeters: squareMeters.value,
         monthlyRent: monthlyRent.value,
+        isRental: isRental.value,
         propertyTax: propertyTax.value,
         insurance: insurance.value,
         maintenancePct: maintenancePct.value,
@@ -434,7 +303,7 @@ function openSaveAsDialog() {
 
 async function handleSave() {
     const payload = {
-        expectedAnnualReturn: totalLeveredYield.value,
+        expectedAnnualReturn: snapshot.value.totalLeveredYield,
         params: getCurrentParams(),
     }
     try {
@@ -451,7 +320,7 @@ async function handleSave() {
 
 async function handleSaveAs() {
     const payload = {
-        expectedAnnualReturn: totalLeveredYield.value,
+        expectedAnnualReturn: snapshot.value.totalLeveredYield,
         params: getCurrentParams(),
     }
     try {
@@ -469,36 +338,31 @@ async function handleSaveAs() {
 }
 
 function loadCaseData(cs: { name: string; description?: string; params: RealEstateSimulatorParams; attachmentId?: number }) {
-    const p = cs.params
-    if (p) {
-        purchasePrice.value = p.purchasePrice ?? purchasePrice.value
-        marketValue.value = p.marketValue ?? marketValue.value
-        squareMeters.value = p.squareMeters ?? squareMeters.value
-        monthlyRent.value = p.monthlyRent ?? monthlyRent.value
-        propertyTax.value = p.propertyTax ?? propertyTax.value
-        insurance.value = p.insurance ?? insurance.value
-        maintenancePct.value = p.maintenancePct ?? 0.7
-        otherCosts.value = p.otherCosts ?? otherCosts.value
-        useSimpleCosts.value = p.useSimpleCosts ?? true
-        vacancyPct.value = p.vacancyPct ?? 3
-        managementPct.value = p.managementPct ?? 5
-        renovationFund.value = p.renovationFund ?? 2500
-        incidentalPct.value = p.incidentalPct ?? 1
-        transferTaxPct.value = p.transferTaxPct ?? 3
-        notaryFeePct.value = p.notaryFeePct ?? 0.2
-        landRegistryPct.value = p.landRegistryPct ?? 0.1
-        mortgageDeedCost.value = p.mortgageDeedCost ?? 1500
-        cashEquity.value = p.cashEquity ?? cashEquity.value
-        additionalEquity.value = (p.additionalEquity ?? []).map(e => ({ ...e }))
-        mortgages.value = (p.mortgages ?? []).map((m: any) => ({
-            name: m.name,
-            splitPct: m.splitPct ?? (m.principal && p.purchasePrice ? (m.principal / (p.purchasePrice - (p.cashEquity ?? 0))) * 100 : 100),
-            interestRate: m.interestRate,
-            termYears: m.termYears,
-            amortize: m.amortize,
-        }))
-        grossAnnualIncome.value = p.grossAnnualIncome ?? ((p as any).grossMonthlyIncome ? (p as any).grossMonthlyIncome * 12 : 96000)
-        housingPriceIncreasePct.value = p.housingPriceIncreasePct ?? 2
+    if (cs.params) {
+        const p = normalizeRealEstateParams(cs.params)
+        purchasePrice.value = p.purchasePrice
+        marketValue.value = p.marketValue
+        squareMeters.value = p.squareMeters
+        monthlyRent.value = p.monthlyRent
+        isRental.value = p.isRental
+        propertyTax.value = p.propertyTax
+        insurance.value = p.insurance
+        maintenancePct.value = p.maintenancePct
+        otherCosts.value = p.otherCosts
+        useSimpleCosts.value = p.useSimpleCosts
+        vacancyPct.value = p.vacancyPct
+        managementPct.value = p.managementPct
+        renovationFund.value = p.renovationFund
+        incidentalPct.value = p.incidentalPct
+        transferTaxPct.value = p.transferTaxPct
+        notaryFeePct.value = p.notaryFeePct
+        landRegistryPct.value = p.landRegistryPct
+        mortgageDeedCost.value = p.mortgageDeedCost
+        cashEquity.value = p.cashEquity
+        additionalEquity.value = p.additionalEquity
+        mortgages.value = p.mortgages
+        grossAnnualIncome.value = p.grossAnnualIncome
+        housingPriceIncreasePct.value = p.housingPriceIncreasePct
     }
     activeCaseName.value = cs.name
     activeCaseDescription.value = cs.description ?? ''
@@ -598,14 +462,20 @@ function formatPct(value: number): string {
                                     <TabPanel header="Property" value="property">
                                         <div class="form-grid">
                                             <div class="field">
-                                                <label>Purchase Price</label>
+                                                <label>Purchase Price
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Purchase Price', '<p>The price you actually pay the seller.</p><p><strong>It is used to calculate:</strong></p><ul><li>How much you need to borrow: purchase price minus your equity.</li><li>The one-time purchase costs (transfer tax, notary, land registry), which are a percentage of it.</li><li>The yearly incidental costs in the simplified cost mode.</li><li>The price per m² and the Swiss mortgage reference.</li></ul><p>For the Loan-to-Value, banks use the lower of the purchase price and the market value.</p>')" />
+                                                </label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="purchasePrice" :min="0" :max="10000000" :step="10000" mode="decimal" :maxFractionDigits="0" class="field-input" />
                                                     <Slider v-model="purchasePrice" :min="0" :max="2000000" :step="10000" class="field-slider" />
                                                 </div>
                                             </div>
                                             <div class="field">
-                                                <label>Market Value</label>
+                                                <label>Market Value
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Market Value', '<p>What the property is really worth today, e.g. a bank valuation or what similar properties sell for. Usually the same as the purchase price, unless you buy below or above the market.</p><p><strong>It is used to calculate:</strong></p><ul><li>How much the property gains in value each year (market value × appreciation %). This feeds into the Total Levered Yield (ROI) and the comparison chart.</li><li>The yearly maintenance reserve in the detailed cost mode.</li><li>The Gross Annual Return and the Cap Rate.</li></ul><p>For the Loan-to-Value, banks use the lower of the purchase price and the market value: if you pay more than the property is worth, the bank will not finance the difference and it must come from your own equity.</p>')" />
+                                                </label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="marketValue" :min="0" :max="10000000" :step="10000" mode="decimal" :maxFractionDigits="0" class="field-input" />
                                                     <Slider v-model="marketValue" :min="0" :max="2000000" :step="10000" class="field-slider" />
@@ -630,7 +500,7 @@ function formatPct(value: number): string {
                                                     <InputNumber v-model="transferTaxPct" :min="0" :max="20" :step="0.1" :minFractionDigits="1" :maxFractionDigits="1" suffix="%" class="field-input" />
                                                     <Slider v-model="transferTaxPct" :min="0" :max="15" :step="0.1" class="field-slider" />
                                                 </div>
-                                                <span class="text-color-secondary text-sm">= {{ formatCurrency(transferTaxCost) }}</span>
+                                                <span class="text-color-secondary text-sm">= {{ formatCurrency(snapshot.transferTaxCost) }}</span>
                                             </div>
                                             <div class="field">
                                                 <label>Notary / Land Registry Office (%)
@@ -641,7 +511,7 @@ function formatPct(value: number): string {
                                                     <InputNumber v-model="notaryFeePct" :min="0" :max="2" :step="0.05" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
                                                     <Slider v-model="notaryFeePct" :min="0" :max="1" :step="0.05" class="field-slider" />
                                                 </div>
-                                                <span class="text-color-secondary text-sm">= {{ formatCurrency(notaryFeeCost) }}</span>
+                                                <span class="text-color-secondary text-sm">= {{ formatCurrency(snapshot.notaryFeeCost) }}</span>
                                             </div>
                                             <div class="field">
                                                 <label>Land Registry Entry (%)
@@ -652,7 +522,7 @@ function formatPct(value: number): string {
                                                     <InputNumber v-model="landRegistryPct" :min="0" :max="1" :step="0.05" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
                                                     <Slider v-model="landRegistryPct" :min="0" :max="0.5" :step="0.05" class="field-slider" />
                                                 </div>
-                                                <span class="text-color-secondary text-sm">= {{ formatCurrency(landRegistryCost) }}</span>
+                                                <span class="text-color-secondary text-sm">= {{ formatCurrency(snapshot.landRegistryCost) }}</span>
                                             </div>
                                             <div class="field">
                                                 <label>Mortgage Deed
@@ -665,7 +535,7 @@ function formatPct(value: number): string {
                                                 </div>
                                             </div>
                                             <div class="field">
-                                                <span class="text-color-secondary text-sm font-semibold">Total Purchase Cost: {{ formatCurrency(totalPurchaseCost) }}</span>
+                                                <span class="text-color-secondary text-sm font-semibold">Total Purchase Cost: {{ formatCurrency(snapshot.totalPurchaseCost) }}</span>
                                             </div>
                                         </div>
                                     </TabPanel>
@@ -705,16 +575,16 @@ function formatPct(value: number): string {
                                             </div>
                                             <Button label="Add Equity Source" icon="ti ti-plus" size="small" text @click="addEquitySource" />
                                             <div class="field-summary">
-                                                Total Equity: <strong>{{ formatCurrency(totalEquity) }}</strong>
+                                                Total Equity: <strong>{{ formatCurrency(snapshot.totalEquity) }}</strong>
                                             </div>
 
                                             <Divider />
                                             <div class="section-header">Mortgages</div>
-                                            <div v-if="mortgages.length > 1 && Math.abs(totalSplitPct - 100) > 0.5" class="financing-warning">
-                                                Split total: {{ totalSplitPct.toFixed(0) }}% (should be 100%)
+                                            <div v-if="mortgages.length > 1 && Math.abs(snapshot.totalSplitPct - 100) > 0.5" class="financing-warning">
+                                                Split total: {{ snapshot.totalSplitPct.toFixed(0) }}% (should be 100%)
                                             </div>
                                             <div class="field-summary" v-if="mortgages.length > 0">
-                                                Total to finance: <strong>{{ formatCurrency(totalMortgageNeeded) }}</strong>
+                                                Total to finance: <strong>{{ formatCurrency(snapshot.totalMortgageNeeded) }}</strong>
                                             </div>
                                             <div v-for="(m, idx) in mortgages" :key="'m-' + idx" class="mortgage-block">
                                                 <div class="flex justify-content-between align-items-center mb-2">
@@ -724,7 +594,7 @@ function formatPct(value: number): string {
                                                 <div class="field" v-if="mortgages.length > 1">
                                                     <label>Principal</label>
                                                     <div class="field-controls">
-                                                        <InputNumber :modelValue="Math.round(mortgagePrincipal(m))" @update:modelValue="v => updatePrincipal(idx, v ?? 0)" :min="0" :max="10000000" :step="10000" mode="decimal" :maxFractionDigits="0" class="field-input" />
+                                                        <InputNumber :modelValue="Math.round(snapshot.mortgageDetails[idx].principal)" @update:modelValue="v => updatePrincipal(idx, v ?? 0)" :min="0" :max="10000000" :step="10000" mode="decimal" :maxFractionDigits="0" class="field-input" />
                                                     </div>
                                                 </div>
                                                 <div class="field" v-if="mortgages.length > 1">
@@ -735,7 +605,7 @@ function formatPct(value: number): string {
                                                     </div>
                                                 </div>
                                                 <div class="field-summary" v-if="mortgages.length === 1">
-                                                    Principal: <strong>{{ formatCurrency(mortgagePrincipal(m)) }}</strong>
+                                                    Principal: <strong>{{ formatCurrency(snapshot.mortgageDetails[idx].principal) }}</strong>
                                                 </div>
                                                 <div class="field">
                                                     <label>Interest Rate (%)</label>
@@ -779,7 +649,7 @@ function formatPct(value: number): string {
                                                         <InputNumber v-model="incidentalPct" :min="0" :max="5" :step="0.1" :minFractionDigits="1" :maxFractionDigits="1" suffix="%" class="field-input" />
                                                         <Slider v-model="incidentalPct" :min="0" :max="5" :step="0.1" class="field-slider" />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(incidentalCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(snapshot.incidentalCost) }} / yr</span>
                                                 </div>
                                                 <div class="field">
                                                     <label>Other Costs</label>
@@ -815,7 +685,7 @@ function formatPct(value: number): string {
                                                         <InputNumber v-model="maintenancePct" :min="0" :max="5" :step="0.01" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
                                                         <Slider v-model="maintenancePct" :min="0" :max="3" :step="0.1" class="field-slider" />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(maintenanceCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(snapshot.maintenanceCost) }} / yr</span>
                                                 </div>
                                                 <div class="field">
                                                     <label>Renovation Fund
@@ -827,7 +697,7 @@ function formatPct(value: number): string {
                                                         <Slider v-model="renovationFund" :min="0" :max="10000" :step="100" class="field-slider" />
                                                     </div>
                                                 </div>
-                                                <div class="field">
+                                                <div class="field" v-if="isRental">
                                                     <label>Vacancy Allowance (%)
                                                         <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                            @click="openHelp('Vacancy Allowance', '<p>Percentage of gross annual rent deducted to account for periods without a tenant (turnover, renovations between tenants, market slowdowns).</p><p><strong>Typical values:</strong></p><ul><li>1–2% — prime urban locations with high demand</li><li>3–5% — standard urban apartments</li><li>5–10% — suburban or less desirable locations</li><li>10%+ — rural, niche, or oversupplied markets</li></ul>')" />
@@ -836,21 +706,28 @@ function formatPct(value: number): string {
                                                         <InputNumber v-model="vacancyPct" :min="0" :max="100" :step="0.1" :minFractionDigits="1" :maxFractionDigits="1" suffix="%" class="field-input" />
                                                         <Slider v-model="vacancyPct" :min="0" :max="25" :step="0.1" class="field-slider" />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(vacancyCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(snapshot.vacancyCost) }} / yr</span>
                                                 </div>
-                                                <div class="field">
+                                                <div class="field" v-if="isRental">
                                                     <label>Property Management (%)</label>
                                                     <div class="field-controls">
                                                         <InputNumber v-model="managementPct" :min="0" :max="30" :step="0.1" :minFractionDigits="1" :maxFractionDigits="1" suffix="%" class="field-input" />
                                                         <Slider v-model="managementPct" :min="0" :max="15" :step="0.1" class="field-slider" />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(managementCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(snapshot.managementCost) }} / yr</span>
                                                 </div>
                                             </template>
 
                                             <Divider />
                                             <div class="section-header">Income</div>
-                                            <div class="field">
+                                            <div class="field flex align-items-center gap-2">
+                                                <ToggleSwitch v-model="isRental" />
+                                                <label>Rented out
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Rented Out', '<p>Turn this on if you rent the property out, off if you live in it yourself.</p><p><strong>Rented out:</strong> the monthly rent counts as income, and banks are stricter than for a home you live in: they usually want at least 25% equity, none of it from pension funds, and the mortgage paid down to 2/3 of the lending value within 10 years.</p><p><strong>Lived in:</strong> there is no rent income, so the rent, vacancy and management fields are hidden. Banks usually want at least 20% equity, and the part above 2/3 paid down within 15 years.</p><p>The Swiss Mortgage Reference and the Loan-to-Value thresholds follow this setting.</p>')" />
+                                                </label>
+                                            </div>
+                                            <div class="field" v-if="isRental">
                                                 <label>Monthly Rent</label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="monthlyRent" :min="0" :max="20000" :step="100" mode="decimal" :maxFractionDigits="0" class="field-input" />
@@ -886,26 +763,26 @@ function formatPct(value: number): string {
                                                     Affordability Ratio
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Affordability Ratio', '<p>All monthly costs for your property should not be more than <strong>33%</strong> of your gross income.</p>')" />
-                                                    <ProgressBar :value="Math.min(affordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(affordabilityRatio) } } }" />
+                                                    <ProgressBar :value="Math.min(snapshot.affordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.affordabilityRatio) } } }" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(affordabilityRatio) }}</span>
+                                                <span class="result-value">{{ formatPct(snapshot.affordabilityRatio) }}</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label flex align-items-center gap-2">
-                                                    Equity Contribution
+                                                    Loan-to-Value (LTV)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Equity Contribution', '<p>Amount of equity you contribute.</p><p><strong>Considerations:</strong></p><ul><li>As of 2014, Swiss banking guidelines prohibit the financing of mortgages without a minimum of <strong>10%</strong> of a home\'s collateral value as a down payment.</li><li>Most banks will require a <strong>20%</strong> down payment.</li><li>While you can use the 2nd pillar to finance, at least <strong>10%</strong> needs to be a direct contribution.</li></ul>')" />
-                                                    <ProgressBar :value="Math.min(equityContributionPct, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: equityColor(equityContributionPct) } } }" />
+                                                       @click="openHelp('Loan-to-Value (LTV)', ltvHelp)" />
+                                                    <ProgressBar :value="Math.min(snapshot.loanToValuePct, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: ltvColor(snapshot.loanToValuePct) } } }" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(equityContributionPct) }}</span>
+                                                <span class="result-value">{{ formatPct(snapshot.loanToValuePct) }}</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Total Invested (Equity + Costs)</span>
-                                                <span class="result-value">{{ formatCurrency(totalEquity + totalOneTimeCosts) }}</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.totalInvested) }}</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Total Housing Cost</span>
-                                                <span class="result-value">{{ formatCurrency(totalMonthlyHousingCost * 12) }} / yr</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }} / yr</span>
                                             </div>
                                             <h4>Buy vs Rent</h4>
                                             <div class="result-row">
@@ -913,45 +790,45 @@ function formatPct(value: number): string {
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Rent Equivalent', '<p>The monthly <strong>dead money</strong> — real lost money that does not build any equity.</p><p><strong>Includes:</strong> mortgage interest (all tranches) + recurring costs (maintenance, incidentals, etc.).</p><p><strong>Note:</strong> Uses a simplified linear interest calculation, since actual amortization schedules are front-loaded with interest.</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatCurrency(monthlyRentEquivalent) }} / mo</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.monthlyRentEquivalent) }} / mo</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Monthly Principal
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Monthly Principal', '<p>The monthly amount that goes toward paying down the mortgage principal.</p><p>This money builds equity in the property — comparable to investing this amount monthly in the market instead.</p><p><strong>Note:</strong> Uses a simplified linear calculation (total principal ÷ term).</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatCurrency(monthlyLinearPrincipal) }} / mo</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.monthlyLinearPrincipal) }} / mo</span>
                                             </div>
                                             <h4>Property Reference</h4>
                                             <div class="result-row">
                                                 <span class="result-label">Price / m²</span>
-                                                <span class="result-value">{{ squareMeters > 0 ? formatCurrency(purchasePrice / squareMeters) : '—' }}</span>
+                                                <span class="result-value">{{ snapshot.pricePerSquareMeter === null ? '—' : formatCurrency(snapshot.pricePerSquareMeter) }}</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Simplified Taxable Income
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Simplified Taxable Income', '<p>Rough estimate of additional taxable income from rental revenue, assuming 20% of gross annual rent is taxable after deductions.</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatCurrency(grossAnnualRent * 0.2) }} / yr</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.simplifiedTaxableIncome) }} / yr</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Breakeven Rent
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Breakeven Rent', '<p>The minimum monthly rent needed to cover all costs (recurring costs + mortgage payments) and achieve a net cash flow of zero.</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatCurrency(breakevenMonthlyRent) }} / mo</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.breakevenMonthlyRent) }} / mo</span>
                                             </div>
                                             <h4>Investment Returns</h4>
                                             <div class="result-row">
                                                 <span class="result-label">Monthly Cash Flow</span>
-                                                <span class="result-value">{{ formatCurrency(leveragedCashFlow / 12) }} / mo</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label font-bold">Total Levered Yield (ROI)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Total Levered Yield (ROI)', '<p>The total year-1 return on your cash invested, including net cash flow, equity buildup, and property appreciation.</p><p><strong>Formula:</strong> (Net Cash Flow + Year-1 Equity Buildup + Annual Appreciation) / Total Equity</p><p>This is the most complete metric for comparing against alternative investments (e.g. putting the same equity into an ETF).</p>')" />
                                                 </span>
-                                                <span class="result-value font-bold">{{ formatPct(totalLeveredYield) }}</span>
+                                                <span class="result-value font-bold">{{ formatPct(snapshot.totalLeveredYield) }}</span>
                                             </div>
                                         </div>
                                     </TabPanel>
@@ -968,18 +845,18 @@ function formatPct(value: number): string {
                                                 </div>
                                                 <div class="cost-table-row">
                                                     <span class="cost-table-label">Mortgage Payments</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(totalMonthlyMortgagePayments) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(totalAnnualMortgagePayments) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalMonthlyMortgagePayments) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalAnnualMortgagePayments) }}</span>
                                                 </div>
                                                 <div class="cost-table-row">
                                                     <span class="cost-table-label">Recurring Costs</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(totalRecurringCosts / 12) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(totalRecurringCosts) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalRecurringCosts / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalRecurringCosts) }}</span>
                                                 </div>
                                                 <div class="cost-table-row font-bold">
                                                     <span class="cost-table-label">Total</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(totalMonthlyHousingCost) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(totalMonthlyHousingCost * 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalMonthlyHousingCost) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -990,40 +867,41 @@ function formatPct(value: number): string {
                                                     Affordability Ratio
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Affordability Ratio', '<p>All monthly costs for your property should not be more than <strong>33%</strong> of your gross income.</p>')" />
-                                                    <ProgressBar :value="Math.min(affordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(affordabilityRatio) } } }" />
+                                                    <ProgressBar :value="Math.min(snapshot.affordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.affordabilityRatio) } } }" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(affordabilityRatio) }}</span>
+                                                <span class="result-value">{{ formatPct(snapshot.affordabilityRatio) }}</span>
                                             </div>
                                         </div>
 
                                         <div class="report-section">
                                             <div class="result-row">
                                                 <span class="result-label flex align-items-center gap-2">
-                                                    Equity Contribution
+                                                    Loan-to-Value (LTV)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Equity Contribution', '<p>Amount of equity you contribute.</p><p><strong>Considerations:</strong></p><ul><li>As of 2014, Swiss banking guidelines prohibit the financing of mortgages without a minimum of <strong>10%</strong> of a home\'s collateral value as a down payment.</li><li>Most banks will require a <strong>20%</strong> down payment.</li><li>While you can use the 2nd pillar to finance, at least <strong>10%</strong> needs to be a direct contribution.</li></ul>')" />
-                                                    <ProgressBar :value="Math.min(equityContributionPct, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: equityColor(equityContributionPct) } } }" />
+                                                       @click="openHelp('Loan-to-Value (LTV)', ltvHelp)" />
+                                                    <ProgressBar :value="Math.min(snapshot.loanToValuePct, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: ltvColor(snapshot.loanToValuePct) } } }" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(equityContributionPct) }}</span>
+                                                <span class="result-value">{{ formatPct(snapshot.loanToValuePct) }}</span>
                                             </div>
                                         </div>
 
                                         <div class="report-section">
                                             <h4>Swiss Mortgage Reference
+                                                <span class="text-color-secondary text-sm font-normal">({{ propertyUseLabel }})</span>
                                                 <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                   @click="openHelp('Swiss Mortgage Reference', '<p>Under Swiss banking rules, a property mortgage is typically split into two tranches based on the property value:</p><ul><li><strong>1st Mortgage (2/3)</strong> — does not need to be amortized (interest-only).</li><li><strong>2nd Mortgage (1/3 of the financed portion)</strong> — must be amortized, typically within 15 years.</li><li><strong>Minimum Equity</strong> — at least 20% of the purchase price.</li></ul>')" />
+                                                   @click="openHelp('Swiss Mortgage Reference', swissReferenceHelp)" />
                                             </h4>
                                             <div class="result-row">
-                                                <span class="result-label">1st Mortgage (2/3 — no amortization)</span>
-                                                <span class="result-value">{{ formatCurrency(swissFirstMortgage) }}</span>
+                                                <span class="result-label">Maximum 1st Mortgage (2/3 — no amortization)</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.swissFirstMortgage) }}</span>
                                             </div>
                                             <div class="result-row">
-                                                <span class="result-label">2nd Mortgage (1/3 — must amortize)</span>
-                                                <span class="result-value">{{ formatCurrency(swissSecondMortgage) }}</span>
+                                                <span class="result-label">Maximum 2nd Mortgage (above 2/3 — amortize within {{ swissRules.amortizationYears }} years)</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.swissSecondMortgage) }}</span>
                                             </div>
                                             <div class="result-row">
-                                                <span class="result-label">Minimum Equity (20%)</span>
-                                                <span class="result-value">{{ formatCurrency(swissMinEquity) }}</span>
+                                                <span class="result-label">Minimum Equity ({{ swissRules.minEquityPct }}%)</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.swissMinEquity) }}</span>
                                             </div>
                                         </div>
                                     </TabPanel>
@@ -1040,7 +918,7 @@ function formatPct(value: number): string {
                                             <h4>
                                                 Swiss Mortgage Rules
                                                 <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer ml-2"
-                                                   @click="openHelp('Swiss Mortgage Rules', '<p>In Switzerland, when a mortgage covers more than <strong>2/3</strong> of the property value, it is split into two tranches:</p><h4>First Mortgage (up to 2/3)</h4><ul><li>Covers up to 66.7% of the property value.</li><li>Can be amortized, but the borrower is <strong>under no obligation</strong> to do so — you can just pay interest.</li></ul><h4>Second Mortgage (above 2/3)</h4><ul><li>Covers the portion between your equity and the 2/3 mark.</li><li>Banks often charge <strong>higher interest rates</strong> on this tranche.</li><li>Must be <strong>fully amortized within 15 years</strong>.</li><li>Must be paid off before the borrower turns <strong>65</strong> (retirement age).</li></ul><h4>Equity Requirements</h4><ul><li>Minimum <strong>20%</strong> equity required (some banks accept 10% in specific cases).</li><li>At least <strong>10%</strong> must be a direct cash contribution (not from pension funds).</li><li>2nd pillar (pension) funds can be used for the remaining equity.</li></ul>')" />
+                                                   @click="openHelp('Swiss Mortgage Rules', '<p>In Switzerland, when a mortgage covers more than <strong>2/3</strong> of the property value, it is split into two tranches:</p><h4>First Mortgage (up to 2/3)</h4><ul><li>Covers up to 66.7% of the property value.</li><li>Can be amortized, but the borrower is <strong>under no obligation</strong> to do so — you can just pay interest.</li></ul><h4>Second Mortgage (above 2/3)</h4><ul><li>Covers the portion between your equity and the 2/3 mark.</li><li>Banks often charge <strong>higher interest rates</strong> on this tranche.</li><li>Must be <strong>fully amortized within 15 years</strong>; for a rental property banks usually want <strong>10 years</strong>.</li><li>Many banks also want it paid off before the borrower turns <strong>65</strong> (retirement age).</li></ul><h4>Equity Requirements</h4><ul><li>Banks usually want at least <strong>20%</strong> equity for a home you live in (some accept 10% in specific cases), and <strong>25%</strong> for a rental property.</li><li>At least <strong>10%</strong> must be a direct cash contribution (not from pension funds).</li><li>2nd pillar (pension) funds can be used for the remaining equity, but only for a home you live in.</li></ul>')" />
                                             </h4>
                                         </div>
 
@@ -1053,15 +931,15 @@ function formatPct(value: number): string {
                                                 </div>
                                                 <div class="cost-table-row">
                                                     <span class="cost-table-label"></span>
-                                                    <span class="cost-table-value">{{ formatCurrency(totalMonthlyMortgagePayments) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(totalAnnualMortgagePayments) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalMonthlyMortgagePayments) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalAnnualMortgagePayments) }}</span>
                                                 </div>
                                             </div>
                                         </div>
 
                                         <div class="report-section">
                                             <h4>Mortgage Summary</h4>
-                                            <div v-for="md in mortgageDetails" :key="'sum-' + md.name" class="mortgage-summary">
+                                            <div v-for="md in snapshot.mortgageDetails" :key="'sum-' + md.name" class="mortgage-summary">
                                                 <div class="result-row font-bold">
                                                     <span>{{ md.name }}</span>
                                                 </div>
@@ -1111,26 +989,26 @@ function formatPct(value: number): string {
                                                 </div>
                                                 <div class="cost-table-row">
                                                     <span class="cost-table-label">Rent Income</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(monthlyRent) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(annualRent) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.annualRent / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.annualRent) }}</span>
                                                 </div>
                                                 <div class="cost-table-row">
                                                     <span class="cost-table-label">Recurring Costs
                                                         <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                           @click="openHelp('Recurring Costs', '<p>Includes property tax, insurance, maintenance, incidental (' + incidentalPct.toFixed(1) + '% = ' + formatCurrency(incidentalCost) + '/yr), and other costs.</p><p><strong>Incidental</strong> is a yearly reserve for bigger expenses (e.g. repairs). A common rule of thumb is <strong>1%</strong> of the property value, though this should be evaluated more thoroughly.</p>')" />
+                                                           @click="openHelp('Recurring Costs', '<p>Includes property tax, insurance, maintenance, incidental (' + incidentalPct.toFixed(1) + '% = ' + formatCurrency(snapshot.incidentalCost) + '/yr), and other costs.</p><p><strong>Incidental</strong> is a yearly reserve for bigger expenses (e.g. repairs). A common rule of thumb is <strong>1%</strong> of the property value, though this should be evaluated more thoroughly.</p>')" />
                                                     </span>
-                                                    <span class="cost-table-value">−{{ formatCurrency(totalRecurringCosts / 12) }}</span>
-                                                    <span class="cost-table-value">−{{ formatCurrency(totalRecurringCosts) }}</span>
+                                                    <span class="cost-table-value">−{{ formatCurrency(snapshot.totalRecurringCosts / 12) }}</span>
+                                                    <span class="cost-table-value">−{{ formatCurrency(snapshot.totalRecurringCosts) }}</span>
                                                 </div>
                                                 <div class="cost-table-row">
                                                     <span class="cost-table-label">Mortgage Payments</span>
-                                                    <span class="cost-table-value">−{{ formatCurrency(totalMonthlyMortgagePayments) }}</span>
-                                                    <span class="cost-table-value">−{{ formatCurrency(totalAnnualMortgagePayments) }}</span>
+                                                    <span class="cost-table-value">−{{ formatCurrency(snapshot.totalMonthlyMortgagePayments) }}</span>
+                                                    <span class="cost-table-value">−{{ formatCurrency(snapshot.totalAnnualMortgagePayments) }}</span>
                                                 </div>
                                                 <div class="cost-table-row font-bold">
                                                     <span class="cost-table-label">Net Cash Flow</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(leveragedCashFlow / 12) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(leveragedCashFlow) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.leveragedCashFlow / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.leveragedCashFlow) }}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -1140,23 +1018,23 @@ function formatPct(value: number): string {
                                             <div class="result-row">
                                                 <span class="result-label">Gross Annual Return
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Gross Annual Return', '<p>Annual rent income as a percentage of the purchase price, before any expenses.</p><p><strong>Formula:</strong> Annual Rent / Purchase Price</p>')" />
+                                                       @click="openHelp('Gross Annual Return', '<p>Annual rent income as a percentage of the market value, before any expenses.</p><p><strong>Formula:</strong> Annual Rent / Market Value</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(grossAnnualReturn) }}</span>
+                                                <span class="result-value">{{ formatPct(snapshot.grossAnnualReturn) }}</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Net Operating Income (NOI)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Net Operating Income (NOI)', '<p>Rental income minus all recurring operating costs, but before mortgage payments.</p><p><strong>Formula:</strong> Annual Rent − Recurring Costs</p><p>NOI is useful for comparing properties regardless of how they are financed.</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatCurrency(noi) }} / yr</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.noi) }} / yr</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Cap Rate
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Cap Rate', '<p>The capitalization rate measures the property\'s return independent of financing.</p><p><strong>Formula:</strong> NOI / Market Value</p><p>A higher cap rate indicates a potentially better investment, but may also reflect higher risk.</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(capRate) }}</span>
+                                                <span class="result-value">{{ formatPct(snapshot.capRate) }}</span>
                                             </div>
                                         </div>
 
@@ -1167,14 +1045,14 @@ function formatPct(value: number): string {
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Levered Yield (Year-1)', '<p>The return on your actual cash invested (equity), including net cash flow and equity buildup from mortgage principal repayment.</p><p><strong>Formula:</strong> (Net Cash Flow + Annual Equity Buildup) / Total Equity</p><p><strong>Note:</strong> Equity buildup uses the actual year-1 principal repayment from the amortization schedule. In early years, most of the mortgage payment goes to interest, so this value will be lower than a simple average over the loan term.</p><p>This metric is useful for comparing against alternative investments (e.g. putting the same equity into an ETF).</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(leveredYield) }}</span>
+                                                <span class="result-value">{{ formatPct(snapshot.leveredYield) }}</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Average
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Levered Yield (Average)', '<p>Same as year-1 Levered Yield but using a linear average of equity buildup over the full mortgage term, instead of the year-1 value.</p><p><strong>Formula:</strong> (Net Cash Flow + Principal / Term Years) / Total Equity</p><p>This gives a sense of the average annual return over the life of the mortgage. Compare with the year-1 value to see how returns improve as more principal is repaid each year.</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(avgLeveredYield) }}</span>
+                                                <span class="result-value">{{ formatPct(snapshot.avgLeveredYield) }}</span>
                                             </div>
                                         </div>
 
@@ -1185,14 +1063,14 @@ function formatPct(value: number): string {
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Total Levered Yield (Year-1)', '<p>Levered Yield plus property appreciation, using year-1 equity buildup.</p><p><strong>Formula:</strong> (Net Cash Flow + Year-1 Equity Buildup + Annual Appreciation) / Total Equity</p><p>Annual appreciation is calculated as Market Value × Property Appreciation %. This is the most complete year-1 return metric for comparing against an ETF.</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(totalLeveredYield) }}</span>
+                                                <span class="result-value">{{ formatPct(snapshot.totalLeveredYield) }}</span>
                                             </div>
                                             <div class="result-row font-bold">
                                                 <span class="result-label">Average
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Total Levered Yield (Average)', '<p>Same as year-1 Total Levered Yield but using a linear average of equity buildup over the full mortgage term.</p><p><strong>Formula:</strong> (Net Cash Flow + Principal / Term Years + Annual Appreciation) / Total Equity</p><p>This represents the average total annual return over the life of the mortgage, including property appreciation.</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(avgTotalLeveredYield) }}</span>
+                                                <span class="result-value">{{ formatPct(snapshot.avgTotalLeveredYield) }}</span>
                                             </div>
                                         </div>
                                     </TabPanel>
@@ -1275,15 +1153,15 @@ function formatPct(value: number): string {
             <h2>Overview</h2>
             <table class="print-table">
                 <tbody>
-                <tr><td>Affordability Ratio</td><td>{{ formatPct(affordabilityRatio) }}</td><td class="print-note">Housing cost as % of gross income — should be below 33%</td></tr>
-                <tr><td>Equity Contribution</td><td>{{ formatPct(equityContributionPct) }}</td><td class="print-note">Equity as % of purchase price — typically 20% minimum</td></tr>
-                <tr><td>Total Invested (Equity + Costs)</td><td>{{ formatCurrency(totalEquity + totalOneTimeCosts) }}</td><td class="print-note">Total cash outlay at closing</td></tr>
-                <tr><td>Total Housing Cost</td><td>{{ formatCurrency(totalMonthlyHousingCost * 12) }} / yr</td><td class="print-note">Mortgage payments + recurring costs</td></tr>
-                <tr><td>Price / m²</td><td>{{ squareMeters > 0 ? formatCurrency(purchasePrice / squareMeters) : '—' }}</td><td class="print-note">Useful for comparing with local market averages</td></tr>
-                <tr><td>Simplified Taxable Income</td><td>{{ formatCurrency(grossAnnualRent * 0.2) }} / yr</td><td class="print-note">Rough estimate — 20% of gross rent after deductions</td></tr>
-                <tr><td>Breakeven Rent</td><td>{{ formatCurrency(breakevenMonthlyRent) }} / mo</td><td class="print-note">Minimum rent to cover all costs with zero cash flow</td></tr>
-                <tr><td>Monthly Cash Flow</td><td>{{ formatCurrency(leveragedCashFlow / 12) }} / mo</td><td class="print-note">Net income after all expenses and mortgage payments</td></tr>
-                <tr class="print-total"><td>Total Levered Yield (ROI)</td><td>{{ formatPct(totalLeveredYield) }}</td><td class="print-note">Year-1 return on equity: cash flow + equity buildup + appreciation</td></tr>
+                <tr><td>Affordability Ratio</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost as % of gross income — should be below 33%</td></tr>
+                <tr><td>Loan-to-Value (LTV)</td><td>{{ formatPct(snapshot.loanToValuePct) }}</td><td class="print-note">Mortgage as % of the lending value (lower of purchase price and market value) — typically {{ swissRules.maxLtvPct }}% maximum ({{ propertyUseLabel }})</td></tr>
+                <tr><td>Total Invested (Equity + Costs)</td><td>{{ formatCurrency(snapshot.totalInvested) }}</td><td class="print-note">Total cash outlay at closing</td></tr>
+                <tr><td>Total Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }} / yr</td><td class="print-note">Mortgage payments + recurring costs</td></tr>
+                <tr><td>Price / m²</td><td>{{ snapshot.pricePerSquareMeter === null ? '—' : formatCurrency(snapshot.pricePerSquareMeter) }}</td><td class="print-note">Useful for comparing with local market averages</td></tr>
+                <tr><td>Simplified Taxable Income</td><td>{{ formatCurrency(snapshot.simplifiedTaxableIncome) }} / yr</td><td class="print-note">Rough estimate — 20% of gross rent after deductions</td></tr>
+                <tr><td>Breakeven Rent</td><td>{{ formatCurrency(snapshot.breakevenMonthlyRent) }} / mo</td><td class="print-note">Minimum rent to cover all costs with zero cash flow</td></tr>
+                <tr><td>Monthly Cash Flow</td><td>{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo</td><td class="print-note">Net income after all expenses and mortgage payments</td></tr>
+                <tr class="print-total"><td>Total Levered Yield (ROI)</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">Year-1 return on equity: cash flow + equity buildup + appreciation</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1293,10 +1171,11 @@ function formatPct(value: number): string {
             <h2>Property</h2>
             <table class="print-table">
                 <tbody>
+                <tr><td>Use</td><td>{{ isRental ? 'Rental property' : 'Own use' }}</td><td class="print-note">Typical bank limits: at least {{ swissRules.minEquityPct }}% equity, and the mortgage above 2/3 amortized within {{ swissRules.amortizationYears }} years</td></tr>
                 <tr><td>Purchase Price</td><td>{{ formatCurrency(purchasePrice) }}</td><td class="print-note">Agreed transaction price</td></tr>
-                <tr><td>Market Value</td><td>{{ formatCurrency(marketValue) }}</td><td class="print-note">Appraised or estimated current value — used for cap rate and maintenance calculations</td></tr>
+                <tr><td>Market Value</td><td>{{ formatCurrency(marketValue) }}</td><td class="print-note">Appraised or estimated current value — used for appreciation, maintenance, gross return, cap rate and loan-to-value</td></tr>
                 <tr><td>Square Meters</td><td>{{ squareMeters }} m²</td><td class="print-note"></td></tr>
-                <tr><td>Price / m²</td><td>{{ squareMeters > 0 ? formatCurrency(purchasePrice / squareMeters) : '—' }}</td><td class="print-note">Useful for comparing with local market averages</td></tr>
+                <tr><td>Price / m²</td><td>{{ snapshot.pricePerSquareMeter === null ? '—' : formatCurrency(snapshot.pricePerSquareMeter) }}</td><td class="print-note">Useful for comparing with local market averages</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1306,12 +1185,12 @@ function formatPct(value: number): string {
             <p class="print-hint">Fees paid once at closing, on top of the purchase price.</p>
             <table class="print-table">
                 <tbody>
-                <tr><td>Transfer Tax ({{ transferTaxPct }}%)</td><td>{{ formatCurrency(transferTaxCost) }}</td><td class="print-note">Tax on the property transfer, often split between buyer and seller</td></tr>
-                <tr><td>Notary ({{ notaryFeePct }}%)</td><td>{{ formatCurrency(notaryFeeCost) }}</td><td class="print-note">Land registry office fees for the deed</td></tr>
-                <tr><td>Land Registry ({{ landRegistryPct }}%)</td><td>{{ formatCurrency(landRegistryCost) }}</td><td class="print-note">Fee for registering the ownership change</td></tr>
+                <tr><td>Transfer Tax ({{ transferTaxPct }}%)</td><td>{{ formatCurrency(snapshot.transferTaxCost) }}</td><td class="print-note">Tax on the property transfer, often split between buyer and seller</td></tr>
+                <tr><td>Notary ({{ notaryFeePct }}%)</td><td>{{ formatCurrency(snapshot.notaryFeeCost) }}</td><td class="print-note">Land registry office fees for the deed</td></tr>
+                <tr><td>Land Registry ({{ landRegistryPct }}%)</td><td>{{ formatCurrency(snapshot.landRegistryCost) }}</td><td class="print-note">Fee for registering the ownership change</td></tr>
                 <tr><td>Mortgage Deed</td><td>{{ formatCurrency(mortgageDeedCost) }}</td><td class="print-note">Issuance of a new mortgage deed, if needed</td></tr>
-                <tr class="print-total"><td>Total One-time Costs</td><td>{{ formatCurrency(totalOneTimeCosts) }}</td><td></td></tr>
-                <tr class="print-total"><td>Total Purchase Cost (Price + Fees)</td><td>{{ formatCurrency(totalPurchaseCost) }}</td><td></td></tr>
+                <tr class="print-total"><td>Total One-time Costs</td><td>{{ formatCurrency(snapshot.totalOneTimeCosts) }}</td><td></td></tr>
+                <tr class="print-total"><td>Total Purchase Cost (Price + Fees)</td><td>{{ formatCurrency(snapshot.totalPurchaseCost) }}</td><td></td></tr>
                 </tbody>
             </table>
         </div>
@@ -1325,15 +1204,15 @@ function formatPct(value: number): string {
                 <tr><td>Gross Annual Income</td><td>{{ formatCurrency(grossAnnualIncome) }}</td><td class="print-note">Used for affordability ratio calculation</td></tr>
                 <tr><td>Cash Equity</td><td>{{ formatCurrency(cashEquity) }}</td><td class="print-note">Direct cash contribution</td></tr>
                 <tr v-for="eq in additionalEquity" :key="'print-eq-' + eq.name"><td>{{ eq.name }}</td><td>{{ formatCurrency(eq.amount) }}</td><td class="print-note"></td></tr>
-                <tr class="print-total"><td>Total Equity</td><td>{{ formatCurrency(totalEquity) }}</td><td class="print-note">{{ formatPct(equityContributionPct) }} of purchase price</td></tr>
-                <tr class="print-total"><td>Total Invested (Equity + Costs)</td><td>{{ formatCurrency(totalEquity + totalOneTimeCosts) }}</td><td class="print-note">Total cash outlay at closing</td></tr>
+                <tr class="print-total"><td>Total Equity</td><td>{{ formatCurrency(snapshot.totalEquity) }}</td><td class="print-note">{{ formatPct(snapshot.equityContributionPct) }} of purchase price</td></tr>
+                <tr class="print-total"><td>Total Invested (Equity + Costs)</td><td>{{ formatCurrency(snapshot.totalInvested) }}</td><td class="print-note">Total cash outlay at closing</td></tr>
                 </tbody>
             </table>
         </div>
 
         <div class="print-section">
             <h3>Mortgages</h3>
-            <div v-for="md in mortgageDetails" :key="'print-m-' + md.name" class="print-mortgage">
+            <div v-for="md in snapshot.mortgageDetails" :key="'print-m-' + md.name" class="print-mortgage">
                 <h4>{{ md.name }}</h4>
                 <table class="print-table">
                     <tbody>
@@ -1350,8 +1229,8 @@ function formatPct(value: number): string {
             </div>
             <table class="print-table">
                 <tbody>
-                <tr class="print-total"><td>Total Monthly Payments</td><td>{{ formatCurrency(totalMonthlyMortgagePayments) }}</td><td></td></tr>
-                <tr class="print-total"><td>Total Annual Payments</td><td>{{ formatCurrency(totalAnnualMortgagePayments) }}</td><td></td></tr>
+                <tr class="print-total"><td>Total Monthly Payments</td><td>{{ formatCurrency(snapshot.totalMonthlyMortgagePayments) }}</td><td></td></tr>
+                <tr class="print-total"><td>Total Annual Payments</td><td>{{ formatCurrency(snapshot.totalAnnualMortgagePayments) }}</td><td></td></tr>
                 </tbody>
             </table>
         </div>
@@ -1362,20 +1241,20 @@ function formatPct(value: number): string {
             <p class="print-hint">Ongoing annual expenses for owning and operating the property.</p>
             <table class="print-table" v-if="useSimpleCosts">
                 <tbody>
-                <tr><td>Incidental ({{ incidentalPct }}%)</td><td>{{ formatCurrency(incidentalCost) }}</td><td class="print-note">Simplified estimate — {{ incidentalPct }}% of purchase price covers maintenance, insurance, taxes, etc.</td></tr>
+                <tr><td>Incidental ({{ incidentalPct }}%)</td><td>{{ formatCurrency(snapshot.incidentalCost) }}</td><td class="print-note">Simplified estimate — {{ incidentalPct }}% of purchase price covers maintenance, insurance, taxes, etc.</td></tr>
                 <tr><td>Other Costs</td><td>{{ formatCurrency(otherCosts) }}</td><td class="print-note">Any additional recurring expenses not captured above</td></tr>
-                <tr class="print-total"><td>Total Recurring Costs</td><td>{{ formatCurrency(totalRecurringCosts) }}</td><td></td></tr>
+                <tr class="print-total"><td>Total Recurring Costs</td><td>{{ formatCurrency(snapshot.totalRecurringCosts) }}</td><td></td></tr>
                 </tbody>
             </table>
             <table class="print-table" v-else>
                 <tbody>
                 <tr><td>Property Tax</td><td>{{ formatCurrency(propertyTax) }}</td><td class="print-note">Annual property / real estate tax</td></tr>
                 <tr><td>Insurance</td><td>{{ formatCurrency(insurance) }}</td><td class="print-note">Building and liability insurance</td></tr>
-                <tr><td>Maintenance Reserve ({{ maintenancePct }}%)</td><td>{{ formatCurrency(maintenanceCost) }}</td><td class="print-note">{{ maintenancePct }}% of market value — covers in-unit repairs (appliances, fixtures, paint)</td></tr>
+                <tr><td>Maintenance Reserve ({{ maintenancePct }}%)</td><td>{{ formatCurrency(snapshot.maintenanceCost) }}</td><td class="print-note">{{ maintenancePct }}% of market value — covers in-unit repairs (appliances, fixtures, paint)</td></tr>
                 <tr><td>Renovation Fund</td><td>{{ formatCurrency(renovationFund) }}</td><td class="print-note">Building-level reserve for major works (roof, façade, common areas)</td></tr>
-                <tr><td>Vacancy Allowance ({{ vacancyPct }}%)</td><td>{{ formatCurrency(vacancyCost) }}</td><td class="print-note">{{ vacancyPct }}% of gross rent — reserve for tenant turnover periods</td></tr>
-                <tr><td>Property Management ({{ managementPct }}%)</td><td>{{ formatCurrency(managementCost) }}</td><td class="print-note">{{ managementPct }}% of gross rent — professional management fees</td></tr>
-                <tr class="print-total"><td>Total Recurring Costs</td><td>{{ formatCurrency(totalRecurringCosts) }}</td><td></td></tr>
+                <tr v-if="isRental"><td>Vacancy Allowance ({{ vacancyPct }}%)</td><td>{{ formatCurrency(snapshot.vacancyCost) }}</td><td class="print-note">{{ vacancyPct }}% of gross rent — reserve for tenant turnover periods</td></tr>
+                <tr v-if="isRental"><td>Property Management ({{ managementPct }}%)</td><td>{{ formatCurrency(snapshot.managementCost) }}</td><td class="print-note">{{ managementPct }}% of gross rent — professional management fees</td></tr>
+                <tr class="print-total"><td>Total Recurring Costs</td><td>{{ formatCurrency(snapshot.totalRecurringCosts) }}</td><td></td></tr>
                 </tbody>
             </table>
         </div>
@@ -1386,10 +1265,10 @@ function formatPct(value: number): string {
             <p class="print-hint">Can you comfortably carry this property? Total housing cost vs. income, and equity position.</p>
             <table class="print-table">
                 <tbody>
-                <tr><td>Monthly Housing Cost</td><td>{{ formatCurrency(totalMonthlyHousingCost) }} / mo</td><td class="print-note">Mortgage payments + recurring costs</td></tr>
-                <tr><td>Annual Housing Cost</td><td>{{ formatCurrency(totalMonthlyHousingCost * 12) }} / yr</td><td class="print-note"></td></tr>
-                <tr><td>Affordability Ratio</td><td>{{ formatPct(affordabilityRatio) }}</td><td class="print-note">Housing cost as % of gross income — should be below 33%</td></tr>
-                <tr><td>Equity Contribution</td><td>{{ formatPct(equityContributionPct) }}</td><td class="print-note">Equity as % of purchase price — typically 20% minimum required</td></tr>
+                <tr><td>Monthly Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost) }} / mo</td><td class="print-note">Mortgage payments + recurring costs</td></tr>
+                <tr><td>Annual Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }} / yr</td><td class="print-note"></td></tr>
+                <tr><td>Affordability Ratio</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost as % of gross income — should be below 33%</td></tr>
+                <tr><td>Loan-to-Value (LTV)</td><td>{{ formatPct(snapshot.loanToValuePct) }}</td><td class="print-note">Mortgage as % of the lending value (lower of purchase price and market value) — typically {{ swissRules.maxLtvPct }}% maximum allowed ({{ propertyUseLabel }})</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1400,10 +1279,10 @@ function formatPct(value: number): string {
             <p class="print-hint">Annual cash flow from the rental property — what comes in vs. what goes out.</p>
             <table class="print-table">
                 <tbody>
-                <tr><td>Gross Rent Income</td><td>{{ formatCurrency(annualRent) }} / yr</td><td class="print-note">{{ formatCurrency(monthlyRent) }} / mo</td></tr>
-                <tr><td>Recurring Costs</td><td>−{{ formatCurrency(totalRecurringCosts) }} / yr</td><td class="print-note">All operating expenses</td></tr>
-                <tr><td>Mortgage Payments</td><td>−{{ formatCurrency(totalAnnualMortgagePayments) }} / yr</td><td class="print-note">Interest + principal repayment</td></tr>
-                <tr class="print-total"><td>Net Cash Flow</td><td>{{ formatCurrency(leveragedCashFlow) }} / yr</td><td class="print-note">{{ formatCurrency(leveragedCashFlow / 12) }} / mo — money left after all costs</td></tr>
+                <tr><td>Gross Rent Income</td><td>{{ formatCurrency(snapshot.annualRent) }} / yr</td><td class="print-note">{{ formatCurrency(snapshot.annualRent / 12) }} / mo</td></tr>
+                <tr><td>Recurring Costs</td><td>−{{ formatCurrency(snapshot.totalRecurringCosts) }} / yr</td><td class="print-note">All operating expenses</td></tr>
+                <tr><td>Mortgage Payments</td><td>−{{ formatCurrency(snapshot.totalAnnualMortgagePayments) }} / yr</td><td class="print-note">Interest + principal repayment</td></tr>
+                <tr class="print-total"><td>Net Cash Flow</td><td>{{ formatCurrency(snapshot.leveragedCashFlow) }} / yr</td><td class="print-note">{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo — money left after all costs</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1414,11 +1293,11 @@ function formatPct(value: number): string {
             <p class="print-hint">Performance indicators independent of financing — useful for comparing properties.</p>
             <table class="print-table">
                 <tbody>
-                <tr><td>Gross Annual Return</td><td>{{ formatPct(grossAnnualReturn) }}</td><td class="print-note">Annual Rent / Purchase Price — before any expenses</td></tr>
-                <tr><td>Net Operating Income (NOI)</td><td>{{ formatCurrency(noi) }} / yr</td><td class="print-note">Rent − Recurring Costs — before mortgage payments</td></tr>
-                <tr><td>Cap Rate</td><td>{{ formatPct(capRate) }}</td><td class="print-note">NOI / Market Value — the property's return regardless of how it's financed</td></tr>
-                <tr><td>Breakeven Rent</td><td>{{ formatCurrency(breakevenMonthlyRent) }} / mo</td><td class="print-note">Minimum rent to cover all costs and achieve zero cash flow</td></tr>
-                <tr><td>Simplified Taxable Income (20%)</td><td>{{ formatCurrency(grossAnnualRent * 0.2) }} / yr</td><td class="print-note">Rough estimate — 20% of gross rent after deductions</td></tr>
+                <tr><td>Gross Annual Return</td><td>{{ formatPct(snapshot.grossAnnualReturn) }}</td><td class="print-note">Annual Rent / Market Value — before any expenses</td></tr>
+                <tr><td>Net Operating Income (NOI)</td><td>{{ formatCurrency(snapshot.noi) }} / yr</td><td class="print-note">Rent − Recurring Costs — before mortgage payments</td></tr>
+                <tr><td>Cap Rate</td><td>{{ formatPct(snapshot.capRate) }}</td><td class="print-note">NOI / Market Value — the property's return regardless of how it's financed</td></tr>
+                <tr><td>Breakeven Rent</td><td>{{ formatCurrency(snapshot.breakevenMonthlyRent) }} / mo</td><td class="print-note">Minimum rent to cover all costs and achieve zero cash flow</td></tr>
+                <tr><td>Simplified Taxable Income (20%)</td><td>{{ formatCurrency(snapshot.simplifiedTaxableIncome) }} / yr</td><td class="print-note">Rough estimate — 20% of gross rent after deductions</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1431,16 +1310,16 @@ function formatPct(value: number): string {
             <h3>Levered Yield (cash flow + equity buildup)</h3>
             <table class="print-table">
                 <tbody>
-                <tr><td>Year-1</td><td>{{ formatPct(leveredYield) }}</td><td class="print-note">(Net Cash Flow + Year-1 Equity Buildup) / Total Equity</td></tr>
-                <tr><td>Average</td><td>{{ formatPct(avgLeveredYield) }}</td><td class="print-note">Using linear average of equity buildup over the mortgage term</td></tr>
+                <tr><td>Year-1</td><td>{{ formatPct(snapshot.leveredYield) }}</td><td class="print-note">(Net Cash Flow + Year-1 Equity Buildup) / Total Equity</td></tr>
+                <tr><td>Average</td><td>{{ formatPct(snapshot.avgLeveredYield) }}</td><td class="print-note">Using linear average of equity buildup over the mortgage term</td></tr>
                 </tbody>
             </table>
 
             <h3>Total Levered Yield (+ property appreciation at {{ housingPriceIncreasePct }}%/yr)</h3>
             <table class="print-table">
                 <tbody>
-                <tr class="print-total"><td>Year-1</td><td>{{ formatPct(totalLeveredYield) }}</td><td class="print-note">(Net Cash Flow + Equity Buildup + Appreciation) / Total Equity — best single metric for ROI comparison</td></tr>
-                <tr class="print-total"><td>Average</td><td>{{ formatPct(avgTotalLeveredYield) }}</td><td class="print-note">Average annual total return over the mortgage term</td></tr>
+                <tr class="print-total"><td>Year-1</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">(Net Cash Flow + Equity Buildup + Appreciation) / Total Equity — best single metric for ROI comparison</td></tr>
+                <tr class="print-total"><td>Average</td><td>{{ formatPct(snapshot.avgTotalLeveredYield) }}</td><td class="print-note">Average annual total return over the mortgage term</td></tr>
                 </tbody>
             </table>
         </div>
