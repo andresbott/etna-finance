@@ -336,11 +336,16 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
     const mortgages = params.mortgages ?? []
 
     const mortgageDetails = mortgages.map(m => {
+        // A cleared field counts as 0, and the details report the values the math used
+        const interestRate = m.interestRate ?? 0
+        const termYears = m.termYears ?? 0
         const principal = deriveMortgagePrincipal(params, m)
-        const monthlyPayment = calcMonthlyPayment(principal, m.interestRate, m.termYears, m.amortize)
-        const totalInterest = calcTotalInterest(principal, m.interestRate, m.termYears, m.amortize)
+        const monthlyPayment = calcMonthlyPayment(principal, interestRate, termYears, m.amortize)
+        const totalInterest = calcTotalInterest(principal, interestRate, termYears, m.amortize)
         return {
             ...m,
+            interestRate,
+            termYears,
             principal,
             monthlyPayment,
             annualPayment: monthlyPayment * 12,
@@ -353,7 +358,7 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
     // Principal repaid per year if spread evenly over each amortizing mortgage's term
     const linearPrincipal = mortgageDetails.reduce(
         (sum, m) => sum + (m.amortize && m.termYears > 0 ? m.principal / m.termYears : 0), 0)
-    const annualInterestOnly = mortgageDetails.reduce((sum, m) => sum + m.principal * (m.interestRate ?? 0) / 100, 0)
+    const annualInterestOnly = mortgageDetails.reduce((sum, m) => sum + m.principal * m.interestRate / 100, 0)
 
     // One-time purchase costs are a share of the price paid
     const transferTaxCost = price * (params.transferTaxPct ?? 0) / 100

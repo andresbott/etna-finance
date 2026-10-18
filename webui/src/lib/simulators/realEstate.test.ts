@@ -492,6 +492,18 @@ describe('computeRealEstateSnapshot — interest-only mortgage with a cleared te
     })
 })
 
+describe('computeRealEstateSnapshot — cleared Interest Rate and Term', () => {
+    // The print view shows them, and printed "%" and " years" for a cleared field
+    const [first, second] = RENTAL.mortgages
+    const params = { ...RENTAL, mortgages: [first, { ...second, interestRate: null, termYears: null }] } as unknown as RealEstateSimulatorParams
+
+    it('reports them as the 0 the math used', () => {
+        const md = computeRealEstateSnapshot(params).mortgageDetails[1]
+        expect(md.interestRate).toBe(0)
+        expect(md.termYears).toBe(0)
+    })
+})
+
 describe('computeRealEstateSnapshot — legacy case', () => {
     it('shows what the page showed after loading the case', () => {
         const s = computeRealEstateSnapshot(normalizeRealEstateParams(LEGACY_CASE))
