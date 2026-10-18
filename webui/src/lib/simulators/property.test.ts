@@ -172,4 +172,17 @@ describe('calcRecurringCosts', () => {
         expect(calcRecurringCosts({ ...costs, useSimpleCosts: true }, bases).total).toBeCloseTo(8500, 6)
         expect(calcRecurringCosts(costs, bases).total).toBeCloseTo(8500, 6)
     })
+
+    it('separates the costs that grow with the rent in detailed mode', () => {
+        const result = calcRecurringCosts({ ...costs, useSimpleCosts: false }, bases)
+        expect(result.fixed).toBeCloseTo(12300, 6)
+        expect(result.rentShare).toBeCloseTo(0.1, 6)
+        expect(result.fixed + result.rentShare * bases.annualRent).toBeCloseTo(result.total, 6)
+    })
+
+    it('has no costs that grow with the rent in simple mode', () => {
+        const result = calcRecurringCosts(costs, bases)
+        expect(result.fixed).toBeCloseTo(8500, 6)
+        expect(result.rentShare).toBe(0)
+    })
 })

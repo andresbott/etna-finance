@@ -180,6 +180,16 @@ function updatePrincipal(index: number, value: number) {
 // ── Derived values (computed in lib/simulators/buyVsRent.ts) ────────
 const summary = computed(() => computeBuyVsRentSummary(getCurrentParams()))
 
+// Warns when the mortgages don't finance exactly the price minus the equity; a gap under 1 is rounding
+const financingWarning = computed(() => {
+    const { financingGap, totalSplitPct } = summary.value
+    if (Math.abs(financingGap) < 1) return ''
+    if (mortgages.value.length === 0) return `No mortgage covers the ${formatCurrency(financingGap)} to finance`
+    const gap = formatCurrency(Math.abs(financingGap))
+    return `Split total: ${totalSplitPct.toFixed(0)}% (should be 100%) — `
+        + (financingGap > 0 ? `${gap} is not financed` : `${gap} more is borrowed than needed`)
+})
+
 // ── Params helper ───────────────────────────────────────────────────
 function getCurrentParams(): BuyVsRentSimulatorParams {
     return {
@@ -354,13 +364,18 @@ onMounted(async () => {
                 purchasePrice.value = p.purchasePrice ?? purchasePrice.value
                 cashEquity.value = p.cashEquity ?? cashEquity.value
                 additionalEquity.value = (p.additionalEquity ?? []).map(e => ({ ...e }))
-                mortgages.value = (p.mortgages ?? []).map((m: any) => ({
-                    name: m.name,
-                    splitPct: m.splitPct ?? 100,
-                    interestRate: m.interestRate,
-                    termYears: m.termYears,
-                    amortize: m.amortize,
-                }))
+                // A new case is stored without mortgages and keeps the default ones
+                const stored = p.mortgages
+                if (stored) {
+                    mortgages.value = stored.map((m: any) => ({
+                        name: m.name,
+                        // The page hides the split of a single mortgage, so it always finances everything
+                        splitPct: stored.length === 1 ? 100 : m.splitPct ?? 100,
+                        interestRate: m.interestRate,
+                        termYears: m.termYears,
+                        amortize: m.amortize,
+                    }))
+                }
                 propertyTax.value = p.propertyTax ?? propertyTax.value
                 insurance.value = p.insurance ?? insurance.value
                 maintenancePct.value = p.maintenancePct ?? 0.7
@@ -568,8 +583,8 @@ function viewAttachment() {
 
                                             <Divider />
                                             <div class="section-header">Mortgages</div>
-                                            <div v-if="mortgages.length > 1 && Math.abs(summary.totalSplitPct - 100) > 0.5" class="financing-warning">
-                                                Split total: {{ summary.totalSplitPct.toFixed(0) }}% (should be 100%)
+                                            <div v-if="financingWarning" class="financing-warning">
+                                                {{ financingWarning }}
                                             </div>
                                             <div class="field-summary" v-if="mortgages.length > 0">
                                                 Total to finance: <strong>{{ formatCurrency(summary.totalMortgageNeeded) }}</strong>

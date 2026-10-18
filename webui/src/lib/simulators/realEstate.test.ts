@@ -243,8 +243,13 @@ describe('normalizeRealEstateParams', () => {
         expect(normalizeRealEstateParams(OWN_USE_DETAILED)).toEqual(OWN_USE_DETAILED)
     })
 
-    it('uses the defaults for an empty case, without mortgages', () => {
-        expect(normalizeRealEstateParams({})).toEqual({ ...defaultRealEstateParams(), mortgages: [] })
+    it('gives a new case, stored without mortgages, the defaults and the default mortgage', () => {
+        // Without it, a new case financed 900,000 with no mortgage and showed a 28% ROI
+        expect(normalizeRealEstateParams({})).toEqual(defaultRealEstateParams())
+    })
+
+    it('keeps a case saved without mortgages empty, so the page warns about it', () => {
+        expect(normalizeRealEstateParams({ ...RENTAL, mortgages: [] }).mortgages).toEqual([])
     })
 
     it('replaces stored nulls with the defaults', () => {
@@ -253,16 +258,20 @@ describe('normalizeRealEstateParams', () => {
         expect(normalizeRealEstateParams(stored).vacancyPct).toBe(3)
     })
 
-    it('falls back to a 100% split when price minus cash equity is not positive', () => {
-        const stored: StoredRealEstateParams = {
+    it('gives a single mortgage the whole amount to finance', () => {
+        // The page hides the split of a single mortgage, so a smaller one could not be fixed
+        const [mortgage] = OWN_USE_DETAILED.mortgages
+        const stored: StoredRealEstateParams = { ...OWN_USE_DETAILED, mortgages: [{ ...mortgage, splitPct: 80 }] }
+        expect(normalizeRealEstateParams(stored).mortgages[0].splitPct).toBe(100)
+        const legacy: StoredRealEstateParams = {
             purchasePrice: 100000,
             cashEquity: 100000,
             mortgages: [{ name: '1st Mortgage', principal: 5000, interestRate: 1.5, termYears: 25, amortize: true }],
         }
-        expect(normalizeRealEstateParams(stored).mortgages[0].splitPct).toBe(100)
+        expect(normalizeRealEstateParams(legacy).mortgages[0].splitPct).toBe(100)
     })
 
-    it('splits a legacy principal over the price minus cash equity', () => {
+    it('keeps the ratio between legacy principals', () => {
         const stored: StoredRealEstateParams = {
             ...LEGACY_CASE,
             mortgages: [
@@ -271,6 +280,32 @@ describe('normalizeRealEstateParams', () => {
             ],
         }
         expect(normalizeRealEstateParams(stored).mortgages.map(m => m.splitPct)).toEqual([75, 25])
+    })
+
+    it('keeps legacy principals when there is additional equity', () => {
+        // Splitting over price minus cash equity made them 65.6% and 21.9%: 43,750 not financed
+        const stored: StoredRealEstateParams = {
+            ...LEGACY_CASE,
+            additionalEquity: [{ name: 'Pillar 2', amount: 50000 }],
+            mortgages: [
+                { name: '1st Mortgage', principal: 262500, interestRate: 1.5, termYears: 25, amortize: true },
+                { name: '2nd Mortgage', principal: 87500, interestRate: 2, termYears: 15, amortize: true },
+            ],
+        }
+        const s = computeRealEstateSnapshot(normalizeRealEstateParams(stored))
+        expect(s.mortgageDetails.map(m => m.principal)).toEqual([262500, 87500])
+        expect(s.financingGap).toBeCloseTo(0, 6)
+    })
+
+    it('splits legacy mortgages without a principal evenly', () => {
+        const stored: StoredRealEstateParams = {
+            ...LEGACY_CASE,
+            mortgages: [
+                { name: '1st Mortgage', interestRate: 1.5, termYears: 25, amortize: false },
+                { name: '2nd Mortgage', interestRate: 2, termYears: 15, amortize: true },
+            ],
+        }
+        expect(normalizeRealEstateParams(stored).mortgages.map(m => m.splitPct)).toEqual([50, 50])
     })
 
     it('copies the lists instead of sharing them', () => {
@@ -361,7 +396,8 @@ describe('computeRealEstateSnapshot — rental worth less than its price', () =>
             grossAnnualReturn: 4,
             capRate: 1.96,
             leveragedCashFlow: -3633.1566100388336,
-            breakevenMonthlyRent: 2802.763050836569,
+            // (12,300 fixed costs + 18,333 mortgage payments) / (12 × (1 − 4% vacancy − 6% management))
+            breakevenMonthlyRent: 2836.4033898184102,
             leveredYield: 2.514558842156905,
             avgLeveredYield: 3.183421694980583,
             totalLeveredYield: 10.014558842156905,
@@ -369,17 +405,58 @@ describe('computeRealEstateSnapshot — rental worth less than its price', () =>
         })
     })
 
+    it('charges vacancy and management on the breakeven rent itself, so it leaves no cash flow', () => {
+        const atBreakeven = computeRealEstateSnapshot({ ...RENTAL, monthlyRent: s.breakevenMonthlyRent ?? NaN })
+        expect(atBreakeven.leveragedCashFlow).toBeCloseTo(0, 6)
+    })
+
+    it('has no breakeven rent when vacancy and management take the whole rent', () => {
+        expect(computeRealEstateSnapshot({ ...RENTAL, vacancyPct: 70, managementPct: 30 }).breakevenMonthlyRent).toBeNull()
+    })
+
     it('computes the cost of owning and the Swiss limits for a rental', () => {
         expectFields(s, {
-            monthlyRentEquivalent: 2087.5,
+            // Interest and the recurring costs without vacancy and management, which only a landlord pays
+            monthlyRentEquivalent: 1837.5,
             monthlyLinearPrincipal: 833.3333333333334,
             totalMonthlyHousingCost: 2802.763050836569,
-            affordabilityRatio: 28.027630508365693,
+            // The rent pays the costs first: only the 3,633 a year it doesn't cover comes out of the income
+            monthlyPaidFromIncome: 302.76305083656945,
+            affordabilityRatio: 3.0276305083656947,
             pricePerSquareMeter: 8000,
             swissFirstMortgage: 533333.3333333334,
             swissSecondMortgage: 66666.66666666663,
             swissMinEquity: 200000,
         })
+    })
+
+    it('takes nothing from the income when the rent covers the costs', () => {
+        expectFields(computeRealEstateSnapshot({ ...RENTAL, monthlyRent: 5000 }), {
+            monthlyPaidFromIncome: 0,
+            affordabilityRatio: 0,
+        })
+    })
+})
+
+describe('computeRealEstateSnapshot — financing gap', () => {
+    const [first, second] = RENTAL.mortgages
+
+    it('is 0 when the mortgages finance the price minus the equity', () => {
+        expect(computeRealEstateSnapshot(RENTAL).financingGap).toBeCloseTo(0, 6)
+    })
+
+    it('is the whole amount to finance when there is no mortgage', () => {
+        expect(computeRealEstateSnapshot({ ...RENTAL, mortgages: [] }).financingGap).toBeCloseTo(600000, 6)
+    })
+
+    it('is what splits under 100% leave unfinanced', () => {
+        const mortgages = [{ ...first, splitPct: 60 }, { ...second, splitPct: 20 }, { ...second, name: '3rd Mortgage', splitPct: 10 }]
+        expect(computeRealEstateSnapshot({ ...RENTAL, mortgages }).financingGap).toBeCloseTo(60000, 6)
+    })
+
+    it('is negative when the splits borrow more than needed', () => {
+        const mortgages = [{ ...first, splitPct: 75 }, { ...second, splitPct: 35 }]
+        expect(computeRealEstateSnapshot({ ...RENTAL, mortgages }).financingGap).toBeCloseTo(-60000, 6)
     })
 })
 
@@ -399,6 +476,9 @@ describe('computeRealEstateSnapshot — own use, detailed costs', () => {
             leveragedCashFlow: -49146.890477965935,
             totalLeveredYield: -10.314654784625967,
             monthlyRentEquivalent: 2166.6666666666665,
+            // Without rent, the whole housing cost comes out of the income
+            totalMonthlyHousingCost: 4095.5742064971614,
+            monthlyPaidFromIncome: 4095.5742064971614,
             affordabilityRatio: 32.764593651977286,
         })
     })
@@ -511,7 +591,8 @@ describe('computeRealEstateSnapshot — legacy case', () => {
             totalMortgageNeeded: 400000,
             leveragedCashFlow: -2596.9436593450955,
             totalLeveredYield: 20.69110809046646,
-            affordabilityRatio: 25.205149645151142,
+            // A rental: the rent covers all but 2,597 of the yearly costs
+            affordabilityRatio: 2.7051496451511414,
         })
     })
 })

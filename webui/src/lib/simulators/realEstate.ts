@@ -53,6 +53,8 @@ export interface RealEstateSnapshot {
     // Financing
     totalEquity: number
     totalMortgageNeeded: number
+    // What the mortgages leave unfinanced (negative when they borrow more than needed)
+    financingGap: number
     totalSplitPct: number
     mortgageDetails: RealEstateMortgageDetail[]
     totalAnnualMortgagePayments: number
@@ -79,7 +81,8 @@ export interface RealEstateSnapshot {
     grossAnnualReturn: number
     capRate: number
     leveragedCashFlow: number
-    breakevenMonthlyRent: number
+    // null when vacancy and management take the whole rent
+    breakevenMonthlyRent: number | null
     leveredYield: number
     avgLeveredYield: number
     totalLeveredYield: number
@@ -88,6 +91,8 @@ export interface RealEstateSnapshot {
     monthlyRentEquivalent: number
     monthlyLinearPrincipal: number
     totalMonthlyHousingCost: number
+    // The part of the housing cost the rent doesn't cover
+    monthlyPaidFromIncome: number
     affordabilityRatio: number
     pricePerSquareMeter: number | null
     // Swiss limits at the minimum down payment
@@ -145,7 +150,8 @@ export function defaultRealEstateParams(): CompleteRealEstateParams {
 }
 
 // Fills in what a stored case lacks and converts the legacy fields. Every screen that reads
-// a stored case uses it, so they all see the same case. A case without mortgages keeps none.
+// a stored case uses it, so they all see the same case. A new case is stored without mortgages
+// and gets the default one; a case saved with none keeps none, and the page warns.
 export function normalizeRealEstateParams(stored: StoredRealEstateParams): CompleteRealEstateParams {
     const d = defaultRealEstateParams()
     return {
@@ -169,24 +175,33 @@ export function normalizeRealEstateParams(stored: StoredRealEstateParams): Compl
         mortgageDeedCost: stored.mortgageDeedCost ?? d.mortgageDeedCost,
         cashEquity: stored.cashEquity ?? d.cashEquity,
         additionalEquity: (stored.additionalEquity ?? []).map(e => ({ ...e })),
-        mortgages: (stored.mortgages ?? []).map(m => ({
-            name: m.name,
-            splitPct: m.splitPct ?? legacySplitPct(stored, m.principal),
-            interestRate: m.interestRate,
-            // The type requires it, but a malformed case may lack it: 0, like a cleared Term field
-            termYears: m.termYears ?? 0,
-            amortize: m.amortize,
-        })),
+        mortgages: stored.mortgages ? normalizeMortgages(stored.mortgages) : d.mortgages,
         grossAnnualIncome: stored.grossAnnualIncome
             ?? (stored.grossMonthlyIncome ? stored.grossMonthlyIncome * 12 : d.grossAnnualIncome),
         housingPriceIncreasePct: stored.housingPriceIncreasePct ?? d.housingPriceIncreasePct,
     }
 }
 
-// A legacy mortgage stored its principal: its split is that share of price minus cash equity
-function legacySplitPct(stored: StoredRealEstateParams, principal: number | undefined): number {
-    const financed = (stored.purchasePrice ?? 0) - (stored.cashEquity ?? 0)
-    return principal && financed > 0 ? (principal / financed) * 100 : 100
+type StoredMortgage = NonNullable<StoredRealEstateParams['mortgages']>[number]
+
+function normalizeMortgages(stored: StoredMortgage[]): RealEstateMortgage[] {
+    const legacy = stored.filter(m => m.splitPct == null)
+    return stored.map(m => ({
+        name: m.name,
+        // The page hides the split of a single mortgage, so it always finances everything
+        splitPct: stored.length === 1 ? 100 : m.splitPct ?? legacySplitPct(legacy, m.principal),
+        interestRate: m.interestRate,
+        // The type requires it, but a malformed case may lack it: 0, like a cleared Term field
+        termYears: m.termYears ?? 0,
+        amortize: m.amortize,
+    }))
+}
+
+// A legacy mortgage stored its principal: the legacy mortgages keep the ratio between their
+// principals and add up to 100%, so they finance the price minus all the equity
+function legacySplitPct(legacy: StoredMortgage[], principal: number | undefined): number {
+    const total = legacy.reduce((sum, m) => sum + (m.principal ?? 0), 0)
+    return total > 0 ? ((principal ?? 0) / total) * 100 : 100 / legacy.length
 }
 
 // ── Derived intermediates from params ────────────────────────────────
@@ -370,9 +385,13 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
     const annualRent = deriveAnnualRent(params)
     const noi = annualRent - costs.total
     const leveragedCashFlow = noi - totalAnnualMortgagePayments
+    // Vacancy and management take this share of any rent charged; a home the owner lives in has neither
+    const rentShare = params.isRental === false ? 0 : costs.rentShare
     const appreciation = deriveAnnualAppreciation(params)
     const year1 = computeAmortizationSchedule(params)[0]
     const totalMonthlyHousingCost = totalMonthlyMortgagePayments + costs.total / 12
+    // What the rent doesn't cover comes out of the owner's income; without rent, that is the whole housing cost
+    const monthlyPaidFromIncome = Math.max(0, -leveragedCashFlow) / 12
     const monthlyIncome = (params.grossAnnualIncome ?? 0) / 12
     // Banks lend against the lower of purchase price and market value
     const lendingValue = Math.min(price, marketValue)
@@ -384,6 +403,7 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
     return {
         totalEquity,
         totalMortgageNeeded,
+        financingGap: totalMortgageNeeded - mortgageDetails.reduce((sum, m) => sum + m.principal, 0),
         totalSplitPct: mortgages.reduce((sum, m) => sum + (m.splitPct ?? 0), 0),
         mortgageDetails,
         totalAnnualMortgagePayments,
@@ -408,16 +428,22 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
         grossAnnualReturn: pctOfMarketValue(annualRent),
         capRate: pctOfMarketValue(noi),
         leveragedCashFlow,
-        breakevenMonthlyRent: (costs.total + totalAnnualMortgagePayments) / 12,
+        // The rent that leaves no cash flow. Vacancy and management are a share of that rent too,
+        // so there is none when they take all of it.
+        breakevenMonthlyRent: rentShare < 1
+            ? (costs.fixed + totalAnnualMortgagePayments) / (12 * (1 - rentShare))
+            : null,
         leveredYield: yearReturnPct(noi, year1, 0, totalEquity),
         avgLeveredYield: pctOfEquity(leveragedCashFlow + linearPrincipal),
         totalLeveredYield: yearReturnPct(noi, year1, appreciation, totalEquity),
         avgTotalLeveredYield: pctOfEquity(leveragedCashFlow + linearPrincipal + appreciation),
-        // Interest plus recurring costs: what owning costs before any equity is built
-        monthlyRentEquivalent: (annualInterestOnly + costs.total) / 12,
+        // Interest plus the recurring costs of living there (no vacancy or management): what
+        // owning costs before any equity is built
+        monthlyRentEquivalent: (annualInterestOnly + costs.fixed) / 12,
         monthlyLinearPrincipal: linearPrincipal / 12,
         totalMonthlyHousingCost,
-        affordabilityRatio: monthlyIncome > 0 ? (totalMonthlyHousingCost / monthlyIncome) * 100 : 0,
+        monthlyPaidFromIncome,
+        affordabilityRatio: monthlyIncome > 0 ? (monthlyPaidFromIncome / monthlyIncome) * 100 : 0,
         pricePerSquareMeter: (params.squareMeters ?? 0) > 0 ? price / params.squareMeters : null,
         swissFirstMortgage,
         swissSecondMortgage: Math.max(0, price * swiss.maxLtvPct / 100 - swissFirstMortgage),

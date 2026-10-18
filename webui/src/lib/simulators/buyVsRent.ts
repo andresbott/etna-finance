@@ -19,6 +19,8 @@ export interface BuyVsRentProjection {
 export interface BuyVsRentSummary {
     totalEquity: number
     totalMortgageNeeded: number
+    // What the mortgages leave unfinanced (negative when they borrow more than needed)
+    financingGap: number
     totalSplitPct: number
     mortgages: Array<{ principal: number; monthlyPayment: number }>
     incidentalCost: number
@@ -54,6 +56,7 @@ export function computeBuyVsRentSummary(params: BuyVsRentSimulatorParams): BuyVs
     return {
         totalEquity,
         totalMortgageNeeded,
+        financingGap: totalMortgageNeeded - mortgages.reduce((sum, m) => sum + m.principal, 0),
         totalSplitPct: mortgageInputs.reduce((sum, m) => sum + (m.splitPct ?? 0), 0),
         mortgages,
         incidentalCost: costs.incidental,

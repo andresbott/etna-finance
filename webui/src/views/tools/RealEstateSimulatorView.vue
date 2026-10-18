@@ -114,6 +114,16 @@ function updatePrincipal(index: number, value: number) {
 // ── Derived values (all computed in lib/simulators/realEstate.ts) ───
 const snapshot = computed(() => computeRealEstateSnapshot(getCurrentParams()))
 
+// Warns when the mortgages don't finance exactly the price minus the equity; a gap under 1 is rounding
+const financingWarning = computed(() => {
+    const { financingGap, totalSplitPct } = snapshot.value
+    if (Math.abs(financingGap) < 1) return ''
+    if (mortgages.value.length === 0) return `No mortgage covers the ${formatCurrency(financingGap)} to finance`
+    const gap = formatCurrency(Math.abs(financingGap))
+    return `Split total: ${totalSplitPct.toFixed(0)}% (should be 100%) — `
+        + (financingGap > 0 ? `${gap} is not financed` : `${gap} more is borrowed than needed`)
+})
+
 function interestRatioColor(ratio: number): string {
     if (ratio <= 20) return 'var(--c-green-500)'
     if (ratio <= 40) return 'var(--c-orange-500)'
@@ -138,6 +148,10 @@ const swissReferenceHelp = computed(() => {
 })
 
 // ── Affordability and LTV display ───────────────────────────────────
+const affordabilityHelp = '<p>The share of your gross income that goes into the property each month: mortgage payments plus recurring costs, minus the rent if you rent it out.</p>'
+    + '<p>For a home you live in, it should not be more than <strong>33%</strong>.</p>'
+    + '<p>For a rental property, the rent pays the costs first, and only what it doesn\'t cover comes out of your income. Banks check a rental differently: the rent alone must cover the costs, with the interest computed at about 5%.</p>'
+
 function affordabilityColor(ratio: number): string {
     if (ratio < 25) return 'var(--c-green-500)'
     if (ratio <= 33) return 'var(--c-orange-500)'
@@ -433,6 +447,11 @@ function formatCurrencyShort(value: number): string {
 function formatPct(value: number): string {
     return value.toFixed(2) + '%'
 }
+
+// There is no breakeven rent when vacancy and management take the whole rent
+function formatBreakevenRent(value: number | null): string {
+    return value === null ? '—' : formatCurrency(value) + ' / mo'
+}
 </script>
 
 <template>
@@ -581,8 +600,8 @@ function formatPct(value: number): string {
 
                                             <Divider />
                                             <div class="section-header">Mortgages</div>
-                                            <div v-if="mortgages.length > 1 && Math.abs(snapshot.totalSplitPct - 100) > 0.5" class="financing-warning">
-                                                Split total: {{ snapshot.totalSplitPct.toFixed(0) }}% (should be 100%)
+                                            <div v-if="financingWarning" class="financing-warning">
+                                                {{ financingWarning }}
                                             </div>
                                             <div class="field-summary" v-if="mortgages.length > 0">
                                                 Total to finance: <strong>{{ formatCurrency(snapshot.totalMortgageNeeded) }}</strong>
@@ -763,7 +782,7 @@ function formatPct(value: number): string {
                                                 <span class="result-label flex align-items-center gap-2">
                                                     Affordability Ratio
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Affordability Ratio', '<p>All monthly costs for your property should not be more than <strong>33%</strong> of your gross income.</p>')" />
+                                                       @click="openHelp('Affordability Ratio', affordabilityHelp)" />
                                                     <ProgressBar :value="Math.min(snapshot.affordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.affordabilityRatio) } } }" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.affordabilityRatio) }}</span>
@@ -789,7 +808,7 @@ function formatPct(value: number): string {
                                             <div class="result-row">
                                                 <span class="result-label">Rent Equivalent
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Rent Equivalent', '<p>The monthly <strong>dead money</strong> — real lost money that does not build any equity.</p><p><strong>Includes:</strong> mortgage interest (all tranches) + recurring costs (maintenance, incidentals, etc.).</p><p><strong>Note:</strong> Uses a simplified linear interest calculation, since actual amortization schedules are front-loaded with interest.</p>')" />
+                                                       @click="openHelp('Rent Equivalent', '<p>The monthly <strong>dead money</strong> — real lost money that does not build any equity.</p><p><strong>Includes:</strong> mortgage interest (all tranches) + recurring costs (maintenance, incidentals, etc.). Vacancy and management are left out: only a landlord pays them.</p><p><strong>Note:</strong> Uses a simplified linear interest calculation, since actual amortization schedules are front-loaded with interest.</p>')" />
                                                 </span>
                                                 <span class="result-value">{{ formatCurrency(snapshot.monthlyRentEquivalent) }} / mo</span>
                                             </div>
@@ -815,9 +834,9 @@ function formatPct(value: number): string {
                                             <div class="result-row">
                                                 <span class="result-label">Breakeven Rent
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Breakeven Rent', '<p>The minimum monthly rent needed to cover all costs (recurring costs + mortgage payments) and achieve a net cash flow of zero.</p>')" />
+                                                       @click="openHelp('Breakeven Rent', '<p>The minimum monthly rent needed to cover all costs (recurring costs + mortgage payments) and achieve a net cash flow of zero.</p><p>Vacancy and management are a share of the rent, so they are counted on the breakeven rent itself.</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatCurrency(snapshot.breakevenMonthlyRent) }} / mo</span>
+                                                <span class="result-value">{{ formatBreakevenRent(snapshot.breakevenMonthlyRent) }}</span>
                                             </div>
                                             <h4>Investment Returns</h4>
                                             <div class="result-row">
@@ -854,11 +873,23 @@ function formatPct(value: number): string {
                                                     <span class="cost-table-value">{{ formatCurrency(snapshot.totalRecurringCosts / 12) }}</span>
                                                     <span class="cost-table-value">{{ formatCurrency(snapshot.totalRecurringCosts) }}</span>
                                                 </div>
-                                                <div class="cost-table-row font-bold">
+                                                <div class="cost-table-row" :class="{ 'font-bold': !isRental }">
                                                     <span class="cost-table-label">Total</span>
                                                     <span class="cost-table-value">{{ formatCurrency(snapshot.totalMonthlyHousingCost) }}</span>
                                                     <span class="cost-table-value">{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }}</span>
                                                 </div>
+                                                <template v-if="isRental">
+                                                    <div class="cost-table-row">
+                                                        <span class="cost-table-label">Rent Income</span>
+                                                        <span class="cost-table-value">−{{ formatCurrency(snapshot.annualRent / 12) }}</span>
+                                                        <span class="cost-table-value">−{{ formatCurrency(snapshot.annualRent) }}</span>
+                                                    </div>
+                                                    <div class="cost-table-row font-bold">
+                                                        <span class="cost-table-label">Paid From Your Income</span>
+                                                        <span class="cost-table-value">{{ formatCurrency(snapshot.monthlyPaidFromIncome) }}</span>
+                                                        <span class="cost-table-value">{{ formatCurrency(snapshot.monthlyPaidFromIncome * 12) }}</span>
+                                                    </div>
+                                                </template>
                                             </div>
                                         </div>
 
@@ -867,7 +898,7 @@ function formatPct(value: number): string {
                                                 <span class="result-label flex align-items-center gap-2">
                                                     Affordability Ratio
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Affordability Ratio', '<p>All monthly costs for your property should not be more than <strong>33%</strong> of your gross income.</p>')" />
+                                                       @click="openHelp('Affordability Ratio', affordabilityHelp)" />
                                                     <ProgressBar :value="Math.min(snapshot.affordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.affordabilityRatio) } } }" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.affordabilityRatio) }}</span>
@@ -1154,13 +1185,13 @@ function formatPct(value: number): string {
             <h2>Overview</h2>
             <table class="print-table">
                 <tbody>
-                <tr><td>Affordability Ratio</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost as % of gross income — should be below 33%</td></tr>
+                <tr><td>Affordability Ratio</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost the rent doesn't cover, as % of gross income — should be below 33% for a home you live in</td></tr>
                 <tr><td>Loan-to-Value (LTV)</td><td>{{ formatPct(snapshot.loanToValuePct) }}</td><td class="print-note">Mortgage as % of the lending value (lower of purchase price and market value) — typically {{ swissRules.maxLtvPct }}% maximum ({{ propertyUseLabel }})</td></tr>
                 <tr><td>Total Invested (Equity + Costs)</td><td>{{ formatCurrency(snapshot.totalInvested) }}</td><td class="print-note">Total cash outlay at closing</td></tr>
                 <tr><td>Total Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }} / yr</td><td class="print-note">Mortgage payments + recurring costs</td></tr>
                 <tr><td>Price / m²</td><td>{{ snapshot.pricePerSquareMeter === null ? '—' : formatCurrency(snapshot.pricePerSquareMeter) }}</td><td class="print-note">Useful for comparing with local market averages</td></tr>
                 <tr><td>Simplified Taxable Income</td><td>{{ formatCurrency(snapshot.simplifiedTaxableIncome) }} / yr</td><td class="print-note">Rough estimate — 20% of gross rent after deductions</td></tr>
-                <tr><td>Breakeven Rent</td><td>{{ formatCurrency(snapshot.breakevenMonthlyRent) }} / mo</td><td class="print-note">Minimum rent to cover all costs with zero cash flow</td></tr>
+                <tr><td>Breakeven Rent</td><td>{{ formatBreakevenRent(snapshot.breakevenMonthlyRent) }}</td><td class="print-note">Minimum rent to cover all costs with zero cash flow</td></tr>
                 <tr><td>Monthly Cash Flow</td><td>{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo</td><td class="print-note">Net income after all expenses and mortgage payments</td></tr>
                 <tr class="print-total"><td>Total Levered Yield (ROI)</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">Year-1 return on equity: cash flow + equity buildup + appreciation</td></tr>
                 </tbody>
@@ -1268,7 +1299,8 @@ function formatPct(value: number): string {
                 <tbody>
                 <tr><td>Monthly Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost) }} / mo</td><td class="print-note">Mortgage payments + recurring costs</td></tr>
                 <tr><td>Annual Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }} / yr</td><td class="print-note"></td></tr>
-                <tr><td>Affordability Ratio</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost as % of gross income — should be below 33%</td></tr>
+                <tr v-if="isRental"><td>Paid From Your Income</td><td>{{ formatCurrency(snapshot.monthlyPaidFromIncome) }} / mo</td><td class="print-note">Housing cost minus the rent income</td></tr>
+                <tr><td>Affordability Ratio</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost the rent doesn't cover, as % of gross income — should be below 33% for a home you live in</td></tr>
                 <tr><td>Loan-to-Value (LTV)</td><td>{{ formatPct(snapshot.loanToValuePct) }}</td><td class="print-note">Mortgage as % of the lending value (lower of purchase price and market value) — typically {{ swissRules.maxLtvPct }}% maximum allowed ({{ propertyUseLabel }})</td></tr>
                 </tbody>
             </table>
@@ -1297,7 +1329,7 @@ function formatPct(value: number): string {
                 <tr><td>Gross Annual Return</td><td>{{ formatPct(snapshot.grossAnnualReturn) }}</td><td class="print-note">Annual Rent / Market Value — before any expenses</td></tr>
                 <tr><td>Net Operating Income (NOI)</td><td>{{ formatCurrency(snapshot.noi) }} / yr</td><td class="print-note">Rent − Recurring Costs — before mortgage payments</td></tr>
                 <tr><td>Cap Rate</td><td>{{ formatPct(snapshot.capRate) }}</td><td class="print-note">NOI / Market Value — the property's return regardless of how it's financed</td></tr>
-                <tr><td>Breakeven Rent</td><td>{{ formatCurrency(snapshot.breakevenMonthlyRent) }} / mo</td><td class="print-note">Minimum rent to cover all costs and achieve zero cash flow</td></tr>
+                <tr><td>Breakeven Rent</td><td>{{ formatBreakevenRent(snapshot.breakevenMonthlyRent) }}</td><td class="print-note">Minimum rent to cover all costs and achieve zero cash flow</td></tr>
                 <tr><td>Simplified Taxable Income (20%)</td><td>{{ formatCurrency(snapshot.simplifiedTaxableIncome) }} / yr</td><td class="print-note">Rough estimate — 20% of gross rent after deductions</td></tr>
                 </tbody>
             </table>

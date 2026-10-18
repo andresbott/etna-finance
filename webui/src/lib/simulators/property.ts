@@ -123,6 +123,10 @@ export interface RecurringCosts {
     vacancy: number
     management: number
     total: number
+    // The part of the total that doesn't depend on the rent
+    fixed: number
+    // The share of the rent the rest of the total takes: vacancy and management, in detailed mode
+    rentShare: number
 }
 
 // Simple mode counts an incidental reserve on the price plus other costs. Detailed mode counts
@@ -132,9 +136,11 @@ export function calcRecurringCosts(costs: RecurringCostInputs, bases: RecurringC
     const maintenance = bases.maintenanceBase * (costs.maintenancePct ?? 0) / 100
     const vacancy = bases.annualRent * (costs.vacancyPct ?? 0) / 100
     const management = bases.annualRent * (costs.managementPct ?? 0) / 100
-    const total = (costs.useSimpleCosts ?? true)
-        ? incidental + (costs.otherCosts ?? 0)
-        : (costs.propertyTax ?? 0) + (costs.insurance ?? 0) + maintenance
-            + (costs.renovationFund ?? 0) + vacancy + management
-    return { incidental, maintenance, vacancy, management, total }
+    if (costs.useSimpleCosts ?? true) {
+        const fixed = incidental + (costs.otherCosts ?? 0)
+        return { incidental, maintenance, vacancy, management, total: fixed, fixed, rentShare: 0 }
+    }
+    const fixed = (costs.propertyTax ?? 0) + (costs.insurance ?? 0) + maintenance + (costs.renovationFund ?? 0)
+    const rentShare = ((costs.vacancyPct ?? 0) + (costs.managementPct ?? 0)) / 100
+    return { incidental, maintenance, vacancy, management, total: fixed + vacancy + management, fixed, rentShare }
 }

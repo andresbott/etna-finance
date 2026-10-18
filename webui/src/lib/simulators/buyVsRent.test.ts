@@ -57,6 +57,14 @@ describe('computeBuyVsRentSummary', () => {
         expect(s.totalMortgageNeeded).toBe(720000)
         expect(s.totalSplitPct).toBe(100)
         expect(s.mortgages.map(m => m.principal)).toEqual([475200, 244800])
+        expect(s.financingGap).toBeCloseTo(0, 6)
+    })
+
+    it('reports what the mortgages leave unfinanced', () => {
+        const [first, second] = BUY.mortgages
+        const underSplit = { ...BUY, mortgages: [first, { ...second, splitPct: 24 }] }
+        expect(computeBuyVsRentSummary(underSplit).financingGap).toBeCloseTo(72000, 6)
+        expect(computeBuyVsRentSummary({ ...BUY, mortgages: [] }).financingGap).toBeCloseTo(720000, 6)
     })
 
     it('takes maintenance on the price, and vacancy and management on the rent paid today', () => {
