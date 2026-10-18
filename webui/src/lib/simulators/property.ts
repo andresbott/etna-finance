@@ -1,5 +1,5 @@
 // Math shared by the real-estate and buy-vs-rent simulators: mortgage payments, equity,
-// principals and the yearly costs of owning. A page field is null while the user clears it,
+// principals, how the amount financed splits across mortgages and the yearly costs of owning. A page field is null while the user clears it,
 // so missing amounts count as 0 here.
 
 export function calcMonthlyPayment(
@@ -49,6 +49,49 @@ export function calcMortgageNeeded(purchasePrice: number | null | undefined, tot
 
 export function calcMortgagePrincipal(mortgageNeeded: number, splitPct: number | null | undefined): number {
     return mortgageNeeded * (splitPct ?? 0) / 100
+}
+
+// Whole percents in proportion to the weights (even when they are all 0), adding up to 100: each
+// share is rounded down and the points left go to the largest remainders (on a tie, to the later
+// mortgage)
+function toWholePercents(weights: readonly number[]): number[] {
+    const total = weights.reduce((sum, w) => sum + w, 0)
+    const exact = weights.map(w => total > 0 ? w / total * 100 : 100 / weights.length)
+    const result = exact.map(pct => Math.floor(pct))
+    let left = 100 - result.reduce((sum, pct) => sum + pct, 0)
+    const byRemainder = exact.map((_, i) => i)
+        .sort((a, b) => (exact[b] - result[b]) - (exact[a] - result[a]) || b - a)
+    for (const i of byRemainder) {
+        if (left <= 0) break
+        result[i]++
+        left--
+    }
+    return result
+}
+
+// Splits after adding a mortgage at the end: the new one gets an even share, taken from the others
+// in proportion to their splits, so removing it again restores them
+export function splitsAfterAdd(splits: readonly number[]): number[] {
+    const total = splits.reduce((sum, pct) => sum + pct, 0)
+    const weights = total > 0 ? splits.map(pct => pct / total * splits.length) : splits.map(() => 1)
+    return toWholePercents([...weights, 1])
+}
+
+// Splits after removing the mortgage at index: the others grow back to 100%, keeping their proportions
+export function splitsAfterRemove(splits: readonly number[], index: number): number[] {
+    return toWholePercents(splits.filter((_, i) => i !== index))
+}
+
+// Splits after setting the one at index to value (kept within 0–100%): with two mortgages, the
+// other one takes the rest
+export function splitsAfterChange(splits: readonly number[], index: number, value: number): number[] {
+    const pct = Math.min(100, Math.max(0, value))
+    const result = [...splits]
+    result[index] = pct
+    if (result.length === 2) {
+        result[1 - index] = 100 - pct
+    }
+    return result
 }
 
 export interface RecurringCostInputs {

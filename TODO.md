@@ -39,11 +39,17 @@ and `todo list --json` cover the common actions — run `todo --help`.
 
 ## Fin calculator
 
+### NEW
+
+- [ ] New buy VS rent analysis
+  i want to refactor the buy vs rent analysis in a way that we compare the money we put in into both
+
 ### Bugs
 
-- [ ] **Buy vs Rent never saves** — The auto-save PUT (`handleAutoSave` in `BuyVsRentSimulatorView.vue`) omits `name`, so the backend answers 400 "name cannot be empty" and no edit persists. Every page load also logs two console errors.
-- [ ] **Splits stay unbalanced after removing a mortgage** — `removeMortgage` (both simulator views) rebalances the splits only when one mortgage is left. Adding then removing a 3rd mortgage leaves 33% / 33%, and the page warns "Split total: 66%".
+- [x] **Buy vs Rent never saves** — The auto-save PUT (`handleAutoSave` in `BuyVsRentSimulatorView.vue`) omits `name`, so the backend answers 400 "name cannot be empty" and no edit persists. Every page load also logs two console errors.
+- [x] **Splits stay unbalanced after removing a mortgage** — `removeMortgage` (both simulator views) rebalances the splits only when one mortgage is left. Adding then removing a 3rd mortgage leaves 33% / 33%, and the page warns "Split total: 66%". Fixed: the split rules moved to `splitsAfterAdd` / `splitsAfterRemove` / `splitsAfterChange` in `property.ts`. Removing scales the others back to 100% in proportion; adding takes the new share from the others in proportion, so add then remove restores the splits. The last mortgage can no longer be removed.
 - [ ] **Cleared Term on an amortizing mortgage gives negative interest** — With the Term field cleared, the interest/principal ratio shows −100% and the total interest goes negative: `calcMonthlyPayment` returns 0, so `calcTotalInterest` returns 0 − principal.
+- [ ] exiting simulation with unstaged changes should warn
 
 ### Comparison chart
 

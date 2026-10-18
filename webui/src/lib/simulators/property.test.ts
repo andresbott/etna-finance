@@ -6,6 +6,9 @@ import {
     calcRecurringCosts,
     calcTotalEquity,
     calcTotalInterest,
+    splitsAfterAdd,
+    splitsAfterChange,
+    splitsAfterRemove,
 } from './property'
 
 describe('calcMonthlyPayment', () => {
@@ -57,6 +60,65 @@ describe('equity and principals', () => {
     it('gives each mortgage its split of the amount financed', () => {
         expect(calcMortgagePrincipal(600000, 25)).toBe(150000)
         expect(calcMortgagePrincipal(600000, null)).toBe(0)
+    })
+})
+
+describe('splitsAfterAdd', () => {
+    it('gives the new mortgage an even share', () => {
+        expect(splitsAfterAdd([100])).toEqual([50, 50])
+        expect(splitsAfterAdd([50, 50])).toEqual([33, 33, 34])
+    })
+
+    it('takes the new share from the others in proportion', () => {
+        expect(splitsAfterAdd([66, 34])).toEqual([44, 23, 33])
+    })
+
+    it('restores the previous splits when the new mortgage is removed again', () => {
+        expect(splitsAfterRemove(splitsAfterAdd([66, 34]), 2)).toEqual([66, 34])
+    })
+
+    it('splits evenly when the existing splits are all 0', () => {
+        expect(splitsAfterAdd([0, 0])).toEqual([33, 33, 34])
+    })
+})
+
+describe('splitsAfterRemove', () => {
+    it('scales the remaining splits back up to 100%', () => {
+        expect(splitsAfterRemove([33, 33, 34], 2)).toEqual([50, 50])
+    })
+
+    it('keeps the remaining splits in proportion', () => {
+        expect(splitsAfterRemove([60, 30, 10], 2)).toEqual([67, 33])
+    })
+
+    it('rounds to whole percents that add up to 100', () => {
+        expect(splitsAfterRemove([20, 20, 20, 40], 3)).toEqual([33, 33, 34])
+    })
+
+    it('never makes a split negative', () => {
+        // Typing a principal can leave fractional splits
+        expect(splitsAfterRemove([33.6, 33.65, 32.55, 0.2, 0], 4)).toEqual([34, 34, 32, 0])
+    })
+
+    it('splits evenly when the remaining splits are all 0', () => {
+        expect(splitsAfterRemove([0, 0, 100], 2)).toEqual([50, 50])
+    })
+})
+
+describe('splitsAfterChange', () => {
+    it('gives the other mortgage the rest when there are two', () => {
+        expect(splitsAfterChange([66, 34], 0, 80)).toEqual([80, 20])
+        expect(splitsAfterChange([66, 34], 1, 40)).toEqual([60, 40])
+    })
+
+    it('leaves the other splits alone when there are three or more', () => {
+        expect(splitsAfterChange([33, 33, 34], 0, 50)).toEqual([50, 33, 34])
+    })
+
+    it('keeps splits between 0% and 100%', () => {
+        // A principal typed above the amount financed asks for more than 100%
+        expect(splitsAfterChange([66, 34], 0, 150)).toEqual([100, 0])
+        expect(splitsAfterChange([66, 34], 0, -20)).toEqual([0, 100])
     })
 })
 

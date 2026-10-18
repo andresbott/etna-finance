@@ -28,6 +28,7 @@ import {
     normalizeRealEstateParams,
     swissMortgageRules,
 } from '@/lib/simulators/realEstate'
+import { splitsAfterAdd, splitsAfterChange, splitsAfterRemove } from '@/lib/simulators/property'
 import FileInput from '@/components/common/FileInput.vue'
 import { useToast } from 'primevue/usetoast'
 
@@ -74,14 +75,20 @@ function removeEquitySource(index: number) {
     additionalEquity.value.splice(index, 1)
 }
 
+function currentSplits(): number[] {
+    return mortgages.value.map(m => m.splitPct)
+}
+
+function applySplits(splits: number[]) {
+    mortgages.value.forEach((m, i) => { m.splitPct = splits[i] })
+}
+
 function addMortgage() {
-    // Split evenly across all mortgages
-    const count = mortgages.value.length + 1
-    const evenPct = Math.round(100 / count)
-    mortgages.value.forEach(m => { m.splitPct = evenPct })
+    const splits = splitsAfterAdd(currentSplits())
+    applySplits(splits)
     mortgages.value.push({
-        name: `Mortgage ${count}`,
-        splitPct: 100 - evenPct * (count - 1),
+        name: `Mortgage ${splits.length}`,
+        splitPct: splits[splits.length - 1],
         interestRate: 1.5,
         termYears: 25,
         amortize: true
@@ -89,25 +96,19 @@ function addMortgage() {
 }
 
 function removeMortgage(index: number) {
+    const splits = splitsAfterRemove(currentSplits(), index)
     mortgages.value.splice(index, 1)
-    if (mortgages.value.length === 1) {
-        mortgages.value[0].splitPct = 100
-    }
+    applySplits(splits)
 }
 
 function updateSplitPct(index: number, value: number) {
-    mortgages.value[index].splitPct = value
-    if (mortgages.value.length === 2) {
-        const other = index === 0 ? 1 : 0
-        mortgages.value[other].splitPct = Math.max(0, 100 - value)
-    }
+    applySplits(splitsAfterChange(currentSplits(), index, value))
 }
 
 function updatePrincipal(index: number, value: number) {
     const needed = snapshot.value.totalMortgageNeeded
     if (needed <= 0) return
-    const pct = Math.min(100, Math.max(0, (value / needed) * 100))
-    updateSplitPct(index, pct)
+    updateSplitPct(index, (value / needed) * 100)
 }
 
 // ── Derived values (all computed in lib/simulators/realEstate.ts) ───
@@ -589,7 +590,7 @@ function formatPct(value: number): string {
                                             <div v-for="(m, idx) in mortgages" :key="'m-' + idx" class="mortgage-block">
                                                 <div class="flex justify-content-between align-items-center mb-2">
                                                     <InputText v-model="m.name" class="mortgage-name" />
-                                                    <Button icon="ti ti-trash" severity="danger" text size="small" @click="removeMortgage(idx)" />
+                                                    <Button v-if="mortgages.length > 1" icon="ti ti-trash" severity="danger" text size="small" @click="removeMortgage(idx)" />
                                                 </div>
                                                 <div class="field" v-if="mortgages.length > 1">
                                                     <label>Principal</label>
