@@ -48,7 +48,7 @@ and `todo list --json` cover the common actions — run `todo --help`.
 
 - [x] **Buy vs Rent never saves** — The auto-save PUT (`handleAutoSave` in `BuyVsRentSimulatorView.vue`) omits `name`, so the backend answers 400 "name cannot be empty" and no edit persists. Every page load also logs two console errors.
 - [x] **Splits stay unbalanced after removing a mortgage** — `removeMortgage` (both simulator views) rebalances the splits only when one mortgage is left. Adding then removing a 3rd mortgage leaves 33% / 33%, and the page warns "Split total: 66%". Fixed: the split rules moved to `splitsAfterAdd` / `splitsAfterRemove` / `splitsAfterChange` in `property.ts`. Removing scales the others back to 100% in proportion; adding takes the new share from the others in proportion, so add then remove restores the splits. The last mortgage can no longer be removed.
-- [ ] **Cleared Term on an amortizing mortgage gives negative interest** — With the Term field cleared, the interest/principal ratio shows −100% and the total interest goes negative: `calcMonthlyPayment` returns 0, so `calcTotalInterest` returns 0 − principal.
+- [x] **Cleared Term on an amortizing mortgage gives negative interest** — With the Term field cleared, the interest/principal ratio shows −100% and the total interest goes negative: `calcMonthlyPayment` returns 0, so `calcTotalInterest` returns 0 − principal. Fixed: `calcTotalInterest` never goes below 0, so a cleared Term shows 0 interest and 0%. This also stops a 0% rate from showing −0.0% through rounding.
 - [ ] exiting simulation with unstaged changes should warn
 
 ### Comparison chart
@@ -71,7 +71,7 @@ and `todo list --json` cover the common actions — run `todo --help`.
 - [ ] **Owner-occupier and investor views mixed** — In detailed mode, vacancy and management fees (rental-only) count as the owner's dead money in Rent Equivalent (218/mo for Basel) and as housing cost in Affordability, while rent income is ignored in Affordability. Consider an owner-occupied / rental toggle that selects the relevant metrics.
 - [ ] **Breakeven rent formula in detailed mode** — Vacancy and management are taken as % of the current rent instead of the breakeven rent. Correct: `(fixed costs + mortgage payments) / (12 × (1 − vacancy% − management%))`.
 - [ ] **Buy vs Rent charges landlord fees to the buyer** — In detailed-costs mode, vacancy and management are taken as % of the rent the buyer pays today (`computeBuyVsRentSummary`), but someone who buys to live in the home pays neither. Drop them from Buy vs Rent, or pass 0 as their base.
-- [ ] **Interest-only payment ignores a cleared term** — `calcMonthlyPayment` (`property.ts`) returns 0 when `termYears <= 0`, even for an interest-only mortgage, where the term doesn't matter. With the Term field cleared, "Mortgage payments" and the cash flow show no interest, while the schedule-based ROI subtracts it. Check the term only when amortizing.
+- [x] **Interest-only payment ignores a cleared term** — `calcMonthlyPayment` (`property.ts`) returns 0 when `termYears <= 0`, even for an interest-only mortgage, where the term doesn't matter. With the Term field cleared, "Mortgage payments" and the cash flow show no interest, while the schedule-based ROI subtracts it. Check the term only when amortizing. Fixed: the term is now checked only for amortizing mortgages. This also fixes Buy vs Rent, whose payments and projection left out the interest in the same case.
 
 ### Modeling assumptions
 

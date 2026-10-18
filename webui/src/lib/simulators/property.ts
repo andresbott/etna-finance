@@ -8,10 +8,12 @@ export function calcMonthlyPayment(
     termYears: number,
     amortize: boolean
 ): number {
-    if (principal <= 0 || annualRate < 0 || termYears <= 0) return 0
+    if (principal <= 0 || annualRate < 0) return 0
     if (!amortize) {
+        // Interest only: nothing is paid back, so the term doesn't matter
         return principal * (annualRate / 100) / 12
     }
+    if (termYears <= 0) return 0
     const monthlyRate = annualRate / 100 / 12
     if (monthlyRate === 0) {
         return principal / (termYears * 12)
@@ -29,7 +31,9 @@ export function calcTotalInterest(
 ): number {
     const monthly = calcMonthlyPayment(principal, annualRate, termYears, amortize)
     if (amortize) {
-        return monthly * termYears * 12 - principal
+        // Never below 0: without a term there are no payments, and at a 0% rate rounding
+        // can leave the payments a hair under the principal
+        return Math.max(0, monthly * termYears * 12 - principal)
     }
     // Interest-only: return annual interest (term is irrelevant)
     return monthly * 12

@@ -467,6 +467,29 @@ describe('computeRealEstateSnapshot — stored mortgage without a term', () => {
         expectAllFinite(s)
         expect(computeRealEstateAnnualYield(params, 1)[0]).toBe(s.totalLeveredYield)
     })
+
+    it('shows no interest instead of minus the principal', () => {
+        // Was −900,000 and an Interest / Principal ratio of −100%
+        const [md] = computeRealEstateSnapshot(normalizeRealEstateParams(stored)).mortgageDetails
+        expectFields(md, { totalInterest: 0, interestToPrincipalRatio: 0 })
+    })
+})
+
+describe('computeRealEstateSnapshot — interest-only mortgage with a cleared term', () => {
+    // The Term field is hidden for an interest-only mortgage, but keeps a value cleared
+    // before Amortize was switched off
+    const [first, second] = RENTAL.mortgages
+    const params = { ...RENTAL, mortgages: [{ ...first, termYears: null }, second] } as unknown as RealEstateSimulatorParams
+    const s = computeRealEstateSnapshot(params)
+
+    it('still charges the interest in the payments and the cash flow', () => {
+        // 450,000 at 1.5%; the totals are the rental case's, where the term is set
+        expectFields(s.mortgageDetails[0], { monthlyPayment: 562.5, annualPayment: 6750, totalInterest: 6750 })
+        expectFields(s, {
+            totalMonthlyMortgagePayments: 1527.7630508365694,
+            leveragedCashFlow: -3633.1566100388336,
+        })
+    })
 })
 
 describe('computeRealEstateSnapshot — legacy case', () => {

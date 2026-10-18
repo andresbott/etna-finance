@@ -11,6 +11,9 @@ import {
     splitsAfterRemove,
 } from './property'
 
+// The page's Term field is null while the user clears it
+const CLEARED_TERM = null as unknown as number
+
 describe('calcMonthlyPayment', () => {
     it('computes an annuity payment', () => {
         expect(calcMonthlyPayment(150000, 2, 15, true)).toBeCloseTo(965.2630508365694, 6)
@@ -29,6 +32,12 @@ describe('calcMonthlyPayment', () => {
         expect(calcMonthlyPayment(150000, 2, 0, true)).toBe(0)
         expect(calcMonthlyPayment(150000, -1, 15, true)).toBe(0)
     })
+
+    it('charges the interest of an interest-only mortgage without a term', () => {
+        // Nothing is paid back, so the term doesn't matter
+        expect(calcMonthlyPayment(450000, 1.5, 0, false)).toBeCloseTo(562.5, 6)
+        expect(calcMonthlyPayment(450000, 1.5, CLEARED_TERM, false)).toBeCloseTo(562.5, 6)
+    })
 })
 
 describe('calcTotalInterest', () => {
@@ -38,6 +47,17 @@ describe('calcTotalInterest', () => {
 
     it('returns one year of interest for an interest-only mortgage', () => {
         expect(calcTotalInterest(450000, 1.5, 25, false)).toBeCloseTo(6750, 6)
+    })
+
+    it('returns 0 for an amortizing mortgage without a term', () => {
+        // No term means no payments, not 0 payments minus the principal
+        expect(calcTotalInterest(150000, 2, 0, true)).toBe(0)
+        expect(calcTotalInterest(150000, 2, CLEARED_TERM, true)).toBe(0)
+    })
+
+    it('does not go below 0 at a 0% rate', () => {
+        // 300 payments of 457,300 / 300 add up to a hair under 457,300, which showed as -0.0%
+        expect(calcTotalInterest(457300, 0, 25, true)).toBe(0)
     })
 })
 
