@@ -18,7 +18,7 @@ import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import { listCases, createCase, deleteCase, getCaseAttachmentUrl } from '@/lib/api/ToolsData'
 import type { CaseStudy } from '@/lib/api/ToolsData'
-import { computeRealEstateAnnualYield, normalizeRealEstateParams } from '@/lib/simulators/realEstate'
+import { computeRealEstateProjection, normalizeRealEstateParams } from '@/lib/simulators/realEstate'
 import type { StoredRealEstateParams } from '@/lib/simulators/realEstate'
 import DeleteDialog from '@/components/common/ConfirmDialog.vue'
 
@@ -188,23 +188,21 @@ function applyChartSettings() {
 }
 
 function computeCumulativeGrowth(cs: CaseStudy, years: number, inflation: number): number[] {
-    let annualYields: number[]
+    // Cumulative growth %, adjusted for inflation
+    const inflationFactor = 1 + inflation / 100
+    const real = (growthPct: number, year: number) => ((1 + growthPct / 100) / Math.pow(inflationFactor, year) - 1) * 100
     if (cs.toolType === 'real-estate-simulator') {
         // Read stored cases the way the simulator page does, so old cases chart the same
         const params = normalizeRealEstateParams(cs.params as unknown as StoredRealEstateParams)
-        annualYields = computeRealEstateAnnualYield(params, years)
-    } else {
-        // Portfolio: flat annual return
-        annualYields = Array(years).fill(cs.expectedAnnualReturn)
+        // What owning the property has made so far, against the cash put in
+        return computeRealEstateProjection(params, years).map(y => real(y.growthPct, y.year))
     }
-    // Compound into cumulative growth %, adjusted for inflation
+    // Portfolio: flat annual return, compounded
     const result: number[] = []
     let cumulative = 1
-    const inflationFactor = 1 + inflation / 100
     for (let i = 0; i < years; i++) {
-        cumulative *= 1 + (annualYields[i] ?? 0) / 100
-        const realValue = cumulative / Math.pow(inflationFactor, i + 1)
-        result.push((realValue - 1) * 100)
+        cumulative *= 1 + cs.expectedAnnualReturn / 100
+        result.push(real((cumulative - 1) * 100, i + 1))
     }
     return result
 }

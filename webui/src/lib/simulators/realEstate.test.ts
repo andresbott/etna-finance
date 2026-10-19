@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
     computeAmortizationSchedule,
-    computeRealEstateAnnualYield,
+    computeRealEstateProjection,
     computeRealEstateSnapshot,
     defaultRealEstateParams,
     normalizeRealEstateParams,
@@ -54,11 +54,20 @@ const RENTAL: RealEstateSimulatorParams = {
     cashEquity: 150000,
     additionalEquity: [{ name: 'Pillar 2', amount: 50000 }],
     mortgages: [
-        { name: '1st Mortgage', splitPct: 75, interestRate: 1.5, termYears: 25, amortize: false },
-        { name: '2nd Mortgage', splitPct: 25, interestRate: 2, termYears: 15, amortize: true },
+        { name: '1st Mortgage', splitPct: 75, interestRate: 1.5, termYears: 25, amortize: false, amortizationType: 'annuity' },
+        { name: '2nd Mortgage', splitPct: 25, interestRate: 2, termYears: 15, amortize: true, amortizationType: 'annuity' },
     ],
     grossAnnualIncome: 120000,
     housingPriceIncreasePct: 2,
+    rentIncreasePct: 0,
+    costInflationPct: 0,
+    incomeTaxPct: 0,
+    gainsTaxPct: 0,
+    imputedRentalValue: 0,
+    opportunityCostPct: 0,
+    bankImputedRatePct: 4.5,
+    bankUpkeepPct: 0.8,
+    bankRentUpkeepPct: 20,
 }
 
 // A home the owner lives in, in detailed-costs mode, with no m² entered
@@ -83,9 +92,18 @@ const OWN_USE_DETAILED: RealEstateSimulatorParams = {
     mortgageDeedCost: 0,
     cashEquity: 250000,
     additionalEquity: [],
-    mortgages: [{ name: '1st Mortgage', splitPct: 100, interestRate: 2, termYears: 25, amortize: true }],
+    mortgages: [{ name: '1st Mortgage', splitPct: 100, interestRate: 2, termYears: 25, amortize: true, amortizationType: 'annuity' }],
     grossAnnualIncome: 150000,
     housingPriceIncreasePct: 0,
+    rentIncreasePct: 0,
+    costInflationPct: 0,
+    incomeTaxPct: 0,
+    gainsTaxPct: 0,
+    imputedRentalValue: 0,
+    opportunityCostPct: 0,
+    bankImputedRatePct: 0,
+    bankUpkeepPct: 0,
+    bankRentUpkeepPct: 0,
 }
 
 // A legacy case: a principal instead of a split, a monthly income, and none of the
@@ -136,6 +154,43 @@ const EMPTY: RealEstateSimulatorParams = {
 // The page's inputs are null while the user clears a field
 const CLEARED = { ...RENTAL, purchasePrice: null, monthlyRent: null, cashEquity: null } as unknown as RealEstateSimulatorParams
 
+// A rental bought for 500,000 with 200,000 down and no purchase costs: 24,000 rent, 5,000 of
+// costs (1% incidental) and a 300,000 interest-only mortgage at 2%, so 13,000 cash flow a year
+const PROJECTED: RealEstateSimulatorParams = {
+    purchasePrice: 500000,
+    marketValue: 500000,
+    squareMeters: 50,
+    monthlyRent: 2000,
+    isRental: true,
+    propertyTax: 0,
+    insurance: 0,
+    maintenancePct: 0,
+    otherCosts: 0,
+    useSimpleCosts: true,
+    vacancyPct: 0,
+    managementPct: 0,
+    renovationFund: 0,
+    incidentalPct: 1,
+    transferTaxPct: 0,
+    notaryFeePct: 0,
+    landRegistryPct: 0,
+    mortgageDeedCost: 0,
+    cashEquity: 200000,
+    additionalEquity: [],
+    mortgages: [{ name: '1st Mortgage', splitPct: 100, interestRate: 2, termYears: 25, amortize: false }],
+    grossAnnualIncome: 100000,
+    housingPriceIncreasePct: 2,
+}
+
+// 120,000 at 2% paid back in equal parts over 10 years: 1,000 off the balance each month
+const LINEAR: RealEstateSimulatorParams = {
+    ...OWN_USE_DETAILED,
+    purchasePrice: 150000,
+    marketValue: 150000,
+    cashEquity: 30000,
+    mortgages: [{ name: '1st Mortgage', splitPct: 100, interestRate: 2, termYears: 10, amortize: true, amortizationType: 'linear' }],
+}
+
 // Checks each listed field to 6 decimals; null means the field must be null
 function expectFields(actual: object, expected: Record<string, number | null>) {
     for (const [key, value] of Object.entries(expected)) {
@@ -161,36 +216,20 @@ describe('swissMortgageRules', () => {
     })
 })
 
-describe('computeRealEstateAnnualYield — property use', () => {
+describe('computeRealEstateProjection — property use', () => {
     const years = 3
-    const rental = computeRealEstateAnnualYield({ ...BASE_PARAMS, isRental: true }, years)
-    const ownUse = computeRealEstateAnnualYield({ ...BASE_PARAMS, isRental: false }, years)
+    const rental = computeRealEstateProjection({ ...BASE_PARAMS, isRental: true }, years)
+    const ownUse = computeRealEstateProjection({ ...BASE_PARAMS, isRental: false }, years)
 
     it('treats cases saved without the setting as rentals', () => {
-        expect(computeRealEstateAnnualYield(BASE_PARAMS, years)).toEqual(rental)
+        expect(computeRealEstateProjection(BASE_PARAMS, years)).toEqual(rental)
     })
 
     it('drops the rent and the rent-based vacancy and management costs for own use', () => {
-        // 36,000 rent − 5% vacancy − 5% management = 32,400 a year, on 250,000 equity
+        // 36,000 rent − 5% vacancy − 5% management = 32,400 a year
         for (let y = 0; y < years; y++) {
-            expect(rental[y] - ownUse[y]).toBeCloseTo((32400 / 250000) * 100, 6)
+            expect(rental[y].cashFlow - ownUse[y].cashFlow).toBeCloseTo(32400, 6)
         }
-    })
-})
-
-// Values the code computed before the refactor; the refactor must not change them
-describe('computeRealEstateAnnualYield — pinned values', () => {
-    it('pins the rental case, before and after the 2nd mortgage is paid off', () => {
-        const yields = computeRealEstateAnnualYield(RENTAL, 20)
-        expect(yields).toHaveLength(20)
-        expect(yields[0]).toBeCloseTo(10.014558842156905, 6)
-        expect(yields[14]).toBeCloseTo(11.412742862020377, 6)
-        expect(yields[15]).toBeCloseTo(11.475, 6)
-        expect(yields[19]).toBeCloseTo(11.475, 6)
-    })
-
-    it('pins the own-use case in detailed-costs mode', () => {
-        expect(computeRealEstateAnnualYield(OWN_USE_DETAILED, 1)[0]).toBeCloseTo(-10.314654784625967, 6)
     })
 })
 
@@ -201,6 +240,138 @@ describe('computeAmortizationSchedule — pinned values', () => {
 
     it('pins the principal paid in year 1', () => {
         expect(computeAmortizationSchedule(RENTAL)[0].totalPrincipal).toBeCloseTo(8662.274294352645, 6)
+    })
+})
+
+describe('computeRealEstateProjection', () => {
+    it('compounds the value and adds up the cash flow', () => {
+        const [y1, y2] = computeRealEstateProjection(PROJECTED, 2)
+        expectFields(y1, {
+            rent: 24000, recurringCosts: 5000, noi: 19000, interest: 6000, principal: 0, cashFlow: 13000,
+            marketValue: 510000, debt: 300000,
+            // 510,000 − 300,000 + 13,000 on the 200,000 put in
+            netWorth: 223000, growthPct: 11.5,
+        })
+        // 2% on 510,000, not on the price again
+        expectFields(y2, { marketValue: 520200, netWorth: 246200, growthPct: 23.1 })
+    })
+
+    it('projects as many years as asked, past the end of the mortgage', () => {
+        expect(computeRealEstateProjection(PROJECTED, 30).map(y => y.year)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1))
+    })
+
+    it('stops paying a mortgage once it is paid off', () => {
+        const years = computeRealEstateProjection(RENTAL, 16)
+        // The 2nd mortgage ends after 15 years; the interest-only 1st one keeps charging 1.5% of 450,000
+        expect(years[14].principal).toBeGreaterThan(0)
+        expectFields(years[15], { principal: 0, interest: 6750, debt: 450000 })
+    })
+
+    it('grows the rent and the costs each year', () => {
+        const y3 = computeRealEstateProjection({ ...PROJECTED, rentIncreasePct: 3, costInflationPct: 2 }, 3)[2]
+        // 24,000 × 1.03² and 5,000 × 1.02²
+        expectFields(y3, { rent: 25461.6, recurringCosts: 5202, noi: 20259.6 })
+    })
+
+    it('takes vacancy and management on the grown rent, not with the cost inflation', () => {
+        const detailed = {
+            ...PROJECTED, useSimpleCosts: false, insurance: 1000, vacancyPct: 5, managementPct: 5, rentIncreasePct: 10, costInflationPct: 5,
+        }
+        // 1,000 insurance × 1.05 + 10% of 26,400
+        expectFields(computeRealEstateProjection(detailed, 2)[1], { rent: 26400, recurringCosts: 3690 })
+    })
+
+    it('pays the mortgage down', () => {
+        const linear = { ...PROJECTED, mortgages: [{ ...PROJECTED.mortgages[0], amortize: true, amortizationType: 'linear' as const }] }
+        // 12,000 a year off 300,000; the interest on the balances 300,000 … 289,000 at 2% / 12
+        expectFields(computeRealEstateProjection(linear, 1)[0], {
+            interest: 5890, principal: 12000, cashFlow: 1110, debt: 288000, netWorth: 223110,
+        })
+    })
+
+    it('taxes the rent net of the costs and the interest', () => {
+        const [y1] = computeRealEstateProjection({ ...PROJECTED, incomeTaxPct: 25 }, 1)
+        expectFields(y1, { taxableIncome: 13000, incomeTax: 3250, afterTaxCashFlow: 9750, netWorth: 219750 })
+    })
+
+    it('lowers the tax on the other income with a loss', () => {
+        // 6,000 rent − 5,000 costs − 6,000 interest
+        const [y1] = computeRealEstateProjection({ ...PROJECTED, monthlyRent: 500, incomeTaxPct: 25 }, 1)
+        expectFields(y1, { taxableIncome: -5000, incomeTax: -1250, cashFlow: -5000, afterTaxCashFlow: -3750 })
+    })
+
+    it('takes the gains tax off a sale', () => {
+        // 20% of the 10,000 the value gained
+        expectFields(computeRealEstateProjection({ ...PROJECTED, gainsTaxPct: 20 }, 1)[0], { gainsTax: 2000, netWorth: 221000 })
+    })
+
+    it('counts the purchase costs in the cash put in and in the cost of the property', () => {
+        // 10,000 of transfer tax: 210,000 put in, and the 10,000 gain is no gain
+        const [y1] = computeRealEstateProjection({ ...PROJECTED, transferTaxPct: 2, gainsTaxPct: 20 }, 1)
+        expectFields(y1, { gainsTax: 0, netWorth: 223000, growthPct: (223000 / 210000 - 1) * 100 })
+    })
+
+    it('starts with the loss of a price above the market value', () => {
+        // Paid 500,000 for 400,000: worth 408,000 after a year, still owing 300,000
+        expectFields(computeRealEstateProjection({ ...PROJECTED, marketValue: 400000 }, 1)[0], {
+            netWorth: 121000, growthPct: -39.5,
+        })
+    })
+
+    describe('a home you live in', () => {
+        const OWN = { ...PROJECTED, isRental: false, incomeTaxPct: 30 }
+
+        it('pays the costs and the interest without rent', () => {
+            expectFields(computeRealEstateProjection(OWN, 1)[0], { rent: 0, noi: -5000, cashFlow: -11000 })
+        })
+
+        it('is taxed on its imputed rental value, net of the interest and the costs', () => {
+            // 15,000 − 6,000 interest − 5,000 costs
+            const [y1] = computeRealEstateProjection({ ...OWN, imputedRentalValue: 15000 }, 1)
+            expectFields(y1, { taxableIncome: 4000, incomeTax: 1200, afterTaxCashFlow: -12200 })
+        })
+
+        it('grows the imputed rental value with the rent', () => {
+            const y2 = computeRealEstateProjection({ ...OWN, imputedRentalValue: 15000, rentIncreasePct: 10 }, 2)[1]
+            expectFields(y2, { taxableIncome: 5500 })
+        })
+
+        it('deducts nothing without an imputed rental value', () => {
+            // Spain, or Switzerland from 2029: no imputed rent, and no deductions either
+            expectFields(computeRealEstateProjection(OWN, 1)[0], { taxableIncome: 0, incomeTax: 0, afterTaxCashFlow: -11000 })
+        })
+    })
+
+    it('shows no growth when nothing was put in', () => {
+        const years = computeRealEstateProjection(EMPTY, 3)
+        expect(years.map(y => y.growthPct)).toEqual([0, 0, 0])
+    })
+})
+
+describe('linear amortization', () => {
+    it('takes the same principal off every year, so the interest falls', () => {
+        const schedule = computeAmortizationSchedule(LINEAR)
+        expect(schedule).toHaveLength(10)
+        // Year 1: interest on the balances 120,000, 119,000 … 109,000 at 2% / 12
+        expectFields(schedule[0], { totalPrincipal: 12000, totalInterest: 2290, totalEnding: 108000 })
+        // Year 2: the balances 108,000 … 97,000
+        expectFields(schedule[1], { totalPrincipal: 12000, totalInterest: 2050, totalEnding: 96000 })
+        expectFields(schedule[9], { totalPrincipal: 12000, totalEnding: 0 })
+    })
+
+    it('shows the year-1 payments and the interest over the whole term', () => {
+        const [md] = computeRealEstateSnapshot(LINEAR).mortgageDetails
+        expectFields(md, {
+            annualPayment: 14290,
+            monthlyPayment: 14290 / 12,
+            totalInterest: 12100,
+            interestToPrincipalRatio: 12100 / 120000 * 100,
+        })
+    })
+
+    it('charges the year-1 payments in the cash flow', () => {
+        // Own use, no rent: 5,050 of costs (1,000 tax + 500 insurance + 0.7% of 150,000 + 2,500 renovation)
+        expectFields(computeRealEstateSnapshot(LINEAR), { totalAnnualMortgagePayments: 14290, leveragedCashFlow: -19340 })
     })
 })
 
@@ -227,11 +398,24 @@ describe('normalizeRealEstateParams', () => {
             mortgageDeedCost: 1500,
             cashEquity: 100000,
             additionalEquity: [],
-            // The whole 400,000 financed (price minus cash equity)
-            mortgages: [{ name: '1st Mortgage', splitPct: 100, interestRate: 1.5, termYears: 25, amortize: true }],
+            // The whole 400,000 financed (price minus cash equity), as an annuity
+            mortgages: [{ name: '1st Mortgage', splitPct: 100, interestRate: 1.5, termYears: 25, amortize: true, amortizationType: 'annuity' }],
             grossAnnualIncome: 96000,
             housingPriceIncreasePct: 2,
+            rentIncreasePct: 1.5,
+            costInflationPct: 1.5,
+            incomeTaxPct: 0,
+            gainsTaxPct: 0,
+            imputedRentalValue: 0,
+            opportunityCostPct: 4,
+            bankImputedRatePct: 5,
+            bankUpkeepPct: 1,
+            bankRentUpkeepPct: 15,
         })
+    })
+
+    it('keeps a linear repayment', () => {
+        expect(normalizeRealEstateParams(LINEAR).mortgages[0].amortizationType).toBe('linear')
     })
 
     it('keeps every value of a complete case', () => {
@@ -323,16 +507,6 @@ describe('normalizeRealEstateParams', () => {
     })
 })
 
-describe('comparison chart and legacy cases', () => {
-    it('counts the mortgage once the case is normalized, as the page does', () => {
-        // Without normalizing, the chart sees no mortgage and shows 26.6% every year
-        const yields = computeRealEstateAnnualYield(normalizeRealEstateParams(LEGACY_CASE), 3)
-        expect(yields[0]).toBeCloseTo(20.69110809046646, 6)
-        expect(yields[1]).toBeCloseTo(20.891804922850795, 6)
-        expect(yields[2]).toBeCloseTo(21.095532991061678, 6)
-    })
-})
-
 // The values below are what RealEstateSimulatorView.vue computed before its math moved here
 describe('computeRealEstateSnapshot — rental worth less than its price', () => {
     const s = computeRealEstateSnapshot(RENTAL)
@@ -386,8 +560,12 @@ describe('computeRealEstateSnapshot — rental worth less than its price', () =>
             managementCost: 1800,
             totalRecurringCosts: 15300,
             annualRent: 30000,
-            simplifiedTaxableIncome: 6000,
         })
+    })
+
+    it('taxes the rent net of the costs and the year-1 interest', () => {
+        // 14,700 NOI − 6,750 interest on the 1st mortgage − the 2nd's 11,583.16 of payments less its 8,662.27 of principal
+        expectFields(s, { taxableIncome: 5029.117684313811 })
     })
 
     it('computes the returns', () => {
@@ -424,9 +602,16 @@ describe('computeRealEstateSnapshot — rental worth less than its price', () =>
             monthlyPaidFromIncome: 302.76305083656945,
             affordabilityRatio: 3.0276305083656947,
             pricePerSquareMeter: 8000,
-            swissFirstMortgage: 533333.3333333334,
-            swissSecondMortgage: 66666.66666666663,
-            swissMinEquity: 200000,
+        })
+    })
+
+    it('sets the Swiss limits on the lending value, the lower market value', () => {
+        // Banks lend up to 75% of 750,000: 2/3 of it in the 1st mortgage, and the 50,000 paid
+        // above the market value comes on top of the 25% equity
+        expectFields(s, {
+            swissFirstMortgage: 500000,
+            swissSecondMortgage: 62500,
+            swissMinEquity: 237500,
         })
     })
 
@@ -460,6 +645,98 @@ describe('computeRealEstateSnapshot — financing gap', () => {
     })
 })
 
+describe('computeRealEstateSnapshot — taxes', () => {
+    const s = computeRealEstateSnapshot({ ...PROJECTED, incomeTaxPct: 25, gainsTaxPct: 20 })
+
+    it('takes the income tax off the cash flow', () => {
+        expectFields(s, { taxableIncome: 13000, incomeTax: 3250, leveragedCashFlow: 13000, afterTaxCashFlow: 9750 })
+    })
+
+    it('counts the appreciation net of the gains tax in the after-tax yield', () => {
+        // (9,750 + 80% of the 10,000 appreciation) / 200,000, against (13,000 + 10,000) / 200,000 before tax
+        expectFields(s, { totalLeveredYield: 11.5, afterTaxTotalLeveredYield: 8.875 })
+    })
+
+    it('leaves the yield as it is without tax rates', () => {
+        expectFields(computeRealEstateSnapshot(RENTAL), { afterTaxTotalLeveredYield: 10.014558842156905 })
+    })
+})
+
+describe('page and projection agree on year 1', () => {
+    const cases: Array<[string, RealEstateSimulatorParams]> = [
+        ['rental', RENTAL],
+        ['own use', { ...OWN_USE_DETAILED, imputedRentalValue: 20000 }],
+        ['linear mortgage', LINEAR],
+        ['nothing to divide by', EMPTY],
+        ['cleared fields', CLEARED],
+        ['legacy case', normalizeRealEstateParams(LEGACY_CASE)],
+    ]
+
+    it.each(cases)('the cash flow and the taxes (%s)', (_, params) => {
+        const taxed = { ...params, incomeTaxPct: 30 }
+        const s = computeRealEstateSnapshot(taxed)
+        const [y1] = computeRealEstateProjection(taxed, 1)
+        expect(y1.cashFlow).toBeCloseTo(s.leveragedCashFlow, 6)
+        expect(y1.taxableIncome).toBeCloseTo(s.taxableIncome, 6)
+        expect(y1.afterTaxCashFlow).toBeCloseTo(s.afterTaxCashFlow, 6)
+    })
+})
+
+describe('computeRealEstateSnapshot — opportunity cost', () => {
+    it('adds what the cash invested would earn elsewhere to the rent equivalent', () => {
+        // 4% on the 227,900 of equity and purchase costs, on top of 1,837.50 of interest and costs
+        expectFields(computeRealEstateSnapshot({ ...RENTAL, opportunityCostPct: 4 }), {
+            monthlyOpportunityCost: 759.6666666666666,
+            monthlyRentEquivalent: 2597.1666666666665,
+        })
+    })
+})
+
+describe('computeRealEstateSnapshot — bank affordability check', () => {
+    // A 5% imputed rate; upkeep at 1% of the value for own use, 15% of the rent for a rental
+    const BANK = { bankImputedRatePct: 5, bankUpkeepPct: 1, bankRentUpkeepPct: 15 }
+
+    it('charges a home you live in the imputed interest, the amortization above 2/3 in 15 years and the upkeep', () => {
+        // 750,000 borrowed on 1,000,000: 37,500 interest + 83,333 / 15 + 10,000 upkeep, on a 150,000 income
+        expectFields(computeRealEstateSnapshot({ ...OWN_USE_DETAILED, ...BANK }), {
+            bankImputedInterest: 37500,
+            bankAmortization: 83333.33333333333 / 15,
+            bankUpkeep: 10000,
+            bankCost: 53055.55555555556,
+            // Without rent, all of it comes out of the income
+            bankPaidFromIncome: 53055.55555555556,
+            bankAffordabilityRatio: 53055.55555555556 / 150000 * 100,
+        })
+    })
+
+    it('has nothing to amortize when the mortgage stays within 2/3', () => {
+        expectFields(computeRealEstateSnapshot({ ...OWN_USE_DETAILED, ...BANK, cashEquity: 400000 }), { bankAmortization: 0 })
+    })
+
+    it('lets the rent of a rental pay first, with the part above 2/3 of the lending value amortized in 10 years', () => {
+        // 600,000 borrowed on a lending value of 750,000: 30,000 interest + 100,000 / 10 + 15% of the
+        // 30,000 rent; the rent covers all but 14,500 of it, on a 120,000 income
+        expectFields(computeRealEstateSnapshot({ ...RENTAL, ...BANK }), {
+            bankImputedInterest: 30000,
+            bankAmortization: 10000,
+            bankUpkeep: 4500,
+            bankCost: 44500,
+            bankPaidFromIncome: 14500,
+            bankAffordabilityRatio: 14500 / 120000 * 100,
+            // The rent that covers the interest and the amortization after 15% upkeep
+            bankRequiredMonthlyRent: 40000 / (12 * 0.85),
+        })
+    })
+
+    it('takes nothing from the income when the rent covers the bank costs', () => {
+        expectFields(computeRealEstateSnapshot({ ...RENTAL, ...BANK, monthlyRent: 5000 }), { bankAffordabilityRatio: 0 })
+    })
+
+    it('has no required rent when the upkeep takes the whole rent', () => {
+        expect(computeRealEstateSnapshot({ ...RENTAL, ...BANK, bankRentUpkeepPct: 100 }).bankRequiredMonthlyRent).toBeNull()
+    })
+})
+
 describe('computeRealEstateSnapshot — own use, detailed costs', () => {
     const s = computeRealEstateSnapshot(OWN_USE_DETAILED)
 
@@ -468,7 +745,7 @@ describe('computeRealEstateSnapshot — own use, detailed costs', () => {
             annualRent: 0,
             vacancyCost: 0,
             managementCost: 0,
-            simplifiedTaxableIncome: 0,
+            taxableIncome: 0,
             totalRecurringCosts: 11000,
             noi: -11000,
             grossAnnualReturn: 0,
@@ -540,12 +817,12 @@ describe('computeRealEstateSnapshot — stored mortgage without a term', () => {
         mortgages: [{ name: 'Old', splitPct: 100, interestRate: 1.5, amortize: true }],
     } as unknown as StoredRealEstateParams
 
-    it('behaves like a cleared Term field and agrees with the chart', () => {
+    it('behaves like a cleared Term field and agrees with the projection', () => {
         const params = normalizeRealEstateParams(stored)
         expect(() => computeRealEstateSnapshot(params)).not.toThrow()
         const s = computeRealEstateSnapshot(params)
         expectAllFinite(s)
-        expect(computeRealEstateAnnualYield(params, 1)[0]).toBe(s.totalLeveredYield)
+        expect(computeRealEstateProjection(params, 1)[0].cashFlow).toBeCloseTo(s.leveragedCashFlow, 6)
     })
 
     it('shows no interest instead of minus the principal', () => {
@@ -594,19 +871,5 @@ describe('computeRealEstateSnapshot — legacy case', () => {
             // A rental: the rent covers all but 2,597 of the yearly costs
             affordabilityRatio: 2.7051496451511414,
         })
-    })
-})
-
-describe('page and comparison chart agree', () => {
-    const cases: Array<[string, RealEstateSimulatorParams]> = [
-        ['rental', RENTAL],
-        ['own use', OWN_USE_DETAILED],
-        ['nothing to divide by', EMPTY],
-        ['cleared fields', CLEARED],
-        ['legacy case', normalizeRealEstateParams(LEGACY_CASE)],
-    ]
-
-    it.each(cases)('year 1 of the chart is the page yield (%s)', (_, params) => {
-        expect(computeRealEstateAnnualYield(params, 1)[0]).toBe(computeRealEstateSnapshot(params).totalLeveredYield)
     })
 })

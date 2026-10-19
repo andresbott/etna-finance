@@ -12,6 +12,7 @@ import Dialog from 'primevue/dialog'
 import TabView from 'primevue/tabview'
 import TabPanel from 'primevue/tabpanel'
 import ToggleSwitch from 'primevue/toggleswitch'
+import SelectButton from 'primevue/selectbutton'
 import Divider from 'primevue/divider'
 import ProgressBar from 'primevue/progressbar'
 import VChart from 'vue-echarts'
@@ -23,6 +24,7 @@ import { getCase, createCase, updateCase, uploadCaseAttachment, getCaseAttachmen
 import type { RealEstateSimulatorParams } from '@/lib/api/ToolsData'
 import {
     computeAmortizationSchedule,
+    computeRealEstateProjection,
     computeRealEstateSnapshot,
     defaultRealEstateParams,
     normalizeRealEstateParams,
@@ -65,6 +67,20 @@ const additionalEquity = ref(defaults.additionalEquity)
 const mortgages = ref(defaults.mortgages)
 const grossAnnualIncome = ref(defaults.grossAnnualIncome)
 const housingPriceIncreasePct = ref(defaults.housingPriceIncreasePct)
+const rentIncreasePct = ref(defaults.rentIncreasePct)
+const costInflationPct = ref(defaults.costInflationPct)
+const incomeTaxPct = ref(defaults.incomeTaxPct)
+const gainsTaxPct = ref(defaults.gainsTaxPct)
+const imputedRentalValue = ref(defaults.imputedRentalValue)
+const opportunityCostPct = ref(defaults.opportunityCostPct)
+const bankImputedRatePct = ref(defaults.bankImputedRatePct)
+const bankUpkeepPct = ref(defaults.bankUpkeepPct)
+const bankRentUpkeepPct = ref(defaults.bankRentUpkeepPct)
+
+const amortizationTypeOptions = [
+    { label: 'Annuity', value: 'annuity' },
+    { label: 'Linear', value: 'linear' },
+]
 
 // ── Dynamic list helpers ────────────────────────────────────────────
 function addEquitySource() {
@@ -91,7 +107,8 @@ function addMortgage() {
         splitPct: splits[splits.length - 1],
         interestRate: 1.5,
         termYears: 25,
-        amortize: true
+        amortize: true,
+        amortizationType: 'annuity'
     })
 }
 
@@ -143,14 +160,41 @@ const swissReferenceHelp = computed(() => {
         + '<li><strong>Minimum Equity</strong> — at least 10% of the lending value must be a direct contribution, not pension funds (2nd pillar). For a home you live in, banks usually lend at most 80%, so at least 20% is your own money and pension funds can cover the rest. For a rental property banks usually lend at most 75%, so at least 25% is your own money, and pension funds cannot be used at all. More equity is needed if the price is above the market value.</li></ul>'
         + '<p><strong>Rentals since 2025:</strong> the 25% equity and 10-year limits were Swiss Bankers Association rules from 2020 to 2024. Since 2025 the minimum rules are the same for all properties, but FINMA asks banks to be stricter with rentals, and many still apply these limits.</p>'
         + `<p>This case is set as ${current}; change it with the <strong>Rented out</strong> switch in the Income section of the Cash Flow tab. `
-        + `The amounts shown are the limits for this purchase price at the minimum ${r.minEquityPct}% down payment: the 2nd mortgage then covers 2/3 to ${r.maxLtvPct}%. `
+        + `The amounts shown are the limits for this lending value at the minimum ${r.minEquityPct}% down payment: the 2nd mortgage then covers 2/3 to ${r.maxLtvPct}% of it, and whatever the price is above the market value comes on top of the minimum equity. `
         + 'A bigger down payment makes the 2nd mortgage smaller, and with a down payment of 1/3 or more there is no 2nd mortgage.</p>'
 })
 
 // ── Affordability and LTV display ───────────────────────────────────
-const affordabilityHelp = '<p>The share of your gross income that goes into the property each month: mortgage payments plus recurring costs, minus the rent if you rent it out.</p>'
-    + '<p>For a home you live in, it should not be more than <strong>33%</strong>.</p>'
-    + '<p>For a rental property, the rent pays the costs first, and only what it doesn\'t cover comes out of your income. Banks check a rental differently: the rent alone must cover the costs, with the interest computed at about 5%.</p>'
+const affordabilityHelp = '<p>The share of your gross income that the property actually costs you: mortgage payments plus recurring costs at today\'s interest rates, minus the rent if you rent it out.</p>'
+    + '<p>Banks do not check this number: they recompute the costs at an imputed rate (see <strong>Affordability (Bank Check)</strong>), so do not compare it with their 33% limit.</p>'
+
+const bankAffordabilityHelp = computed(() => {
+    const r = swissRules.value
+    const upkeep = isRental.value
+        ? `<li><strong>Upkeep</strong> — ${bankRentUpkeepPct.value ?? 0}% of the rent.</li>`
+        : `<li><strong>Upkeep</strong> — ${bankUpkeepPct.value ?? 0}% of the market value a year.</li>`
+    const rental = isRental.value
+        ? '<p><strong>Rental:</strong> the rent pays these costs first and only the rest counts against your income. Banks differ here: some want the rent alone to cover them (see <strong>Rent the Bank Needs</strong>), others count only part of the rent as income.</p>'
+        : ''
+    return '<p>How a Swiss bank checks affordability: it ignores today\'s low rates and charges the mortgage at an imputed rate. The costs must not take more than <strong>33%</strong> of your gross income.</p>'
+        + `<ul><li><strong>Imputed interest</strong> — ${bankImputedRatePct.value ?? 0}% on the whole mortgage.</li>`
+        + `<li><strong>Amortization</strong> — the part of the mortgage above 2/3 of the lending value, paid off in ${r.amortizationYears} years.</li>`
+        + `${upkeep}</ul>${rental}`
+        + '<p>The imputed rate and the upkeep are set in the Income section of the Financing tab; banks use about 4.5–5% and 0.7–1% of the value.</p>'
+})
+
+// ── Taxes and ROI display ───────────────────────────────────────────
+const taxHelp = computed(() => {
+    const base = isRental.value
+        ? 'the rent net of the recurring costs and the year-1 mortgage interest'
+        : 'the imputed rental value net of the year-1 mortgage interest and the recurring costs (nothing without an imputed rental value)'
+    return `<p>The year-1 income tax at your marginal rate (${incomeTaxPct.value ?? 0}%) on ${base}: <strong>${formatCurrency(snapshot.value.taxableIncome)}</strong> taxable.</p>`
+        + '<p>A negative tax is a loss that lowers the tax on your other income.</p>'
+})
+
+const roiHelp = '<p>The total year-1 return on your equity after taxes: the cash flow after income tax, the equity built by paying down the mortgage, and the appreciation net of the gains tax a sale would owe.</p>'
+    + '<p><strong>Formula:</strong> (Cash Flow after Tax + Year-1 Equity Buildup + Appreciation × (1 − Gains Tax)) / Total Equity</p>'
+    + '<p>This is the ROI saved with the case and shown in the list of simulations. Without tax rates it is the same as the yield before tax.</p>'
 
 function affordabilityColor(ratio: number): string {
     if (ratio < 25) return 'var(--c-green-500)'
@@ -185,6 +229,90 @@ const ltvHelp = computed(() => {
 // ── Amortization schedule (delegated to shared utility) ──────────────
 
 const amortizationSchedule = computed(() => computeAmortizationSchedule(getCurrentParams()))
+
+function repaymentLabel(m: { amortize: boolean; amortizationType?: string }): string {
+    if (!m.amortize) return 'Interest-only'
+    return m.amortizationType === 'linear' ? 'Linear' : 'Annuity'
+}
+
+// ── Projection (computed in lib/simulators/realEstate.ts) ───────────
+
+const projectionHelp = '<p>The case year by year: the rent (and the imputed rental value) grows at the rent growth, the recurring costs at the cost inflation, the value compounds at the appreciation, and the mortgages follow their schedule.</p>'
+    + '<p><strong>Net Worth</strong> — the market value minus the debt and the gains tax a sale would owe, plus the cash flow after tax so far. <strong>Growth</strong> compares it with the cash you put in (equity and purchase costs), so the purchase costs show as a loss at first.</p>'
+    + '<p>The comparison chart in the list of simulations plots this growth. Selling costs such as agent fees are not counted.</p>'
+
+const projectionYears = ref(20)
+const projection = computed(() => computeRealEstateProjection(getCurrentParams(), Math.max(1, projectionYears.value ?? 1)))
+// The table shows the first five years, then every fifth one and the last
+const projectionRows = computed(() => projection.value.filter(y => y.year <= 5 || y.year % 5 === 0 || y.year === projection.value.length))
+
+const projectionChartOption = computed(() => {
+    const years = projection.value
+    return {
+        animation: true,
+        legend: {
+            bottom: 0,
+            data: ['Market Value', 'Debt', 'Net Worth']
+        },
+        grid: { left: '3%', right: '4%', bottom: '15%', top: '6%', containLabel: true },
+        tooltip: {
+            trigger: 'axis',
+            formatter: (params: Array<{ dataIndex: number }>) => {
+                const yr = years[params[0].dataIndex]
+                return [
+                    `Year <strong>${yr.year}</strong>`,
+                    `Market Value: ${formatCurrency(yr.marketValue)}`,
+                    `Debt: ${formatCurrency(yr.debt)}`,
+                    `Cash Flow after Tax: ${formatCurrency(yr.afterTaxCashFlow)}`,
+                    `Net Worth: ${formatCurrency(yr.netWorth)} (${formatPct(yr.growthPct)})`
+                ].join('<br/>')
+            }
+        },
+        xAxis: {
+            type: 'category',
+            name: 'Year',
+            nameLocation: 'middle',
+            nameGap: 25,
+            data: years.map(y => y.year),
+            splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } }
+        },
+        yAxis: {
+            type: 'value',
+            name: 'Value',
+            axisLabel: { formatter: (v: number) => formatCurrencyShort(v) },
+            splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } }
+        },
+        series: [
+            {
+                type: 'line',
+                name: 'Market Value',
+                data: years.map(y => y.marketValue),
+                smooth: 0.2,
+                showSymbol: false,
+                lineStyle: { color: '#3b82f6', width: 2 },
+                itemStyle: { color: '#3b82f6' }
+            },
+            {
+                type: 'line',
+                name: 'Debt',
+                data: years.map(y => y.debt),
+                smooth: 0.2,
+                showSymbol: false,
+                lineStyle: { color: '#ef4444', width: 2 },
+                itemStyle: { color: '#ef4444' }
+            },
+            {
+                type: 'line',
+                name: 'Net Worth',
+                data: years.map(y => y.netWorth),
+                smooth: 0.2,
+                showSymbol: false,
+                lineStyle: { color: '#22c55e', width: 2 },
+                itemStyle: { color: '#22c55e' }
+            }
+        ]
+    }
+})
 
 const amortizationChartOption = computed(() => {
     const schedule = amortizationSchedule.value
@@ -295,7 +423,16 @@ function getCurrentParams(): RealEstateSimulatorParams {
         additionalEquity: additionalEquity.value.map(e => ({ ...e })),
         mortgages: mortgages.value.map(m => ({ ...m })),
         grossAnnualIncome: grossAnnualIncome.value,
-        housingPriceIncreasePct: housingPriceIncreasePct.value
+        housingPriceIncreasePct: housingPriceIncreasePct.value,
+        rentIncreasePct: rentIncreasePct.value,
+        costInflationPct: costInflationPct.value,
+        incomeTaxPct: incomeTaxPct.value,
+        gainsTaxPct: gainsTaxPct.value,
+        imputedRentalValue: imputedRentalValue.value,
+        opportunityCostPct: opportunityCostPct.value,
+        bankImputedRatePct: bankImputedRatePct.value,
+        bankUpkeepPct: bankUpkeepPct.value,
+        bankRentUpkeepPct: bankRentUpkeepPct.value
     }
 }
 
@@ -318,7 +455,7 @@ function openSaveAsDialog() {
 
 async function handleSave() {
     const payload = {
-        expectedAnnualReturn: snapshot.value.totalLeveredYield,
+        expectedAnnualReturn: snapshot.value.afterTaxTotalLeveredYield,
         params: getCurrentParams(),
     }
     try {
@@ -335,7 +472,7 @@ async function handleSave() {
 
 async function handleSaveAs() {
     const payload = {
-        expectedAnnualReturn: snapshot.value.totalLeveredYield,
+        expectedAnnualReturn: snapshot.value.afterTaxTotalLeveredYield,
         params: getCurrentParams(),
     }
     try {
@@ -378,6 +515,15 @@ function loadCaseData(cs: { name: string; description?: string; params: RealEsta
         mortgages.value = p.mortgages
         grossAnnualIncome.value = p.grossAnnualIncome
         housingPriceIncreasePct.value = p.housingPriceIncreasePct
+        rentIncreasePct.value = p.rentIncreasePct
+        costInflationPct.value = p.costInflationPct
+        incomeTaxPct.value = p.incomeTaxPct
+        gainsTaxPct.value = p.gainsTaxPct
+        imputedRentalValue.value = p.imputedRentalValue
+        opportunityCostPct.value = p.opportunityCostPct
+        bankImputedRatePct.value = p.bankImputedRatePct
+        bankUpkeepPct.value = p.bankUpkeepPct
+        bankRentUpkeepPct.value = p.bankRentUpkeepPct
     }
     activeCaseName.value = cs.name
     activeCaseDescription.value = cs.description ?? ''
@@ -448,8 +594,8 @@ function formatPct(value: number): string {
     return value.toFixed(2) + '%'
 }
 
-// There is no breakeven rent when vacancy and management take the whole rent
-function formatBreakevenRent(value: number | null): string {
+// There is no such rent when vacancy and management, or the bank's upkeep, take all of it
+function formatMonthlyRent(value: number | null): string {
     return value === null ? '—' : formatCurrency(value) + ' / mo'
 }
 </script>
@@ -571,6 +717,36 @@ function formatBreakevenRent(value: number | null): string {
                                                     <Slider v-model="grossAnnualIncome" :min="0" :max="300000" :step="1000" class="field-slider" />
                                                 </div>
                                             </div>
+                                            <div class="field">
+                                                <label>Bank Imputed Rate (%)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Bank Imputed Rate', '<p>The interest rate a bank charges in its affordability check, whatever the mortgage really costs. Swiss banks use about <strong>4.5–5%</strong>.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="bankImputedRatePct" :min="0" :max="15" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
+                                                    <Slider v-model="bankImputedRatePct" :min="0" :max="10" :step="0.1" class="field-slider" />
+                                                </div>
+                                            </div>
+                                            <div class="field" v-if="isRental">
+                                                <label>Bank Upkeep (% of rent)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Bank Upkeep (% of rent)', '<p>The share of the rent a bank sets aside for upkeep and running costs when it checks a rental, typically about <strong>15%</strong>.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="bankRentUpkeepPct" :min="0" :max="100" :step="1" :maxFractionDigits="1" suffix="%" class="field-input" />
+                                                    <Slider v-model="bankRentUpkeepPct" :min="0" :max="40" :step="1" class="field-slider" />
+                                                </div>
+                                            </div>
+                                            <div class="field" v-else>
+                                                <label>Bank Upkeep (% of value)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Bank Upkeep (% of value)', '<p>What a bank counts each year for upkeep and running costs, as a share of the market value: about <strong>0.7–1%</strong>.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="bankUpkeepPct" :min="0" :max="5" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
+                                                    <Slider v-model="bankUpkeepPct" :min="0" :max="3" :step="0.1" class="field-slider" />
+                                                </div>
+                                            </div>
 
                                             <Divider />
                                             <div class="section-header">Personal Contribution</div>
@@ -596,6 +772,17 @@ function formatBreakevenRent(value: number | null): string {
                                             <Button label="Add Equity Source" icon="ti ti-plus" size="small" text @click="addEquitySource" />
                                             <div class="field-summary">
                                                 Total Equity: <strong>{{ formatCurrency(snapshot.totalEquity) }}</strong>
+                                            </div>
+                                            <div class="field">
+                                                <label>Opportunity Cost (%/yr)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Opportunity Cost', '<p>What the cash you put in (equity and purchase costs) would earn if you invested it elsewhere instead, e.g. in a balanced portfolio.</p><p>It is a real cost of owning, so it is part of the <strong>Rent Equivalent</strong>.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="opportunityCostPct" :min="0" :max="20" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
+                                                    <Slider v-model="opportunityCostPct" :min="0" :max="10" :step="0.1" class="field-slider" />
+                                                </div>
+                                                <span class="text-color-secondary text-sm">= {{ formatCurrency(snapshot.monthlyOpportunityCost) }} / mo on {{ formatCurrency(snapshot.totalInvested) }}</span>
                                             </div>
 
                                             <Divider />
@@ -644,6 +831,13 @@ function formatBreakevenRent(value: number | null): string {
                                                 <div class="field flex align-items-center gap-2">
                                                     <ToggleSwitch v-model="m.amortize" />
                                                     <label>Amortize (pay down principal)</label>
+                                                </div>
+                                                <div class="field" v-if="m.amortize">
+                                                    <label>Repayment
+                                                        <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                           @click="openHelp('Repayment', '<p><strong>Annuity</strong> — the same payment every month; at first it is mostly interest, and more of it pays the principal as the balance falls. Usual for Spanish mortgages.</p><p><strong>Linear</strong> — the same principal is paid off every month, so the interest and the payment fall over time. This is Swiss direct amortization: a fixed yearly amount.</p>')" />
+                                                    </label>
+                                                    <SelectButton v-model="m.amortizationType" :options="amortizationTypeOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
                                                 </div>
                                             </div>
                                             <Button label="Add Mortgage" icon="ti ti-plus" size="small" text @click="addMortgage" />
@@ -737,6 +931,16 @@ function formatBreakevenRent(value: number | null): string {
                                                     <span class="text-color-secondary text-sm">= {{ formatCurrency(snapshot.managementCost) }} / yr</span>
                                                 </div>
                                             </template>
+                                            <div class="field">
+                                                <label>Cost Inflation (%/yr)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Cost Inflation', '<p>How much the recurring costs rise each year, the maintenance reserve included. Vacancy and management follow the rent instead.</p><p>It changes the Projection tab and the comparison chart, not the year-1 numbers.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="costInflationPct" :min="-5" :max="15" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
+                                                    <Slider v-model="costInflationPct" :min="0" :max="5" :step="0.1" class="field-slider" />
+                                                </div>
+                                            </div>
 
                                             <Divider />
                                             <div class="section-header">Income</div>
@@ -755,10 +959,56 @@ function formatBreakevenRent(value: number | null): string {
                                                 </div>
                                             </div>
                                             <div class="field">
-                                                <label>Property Appreciation (%/yr)</label>
+                                                <label>Rent Growth (%/yr)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Rent Growth', '<p>How much the rent rises each year. For a home you live in, it raises the imputed rental value.</p><p>It changes the Projection tab and the comparison chart, not the year-1 numbers.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="rentIncreasePct" :min="-10" :max="15" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
+                                                    <Slider v-model="rentIncreasePct" :min="0" :max="5" :step="0.1" class="field-slider" />
+                                                </div>
+                                            </div>
+                                            <div class="field">
+                                                <label>Property Appreciation (%/yr)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Property Appreciation', '<p>How much the market value rises each year. The year-1 yields count one year of it; the Projection tab compounds it.</p>')" />
+                                                </label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="housingPriceIncreasePct" :min="-10" :max="20" :step="0.1" mode="decimal" :maxFractionDigits="1" suffix="%" class="field-input" />
                                                     <Slider v-model="housingPriceIncreasePct" :min="-5" :max="10" :step="0.1" class="field-slider" />
+                                                </div>
+                                            </div>
+
+                                            <Divider />
+                                            <div class="section-header">Taxes</div>
+                                            <div class="field">
+                                                <label>Marginal Income Tax Rate (%)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Marginal Income Tax Rate', '<p>The tax rate on your last unit of income: federal, cantonal and municipal together.</p><p><strong>Rented out:</strong> the rent net of the recurring costs and the mortgage interest is taxed at this rate. A loss lowers the tax on your other income.</p><p><strong>Lived in:</strong> the imputed rental value net of the interest and the recurring costs is taxed at this rate.</p><p>If only part of the net rent is taxed (e.g. the Spanish reduction for a home rented out), lower the rate to match.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="incomeTaxPct" :min="0" :max="70" :step="1" :maxFractionDigits="1" suffix="%" class="field-input" />
+                                                    <Slider v-model="incomeTaxPct" :min="0" :max="60" :step="1" class="field-slider" />
+                                                </div>
+                                            </div>
+                                            <div class="field" v-if="!isRental">
+                                                <label>Imputed Rental Value (yearly)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Imputed Rental Value', '<p>The rent the tax office counts as income for a home you live in (the Swiss <em>Eigenmietwert</em>, usually 60–70% of the market rent). The mortgage interest and the recurring costs are deducted from it.</p><p>Switzerland abolishes it from <strong>1 January 2029</strong>: from then on there is neither the imputed rent nor the deductions. Leave it at 0 for that, or for a country without one (e.g. Spain).</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="imputedRentalValue" :min="0" :max="200000" :step="500" mode="decimal" :maxFractionDigits="0" class="field-input" />
+                                                    <Slider v-model="imputedRentalValue" :min="0" :max="60000" :step="500" class="field-slider" />
+                                                </div>
+                                            </div>
+                                            <div class="field">
+                                                <label>Property Gains Tax (%)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Property Gains Tax', '<p>The tax on the gain when you sell: the sale price minus the purchase price and the purchase costs. In Switzerland it is cantonal and falls the longer you own the property.</p><p>The after-tax yield takes it off the appreciation; the Projection tab takes it off a sale at the end of each year.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="gainsTaxPct" :min="0" :max="70" :step="1" :maxFractionDigits="1" suffix="%" class="field-input" />
+                                                    <Slider v-model="gainsTaxPct" :min="0" :max="60" :step="1" class="field-slider" />
                                                 </div>
                                             </div>
                                         </div>
@@ -780,10 +1030,17 @@ function formatBreakevenRent(value: number | null): string {
                                             <h4>Financing</h4>
                                             <div class="result-row">
                                                 <span class="result-label flex align-items-center gap-2">
-                                                    Affordability Ratio
+                                                    Affordability (Bank Check)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Affordability Ratio', affordabilityHelp)" />
-                                                    <ProgressBar :value="Math.min(snapshot.affordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.affordabilityRatio) } } }" />
+                                                       @click="openHelp('Affordability (Bank Check)', bankAffordabilityHelp)" />
+                                                    <ProgressBar :value="Math.min(snapshot.bankAffordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.bankAffordabilityRatio) } } }" />
+                                                </span>
+                                                <span class="result-value">{{ formatPct(snapshot.bankAffordabilityRatio) }}</span>
+                                            </div>
+                                            <div class="result-row">
+                                                <span class="result-label">Affordability (Actual Cost)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Affordability (Actual Cost)', affordabilityHelp)" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.affordabilityRatio) }}</span>
                                             </div>
@@ -808,9 +1065,13 @@ function formatBreakevenRent(value: number | null): string {
                                             <div class="result-row">
                                                 <span class="result-label">Rent Equivalent
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Rent Equivalent', '<p>The monthly <strong>dead money</strong> — real lost money that does not build any equity.</p><p><strong>Includes:</strong> mortgage interest (all tranches) + recurring costs (maintenance, incidentals, etc.). Vacancy and management are left out: only a landlord pays them.</p><p><strong>Note:</strong> Uses a simplified linear interest calculation, since actual amortization schedules are front-loaded with interest.</p>')" />
+                                                       @click="openHelp('Rent Equivalent', '<p>What owning costs each month without building any equity — the rent to compare it with.</p><p><strong>Includes:</strong> the mortgage interest (all tranches, on the full principal), the recurring costs (maintenance, incidentals, etc.) and the <strong>opportunity cost</strong>: what the cash you put in would earn elsewhere. Vacancy and management are left out: only a landlord pays them.</p><p>The expected appreciation is not subtracted: it is uncertain, and you only get it when you sell.</p>')" />
                                                 </span>
                                                 <span class="result-value">{{ formatCurrency(snapshot.monthlyRentEquivalent) }} / mo</span>
+                                            </div>
+                                            <div class="result-row">
+                                                <span class="result-label result-label-indent">of which Opportunity Cost ({{ opportunityCostPct ?? 0 }}%)</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.monthlyOpportunityCost) }} / mo</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Monthly Principal
@@ -825,30 +1086,41 @@ function formatBreakevenRent(value: number | null): string {
                                                 <span class="result-value">{{ snapshot.pricePerSquareMeter === null ? '—' : formatCurrency(snapshot.pricePerSquareMeter) }}</span>
                                             </div>
                                             <div class="result-row">
-                                                <span class="result-label">Simplified Taxable Income
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Simplified Taxable Income', '<p>Rough estimate of additional taxable income from rental revenue, assuming 20% of gross annual rent is taxable after deductions.</p>')" />
-                                                </span>
-                                                <span class="result-value">{{ formatCurrency(snapshot.simplifiedTaxableIncome) }} / yr</span>
-                                            </div>
-                                            <div class="result-row">
                                                 <span class="result-label">Breakeven Rent
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Breakeven Rent', '<p>The minimum monthly rent needed to cover all costs (recurring costs + mortgage payments) and achieve a net cash flow of zero.</p><p>Vacancy and management are a share of the rent, so they are counted on the breakeven rent itself.</p>')" />
                                                 </span>
-                                                <span class="result-value">{{ formatBreakevenRent(snapshot.breakevenMonthlyRent) }}</span>
+                                                <span class="result-value">{{ formatMonthlyRent(snapshot.breakevenMonthlyRent) }}</span>
                                             </div>
                                             <h4>Investment Returns</h4>
                                             <div class="result-row">
-                                                <span class="result-label">Monthly Cash Flow</span>
+                                                <span class="result-label">Monthly Cash Flow (before tax)</span>
                                                 <span class="result-value">{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo</span>
                                             </div>
                                             <div class="result-row">
-                                                <span class="result-label font-bold">Total Levered Yield (ROI)
+                                                <span class="result-label">Income Tax
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Total Levered Yield (ROI)', '<p>The total year-1 return on your cash invested, including net cash flow, equity buildup, and property appreciation.</p><p><strong>Formula:</strong> (Net Cash Flow + Year-1 Equity Buildup + Annual Appreciation) / Total Equity</p><p>This is the most complete metric for comparing against alternative investments (e.g. putting the same equity into an ETF).</p>')" />
+                                                       @click="openHelp('Income Tax', taxHelp)" />
                                                 </span>
-                                                <span class="result-value font-bold">{{ formatPct(snapshot.totalLeveredYield) }}</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.incomeTax) }} / yr</span>
+                                            </div>
+                                            <div class="result-row">
+                                                <span class="result-label">Monthly Cash Flow after Tax</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.afterTaxCashFlow / 12) }} / mo</span>
+                                            </div>
+                                            <div class="result-row">
+                                                <span class="result-label">Total Levered Yield (before tax)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Total Levered Yield', '<p>The total year-1 return on your equity, including net cash flow, equity buildup, and property appreciation, before taxes.</p><p><strong>Formula:</strong> (Net Cash Flow + Year-1 Equity Buildup + Annual Appreciation) / Total Equity</p>')" />
+                                                </span>
+                                                <span class="result-value">{{ formatPct(snapshot.totalLeveredYield) }}</span>
+                                            </div>
+                                            <div class="result-row">
+                                                <span class="result-label font-bold">ROI (after tax)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('ROI (after tax)', roiHelp)" />
+                                                </span>
+                                                <span class="result-value font-bold">{{ formatPct(snapshot.afterTaxTotalLeveredYield) }}</span>
                                             </div>
                                         </div>
                                     </TabPanel>
@@ -895,13 +1167,71 @@ function formatBreakevenRent(value: number | null): string {
 
                                         <div class="report-section">
                                             <div class="result-row">
-                                                <span class="result-label flex align-items-center gap-2">
-                                                    Affordability Ratio
+                                                <span class="result-label">Affordability (Actual Cost)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Affordability Ratio', affordabilityHelp)" />
-                                                    <ProgressBar :value="Math.min(snapshot.affordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.affordabilityRatio) } } }" />
+                                                       @click="openHelp('Affordability (Actual Cost)', affordabilityHelp)" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.affordabilityRatio) }}</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="report-section">
+                                            <h4>Bank Check
+                                                <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                   @click="openHelp('Affordability (Bank Check)', bankAffordabilityHelp)" />
+                                            </h4>
+                                            <div class="cost-table">
+                                                <div class="cost-table-header">
+                                                    <span></span>
+                                                    <span class="cost-col-header">Month</span>
+                                                    <span class="cost-col-header">Year</span>
+                                                </div>
+                                                <div class="cost-table-row">
+                                                    <span class="cost-table-label">Imputed Interest ({{ bankImputedRatePct ?? 0 }}%)</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankImputedInterest / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankImputedInterest) }}</span>
+                                                </div>
+                                                <div class="cost-table-row">
+                                                    <span class="cost-table-label">Amortization above 2/3 ({{ swissRules.amortizationYears }} years)</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankAmortization / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankAmortization) }}</span>
+                                                </div>
+                                                <div class="cost-table-row">
+                                                    <span class="cost-table-label">Upkeep ({{ isRental ? `${bankRentUpkeepPct ?? 0}% of rent` : `${bankUpkeepPct ?? 0}% of value` }})</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankUpkeep / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankUpkeep) }}</span>
+                                                </div>
+                                                <div class="cost-table-row" :class="{ 'font-bold': !isRental }">
+                                                    <span class="cost-table-label">Total</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankCost / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankCost) }}</span>
+                                                </div>
+                                                <template v-if="isRental">
+                                                    <div class="cost-table-row">
+                                                        <span class="cost-table-label">Rent Income</span>
+                                                        <span class="cost-table-value">−{{ formatCurrency(snapshot.annualRent / 12) }}</span>
+                                                        <span class="cost-table-value">−{{ formatCurrency(snapshot.annualRent) }}</span>
+                                                    </div>
+                                                    <div class="cost-table-row font-bold">
+                                                        <span class="cost-table-label">Paid From Your Income</span>
+                                                        <span class="cost-table-value">{{ formatCurrency(snapshot.bankPaidFromIncome / 12) }}</span>
+                                                        <span class="cost-table-value">{{ formatCurrency(snapshot.bankPaidFromIncome) }}</span>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                            <div class="result-row mt-2">
+                                                <span class="result-label flex align-items-center gap-2">
+                                                    Affordability (Bank Check)
+                                                    <ProgressBar :value="Math.min(snapshot.bankAffordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.bankAffordabilityRatio) } } }" />
+                                                </span>
+                                                <span class="result-value">{{ formatPct(snapshot.bankAffordabilityRatio) }}</span>
+                                            </div>
+                                            <div class="result-row" v-if="isRental">
+                                                <span class="result-label">Rent the Bank Needs
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Rent the Bank Needs', '<p>The monthly rent that pays the imputed interest and the amortization on its own, after the bank\'s upkeep share. Banks that want the rent alone to carry a rental compare it with the actual rent.</p>')" />
+                                                </span>
+                                                <span class="result-value">{{ formatMonthlyRent(snapshot.bankRequiredMonthlyRent) }} (rent: {{ formatCurrency(monthlyRent ?? 0) }})</span>
                                             </div>
                                         </div>
 
@@ -932,7 +1262,7 @@ function formatBreakevenRent(value: number | null): string {
                                                 <span class="result-value">{{ formatCurrency(snapshot.swissSecondMortgage) }}</span>
                                             </div>
                                             <div class="result-row">
-                                                <span class="result-label">Minimum Equity ({{ swissRules.minEquityPct }}%)</span>
+                                                <span class="result-label">Minimum Equity ({{ swissRules.minEquityPct }}% of the lending value, plus any price above it)</span>
                                                 <span class="result-value">{{ formatCurrency(snapshot.swissMinEquity) }}</span>
                                             </div>
                                         </div>
@@ -980,6 +1310,10 @@ function formatBreakevenRent(value: number | null): string {
                                                     <span class="result-value">{{ formatCurrency(md.principal) }}</span>
                                                 </div>
                                                 <div class="result-row">
+                                                    <span class="result-label">Repayment</span>
+                                                    <span class="result-value">{{ repaymentLabel(md) }}</span>
+                                                </div>
+                                                <div class="result-row">
                                                     <span class="result-label">{{ md.amortize ? 'Total Interest' : 'Annual Interest' }}</span>
                                                     <span class="result-value">{{ formatCurrency(md.totalInterest) }}</span>
                                                 </div>
@@ -999,7 +1333,7 @@ function formatBreakevenRent(value: number | null): string {
                                                         <span class="cost-col-header">Year</span>
                                                     </div>
                                                     <div class="cost-table-row">
-                                                        <span class="cost-table-label">Payment</span>
+                                                        <span class="cost-table-label">{{ md.amortize && md.amortizationType === 'linear' ? 'Payment (year 1, falls each month)' : 'Payment' }}</span>
                                                         <span class="cost-table-value">{{ formatCurrency(md.monthlyPayment) }}</span>
                                                         <span class="cost-table-value">{{ formatCurrency(md.annualPayment) }}</span>
                                                     </div>
@@ -1041,6 +1375,19 @@ function formatBreakevenRent(value: number | null): string {
                                                     <span class="cost-table-label">Net Cash Flow</span>
                                                     <span class="cost-table-value">{{ formatCurrency(snapshot.leveragedCashFlow / 12) }}</span>
                                                     <span class="cost-table-value">{{ formatCurrency(snapshot.leveragedCashFlow) }}</span>
+                                                </div>
+                                                <div class="cost-table-row">
+                                                    <span class="cost-table-label">Income Tax
+                                                        <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                           @click="openHelp('Income Tax', taxHelp)" />
+                                                    </span>
+                                                    <span class="cost-table-value">−{{ formatCurrency(snapshot.incomeTax / 12) }}</span>
+                                                    <span class="cost-table-value">−{{ formatCurrency(snapshot.incomeTax) }}</span>
+                                                </div>
+                                                <div class="cost-table-row font-bold">
+                                                    <span class="cost-table-label">Net Cash Flow after Tax</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.afterTaxCashFlow / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.afterTaxCashFlow) }}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -1103,6 +1450,51 @@ function formatBreakevenRent(value: number | null): string {
                                                        @click="openHelp('Total Levered Yield (Average)', '<p>Same as year-1 Total Levered Yield but using a linear average of equity buildup over the full mortgage term.</p><p><strong>Formula:</strong> (Net Cash Flow + Principal / Term Years + Annual Appreciation) / Total Equity</p><p>This represents the average total annual return over the life of the mortgage, including property appreciation.</p>')" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.avgTotalLeveredYield) }}</span>
+                                            </div>
+                                            <div class="result-row font-bold">
+                                                <span class="result-label">Year-1 after Tax (ROI)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('ROI (after tax)', roiHelp)" />
+                                                </span>
+                                                <span class="result-value">{{ formatPct(snapshot.afterTaxTotalLeveredYield) }}</span>
+                                            </div>
+                                        </div>
+                                    </TabPanel>
+
+                                    <!-- Tab 5: Projection -->
+                                    <TabPanel header="Projection" value="projection">
+                                        <div class="report-section">
+                                            <div class="field projection-years">
+                                                <label>Years
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Projection', projectionHelp)" />
+                                                </label>
+                                                <InputNumber v-model="projectionYears" :min="1" :max="50" showButtons class="field-input" />
+                                            </div>
+                                            <div class="chart-wrap">
+                                                <VChart :option="projectionChartOption" autoresize class="chart" />
+                                            </div>
+                                        </div>
+                                        <div class="report-section">
+                                            <div class="projection-table">
+                                                <div class="projection-row projection-header">
+                                                    <span>Year</span>
+                                                    <span>Rent</span>
+                                                    <span>Cash Flow after Tax</span>
+                                                    <span>Market Value</span>
+                                                    <span>Debt</span>
+                                                    <span>Net Worth</span>
+                                                    <span>Growth</span>
+                                                </div>
+                                                <div v-for="y in projectionRows" :key="'proj-' + y.year" class="projection-row">
+                                                    <span>{{ y.year }}</span>
+                                                    <span>{{ formatCurrency(y.rent) }}</span>
+                                                    <span>{{ formatCurrency(y.afterTaxCashFlow) }}</span>
+                                                    <span>{{ formatCurrency(y.marketValue) }}</span>
+                                                    <span>{{ formatCurrency(y.debt) }}</span>
+                                                    <span>{{ formatCurrency(y.netWorth) }}</span>
+                                                    <span>{{ formatPct(y.growthPct) }}</span>
+                                                </div>
                                             </div>
                                         </div>
                                     </TabPanel>
@@ -1185,15 +1577,19 @@ function formatBreakevenRent(value: number | null): string {
             <h2>Overview</h2>
             <table class="print-table">
                 <tbody>
-                <tr><td>Affordability Ratio</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost the rent doesn't cover, as % of gross income — should be below 33% for a home you live in</td></tr>
+                <tr><td>Affordability (Bank Check)</td><td>{{ formatPct(snapshot.bankAffordabilityRatio) }}</td><td class="print-note">Costs at the bank's imputed {{ bankImputedRatePct ?? 0 }}% rate the rent doesn't cover, as % of gross income — should be below 33%</td></tr>
+                <tr><td>Affordability (Actual Cost)</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost the rent doesn't cover at today's rates, as % of gross income</td></tr>
                 <tr><td>Loan-to-Value (LTV)</td><td>{{ formatPct(snapshot.loanToValuePct) }}</td><td class="print-note">Mortgage as % of the lending value (lower of purchase price and market value) — typically {{ swissRules.maxLtvPct }}% maximum ({{ propertyUseLabel }})</td></tr>
                 <tr><td>Total Invested (Equity + Costs)</td><td>{{ formatCurrency(snapshot.totalInvested) }}</td><td class="print-note">Total cash outlay at closing</td></tr>
                 <tr><td>Total Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }} / yr</td><td class="print-note">Mortgage payments + recurring costs</td></tr>
+                <tr><td>Rent Equivalent</td><td>{{ formatCurrency(snapshot.monthlyRentEquivalent) }} / mo</td><td class="print-note">Interest + recurring costs + {{ formatCurrency(snapshot.monthlyOpportunityCost) }} opportunity cost ({{ opportunityCostPct ?? 0 }}% on the cash put in)</td></tr>
                 <tr><td>Price / m²</td><td>{{ snapshot.pricePerSquareMeter === null ? '—' : formatCurrency(snapshot.pricePerSquareMeter) }}</td><td class="print-note">Useful for comparing with local market averages</td></tr>
-                <tr><td>Simplified Taxable Income</td><td>{{ formatCurrency(snapshot.simplifiedTaxableIncome) }} / yr</td><td class="print-note">Rough estimate — 20% of gross rent after deductions</td></tr>
-                <tr><td>Breakeven Rent</td><td>{{ formatBreakevenRent(snapshot.breakevenMonthlyRent) }}</td><td class="print-note">Minimum rent to cover all costs with zero cash flow</td></tr>
-                <tr><td>Monthly Cash Flow</td><td>{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo</td><td class="print-note">Net income after all expenses and mortgage payments</td></tr>
-                <tr class="print-total"><td>Total Levered Yield (ROI)</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">Year-1 return on equity: cash flow + equity buildup + appreciation</td></tr>
+                <tr><td>Breakeven Rent</td><td>{{ formatMonthlyRent(snapshot.breakevenMonthlyRent) }}</td><td class="print-note">Minimum rent to cover all costs with zero cash flow</td></tr>
+                <tr><td>Monthly Cash Flow</td><td>{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo</td><td class="print-note">Net income after all expenses and mortgage payments, before tax</td></tr>
+                <tr><td>Income Tax (year 1)</td><td>{{ formatCurrency(snapshot.incomeTax) }} / yr</td><td class="print-note">{{ incomeTaxPct ?? 0 }}% of {{ formatCurrency(snapshot.taxableIncome) }} taxable</td></tr>
+                <tr><td>Monthly Cash Flow after Tax</td><td>{{ formatCurrency(snapshot.afterTaxCashFlow / 12) }} / mo</td><td class="print-note"></td></tr>
+                <tr><td>Total Levered Yield (before tax)</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">Year-1 return on equity: cash flow + equity buildup + appreciation</td></tr>
+                <tr class="print-total"><td>ROI (after tax)</td><td>{{ formatPct(snapshot.afterTaxTotalLeveredYield) }}</td><td class="print-note">The same after income tax, with the appreciation net of the gains tax</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1251,9 +1647,9 @@ function formatBreakevenRent(value: number | null): string {
                     <tr><td>Principal</td><td>{{ formatCurrency(md.principal) }}</td><td class="print-note">{{ md.splitPct.toFixed(0) }}% of total mortgage needed</td></tr>
                     <tr><td>Interest Rate</td><td>{{ md.interestRate }}%</td><td class="print-note"></td></tr>
                     <tr><td>Term</td><td>{{ md.termYears }} years</td><td class="print-note"></td></tr>
-                    <tr><td>Type</td><td>{{ md.amortize ? 'Amortizing' : 'Interest-only' }}</td><td class="print-note">{{ md.amortize ? 'Principal repaid over the term' : 'Only interest paid — principal due at maturity or refinance' }}</td></tr>
-                    <tr><td>Monthly Payment</td><td>{{ formatCurrency(md.monthlyPayment) }}</td><td class="print-note"></td></tr>
-                    <tr><td>Annual Payment</td><td>{{ formatCurrency(md.annualPayment) }}</td><td class="print-note"></td></tr>
+                    <tr><td>Type</td><td>{{ repaymentLabel(md) }}</td><td class="print-note">{{ !md.amortize ? 'Only interest paid — principal due at maturity or refinance' : md.amortizationType === 'linear' ? 'The same principal repaid every month, so the payment falls' : 'The same payment every month over the term' }}</td></tr>
+                    <tr><td>Monthly Payment</td><td>{{ formatCurrency(md.monthlyPayment) }}</td><td class="print-note">{{ md.amortize && md.amortizationType === 'linear' ? 'Year-1 average' : '' }}</td></tr>
+                    <tr><td>Annual Payment</td><td>{{ formatCurrency(md.annualPayment) }}</td><td class="print-note">{{ md.amortize && md.amortizationType === 'linear' ? 'Year 1' : '' }}</td></tr>
                     <tr v-if="md.amortize"><td>Total Interest Paid</td><td>{{ formatCurrency(md.totalInterest) }}</td><td class="print-note">Over the full {{ md.termYears }}-year term</td></tr>
                     <tr v-if="md.amortize"><td>Interest / Principal Ratio</td><td>{{ md.interestToPrincipalRatio.toFixed(1) }}%</td><td class="print-note">How much interest you pay per unit borrowed — lower is better</td></tr>
                     </tbody>
@@ -1300,7 +1696,12 @@ function formatBreakevenRent(value: number | null): string {
                 <tr><td>Monthly Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost) }} / mo</td><td class="print-note">Mortgage payments + recurring costs</td></tr>
                 <tr><td>Annual Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }} / yr</td><td class="print-note"></td></tr>
                 <tr v-if="isRental"><td>Paid From Your Income</td><td>{{ formatCurrency(snapshot.monthlyPaidFromIncome) }} / mo</td><td class="print-note">Housing cost minus the rent income</td></tr>
-                <tr><td>Affordability Ratio</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost the rent doesn't cover, as % of gross income — should be below 33% for a home you live in</td></tr>
+                <tr><td>Affordability (Actual Cost)</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost the rent doesn't cover, as % of gross income</td></tr>
+                <tr><td>Bank: Imputed Interest ({{ bankImputedRatePct ?? 0 }}%)</td><td>{{ formatCurrency(snapshot.bankImputedInterest) }} / yr</td><td class="print-note">On the whole mortgage, whatever it really costs</td></tr>
+                <tr><td>Bank: Amortization</td><td>{{ formatCurrency(snapshot.bankAmortization) }} / yr</td><td class="print-note">The part above 2/3 of the lending value, in {{ swissRules.amortizationYears }} years</td></tr>
+                <tr><td>Bank: Upkeep</td><td>{{ formatCurrency(snapshot.bankUpkeep) }} / yr</td><td class="print-note">{{ isRental ? `${bankRentUpkeepPct ?? 0}% of the rent` : `${bankUpkeepPct ?? 0}% of the market value` }}</td></tr>
+                <tr class="print-total"><td>Affordability (Bank Check)</td><td>{{ formatPct(snapshot.bankAffordabilityRatio) }}</td><td class="print-note">{{ formatCurrency(snapshot.bankPaidFromIncome) }} / yr {{ isRental ? 'the rent doesn\'t cover' : '' }}, as % of gross income — should be below 33%</td></tr>
+                <tr v-if="isRental"><td>Rent the Bank Needs</td><td>{{ formatMonthlyRent(snapshot.bankRequiredMonthlyRent) }}</td><td class="print-note">The rent that pays the imputed interest and the amortization on its own</td></tr>
                 <tr><td>Loan-to-Value (LTV)</td><td>{{ formatPct(snapshot.loanToValuePct) }}</td><td class="print-note">Mortgage as % of the lending value (lower of purchase price and market value) — typically {{ swissRules.maxLtvPct }}% maximum allowed ({{ propertyUseLabel }})</td></tr>
                 </tbody>
             </table>
@@ -1316,6 +1717,8 @@ function formatBreakevenRent(value: number | null): string {
                 <tr><td>Recurring Costs</td><td>−{{ formatCurrency(snapshot.totalRecurringCosts) }} / yr</td><td class="print-note">All operating expenses</td></tr>
                 <tr><td>Mortgage Payments</td><td>−{{ formatCurrency(snapshot.totalAnnualMortgagePayments) }} / yr</td><td class="print-note">Interest + principal repayment</td></tr>
                 <tr class="print-total"><td>Net Cash Flow</td><td>{{ formatCurrency(snapshot.leveragedCashFlow) }} / yr</td><td class="print-note">{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo — money left after all costs</td></tr>
+                <tr><td>Income Tax</td><td>−{{ formatCurrency(snapshot.incomeTax) }} / yr</td><td class="print-note">{{ incomeTaxPct ?? 0 }}% of {{ formatCurrency(snapshot.taxableIncome) }} taxable{{ isRental ? ': the rent net of the costs and the interest' : ': the imputed rental value net of the interest and the costs' }}</td></tr>
+                <tr class="print-total"><td>Net Cash Flow after Tax</td><td>{{ formatCurrency(snapshot.afterTaxCashFlow) }} / yr</td><td class="print-note">{{ formatCurrency(snapshot.afterTaxCashFlow / 12) }} / mo</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1329,8 +1732,7 @@ function formatBreakevenRent(value: number | null): string {
                 <tr><td>Gross Annual Return</td><td>{{ formatPct(snapshot.grossAnnualReturn) }}</td><td class="print-note">Annual Rent / Market Value — before any expenses</td></tr>
                 <tr><td>Net Operating Income (NOI)</td><td>{{ formatCurrency(snapshot.noi) }} / yr</td><td class="print-note">Rent − Recurring Costs — before mortgage payments</td></tr>
                 <tr><td>Cap Rate</td><td>{{ formatPct(snapshot.capRate) }}</td><td class="print-note">NOI / Market Value — the property's return regardless of how it's financed</td></tr>
-                <tr><td>Breakeven Rent</td><td>{{ formatBreakevenRent(snapshot.breakevenMonthlyRent) }}</td><td class="print-note">Minimum rent to cover all costs and achieve zero cash flow</td></tr>
-                <tr><td>Simplified Taxable Income (20%)</td><td>{{ formatCurrency(snapshot.simplifiedTaxableIncome) }} / yr</td><td class="print-note">Rough estimate — 20% of gross rent after deductions</td></tr>
+                <tr><td>Breakeven Rent</td><td>{{ formatMonthlyRent(snapshot.breakevenMonthlyRent) }}</td><td class="print-note">Minimum rent to cover all costs and achieve zero cash flow</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1351,8 +1753,44 @@ function formatBreakevenRent(value: number | null): string {
             <h3>Total Levered Yield (+ property appreciation at {{ housingPriceIncreasePct }}%/yr)</h3>
             <table class="print-table">
                 <tbody>
-                <tr class="print-total"><td>Year-1</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">(Net Cash Flow + Equity Buildup + Appreciation) / Total Equity — best single metric for ROI comparison</td></tr>
-                <tr class="print-total"><td>Average</td><td>{{ formatPct(snapshot.avgTotalLeveredYield) }}</td><td class="print-note">Average annual total return over the mortgage term</td></tr>
+                <tr class="print-total"><td>Year-1</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">(Net Cash Flow + Equity Buildup + Appreciation) / Total Equity, before tax</td></tr>
+                <tr class="print-total"><td>Average</td><td>{{ formatPct(snapshot.avgTotalLeveredYield) }}</td><td class="print-note">Average annual total return over the mortgage term, before tax</td></tr>
+                <tr class="print-total"><td>Year-1 after Tax (ROI)</td><td>{{ formatPct(snapshot.afterTaxTotalLeveredYield) }}</td><td class="print-note">(Cash Flow after Tax + Equity Buildup + Appreciation × (1 − {{ gainsTaxPct ?? 0 }}% gains tax)) / Total Equity — the saved ROI</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Section: Assumptions -->
+        <div class="print-section">
+            <h2>Assumptions</h2>
+            <table class="print-table">
+                <tbody>
+                <tr><td>Property Appreciation</td><td>{{ housingPriceIncreasePct ?? 0 }}% / yr</td><td class="print-note">Compounded in the projection</td></tr>
+                <tr><td>Rent Growth</td><td>{{ rentIncreasePct ?? 0 }}% / yr</td><td class="print-note">{{ isRental ? 'The rent' : 'The imputed rental value' }}</td></tr>
+                <tr><td>Cost Inflation</td><td>{{ costInflationPct ?? 0 }}% / yr</td><td class="print-note">The recurring costs, maintenance included</td></tr>
+                <tr><td>Marginal Income Tax Rate</td><td>{{ incomeTaxPct ?? 0 }}%</td><td class="print-note"></td></tr>
+                <tr v-if="!isRental"><td>Imputed Rental Value</td><td>{{ formatCurrency(imputedRentalValue ?? 0) }} / yr</td><td class="print-note">Taxed net of the interest and the costs</td></tr>
+                <tr><td>Property Gains Tax</td><td>{{ gainsTaxPct ?? 0 }}%</td><td class="print-note">On the gain over the price and the purchase costs</td></tr>
+                <tr><td>Opportunity Cost</td><td>{{ opportunityCostPct ?? 0 }}% / yr</td><td class="print-note">What the cash put in would earn elsewhere</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Section: Projection -->
+        <div class="print-section">
+            <h2>Projection ({{ projection.length }} years)</h2>
+            <p class="print-hint">Net worth: the market value minus the debt and the gains tax of a sale, plus the cash flow after tax so far. Growth is against the cash put in.</p>
+            <table class="print-table print-projection">
+                <tbody>
+                <tr><td>Year</td><td>Cash Flow after Tax</td><td>Market Value</td><td>Debt</td><td>Net Worth</td><td>Growth</td></tr>
+                <tr v-for="y in projectionRows" :key="'print-proj-' + y.year">
+                    <td>{{ y.year }}</td>
+                    <td>{{ formatCurrency(y.afterTaxCashFlow) }}</td>
+                    <td>{{ formatCurrency(y.marketValue) }}</td>
+                    <td>{{ formatCurrency(y.debt) }}</td>
+                    <td>{{ formatCurrency(y.netWorth) }}</td>
+                    <td>{{ formatPct(y.growthPct) }}</td>
+                </tr>
                 </tbody>
             </table>
         </div>
@@ -1525,6 +1963,34 @@ function formatBreakevenRent(value: number | null): string {
     font-weight: 600;
 }
 
+.projection-years {
+    max-width: 10rem;
+    margin-bottom: 1rem;
+}
+
+.projection-table {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.9rem;
+}
+
+.projection-row {
+    display: grid;
+    grid-template-columns: 3rem repeat(6, 1fr);
+    gap: 0.5rem;
+    align-items: center;
+    min-height: 1.75rem;
+}
+
+.projection-row span:not(:first-child) {
+    text-align: right;
+    font-weight: 600;
+}
+
+.projection-header span {
+    font-weight: 700;
+}
+
 /* ── Print view (screen) ──────────────────────────────────────────── */
 .print-view {
     display: none;
@@ -1645,6 +2111,19 @@ function formatBreakevenRent(value: number | null): string {
 
     .print-view .print-mortgage {
         margin-bottom: 8px;
+    }
+
+    .print-view .print-projection td,
+    .print-view .print-projection td:first-child,
+    .print-view .print-projection td:nth-child(2),
+    .print-view .print-projection td:nth-child(3) {
+        width: auto;
+        text-align: right;
+        font-weight: 400;
+    }
+
+    .print-view .print-projection tr:first-child td {
+        font-weight: 700;
     }
 
 }

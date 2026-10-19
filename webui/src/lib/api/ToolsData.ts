@@ -52,9 +52,26 @@ export interface RealEstateSimulatorParams {
         interestRate: number
         termYears: number
         amortize: boolean
+        // How an amortizing mortgage is paid back; older cases lack it and are annuities
+        amortizationType?: 'annuity' | 'linear'
     }>
     grossAnnualIncome: number
     housingPriceIncreasePct?: number
+    // Yearly growth of the rent (and of the imputed rental value) and of the recurring costs, %
+    rentIncreasePct?: number
+    costInflationPct?: number
+    // Marginal income tax rate and the tax on the gain when the property is sold, %
+    incomeTaxPct?: number
+    gainsTaxPct?: number
+    // Own use: the yearly imputed rental value taxed as income (the Swiss Eigenmietwert)
+    imputedRentalValue?: number
+    // What the cash put in (equity and purchase costs) would earn elsewhere, %/yr
+    opportunityCostPct?: number
+    // The bank's affordability check: an imputed interest rate, and upkeep as a share of the
+    // market value for a home you live in, or of the rent for a rental
+    bankImputedRatePct?: number
+    bankUpkeepPct?: number
+    bankRentUpkeepPct?: number
 }
 
 export interface BuyVsRentSimulatorParams {

@@ -2,6 +2,10 @@
 // principals, how the amount financed splits across mortgages and the yearly costs of owning. A page field is null while the user clears it,
 // so missing amounts count as 0 here.
 
+// How an amortizing mortgage is paid back: an annuity pays the same each month, a linear
+// repayment takes the same principal off each month (Swiss direct amortization)
+export type AmortizationType = 'annuity' | 'linear'
+
 export function calcMonthlyPayment(
     principal: number,
     annualRate: number,
@@ -27,8 +31,15 @@ export function calcTotalInterest(
     principal: number,
     annualRate: number,
     termYears: number,
-    amortize: boolean
+    amortize: boolean,
+    amortizationType: AmortizationType = 'annuity'
 ): number {
+    if (amortize && amortizationType === 'linear') {
+        if (principal <= 0 || annualRate < 0 || termYears <= 0) return 0
+        // The balance falls by principal / months each month, so it averages (months + 1) / 2 payments' worth
+        const months = termYears * 12
+        return principal * (annualRate / 100 / 12) * (months + 1) / 2
+    }
     const monthly = calcMonthlyPayment(principal, annualRate, termYears, amortize)
     if (amortize) {
         // Never below 0: without a term there are no payments, and at a 0% rate rounding

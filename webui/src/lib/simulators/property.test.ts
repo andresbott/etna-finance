@@ -59,6 +59,20 @@ describe('calcTotalInterest', () => {
         // 300 payments of 457,300 / 300 add up to a hair under 457,300, which showed as -0.0%
         expect(calcTotalInterest(457300, 0, 25, true)).toBe(0)
     })
+
+    it('charges a linear mortgage interest on a balance that falls by the same amount each month', () => {
+        // 1,000 a month off 120,000: the 120 balances average 60,500, at 2% a year for 10 years
+        expect(calcTotalInterest(120000, 2, 10, true, 'linear')).toBeCloseTo(12100, 6)
+    })
+
+    it('returns 0 for a linear mortgage without a term', () => {
+        expect(calcTotalInterest(120000, 2, 0, true, 'linear')).toBe(0)
+        expect(calcTotalInterest(120000, 2, CLEARED_TERM, true, 'linear')).toBe(0)
+    })
+
+    it('ignores the repayment type of an interest-only mortgage', () => {
+        expect(calcTotalInterest(450000, 1.5, 25, false, 'linear')).toBeCloseTo(6750, 6)
+    })
 })
 
 describe('equity and principals', () => {
