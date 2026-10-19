@@ -12,7 +12,12 @@ import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import Dialog from 'primevue/dialog'
 import { getCase, createCase, updateCase, uploadCaseAttachment, getCaseAttachmentUrl, deleteCaseAttachment } from '@/lib/api/ToolsData'
-import { computePortfolioProjection, computePortfolioExpectedReturn } from '@/lib/simulators/portfolio'
+import {
+    computePortfolioExpectedReturn,
+    computePortfolioProjection,
+    defaultPortfolioParams,
+    normalizePortfolioParams,
+} from '@/lib/simulators/portfolio'
 import FileInput from '@/components/common/FileInput.vue'
 import { useToast } from 'primevue/usetoast'
 import { use } from 'echarts/core'
@@ -28,13 +33,14 @@ const router = useRouter()
 const leftSidebarCollapsed = ref(true)
 
 // Form inputs (defaults)
-const initialContribution = ref(10000)
-const monthlyContribution = ref(0)
-const durationYears = ref(20)
-const growthRatePct = ref(7)
-const expenseRatioPct = ref(0.2)
-const capitalGainTaxPct = ref(19)
-const taxModel = ref('exit')
+const defaults = defaultPortfolioParams()
+const initialContribution = ref(defaults.initialContribution)
+const monthlyContribution = ref(defaults.monthlyContribution)
+const durationYears = ref(defaults.durationYears)
+const growthRatePct = ref(defaults.growthRatePct)
+const expenseRatioPct = ref(defaults.expenseRatioPct)
+const capitalGainTaxPct = ref(defaults.capitalGainTaxPct)
+const taxModel = ref(defaults.taxModel)
 
 const TOOL_TYPE = 'portfolio-simulator'
 
@@ -86,8 +92,9 @@ async function handleSaveAs() {
     }
 }
 
+// The list computes its own; 0 when nothing is invested
 function computeExpectedAnnualReturn() {
-    return computePortfolioExpectedReturn(getCurrentParams())
+    return expectedReturn.value ?? 0
 }
 
 async function handleSave() {
@@ -108,15 +115,15 @@ async function handleSave() {
 }
 
 function loadCaseData(cs) {
-    const p = cs.params
-    if (p) {
-        initialContribution.value = p.initialContribution ?? initialContribution.value
-        monthlyContribution.value = p.monthlyContribution ?? 0
-        durationYears.value = p.durationYears ?? 20
-        growthRatePct.value = p.growthRatePct ?? growthRatePct.value
-        expenseRatioPct.value = p.expenseRatioPct ?? 0
-        capitalGainTaxPct.value = p.capitalGainTaxPct ?? capitalGainTaxPct.value
-        taxModel.value = p.taxModel ?? 'exit'
+    if (cs.params) {
+        const p = normalizePortfolioParams(cs.params)
+        initialContribution.value = p.initialContribution
+        monthlyContribution.value = p.monthlyContribution
+        durationYears.value = p.durationYears
+        growthRatePct.value = p.growthRatePct
+        expenseRatioPct.value = p.expenseRatioPct
+        capitalGainTaxPct.value = p.capitalGainTaxPct
+        taxModel.value = p.taxModel
     }
     activeCaseName.value = cs.name
     activeCaseDescription.value = cs.description ?? ''
@@ -164,6 +171,8 @@ function viewAttachment() {
 }
 
 const projection = computed(() => computePortfolioProjection(getCurrentParams()))
+// The after-tax IRR, the saved ROI; null when nothing is invested
+const expectedReturn = computed(() => computePortfolioExpectedReturn(getCurrentParams()))
 
 const chartColors = {
     totalInvested: '#64748b',
@@ -392,6 +401,10 @@ function formatCurrencyShort(value) {
                                     <div class="result-row">
                                         <span class="result-label">Tax Impact</span>
                                         <span class="result-value">−{{ formatCurrency(projection.taxPaid) }}</span>
+                                    </div>
+                                    <div class="result-row">
+                                        <span class="result-label">Annual Return after Tax (IRR)</span>
+                                        <span class="result-value font-bold">{{ expectedReturn === null ? '—' : expectedReturn.toFixed(2) + '%' }}</span>
                                     </div>
                                 </div>
                             </template>

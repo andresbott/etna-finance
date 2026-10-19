@@ -72,6 +72,10 @@ export interface RealEstateSimulatorParams {
     bankImputedRatePct?: number
     bankUpkeepPct?: number
     bankRentUpkeepPct?: number
+    // The years the case is held before it's sold, and the selling costs (agent, notary), % of the
+    // sale price: the saved ROI is the return of buying, holding and selling
+    holdingYears?: number
+    sellingCostPct?: number
 }
 
 export interface BuyVsRentSimulatorParams {

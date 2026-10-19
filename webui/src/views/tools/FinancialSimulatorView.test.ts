@@ -20,8 +20,8 @@ vi.mock('@/lib/api/ToolsData', () => ({
 
 enableAutoUnmount(afterEach)
 
-// A rental bought for 500,000 with 200,000 down and no purchase costs: 24,000 rent, 5,000 of
-// costs and 6,000 of interest leave 13,000 a year, and the value grows 2% a year
+// A rental bought for 500,000 with 200,000 down and no purchase or selling costs: 24,000 rent,
+// 5,000 of costs and 6,000 of interest leave 13,000 a year, and the value grows 2% a year
 const RENTAL = {
     purchasePrice: 500000,
     marketValue: 500000,
@@ -41,34 +41,45 @@ const RENTAL = {
     housingPriceIncreasePct: 2,
     rentIncreasePct: 0,
     costInflationPct: 0,
+    sellingCostPct: 0,
 }
 
-function realEstateCase(params: Record<string, unknown>): CaseStudy {
+function storedCase(toolType: string, params: Record<string, unknown>, expectedAnnualReturn: number): CaseStudy {
     return {
         id: 1,
-        toolType: 'real-estate-simulator',
-        name: 'Rental',
+        toolType,
+        name: 'Case',
         description: '',
-        expectedAnnualReturn: 11.5,
+        expectedAnnualReturn,
         params,
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z',
     }
 }
 
-// The growth the chart plots for the one case, by year
-async function chartedGrowth(params: Record<string, unknown>): Promise<number[]> {
-    vi.mocked(listCases).mockImplementation(async (toolType: string) =>
-        (toolType === 'real-estate-simulator' ? [realEstateCase(params)] : []) as never)
+async function mountWith(cases: CaseStudy[]) {
+    vi.mocked(listCases).mockImplementation(async (toolType: string) => cases.filter(cs => cs.toolType === toolType) as never)
     const wrapper = mount(FinancialSimulatorView, { global: { plugins: [PrimeVue] } })
     await flushPromises()
+    return wrapper
+}
+
+// The growth the chart plots for the one case, by year
+async function chartedGrowth(cs: CaseStudy): Promise<number[]> {
+    const wrapper = await mountWith([cs])
     const option = wrapper.findComponent({ name: 'VChart' }).props('option') as { series: Array<{ data: number[][] }> }
     return option.series[0].data.map(([, value]) => value)
 }
 
+// What the ROI column shows for the one case
+async function listedRoi(cs: CaseStudy): Promise<string> {
+    const wrapper = await mountWith([cs])
+    return wrapper.findAll('tbody td')[2].text()
+}
+
 describe('FinancialSimulatorView comparison chart', () => {
     it('plots what owning the property has made, instead of compounding the yearly yield', async () => {
-        const growth = await chartedGrowth(RENTAL)
+        const growth = await chartedGrowth(storedCase('real-estate-simulator', RENTAL, 11.5))
         // Year 2: 520,200 value − 300,000 debt + 26,000 cash flow on the 200,000 put in. Compounding
         // the 11.5% yield made it 24.32%.
         expect(growth[0]).toBe(0)
@@ -79,6 +90,38 @@ describe('FinancialSimulatorView comparison chart', () => {
     it('charts a legacy case with its mortgage', async () => {
         // The mortgage is stored as a principal, without a split
         const legacy = { ...RENTAL, mortgages: [{ name: '1st Mortgage', principal: 300000, interestRate: 2, termYears: 25, amortize: false }] }
-        expect((await chartedGrowth(legacy))[1]).toBeCloseTo(11.5, 6)
+        expect((await chartedGrowth(storedCase('real-estate-simulator', legacy, 11.5)))[1]).toBeCloseTo(11.5, 6)
+    })
+
+    it('compounds the return computed from a portfolio case, not the stored one', async () => {
+        // 1,000 growing 10% a year without fees or tax, stored with a stale 3%
+        const portfolio = { initialContribution: 1000, growthRatePct: 10, expenseRatioPct: 0, capitalGainTaxPct: 0 }
+        expect((await chartedGrowth(storedCase('portfolio-simulator', portfolio, 3)))[1]).toBeCloseTo(10, 6)
+    })
+})
+
+describe('FinancialSimulatorView ROI column', () => {
+    it('computes a real-estate case\'s IRR from its inputs instead of reading the stored ROI', async () => {
+        // Held a year: 13,000 + 510,000 − 300,000 back on the 200,000 put in. Stored as 0, like a
+        // case that was never saved.
+        expect(await listedRoi(storedCase('real-estate-simulator', { ...RENTAL, holdingYears: 1 }, 0))).toBe('11.50%')
+    })
+
+    it('reads a case saved before the holding period existed with 20 years and 3% selling costs', async () => {
+        expect(await listedRoi(storedCase('real-estate-simulator', { ...RENTAL, sellingCostPct: undefined }, 11.5))).toBe('8.72%')
+    })
+
+    it('shows no IRR for a home you live in', async () => {
+        expect(await listedRoi(storedCase('real-estate-simulator', { ...RENTAL, isRental: false }, 5))).toBe('—')
+    })
+
+    it('computes a new portfolio case\'s IRR from the defaults', async () => {
+        // Stored without params: 10,000 growing 7% a year for 20 years, then 19% of the gain
+        const exact = (Math.pow(Math.pow(1.07, 20) * 0.81 + 0.19, 1 / 20) - 1) * 100
+        expect(await listedRoi(storedCase('portfolio-simulator', {}, 0))).toBe(exact.toFixed(2) + '%')
+    })
+
+    it('keeps the YTM saved with a bond', async () => {
+        expect(await listedRoi(storedCase('bonds-simulator', {}, 4.2))).toBe('4.20%')
     })
 })

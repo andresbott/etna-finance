@@ -17,8 +17,9 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import { listCases, createCase, deleteCase, getCaseAttachmentUrl } from '@/lib/api/ToolsData'
-import type { CaseStudy } from '@/lib/api/ToolsData'
-import { computeRealEstateProjection, normalizeRealEstateParams } from '@/lib/simulators/realEstate'
+import type { CaseStudy, PortfolioSimulatorParams } from '@/lib/api/ToolsData'
+import { computePortfolioExpectedReturn, normalizePortfolioParams } from '@/lib/simulators/portfolio'
+import { computeRealEstateProjection, computeRealEstateReturn, normalizeRealEstateParams } from '@/lib/simulators/realEstate'
 import type { StoredRealEstateParams } from '@/lib/simulators/realEstate'
 import DeleteDialog from '@/components/common/ConfirmDialog.vue'
 
@@ -39,6 +40,27 @@ const allCases = computed(() => {
 })
 
 const chartCases = computed(() => allCases.value.filter(cs => cs.toolType !== 'buy-vs-rent-simulator'))
+
+// The yearly return each case shows and the chart compounds. Real-estate and portfolio cases
+// compute it from their inputs, so it can't go stale or read 0 before the first save. A bond keeps
+// the YTM saved with it, which runs from the day it was saved. Null when there is none.
+function caseReturn(cs: CaseStudy): number | null {
+    if (cs.toolType === 'real-estate-simulator') {
+        return computeRealEstateReturn(normalizeRealEstateParams(cs.params as unknown as StoredRealEstateParams)).irr
+    }
+    if (cs.toolType === 'portfolio-simulator') {
+        return computePortfolioExpectedReturn(normalizePortfolioParams(cs.params as unknown as Partial<PortfolioSimulatorParams>))
+    }
+    return cs.expectedAnnualReturn
+}
+
+const caseReturns = computed(() => new Map(allCases.value.map(cs => [cs, caseReturn(cs)])))
+
+function formatReturn(cs: CaseStudy): string {
+    if (cs.toolType === 'buy-vs-rent-simulator') return '—'
+    const value = caseReturns.value.get(cs) ?? null
+    return value === null ? '—' : value.toFixed(2) + '%'
+}
 
 // --- Add Dialog ---
 const showAddDialog = ref(false)
@@ -197,11 +219,12 @@ function computeCumulativeGrowth(cs: CaseStudy, years: number, inflation: number
         // What owning the property has made so far, against the cash put in
         return computeRealEstateProjection(params, years).map(y => real(y.growthPct, y.year))
     }
-    // Portfolio: flat annual return, compounded
+    // Portfolio and bonds: the yearly return, compounded
+    const annualReturn = caseReturns.value.get(cs) ?? 0
     const result: number[] = []
     let cumulative = 1
     for (let i = 0; i < years; i++) {
-        cumulative *= 1 + cs.expectedAnnualReturn / 100
+        cumulative *= 1 + annualReturn / 100
         result.push(real((cumulative - 1) * 100, i + 1))
     }
     return result
@@ -340,7 +363,7 @@ function typeIcon(toolType: string): string {
                             </Column>
                             <Column header="ROI">
                                 <template #body="{ data }">
-                                    {{ data.toolType === 'buy-vs-rent-simulator' ? '-' : data.expectedAnnualReturn.toFixed(2) + '%' }}
+                                    {{ formatReturn(data) }}
                                 </template>
                             </Column>
                             <Column header="Attachment" style="width: 6rem">

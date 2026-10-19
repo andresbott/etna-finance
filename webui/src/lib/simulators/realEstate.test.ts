@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
     computeAmortizationSchedule,
     computeRealEstateProjection,
+    computeRealEstateReturn,
     computeRealEstateSnapshot,
     defaultRealEstateParams,
     normalizeRealEstateParams,
@@ -68,6 +69,8 @@ const RENTAL: RealEstateSimulatorParams = {
     bankImputedRatePct: 4.5,
     bankUpkeepPct: 0.8,
     bankRentUpkeepPct: 20,
+    holdingYears: 15,
+    sellingCostPct: 2.5,
 }
 
 // A home the owner lives in, in detailed-costs mode, with no m² entered
@@ -104,6 +107,8 @@ const OWN_USE_DETAILED: RealEstateSimulatorParams = {
     bankImputedRatePct: 0,
     bankUpkeepPct: 0,
     bankRentUpkeepPct: 0,
+    holdingYears: 30,
+    sellingCostPct: 0,
 }
 
 // A legacy case: a principal instead of a split, a monthly income, and none of the
@@ -249,8 +254,8 @@ describe('computeRealEstateProjection', () => {
         expectFields(y1, {
             rent: 24000, recurringCosts: 5000, noi: 19000, interest: 6000, principal: 0, cashFlow: 13000,
             marketValue: 510000, debt: 300000,
-            // 510,000 − 300,000 + 13,000 on the 200,000 put in
-            netWorth: 223000, growthPct: 11.5,
+            // A sale leaves 510,000 − 300,000; plus the 13,000 cash flow, on the 200,000 put in
+            saleProceeds: 210000, netWorth: 223000, growthPct: 11.5,
         })
         // 2% on 510,000, not on the price again
         expectFields(y2, { marketValue: 520200, netWorth: 246200, growthPct: 23.1 })
@@ -305,6 +310,25 @@ describe('computeRealEstateProjection', () => {
         expectFields(computeRealEstateProjection({ ...PROJECTED, gainsTaxPct: 20 }, 1)[0], { gainsTax: 2000, netWorth: 221000 })
     })
 
+    it('pays the selling costs out of a sale', () => {
+        // 3% of the 510,000 sale price: 510,000 − 15,300 − 300,000, plus the 13,000 cash flow
+        expectFields(computeRealEstateProjection({ ...PROJECTED, sellingCostPct: 3 }, 1)[0], {
+            saleProceeds: 194700, netWorth: 207700, growthPct: 3.85,
+        })
+    })
+
+    it('counts a cleared selling cost as none', () => {
+        const cleared = { ...PROJECTED, sellingCostPct: null } as unknown as RealEstateSimulatorParams
+        expectFields(computeRealEstateProjection(cleared, 1)[0], { saleProceeds: 210000, netWorth: 223000 })
+    })
+
+    it('takes the selling costs off the gain before the gains tax', () => {
+        // 20% of 510,000 − 5,100 selling costs − the 500,000 price
+        expectFields(computeRealEstateProjection({ ...PROJECTED, sellingCostPct: 1, gainsTaxPct: 20 }, 1)[0], {
+            gainsTax: 980, saleProceeds: 203920, netWorth: 216920,
+        })
+    })
+
     it('counts the purchase costs in the cash put in and in the cost of the property', () => {
         // 10,000 of transfer tax: 210,000 put in, and the 10,000 gain is no gain
         const [y1] = computeRealEstateProjection({ ...PROJECTED, transferTaxPct: 2, gainsTaxPct: 20 }, 1)
@@ -345,6 +369,76 @@ describe('computeRealEstateProjection', () => {
     it('shows no growth when nothing was put in', () => {
         const years = computeRealEstateProjection(EMPTY, 3)
         expect(years.map(y => y.growthPct)).toEqual([0, 0, 0])
+    })
+})
+
+describe('computeRealEstateReturn', () => {
+    it('earns the year-1 yield after tax when held for a year', () => {
+        // 9,750 after 25% income tax, and the sale leaves 510,000 − 300,000 − 2,000 of 20% gains
+        // tax, on the 200,000 put in. With the value flat: 9,750 and the 200,000 back.
+        expectFields(computeRealEstateReturn({ ...PROJECTED, holdingYears: 1, incomeTaxPct: 25, gainsTaxPct: 20 }), {
+            years: 1, irr: 8.875, irrWithoutAppreciation: 4.875, equityMultiple: 1.08875,
+        })
+    })
+
+    it('compounds over the holding period', () => {
+        // 13,000 a year for 10 years, then 609,497 − 300,000 from the sale. With the value flat it
+        // is 13,000 a year and the 200,000 back: 6.5%.
+        expectFields(computeRealEstateReturn({ ...PROJECTED, holdingYears: 10 }), {
+            years: 10, irr: 9.944393434598167, irrWithoutAppreciation: 6.5, equityMultiple: 2.1974860499868933,
+        })
+    })
+
+    it('counts the purchase costs and the selling costs', () => {
+        // 210,000 put in with the 10,000 transfer tax; 13,000 + 194,700 back after 15,300 of selling costs
+        expectFields(computeRealEstateReturn({ ...PROJECTED, holdingYears: 1, transferTaxPct: 2, sellingCostPct: 3 }), {
+            irr: (207700 / 210000 - 1) * 100,
+        })
+    })
+
+    it('sells at the market value, so paying above it is a loss', () => {
+        // Paid 500,000 for 400,000: 13,000 + 408,000 − 300,000 back on the 200,000
+        expectFields(computeRealEstateReturn({ ...PROJECTED, holdingYears: 1, marketValue: 400000 }), { irr: -39.5, equityMultiple: 0.605 })
+    })
+
+    it('counts what the owner pays in when the rent doesn\'t cover the costs', () => {
+        // 5,000 a year on top of the 200,000; the 2nd year's sale leaves 220,200
+        expectFields(computeRealEstateReturn({ ...PROJECTED, holdingYears: 2, monthlyRent: 500 }), {
+            irr: 2.48795110762876, equityMultiple: 1.0497560975609757,
+        })
+    })
+
+    it('pins the rental case over its 15 years', () => {
+        expectFields(computeRealEstateReturn(RENTAL), {
+            years: 15, irr: 4.751139056214017, irrWithoutAppreciation: -0.03025509245344438, equityMultiple: 1.9031607357975717,
+        })
+    })
+
+    it('has no IRR when the sale doesn\'t even repay the debt', () => {
+        // Worth 255,000 after a year against 300,000 of debt: nothing comes back
+        expectFields(computeRealEstateReturn({ ...PROJECTED, holdingYears: 1, marketValue: 250000 }), { irr: null, equityMultiple: 0 })
+    })
+
+    it('has no return for a home you live in', () => {
+        // Without the rent it saves, it would only count the costs
+        expectFields(computeRealEstateReturn(OWN_USE_DETAILED), {
+            years: 30, irr: null, irrWithoutAppreciation: null, equityMultiple: null,
+        })
+    })
+
+    it('has no return when nothing was put in', () => {
+        expectFields(computeRealEstateReturn(EMPTY), { irr: null, irrWithoutAppreciation: null, equityMultiple: null })
+    })
+
+    it('holds for 1 to 50 years', () => {
+        const cleared = { ...PROJECTED, holdingYears: null } as unknown as RealEstateSimulatorParams
+        expect(computeRealEstateReturn(cleared).years).toBe(1)
+        expect(computeRealEstateReturn({ ...PROJECTED, holdingYears: 80 }).years).toBe(50)
+        expect(computeRealEstateReturn(normalizeRealEstateParams({})).years).toBe(20)
+    })
+
+    it('stays finite with cleared fields', () => {
+        expectFields(computeRealEstateReturn(CLEARED), { irr: 14.801870320116 })
     })
 })
 
@@ -411,6 +505,8 @@ describe('normalizeRealEstateParams', () => {
             bankImputedRatePct: 5,
             bankUpkeepPct: 1,
             bankRentUpkeepPct: 15,
+            holdingYears: 20,
+            sellingCostPct: 3,
         })
     })
 
@@ -576,10 +672,11 @@ describe('computeRealEstateSnapshot — rental worth less than its price', () =>
             leveragedCashFlow: -3633.1566100388336,
             // (12,300 fixed costs + 18,333 mortgage payments) / (12 × (1 − 4% vacancy − 6% management))
             breakevenMonthlyRent: 2836.4033898184102,
-            leveredYield: 2.514558842156905,
-            avgLeveredYield: 3.183421694980583,
-            totalLeveredYield: 10.014558842156905,
-            avgTotalLeveredYield: 10.683421694980582,
+            // On the 227,900 put in: 200,000 of equity and 27,900 of purchase costs
+            leveredYield: 2.2067212305018904,
+            avgLeveredYield: 2.793700478262908,
+            totalLeveredYield: 8.788555368281619,
+            avgTotalLeveredYield: 9.375534616042636,
         })
     })
 
@@ -658,7 +755,7 @@ describe('computeRealEstateSnapshot — taxes', () => {
     })
 
     it('leaves the yield as it is without tax rates', () => {
-        expectFields(computeRealEstateSnapshot(RENTAL), { afterTaxTotalLeveredYield: 10.014558842156905 })
+        expectFields(computeRealEstateSnapshot(RENTAL), { afterTaxTotalLeveredYield: 8.788555368281619 })
     })
 })
 
@@ -804,7 +901,8 @@ describe('computeRealEstateSnapshot — cleared fields', () => {
             annualRent: 0,
             totalRecurringCosts: 12300,
             leveragedCashFlow: -12300,
-            totalLeveredYield: 5.4,
+            // On the 51,500 put in: the 50,000 of equity left and the mortgage deed
+            totalLeveredYield: 5.242718446601942,
             pricePerSquareMeter: 0,
         })
         expectAllFinite(s)
@@ -867,7 +965,8 @@ describe('computeRealEstateSnapshot — legacy case', () => {
         expectFields(s, {
             totalMortgageNeeded: 400000,
             leveragedCashFlow: -2596.9436593450955,
-            totalLeveredYield: 20.69110809046646,
+            // On the 118,000 put in: 100,000 of equity and 18,000 of default purchase costs
+            totalLeveredYield: 17.534837364802087,
             // A rental: the rent covers all but 2,597 of the yearly costs
             affordabilityRatio: 2.7051496451511414,
         })

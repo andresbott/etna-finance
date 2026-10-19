@@ -1,4 +1,6 @@
 import type { BondsSimulatorParams } from '@/lib/api/ToolsData'
+import { irrPct } from './irr'
+import type { CashFlow } from './irr'
 
 const DEFAULT_YEARS = 10
 const MAX_YEARS = 50
@@ -24,51 +26,11 @@ export interface BondsProjection {
     series: BondsProjectionSeries
 }
 
-interface CashFlow {
-    t: number      // time in years from purchase
-    amount: number
-}
-
 // IRR of the after-tax cash flows, expressed as an effective annual %.
 // price is paid at t=0; each cash flow is discounted by its time in years.
 function computeNetYTM(price: number, cashFlows: CashFlow[]): number {
     if (price <= 0 || cashFlows.length === 0) return 0
-
-    const npv = (y: number): number => {
-        let sum = -price
-        for (const cf of cashFlows) {
-            sum += cf.amount / Math.pow(1 + y, cf.t)
-        }
-        return sum
-    }
-
-    let lo = -0.9999
-    let hi = 1
-    let fLo = npv(lo)
-    let fHi = npv(hi)
-    let guard = 0
-    while (fLo * fHi > 0 && hi < 1000 && guard < 100) {
-        hi *= 2
-        fHi = npv(hi)
-        guard++
-    }
-    if (fLo * fHi > 0) return 0
-
-    let mid = 0
-    for (let k = 0; k < 200; k++) {
-        mid = (lo + hi) / 2
-        const fMid = npv(mid)
-        if (Math.abs(fMid) < EPS) break
-        if (fLo * fMid < 0) {
-            hi = mid
-            fHi = fMid
-        } else {
-            lo = mid
-            fLo = fMid
-        }
-    }
-
-    return mid * 100
+    return irrPct([{ t: 0, amount: -price }, ...cashFlows]) ?? 0
 }
 
 export function computeBondsProjection(params: BondsSimulatorParams, durationYears?: number): BondsProjection {

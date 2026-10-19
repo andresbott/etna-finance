@@ -35,6 +35,12 @@ describe('computeBondsExpectedReturn — YTM properties', () => {
         const taxed = computeBondsExpectedReturn({ ...BASE, taxesPct: 25 })
         expect(taxed).toBeLessThan(computeBondsExpectedReturn(BASE))
     })
+
+    it('pins the YTM of a discount bond and of a taxed semi-annual one', () => {
+        // What the bond's own solver computed before the shared IRR replaced it
+        expect(computeBondsExpectedReturn({ ...BASE, purchasePrice: 900 })).toBeCloseTo(5.314925812361862, 6)
+        expect(computeBondsExpectedReturn({ ...BASE, couponFrequency: 2, purchasePrice: 950, taxesPct: 25 }, 7.5)).toBeCloseTo(3.653474301712422, 6)
+    })
 })
 
 describe('computeBondsProjection', () => {

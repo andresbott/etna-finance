@@ -61,6 +61,33 @@ const CASE: RealEstateSimulatorParams = {
     bankImputedRatePct: 4.5,
     bankUpkeepPct: 0.9,
     bankRentUpkeepPct: 18,
+    holdingYears: 12,
+    sellingCostPct: 2,
+}
+
+// 500,000 bought with 200,000 down and no purchase or selling costs: 24,000 rent, 5,000 of costs
+// and 6,000 of interest leave 13,000 a year, and the value grows 2% a year
+const SIMPLE_RENTAL: RealEstateSimulatorParams = {
+    ...CASE,
+    purchasePrice: 500000,
+    marketValue: 500000,
+    monthlyRent: 2000,
+    useSimpleCosts: true,
+    incidentalPct: 1,
+    otherCosts: 0,
+    transferTaxPct: 0,
+    notaryFeePct: 0,
+    landRegistryPct: 0,
+    mortgageDeedCost: 0,
+    cashEquity: 200000,
+    additionalEquity: [],
+    mortgages: [{ name: '1st Mortgage', splitPct: 100, interestRate: 2, termYears: 25, amortize: false, amortizationType: 'annuity' }],
+    housingPriceIncreasePct: 2,
+    rentIncreasePct: 0,
+    costInflationPct: 0,
+    incomeTaxPct: 0,
+    gainsTaxPct: 0,
+    sellingCostPct: 0,
 }
 
 function savedCase(params: RealEstateSimulatorParams): CaseStudy {
@@ -101,25 +128,25 @@ describe('RealEstateSimulatorView', () => {
         expect((await save(wrapper)).params).toEqual(CASE)
     })
 
-    it('saves the ROI after tax', async () => {
-        // 500,000 bought with 200,000 down: 13,000 cash flow and 10,000 appreciation a year. After
-        // 25% income tax and 20% gains tax: (9,750 + 8,000) / 200,000.
-        const wrapper = await mountWithCase({
-            ...CASE,
-            purchasePrice: 500000,
-            marketValue: 500000,
-            monthlyRent: 2000,
-            useSimpleCosts: true,
-            incidentalPct: 1,
-            otherCosts: 0,
-            cashEquity: 200000,
-            additionalEquity: [],
-            mortgages: [{ name: '1st Mortgage', splitPct: 100, interestRate: 2, termYears: 25, amortize: false, amortizationType: 'annuity' }],
-            housingPriceIncreasePct: 2,
-            incomeTaxPct: 25,
-            gainsTaxPct: 20,
-        })
-        expect((await save(wrapper)).expectedAnnualReturn).toBeCloseTo(8.875, 6)
+    it('saves the IRR after tax as the ROI', async () => {
+        // 9,750 a year after 25% income tax, then the sale after 10 years: 609,497 − 300,000 − 21,899
+        // of 20% gains tax, on the 200,000 put in. The year-1 yield after tax is 8.875%.
+        const wrapper = await mountWithCase({ ...SIMPLE_RENTAL, incomeTaxPct: 25, gainsTaxPct: 20, holdingYears: 10 })
+        expect((await save(wrapper)).expectedAnnualReturn).toBeCloseTo(7.91118953111436, 6)
+    })
+
+    it('shows the IRR over the holding period, without appreciation and the equity multiple', async () => {
+        // 13,000 a year for 10 years, then 609,497 − 300,000 from the sale; with the value flat,
+        // 13,000 a year and the 200,000 back
+        const wrapper = await mountWithCase({ ...SIMPLE_RENTAL, holdingYears: 10 })
+        expect(wrapper.text()).toContain('9.94%')
+        expect(wrapper.text()).toContain('6.50%')
+        expect(wrapper.text()).toContain('2.20×')
+    })
+
+    it('saves 0 for a home you live in, which has no IRR', async () => {
+        const wrapper = await mountWithCase({ ...CASE, isRental: false })
+        expect((await save(wrapper)).expectedAnnualReturn).toBe(0)
     })
 
     it('saves a mortgage switched to a linear repayment', async () => {

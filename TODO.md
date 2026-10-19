@@ -47,17 +47,19 @@ and `todo list --json` cover the common actions — run `todo --help`.
 ### Bugs
 
 - [ ] exiting simulation with unstaged changes should warn
+- [ ] **A new bond case lists 0.00%** — The list computes the real-estate and portfolio ROIs from the case but keeps a bond's saved YTM, which runs from the day it was saved, so a bond case created with "Add Simulation" shows 0.00% until it's saved.
 
 ### Comparison chart
 
 - [x] **Comparison chart compounds yield on initial equity** — `computeCumulativeGrowth` (`FinancialSimulatorView.vue`) compounds `computeRealEstateAnnualYield`, but each year's yield is that year's gain ÷ the *initial* equity, so compounding assumes every year's gain is reinvested at the original leverage. Over 20 years Basel shows 30.7× equity vs 6.3× actual (value − debt + cumulative cash flow); Casa sarah 55k shows 298× vs 5.5×. Plot the real equity path instead (appreciation there is also linear: market value × g every year). Fixed: the chart plots the growth from `computeRealEstateProjection`: value − debt − the gains tax of a sale + the after-tax cash flow so far, against the cash put in (equity + purchase costs), with the value compounding. Basel: 6.1× after 20 years with the default rent growth and cost inflation; the Casa sarah cases start underwater. `computeRealEstateAnnualYield` is gone.
-- [ ] **ROI column mixes definitions** — Real estate saves the year-1 Total Levered Yield after tax (without purchase costs); the portfolio simulator saves an after-fee, after-tax annual growth rate (`computePortfolioExpectedReturn`). Both sit in the same "ROI" column but aren't comparable. The stored value is only refreshed on Save, so it also goes stale after formula changes.
+- [x] **ROI column mixes definitions** — Real estate saves the year-1 Total Levered Yield after tax (without purchase costs); the portfolio simulator saves an after-fee, after-tax annual growth rate (`computePortfolioExpectedReturn`). Both sit in the same "ROI" column but aren't comparable. The stored value is only refreshed on Save, so it also goes stale after formula changes. Fixed: every ROI is an after-tax IRR from `irrPct` (`lib/simulators/irr.ts`): real estate over its holding period, the portfolio from its own projection (the straight-line tax estimate is gone), and the bond's YTM. The list computes the real-estate and portfolio ones from the case, so they don't go stale or show 0.00% before the first save; a bond keeps the YTM saved with it.
 
 ### ROI
 
-- [ ] **Headline ROI is a year-1 snapshot driven by appreciation** — 88% of Basel's 18.28% comes from the 4% appreciation input; at 0% appreciation it's 2.3%. The 20-year IRR (incl. purchase costs and a 3% selling cost) is 9.0%. Replace the saved ROI with an IRR (see Missing metrics).
-- [ ] **Purchase costs excluded from all yields** — "Total Invested (Equity + Costs)" is shown, but every yield divides by equity only. With costs included, Basel drops from 18.3% to 17.0% and Casa sarah 55k (8% transfer tax) from 29.3% to 19.4%.
-- [ ] **ROI ignores market value below purchase price** — Casa sarah 55k was bought at 55k but is worth 35k: an instant −20k (2.2× the equity) that no yield reflects; ROI still shows 29.3%.
+- [x] **Headline ROI is a year-1 snapshot driven by appreciation** — 88% of Basel's 18.28% comes from the 4% appreciation input; at 0% appreciation it's 2.3%. The 20-year IRR (incl. purchase costs and a 3% selling cost) is 9.0%. Replace the saved ROI with an IRR (see Missing metrics). Fixed: the saved ROI is the after-tax IRR of buying, holding for the case's holding period (default 20 years) and selling with its selling costs (default 3%), from `computeRealEstateReturn`. The page shows it next to the IRR with the value flat: Basel 9.38%, 2.25% without appreciation (the 9.0% above had flat rent and costs).
+- [x] **Purchase costs excluded from all yields** — "Total Invested (Equity + Costs)" is shown, but every yield divides by equity only. With costs included, Basel drops from 18.3% to 17.0% and Casa sarah 55k (8% transfer tax) from 29.3% to 19.4%. Fixed: the year-1 yields divide by the cash put in (equity and purchase costs), and the IRR pays the purchase costs at the start. Basel's year-1 yield is 16.97%, Casa sarah 55k's 19.40%.
+- [x] **ROI ignores market value below purchase price** — Casa sarah 55k was bought at 55k but is worth 35k: an instant −20k (2.2× the equity) that no yield reflects; ROI still shows 29.3%. Fixed: the IRR sells at the market value, so the gap counts: Casa sarah 55k earns 12.96% a year over 20 years and about 5% over 10, against the 29.26% saved before.
+- [ ] **Own-use IRR** — A home you live in shows no IRR ("—", saved as 0): without the rent it saves, its return would only count the costs. Count the rent saved (show the rent field for own use, as the rent you'd pay to live there); see the buy vs rent analysis under NEW.
 
 ### Inconsistent calculations
 
@@ -79,11 +81,11 @@ and `todo list --json` cover the common actions — run `todo --help`.
 
 ### Missing metrics
 
-- [ ] **IRR and equity multiple over a holding period** — Include purchase costs, selling costs and the remaining debt at exit. This is the number comparable to the portfolio's return; use it as the saved ROI.
+- [x] **IRR and equity multiple over a holding period** — Include purchase costs, selling costs and the remaining debt at exit. This is the number comparable to the portfolio's return; use it as the saved ROI. Fixed: `computeRealEstateReturn`, shown in the Overview tab with the equity multiple and saved as the ROI.
 - [ ] **Interest-rate stress test** — Break-even interest rate and cash flow at +1/+2%. Basel breaks even at 1.67% (already paying 1.7%); cash flow is −8.3k/yr at 2.7% and −16.5k/yr at 3.7%.
 - [ ] **Debt service coverage ratio** — NOI ÷ mortgage payments. Basel is at 0.99: the rent doesn't cover the mortgage.
 - [ ] **Cash-on-cash return** — Cash flow ÷ total cash invested (equity + purchase costs). Basel is at −0.07%.
-- [ ] **Appreciation sensitivity** — Show ROI/IRR across appreciation rates, or the share of the return that comes from appreciation.
+- [x] **Appreciation sensitivity** — Show ROI/IRR across appreciation rates, or the share of the return that comes from appreciation. Fixed: the Overview tab shows the IRR with the value flat next to the IRR (Basel: 2.25% against 9.38%).
 - [ ] **Net yield on total acquisition cost** — (rent − non-recoverable costs) ÷ (price + purchase costs).
 
 ### Code health

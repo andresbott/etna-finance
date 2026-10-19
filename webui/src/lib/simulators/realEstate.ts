@@ -8,6 +8,8 @@ import {
     calcTotalInterest,
 } from './property'
 import type { RecurringCosts } from './property'
+import { irrPct } from './irr'
+import type { CashFlow } from './irr'
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -47,8 +49,8 @@ export interface RealEstateMortgageDetail extends RealEstateMortgage {
     interestToPrincipalRatio: number
 }
 
-// Every value the simulator page shows. Returns are for year 1; the avg ones spread each
-// amortizing mortgage's principal evenly over its term.
+// Every value the simulator page shows. Returns are for year 1, on the cash put in (equity and
+// purchase costs); the avg ones spread each amortizing mortgage's principal evenly over its term.
 export interface RealEstateSnapshot {
     // Financing
     totalEquity: number
@@ -89,7 +91,7 @@ export interface RealEstateSnapshot {
     leveredYield: number
     avgLeveredYield: number
     totalLeveredYield: number
-    // After the income tax, and with the appreciation net of the gains tax: the saved ROI
+    // After the income tax, and with the appreciation net of the gains tax
     afterTaxTotalLeveredYield: number
     avgTotalLeveredYield: number
     // Cost of owning; the opportunity cost is what the cash put in would earn elsewhere
@@ -173,6 +175,9 @@ export function defaultRealEstateParams(): CompleteRealEstateParams {
         bankImputedRatePct: 5,
         bankUpkeepPct: 1,
         bankRentUpkeepPct: 15,
+        // Held as long as the comparison chart's default, then sold with agent and notary fees
+        holdingYears: 20,
+        sellingCostPct: 3,
     }
 }
 
@@ -215,6 +220,8 @@ export function normalizeRealEstateParams(stored: StoredRealEstateParams): Compl
         bankImputedRatePct: stored.bankImputedRatePct ?? d.bankImputedRatePct,
         bankUpkeepPct: stored.bankUpkeepPct ?? d.bankUpkeepPct,
         bankRentUpkeepPct: stored.bankRentUpkeepPct ?? d.bankRentUpkeepPct,
+        holdingYears: stored.holdingYears ?? d.holdingYears,
+        sellingCostPct: stored.sellingCostPct ?? d.sellingCostPct,
     }
 }
 
@@ -376,12 +383,12 @@ function computeAmortizationScheduleInternal(params: RealEstateSimulatorParams, 
     return years
 }
 
-// Return on equity for one year: cash flow after the mortgage, plus the principal paid off
-// (equity built up), plus appreciation
-function yearReturnPct(noi: number, year: AmortizationYear, appreciation: number, totalEquity: number): number {
-    if (totalEquity <= 0) return 0
+// Return on the cash put in for one year: cash flow after the mortgage, plus the principal paid
+// off (equity built up), plus appreciation
+function yearReturnPct(noi: number, year: AmortizationYear, appreciation: number, invested: number): number {
+    if (invested <= 0) return 0
     const leveragedCashFlow = noi - (year.totalInterest + year.totalPrincipal)
-    return ((leveragedCashFlow + year.totalPrincipal + appreciation) / totalEquity) * 100
+    return ((leveragedCashFlow + year.totalPrincipal + appreciation) / invested) * 100
 }
 
 // ── Projection ───────────────────────────────────────────────────────
@@ -404,10 +411,12 @@ export interface RealEstateProjectionYear {
     // At the end of the year
     marketValue: number
     debt: number
-    // What selling at the end of the year owes on the gain over the price and the purchase costs
+    // What selling at the end of the year owes on the gain: the value minus the selling costs,
+    // the price and the purchase costs
     gainsTax: number
-    // What owning has made so far: the value net of the debt and the gains tax, plus the
-    // after-tax cash flow to date
+    // What that sale leaves after the selling costs, the debt and the gains tax
+    saleProceeds: number
+    // What owning has made so far: the sale proceeds plus the after-tax cash flow to date
     netWorth: number
     // The net worth against the cash put in (equity and purchase costs), %
     growthPct: number
@@ -428,6 +437,7 @@ export function computeRealEstateProjection(params: RealEstateSimulatorParams, y
     const costBasis = (params.purchasePrice ?? 0) + oneTimeCosts
     const incomeTaxRate = (params.incomeTaxPct ?? 0) / 100
     const gainsTaxRate = (params.gainsTaxPct ?? 0) / 100
+    const sellingCostRate = (params.sellingCostPct ?? 0) / 100
     let cumulativeCashFlow = 0
 
     return schedule.slice(0, years).map((yr, i) => {
@@ -445,8 +455,11 @@ export function computeRealEstateProjection(params: RealEstateSimulatorParams, y
         const afterTaxCashFlow = cashFlow - incomeTax
         cumulativeCashFlow += afterTaxCashFlow
         const marketValue = grown(params.marketValue ?? 0, params.housingPriceIncreasePct, i + 1)
-        const gainsTax = Math.max(0, marketValue - costBasis) * gainsTaxRate
-        const netWorth = marketValue - yr.totalEnding - gainsTax + cumulativeCashFlow
+        // The selling costs come off the sale price before the gain is taxed
+        const sellingCosts = marketValue * sellingCostRate
+        const gainsTax = Math.max(0, marketValue - sellingCosts - costBasis) * gainsTaxRate
+        const saleProceeds = marketValue - sellingCosts - yr.totalEnding - gainsTax
+        const netWorth = saleProceeds + cumulativeCashFlow
         return {
             year: yr.year,
             rent,
@@ -461,10 +474,60 @@ export function computeRealEstateProjection(params: RealEstateSimulatorParams, y
             marketValue,
             debt: yr.totalEnding,
             gainsTax,
+            saleProceeds,
             netWorth,
             growthPct: invested > 0 ? (netWorth / invested - 1) * 100 : 0,
         }
     })
+}
+
+// ── Return over the holding period ───────────────────────────────────
+
+export interface RealEstateReturn {
+    // The years held before the sale
+    years: number
+    // The after-tax IRR, %: the cash put in at the start, each year's cash flow after tax, and the
+    // sale at the end. It is the saved ROI. Null when the flows never earn back what was put in,
+    // and for a home you live in: without the rent it saves, its return means little.
+    irr: number | null
+    // The same with the value flat, to show how much of the return is appreciation
+    irrWithoutAppreciation: number | null
+    // Everything paid out per unit paid in, top-ups included; null when nothing was paid in
+    equityMultiple: number | null
+}
+
+const MAX_HOLDING_YEARS = 50
+
+// A cleared field counts as one year; the page takes 1 to 50
+function holdingPeriod(params: RealEstateSimulatorParams): number {
+    return Math.min(MAX_HOLDING_YEARS, Math.max(1, Math.round(params.holdingYears ?? 1)))
+}
+
+// The cash put in (equity and purchase costs) at the start, then each year's cash flow after
+// tax, and in the last year what the sale leaves
+function holdingCashFlows(params: RealEstateSimulatorParams, years: number): CashFlow[] {
+    const projection = computeRealEstateProjection(params, years)
+    const invested = deriveTotalEquity(params) + deriveOneTimeCosts(params).total
+    const sale = projection[years - 1].saleProceeds
+    return [
+        { t: 0, amount: -invested },
+        ...projection.map(y => ({ t: y.year, amount: y.afterTaxCashFlow + (y.year === years ? sale : 0) })),
+    ]
+}
+
+// The return of buying the case, holding it for its holding period and then selling it
+export function computeRealEstateReturn(params: RealEstateSimulatorParams): RealEstateReturn {
+    const years = holdingPeriod(params)
+    if (params.isRental === false) return { years, irr: null, irrWithoutAppreciation: null, equityMultiple: null }
+    const flows = holdingCashFlows(params, years)
+    const paidIn = flows.reduce((sum, f) => sum + Math.max(0, -f.amount), 0)
+    const paidOut = flows.reduce((sum, f) => sum + Math.max(0, f.amount), 0)
+    return {
+        years,
+        irr: irrPct(flows),
+        irrWithoutAppreciation: irrPct(holdingCashFlows({ ...params, housingPriceIncreasePct: 0 }, years)),
+        equityMultiple: paidIn > 0 ? paidOut / paidIn : null,
+    }
 }
 
 export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): RealEstateSnapshot {
@@ -539,7 +602,7 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
     const bankCost = bankImputedInterest + bankAmortization + bankUpkeep
     // As for the actual cost, the rent pays first and only the rest comes out of the income
     const bankPaidFromIncome = Math.max(0, bankCost - annualRent)
-    const pctOfEquity = (amount: number) => totalEquity > 0 ? (amount / totalEquity) * 100 : 0
+    const pctOfInvested = (amount: number) => totalInvested > 0 ? (amount / totalInvested) * 100 : 0
     const pctOfMarketValue = (amount: number) => marketValue > 0 ? (amount / marketValue) * 100 : 0
     const pctOfIncome = (yearly: number) => monthlyIncome > 0 ? (yearly / 12 / monthlyIncome) * 100 : 0
 
@@ -577,13 +640,13 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
         breakevenMonthlyRent: rentShare < 1
             ? (costs.fixed + totalAnnualMortgagePayments) / (12 * (1 - rentShare))
             : null,
-        leveredYield: yearReturnPct(noi, year1, 0, totalEquity),
-        avgLeveredYield: pctOfEquity(leveragedCashFlow + linearPrincipal),
-        totalLeveredYield: yearReturnPct(noi, year1, appreciation, totalEquity),
+        leveredYield: yearReturnPct(noi, year1, 0, totalInvested),
+        avgLeveredYield: pctOfInvested(leveragedCashFlow + linearPrincipal),
+        totalLeveredYield: yearReturnPct(noi, year1, appreciation, totalInvested),
         // A sale would owe the gains tax on the appreciation
-        afterTaxTotalLeveredYield: pctOfEquity(noi - year1.totalInterest - projected.incomeTax
+        afterTaxTotalLeveredYield: pctOfInvested(noi - year1.totalInterest - projected.incomeTax
             + appreciation * (1 - (params.gainsTaxPct ?? 0) / 100)),
-        avgTotalLeveredYield: pctOfEquity(leveragedCashFlow + linearPrincipal + appreciation),
+        avgTotalLeveredYield: pctOfInvested(leveragedCashFlow + linearPrincipal + appreciation),
         monthlyOpportunityCost,
         // Interest, the recurring costs of living there (no vacancy or management) and what the
         // cash put in would earn elsewhere: what owning costs before any equity is built

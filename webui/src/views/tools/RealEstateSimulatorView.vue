@@ -25,6 +25,7 @@ import type { RealEstateSimulatorParams } from '@/lib/api/ToolsData'
 import {
     computeAmortizationSchedule,
     computeRealEstateProjection,
+    computeRealEstateReturn,
     computeRealEstateSnapshot,
     defaultRealEstateParams,
     normalizeRealEstateParams,
@@ -76,6 +77,8 @@ const opportunityCostPct = ref(defaults.opportunityCostPct)
 const bankImputedRatePct = ref(defaults.bankImputedRatePct)
 const bankUpkeepPct = ref(defaults.bankUpkeepPct)
 const bankRentUpkeepPct = ref(defaults.bankRentUpkeepPct)
+const holdingYears = ref(defaults.holdingYears)
+const sellingCostPct = ref(defaults.sellingCostPct)
 
 const amortizationTypeOptions = [
     { label: 'Annuity', value: 'annuity' },
@@ -130,6 +133,7 @@ function updatePrincipal(index: number, value: number) {
 
 // ── Derived values (all computed in lib/simulators/realEstate.ts) ───
 const snapshot = computed(() => computeRealEstateSnapshot(getCurrentParams()))
+const investmentReturn = computed(() => computeRealEstateReturn(getCurrentParams()))
 
 // Warns when the mortgages don't finance exactly the price minus the equity; a gap under 1 is rounding
 const financingWarning = computed(() => {
@@ -192,9 +196,22 @@ const taxHelp = computed(() => {
         + '<p>A negative tax is a loss that lowers the tax on your other income.</p>'
 })
 
-const roiHelp = '<p>The total year-1 return on your equity after taxes: the cash flow after income tax, the equity built by paying down the mortgage, and the appreciation net of the gains tax a sale would owe.</p>'
-    + '<p><strong>Formula:</strong> (Cash Flow after Tax + Year-1 Equity Buildup + Appreciation × (1 − Gains Tax)) / Total Equity</p>'
-    + '<p>This is the ROI saved with the case and shown in the list of simulations. Without tax rates it is the same as the yield before tax.</p>'
+const year1AfterTaxHelp = '<p>The total year-1 return on the cash you put in after taxes: the cash flow after income tax, the equity built by paying down the mortgage, and the appreciation net of the gains tax a sale would owe.</p>'
+    + '<p><strong>Formula:</strong> (Cash Flow after Tax + Year-1 Equity Buildup + Appreciation × (1 − Gains Tax)) / Cash Put In (Equity + Purchase Costs)</p>'
+    + '<p>One year only: to compare the property with an ETF, use the IRR in the Overview tab.</p>'
+
+const returnHelp = computed(() => {
+    const ownUse = isRental.value
+        ? ''
+        : '<p><strong>Own use:</strong> not computed. A home you live in saves you rent, and without that saving its return would only count the costs.</p>'
+    return `<p>The yearly return on the cash you put in if you buy the property, hold it ${formatYears(investmentReturn.value.years)} and then sell it, after taxes. It is the ROI saved with the case and shown in the list of simulations, so it compares with a portfolio or a bond.</p>`
+        + '<ul><li><strong>Put in:</strong> the equity and the purchase costs, and whatever the rent doesn\'t cover in a year.</li>'
+        + '<li><strong>Taken out:</strong> each year\'s cash flow after income tax, and at the end the market value minus the selling costs, the remaining mortgage and the gains tax.</li></ul>'
+        + '<p><strong>Without appreciation</strong> is the same with the value flat: the part of the return that doesn\'t depend on prices rising.</p>'
+        + '<p><strong>Equity multiple</strong> is everything you get back for every 1 you put in.</p>'
+        + '<p>Set the holding period and the selling costs in the Sale section of the Property tab.</p>'
+        + ownUse
+})
 
 function affordabilityColor(ratio: number): string {
     if (ratio < 25) return 'var(--c-green-500)'
@@ -237,12 +254,12 @@ function repaymentLabel(m: { amortize: boolean; amortizationType?: string }): st
 
 // ── Projection (computed in lib/simulators/realEstate.ts) ───────────
 
-const projectionHelp = '<p>The case year by year: the rent (and the imputed rental value) grows at the rent growth, the recurring costs at the cost inflation, the value compounds at the appreciation, and the mortgages follow their schedule.</p>'
-    + '<p><strong>Net Worth</strong> — the market value minus the debt and the gains tax a sale would owe, plus the cash flow after tax so far. <strong>Growth</strong> compares it with the cash you put in (equity and purchase costs), so the purchase costs show as a loss at first.</p>'
-    + '<p>The comparison chart in the list of simulations plots this growth. Selling costs such as agent fees are not counted.</p>'
+const projectionHelp = '<p>The case year by year until the sale at the end of the holding period: the rent (and the imputed rental value) grows at the rent growth, the recurring costs at the cost inflation, the value compounds at the appreciation, and the mortgages follow their schedule.</p>'
+    + '<p><strong>Net Worth</strong> — what selling at the end of that year would leave (the market value minus the selling costs, the debt and the gains tax), plus the cash flow after tax so far. <strong>Growth</strong> compares it with the cash you put in (equity and purchase costs), so the purchase and selling costs show as a loss at first.</p>'
+    + '<p>The comparison chart in the list of simulations plots this growth. The IRR in the Overview tab is the yearly return of the last year\'s sale.</p>'
 
-const projectionYears = ref(20)
-const projection = computed(() => computeRealEstateProjection(getCurrentParams(), Math.max(1, projectionYears.value ?? 1)))
+// Up to the sale at the end of the holding period, the one the IRR counts
+const projection = computed(() => computeRealEstateProjection(getCurrentParams(), investmentReturn.value.years))
 // The table shows the first five years, then every fifth one and the last
 const projectionRows = computed(() => projection.value.filter(y => y.year <= 5 || y.year % 5 === 0 || y.year === projection.value.length))
 
@@ -432,7 +449,9 @@ function getCurrentParams(): RealEstateSimulatorParams {
         opportunityCostPct: opportunityCostPct.value,
         bankImputedRatePct: bankImputedRatePct.value,
         bankUpkeepPct: bankUpkeepPct.value,
-        bankRentUpkeepPct: bankRentUpkeepPct.value
+        bankRentUpkeepPct: bankRentUpkeepPct.value,
+        holdingYears: holdingYears.value,
+        sellingCostPct: sellingCostPct.value
     }
 }
 
@@ -455,7 +474,8 @@ function openSaveAsDialog() {
 
 async function handleSave() {
     const payload = {
-        expectedAnnualReturn: snapshot.value.afterTaxTotalLeveredYield,
+        // The list computes its own; 0 when there is no IRR
+        expectedAnnualReturn: investmentReturn.value.irr ?? 0,
         params: getCurrentParams(),
     }
     try {
@@ -472,7 +492,7 @@ async function handleSave() {
 
 async function handleSaveAs() {
     const payload = {
-        expectedAnnualReturn: snapshot.value.afterTaxTotalLeveredYield,
+        expectedAnnualReturn: investmentReturn.value.irr ?? 0,
         params: getCurrentParams(),
     }
     try {
@@ -524,6 +544,8 @@ function loadCaseData(cs: { name: string; description?: string; params: RealEsta
         bankImputedRatePct.value = p.bankImputedRatePct
         bankUpkeepPct.value = p.bankUpkeepPct
         bankRentUpkeepPct.value = p.bankRentUpkeepPct
+        holdingYears.value = p.holdingYears
+        sellingCostPct.value = p.sellingCostPct
     }
     activeCaseName.value = cs.name
     activeCaseDescription.value = cs.description ?? ''
@@ -598,6 +620,19 @@ function formatPct(value: number): string {
 function formatMonthlyRent(value: number | null): string {
     return value === null ? '—' : formatCurrency(value) + ' / mo'
 }
+
+// A home you live in, or a case that never earns back its cash, has no IRR
+function formatReturn(value: number | null): string {
+    return value === null ? '—' : formatPct(value)
+}
+
+function formatMultiple(value: number | null): string {
+    return value === null ? '—' : value.toFixed(2) + '×'
+}
+
+function formatYears(years: number): string {
+    return years === 1 ? '1 year' : `${years} years`
+}
 </script>
 
 <template>
@@ -640,7 +675,7 @@ function formatMonthlyRent(value: number | null): string {
                                             <div class="field">
                                                 <label>Market Value
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Market Value', '<p>What the property is really worth today, e.g. a bank valuation or what similar properties sell for. Usually the same as the purchase price, unless you buy below or above the market.</p><p><strong>It is used to calculate:</strong></p><ul><li>How much the property gains in value each year (market value × appreciation %). This feeds into the Total Levered Yield (ROI) and the comparison chart.</li><li>The yearly maintenance reserve in the detailed cost mode.</li><li>The Gross Annual Return and the Cap Rate.</li></ul><p>For the Loan-to-Value, banks use the lower of the purchase price and the market value: if you pay more than the property is worth, the bank will not finance the difference and it must come from your own equity.</p>')" />
+                                                       @click="openHelp('Market Value', '<p>What the property is really worth today, e.g. a bank valuation or what similar properties sell for. Usually the same as the purchase price, unless you buy below or above the market.</p><p><strong>It is used to calculate:</strong></p><ul><li>How much the property gains in value each year (market value × appreciation %), and what it sells for at the end of the holding period. This feeds into the yields, the IRR and the comparison chart: paying more than the market value shows up as a loss.</li><li>The yearly maintenance reserve in the detailed cost mode.</li><li>The Gross Annual Return and the Cap Rate.</li></ul><p>For the Loan-to-Value, banks use the lower of the purchase price and the market value: if you pay more than the property is worth, the bank will not finance the difference and it must come from your own equity.</p>')" />
                                                 </label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="marketValue" :min="0" :max="10000000" :step="10000" mode="decimal" :maxFractionDigits="0" class="field-input" />
@@ -702,6 +737,29 @@ function formatMonthlyRent(value: number | null): string {
                                             </div>
                                             <div class="field">
                                                 <span class="text-color-secondary text-sm font-semibold">Total Purchase Cost: {{ formatCurrency(snapshot.totalPurchaseCost) }}</span>
+                                            </div>
+
+                                            <Divider />
+                                            <div class="section-header">Sale</div>
+                                            <div class="field">
+                                                <label>Holding Period (years)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Holding Period', '<p>How many years you keep the property before you sell it.</p><p>The IRR, the ROI saved with the case, counts every year up to that sale, and the Projection tab ends with it.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="holdingYears" :min="1" :max="50" showButtons class="field-input" />
+                                                    <Slider v-model="holdingYears" :min="1" :max="50" :step="1" class="field-slider" />
+                                                </div>
+                                            </div>
+                                            <div class="field">
+                                                <label>Selling Costs (%)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Selling Costs', '<p>What selling costs, as a share of the sale price: the agent, the notary and any other fees.</p><p>They come off the sale before the gains tax, in the Projection tab, the IRR and the comparison chart.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="sellingCostPct" :min="0" :max="15" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
+                                                    <Slider v-model="sellingCostPct" :min="0" :max="10" :step="0.1" class="field-slider" />
+                                                </div>
                                             </div>
                                         </div>
                                     </TabPanel>
@@ -934,7 +992,7 @@ function formatMonthlyRent(value: number | null): string {
                                             <div class="field">
                                                 <label>Cost Inflation (%/yr)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Cost Inflation', '<p>How much the recurring costs rise each year, the maintenance reserve included. Vacancy and management follow the rent instead.</p><p>It changes the Projection tab and the comparison chart, not the year-1 numbers.</p>')" />
+                                                       @click="openHelp('Cost Inflation', '<p>How much the recurring costs rise each year, the maintenance reserve included. Vacancy and management follow the rent instead.</p><p>It changes the Projection tab, the IRR and the comparison chart, not the year-1 numbers.</p>')" />
                                                 </label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="costInflationPct" :min="-5" :max="15" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
@@ -961,7 +1019,7 @@ function formatMonthlyRent(value: number | null): string {
                                             <div class="field">
                                                 <label>Rent Growth (%/yr)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Rent Growth', '<p>How much the rent rises each year. For a home you live in, it raises the imputed rental value.</p><p>It changes the Projection tab and the comparison chart, not the year-1 numbers.</p>')" />
+                                                       @click="openHelp('Rent Growth', '<p>How much the rent rises each year. For a home you live in, it raises the imputed rental value.</p><p>It changes the Projection tab, the IRR and the comparison chart, not the year-1 numbers.</p>')" />
                                                 </label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="rentIncreasePct" :min="-10" :max="15" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
@@ -971,7 +1029,7 @@ function formatMonthlyRent(value: number | null): string {
                                             <div class="field">
                                                 <label>Property Appreciation (%/yr)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Property Appreciation', '<p>How much the market value rises each year. The year-1 yields count one year of it; the Projection tab compounds it.</p>')" />
+                                                       @click="openHelp('Property Appreciation', '<p>How much the market value rises each year. The year-1 yields count one year of it; the Projection tab and the IRR compound it.</p>')" />
                                                 </label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="housingPriceIncreasePct" :min="-10" :max="20" :step="0.1" mode="decimal" :maxFractionDigits="1" suffix="%" class="field-input" />
@@ -1004,7 +1062,7 @@ function formatMonthlyRent(value: number | null): string {
                                             <div class="field">
                                                 <label>Property Gains Tax (%)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Property Gains Tax', '<p>The tax on the gain when you sell: the sale price minus the purchase price and the purchase costs. In Switzerland it is cantonal and falls the longer you own the property.</p><p>The after-tax yield takes it off the appreciation; the Projection tab takes it off a sale at the end of each year.</p>')" />
+                                                       @click="openHelp('Property Gains Tax', '<p>The tax on the gain when you sell: the sale price minus the selling costs, the purchase price and the purchase costs. In Switzerland it is cantonal and falls the longer you own the property.</p><p>The year-1 after-tax yield takes it off the appreciation; the Projection tab and the IRR take it off the sale.</p>')" />
                                                 </label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="gainsTaxPct" :min="0" :max="70" :step="1" :maxFractionDigits="1" suffix="%" class="field-input" />
@@ -1109,18 +1167,26 @@ function formatMonthlyRent(value: number | null): string {
                                                 <span class="result-value">{{ formatCurrency(snapshot.afterTaxCashFlow / 12) }} / mo</span>
                                             </div>
                                             <div class="result-row">
-                                                <span class="result-label">Total Levered Yield (before tax)
+                                                <span class="result-label">Year-1 Total Yield (before tax)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Total Levered Yield', '<p>The total year-1 return on your equity, including net cash flow, equity buildup, and property appreciation, before taxes.</p><p><strong>Formula:</strong> (Net Cash Flow + Year-1 Equity Buildup + Annual Appreciation) / Total Equity</p>')" />
+                                                       @click="openHelp('Year-1 Total Yield', '<p>The total year-1 return on the cash you put in, including net cash flow, equity buildup, and property appreciation, before taxes.</p><p><strong>Formula:</strong> (Net Cash Flow + Year-1 Equity Buildup + Annual Appreciation) / Cash Put In (Equity + Purchase Costs)</p><p>One year only, with a full year of appreciation: the IRR below is the return to compare.</p>')" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.totalLeveredYield) }}</span>
                                             </div>
                                             <div class="result-row">
-                                                <span class="result-label font-bold">ROI (after tax)
+                                                <span class="result-label font-bold">ROI: IRR over {{ formatYears(investmentReturn.years) }} (after tax)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('ROI (after tax)', roiHelp)" />
+                                                       @click="openHelp('ROI: IRR after Tax', returnHelp)" />
                                                 </span>
-                                                <span class="result-value font-bold">{{ formatPct(snapshot.afterTaxTotalLeveredYield) }}</span>
+                                                <span class="result-value font-bold">{{ formatReturn(investmentReturn.irr) }}</span>
+                                            </div>
+                                            <div class="result-row">
+                                                <span class="result-label result-label-indent">without Appreciation</span>
+                                                <span class="result-value">{{ formatReturn(investmentReturn.irrWithoutAppreciation) }}</span>
+                                            </div>
+                                            <div class="result-row">
+                                                <span class="result-label">Equity Multiple</span>
+                                                <span class="result-value">{{ formatMultiple(investmentReturn.equityMultiple) }}</span>
                                             </div>
                                         </div>
                                     </TabPanel>
@@ -1422,14 +1488,14 @@ function formatMonthlyRent(value: number | null): string {
                                             <div class="result-row">
                                                 <span class="result-label">Year-1
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Levered Yield (Year-1)', '<p>The return on your actual cash invested (equity), including net cash flow and equity buildup from mortgage principal repayment.</p><p><strong>Formula:</strong> (Net Cash Flow + Annual Equity Buildup) / Total Equity</p><p><strong>Note:</strong> Equity buildup uses the actual year-1 principal repayment from the amortization schedule. In early years, most of the mortgage payment goes to interest, so this value will be lower than a simple average over the loan term.</p><p>This metric is useful for comparing against alternative investments (e.g. putting the same equity into an ETF).</p>')" />
+                                                       @click="openHelp('Levered Yield (Year-1)', '<p>The return on the cash you put in (equity and purchase costs), including net cash flow and equity buildup from mortgage principal repayment.</p><p><strong>Formula:</strong> (Net Cash Flow + Annual Equity Buildup) / Cash Put In (Equity + Purchase Costs)</p><p><strong>Note:</strong> Equity buildup uses the actual year-1 principal repayment from the amortization schedule. In early years, most of the mortgage payment goes to interest, so this value will be lower than a simple average over the loan term.</p><p>One year only: to compare the property with an ETF, use the IRR in the Overview tab.</p>')" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.leveredYield) }}</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Average
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Levered Yield (Average)', '<p>Same as year-1 Levered Yield but using a linear average of equity buildup over the full mortgage term, instead of the year-1 value.</p><p><strong>Formula:</strong> (Net Cash Flow + Principal / Term Years) / Total Equity</p><p>This gives a sense of the average annual return over the life of the mortgage. Compare with the year-1 value to see how returns improve as more principal is repaid each year.</p>')" />
+                                                       @click="openHelp('Levered Yield (Average)', '<p>Same as year-1 Levered Yield but using a linear average of equity buildup over the full mortgage term, instead of the year-1 value.</p><p><strong>Formula:</strong> (Net Cash Flow + Principal / Term Years) / Cash Put In (Equity + Purchase Costs)</p><p>This gives a sense of the average annual return over the life of the mortgage. Compare with the year-1 value to see how returns improve as more principal is repaid each year.</p>')" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.avgLeveredYield) }}</span>
                                             </div>
@@ -1440,21 +1506,21 @@ function formatMonthlyRent(value: number | null): string {
                                             <div class="result-row font-bold">
                                                 <span class="result-label">Year-1
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Total Levered Yield (Year-1)', '<p>Levered Yield plus property appreciation, using year-1 equity buildup.</p><p><strong>Formula:</strong> (Net Cash Flow + Year-1 Equity Buildup + Annual Appreciation) / Total Equity</p><p>Annual appreciation is calculated as Market Value × Property Appreciation %. This is the most complete year-1 return metric for comparing against an ETF.</p>')" />
+                                                       @click="openHelp('Total Levered Yield (Year-1)', '<p>Levered Yield plus property appreciation, using year-1 equity buildup.</p><p><strong>Formula:</strong> (Net Cash Flow + Year-1 Equity Buildup + Annual Appreciation) / Cash Put In (Equity + Purchase Costs)</p><p>Annual appreciation is calculated as Market Value × Property Appreciation %. This is the most complete year-1 return; to compare the property with an ETF, use the IRR in the Overview tab, which counts every year up to the sale.</p>')" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.totalLeveredYield) }}</span>
                                             </div>
                                             <div class="result-row font-bold">
                                                 <span class="result-label">Average
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Total Levered Yield (Average)', '<p>Same as year-1 Total Levered Yield but using a linear average of equity buildup over the full mortgage term.</p><p><strong>Formula:</strong> (Net Cash Flow + Principal / Term Years + Annual Appreciation) / Total Equity</p><p>This represents the average total annual return over the life of the mortgage, including property appreciation.</p>')" />
+                                                       @click="openHelp('Total Levered Yield (Average)', '<p>Same as year-1 Total Levered Yield but using a linear average of equity buildup over the full mortgage term.</p><p><strong>Formula:</strong> (Net Cash Flow + Principal / Term Years + Annual Appreciation) / Cash Put In (Equity + Purchase Costs)</p><p>This represents the average total annual return over the life of the mortgage, including property appreciation.</p>')" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.avgTotalLeveredYield) }}</span>
                                             </div>
                                             <div class="result-row font-bold">
-                                                <span class="result-label">Year-1 after Tax (ROI)
+                                                <span class="result-label">Year-1 after Tax
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('ROI (after tax)', roiHelp)" />
+                                                       @click="openHelp('Year-1 after Tax', year1AfterTaxHelp)" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.afterTaxTotalLeveredYield) }}</span>
                                             </div>
@@ -1465,11 +1531,11 @@ function formatMonthlyRent(value: number | null): string {
                                     <TabPanel header="Projection" value="projection">
                                         <div class="report-section">
                                             <div class="field projection-years">
-                                                <label>Years
+                                                <label>Held {{ formatYears(investmentReturn.years) }}, then sold
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Projection', projectionHelp)" />
                                                 </label>
-                                                <InputNumber v-model="projectionYears" :min="1" :max="50" showButtons class="field-input" />
+                                                <span class="text-color-secondary text-sm">Set the holding period in the Sale section of the Property tab</span>
                                             </div>
                                             <div class="chart-wrap">
                                                 <VChart :option="projectionChartOption" autoresize class="chart" />
@@ -1588,8 +1654,9 @@ function formatMonthlyRent(value: number | null): string {
                 <tr><td>Monthly Cash Flow</td><td>{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo</td><td class="print-note">Net income after all expenses and mortgage payments, before tax</td></tr>
                 <tr><td>Income Tax (year 1)</td><td>{{ formatCurrency(snapshot.incomeTax) }} / yr</td><td class="print-note">{{ incomeTaxPct ?? 0 }}% of {{ formatCurrency(snapshot.taxableIncome) }} taxable</td></tr>
                 <tr><td>Monthly Cash Flow after Tax</td><td>{{ formatCurrency(snapshot.afterTaxCashFlow / 12) }} / mo</td><td class="print-note"></td></tr>
-                <tr><td>Total Levered Yield (before tax)</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">Year-1 return on equity: cash flow + equity buildup + appreciation</td></tr>
-                <tr class="print-total"><td>ROI (after tax)</td><td>{{ formatPct(snapshot.afterTaxTotalLeveredYield) }}</td><td class="print-note">The same after income tax, with the appreciation net of the gains tax</td></tr>
+                <tr><td>Year-1 Total Yield (before tax)</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">Year-1 return on the cash put in: cash flow + equity buildup + appreciation</td></tr>
+                <tr class="print-total"><td>ROI: IRR over {{ formatYears(investmentReturn.years) }} (after tax)</td><td>{{ formatReturn(investmentReturn.irr) }}</td><td class="print-note">Yearly return on the cash put in, held {{ formatYears(investmentReturn.years) }} and then sold; {{ formatReturn(investmentReturn.irrWithoutAppreciation) }} without appreciation</td></tr>
+                <tr><td>Equity Multiple</td><td>{{ formatMultiple(investmentReturn.equityMultiple) }}</td><td class="print-note">Everything paid out for every 1 put in</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1740,12 +1807,12 @@ function formatMonthlyRent(value: number | null): string {
         <!-- Section: Investment Returns -->
         <div class="print-section">
             <h2>Investment Returns (levered)</h2>
-            <p class="print-hint">Return on your actual cash invested (equity), factoring in leverage, equity buildup, and appreciation.</p>
+            <p class="print-hint">Return on the cash you put in (equity and purchase costs), factoring in leverage, equity buildup, and appreciation.</p>
 
             <h3>Levered Yield (cash flow + equity buildup)</h3>
             <table class="print-table">
                 <tbody>
-                <tr><td>Year-1</td><td>{{ formatPct(snapshot.leveredYield) }}</td><td class="print-note">(Net Cash Flow + Year-1 Equity Buildup) / Total Equity</td></tr>
+                <tr><td>Year-1</td><td>{{ formatPct(snapshot.leveredYield) }}</td><td class="print-note">(Net Cash Flow + Year-1 Equity Buildup) / Cash Put In (Equity + Purchase Costs)</td></tr>
                 <tr><td>Average</td><td>{{ formatPct(snapshot.avgLeveredYield) }}</td><td class="print-note">Using linear average of equity buildup over the mortgage term</td></tr>
                 </tbody>
             </table>
@@ -1753,9 +1820,18 @@ function formatMonthlyRent(value: number | null): string {
             <h3>Total Levered Yield (+ property appreciation at {{ housingPriceIncreasePct }}%/yr)</h3>
             <table class="print-table">
                 <tbody>
-                <tr class="print-total"><td>Year-1</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">(Net Cash Flow + Equity Buildup + Appreciation) / Total Equity, before tax</td></tr>
+                <tr class="print-total"><td>Year-1</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">(Net Cash Flow + Equity Buildup + Appreciation) / Cash Put In (Equity + Purchase Costs), before tax</td></tr>
                 <tr class="print-total"><td>Average</td><td>{{ formatPct(snapshot.avgTotalLeveredYield) }}</td><td class="print-note">Average annual total return over the mortgage term, before tax</td></tr>
-                <tr class="print-total"><td>Year-1 after Tax (ROI)</td><td>{{ formatPct(snapshot.afterTaxTotalLeveredYield) }}</td><td class="print-note">(Cash Flow after Tax + Equity Buildup + Appreciation × (1 − {{ gainsTaxPct ?? 0 }}% gains tax)) / Total Equity — the saved ROI</td></tr>
+                <tr class="print-total"><td>Year-1 after Tax</td><td>{{ formatPct(snapshot.afterTaxTotalLeveredYield) }}</td><td class="print-note">(Cash Flow after Tax + Equity Buildup + Appreciation × (1 − {{ gainsTaxPct ?? 0 }}% gains tax)) / Cash Put In (Equity + Purchase Costs)</td></tr>
+                </tbody>
+            </table>
+
+            <h3>Held {{ formatYears(investmentReturn.years) }}, then sold</h3>
+            <table class="print-table">
+                <tbody>
+                <tr class="print-total"><td>IRR after Tax (ROI)</td><td>{{ formatReturn(investmentReturn.irr) }}</td><td class="print-note">The cash put in, each year's cash flow after tax, and the sale after the selling costs, the debt and the gains tax — the saved ROI</td></tr>
+                <tr><td>IRR without Appreciation</td><td>{{ formatReturn(investmentReturn.irrWithoutAppreciation) }}</td><td class="print-note">The same with the value flat</td></tr>
+                <tr><td>Equity Multiple</td><td>{{ formatMultiple(investmentReturn.equityMultiple) }}</td><td class="print-note">Everything paid out for every 1 put in</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1770,8 +1846,10 @@ function formatMonthlyRent(value: number | null): string {
                 <tr><td>Cost Inflation</td><td>{{ costInflationPct ?? 0 }}% / yr</td><td class="print-note">The recurring costs, maintenance included</td></tr>
                 <tr><td>Marginal Income Tax Rate</td><td>{{ incomeTaxPct ?? 0 }}%</td><td class="print-note"></td></tr>
                 <tr v-if="!isRental"><td>Imputed Rental Value</td><td>{{ formatCurrency(imputedRentalValue ?? 0) }} / yr</td><td class="print-note">Taxed net of the interest and the costs</td></tr>
-                <tr><td>Property Gains Tax</td><td>{{ gainsTaxPct ?? 0 }}%</td><td class="print-note">On the gain over the price and the purchase costs</td></tr>
+                <tr><td>Property Gains Tax</td><td>{{ gainsTaxPct ?? 0 }}%</td><td class="print-note">On the gain over the price and the purchase costs, after the selling costs</td></tr>
                 <tr><td>Opportunity Cost</td><td>{{ opportunityCostPct ?? 0 }}% / yr</td><td class="print-note">What the cash put in would earn elsewhere</td></tr>
+                <tr><td>Holding Period</td><td>{{ formatYears(investmentReturn.years) }}</td><td class="print-note">Then sold: the IRR and the projection end with the sale</td></tr>
+                <tr><td>Selling Costs</td><td>{{ sellingCostPct ?? 0 }}%</td><td class="print-note">Of the sale price, before the gains tax</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1779,7 +1857,7 @@ function formatMonthlyRent(value: number | null): string {
         <!-- Section: Projection -->
         <div class="print-section">
             <h2>Projection ({{ projection.length }} years)</h2>
-            <p class="print-hint">Net worth: the market value minus the debt and the gains tax of a sale, plus the cash flow after tax so far. Growth is against the cash put in.</p>
+            <p class="print-hint">Net worth: what a sale would leave (the market value minus the selling costs, the debt and the gains tax), plus the cash flow after tax so far. Growth is against the cash put in.</p>
             <table class="print-table print-projection">
                 <tbody>
                 <tr><td>Year</td><td>Cash Flow after Tax</td><td>Market Value</td><td>Debt</td><td>Net Worth</td><td>Growth</td></tr>
@@ -1964,7 +2042,6 @@ function formatMonthlyRent(value: number | null): string {
 }
 
 .projection-years {
-    max-width: 10rem;
     margin-bottom: 1rem;
 }
 
