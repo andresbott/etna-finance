@@ -10,6 +10,9 @@ import BuyVsRentSimulatorView from './BuyVsRentSimulatorView.vue'
 
 vi.mock('vue-router', () => ({
     useRouter: () => ({ push: vi.fn() }),
+    // The page guards against leaving with unsaved changes, which SimulationEditorView.test.ts tests
+    onBeforeRouteLeave: vi.fn(),
+    onBeforeRouteUpdate: vi.fn(),
 }))
 
 // The charts draw on a canvas, which jsdom doesn't have
@@ -128,6 +131,18 @@ describe.each([
         await typeInto(wrapper, 'Split (%)', 0, '80')
 
         expect(shownSplits(wrapper)).toEqual([80, 20])
+    })
+
+    it('warns about what splits under 100% leave unfinanced', async () => {
+        const wrapper = await mountWithCase(view, {
+            purchasePrice: 1000000,
+            cashEquity: 200000,
+            additionalEquity: [],
+            mortgages: [mortgage('1st Mortgage', 60), mortgage('2nd Mortgage', 20), mortgage('3rd Mortgage', 10)],
+        })
+
+        // 10% of the 800,000 to finance
+        expect(wrapper.text()).toMatch(/Split total: 90% \(should be 100%\) — \D*80.000 is not financed/)
     })
 
     it('caps the split at 100% when the principal typed is above the amount financed', async () => {

@@ -6,8 +6,10 @@ import {
     calcRecurringCosts,
     calcTotalEquity,
     calcTotalInterest,
+    financingGapWarning,
     splitsAfterAdd,
     splitsAfterChange,
+    splitsAfterPrincipalChange,
     splitsAfterRemove,
 } from './property'
 
@@ -153,6 +155,51 @@ describe('splitsAfterChange', () => {
         // A principal typed above the amount financed asks for more than 100%
         expect(splitsAfterChange([66, 34], 0, 150)).toEqual([100, 0])
         expect(splitsAfterChange([66, 34], 0, -20)).toEqual([0, 100])
+    })
+})
+
+describe('splitsAfterPrincipalChange', () => {
+    it('sets the split to the principal\'s share of the amount financed', () => {
+        // 600,000 of 800,000; with two mortgages the other one takes the rest
+        expect(splitsAfterPrincipalChange([50, 50], 0, 600000, 800000)).toEqual([75, 25])
+        expect(splitsAfterPrincipalChange([25, 25, 50], 2, 200000, 800000)).toEqual([25, 25, 25])
+    })
+
+    it('caps the split at 100% when the principal is above the amount financed', () => {
+        expect(splitsAfterPrincipalChange([50, 50], 1, 5000000, 800000)).toEqual([0, 100])
+    })
+
+    it('leaves the splits alone when there is nothing to finance', () => {
+        expect(splitsAfterPrincipalChange([66, 34], 0, 100000, 0)).toEqual([66, 34])
+    })
+})
+
+describe('financingGapWarning', () => {
+    const amount = (value: number) => `CHF ${value}`
+
+    it('says nothing when the mortgages finance the amount, give or take rounding', () => {
+        expect(financingGapWarning(0, 100, 2, amount)).toBe('')
+        expect(financingGapWarning(0.9, 100, 2, amount)).toBe('')
+        expect(financingGapWarning(-0.9, 100, 2, amount)).toBe('')
+    })
+
+    it('names the split total and the amount the mortgages leave unfinanced', () => {
+        const warning = financingGapWarning(60000, 90, 3, amount)
+        expect(warning).toContain('Split total: 90%')
+        expect(warning).toContain('CHF 60000 is not financed')
+    })
+
+    it('names the amount borrowed above what is needed', () => {
+        const warning = financingGapWarning(-60000, 110, 2, amount)
+        expect(warning).toContain('Split total: 110%')
+        expect(warning).toContain('CHF 60000 more is borrowed than needed')
+    })
+
+    it('says that no mortgage covers the amount when there is none', () => {
+        const warning = financingGapWarning(600000, 0, 0, amount)
+        expect(warning).toContain('No mortgage')
+        expect(warning).toContain('CHF 600000')
+        expect(warning).not.toContain('Split total')
     })
 })
 

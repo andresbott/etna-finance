@@ -109,6 +109,33 @@ export function splitsAfterChange(splits: readonly number[], index: number, valu
     return result
 }
 
+// Splits after setting the principal of the one at index: its split becomes the principal's share
+// of the amount financed, as splitsAfterChange sets it. With nothing to finance there is no share.
+export function splitsAfterPrincipalChange(
+    splits: readonly number[],
+    index: number,
+    principal: number,
+    mortgageNeeded: number
+): number[] {
+    if (mortgageNeeded <= 0) return [...splits]
+    return splitsAfterChange(splits, index, (principal / mortgageNeeded) * 100)
+}
+
+// The warning to show when the mortgages don't finance exactly the price minus the equity, or ''
+// when they do (a gap under 1 is rounding). formatAmount formats an amount the way the page does.
+export function financingGapWarning(
+    financingGap: number,
+    totalSplitPct: number,
+    mortgageCount: number,
+    formatAmount: (amount: number) => string
+): string {
+    if (Math.abs(financingGap) < 1) return ''
+    if (mortgageCount === 0) return `No mortgage covers the ${formatAmount(financingGap)} to finance`
+    const gap = formatAmount(Math.abs(financingGap))
+    return `Split total: ${totalSplitPct.toFixed(0)}% (should be 100%) — `
+        + (financingGap > 0 ? `${gap} is not financed` : `${gap} more is borrowed than needed`)
+}
+
 export interface RecurringCostInputs {
     useSimpleCosts?: boolean
     incidentalPct?: number

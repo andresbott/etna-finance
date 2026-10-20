@@ -13,8 +13,19 @@ import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import Dialog from 'primevue/dialog'
 import { getCase, createCase, updateCase, uploadCaseAttachment, getCaseAttachmentUrl, deleteCaseAttachment } from '@/lib/api/ToolsData'
-import { computeBondsProjection, computeBondsExpectedReturn } from '@/lib/simulators/bonds'
+import {
+    addMonths,
+    computeBondsExpectedReturn,
+    computeBondsProjection,
+    defaultBondsParams,
+    formatMaturityDate,
+    monthsToMaturity,
+    normalizeBondsParams,
+    parseMaturityDate,
+} from '@/lib/simulators/bonds'
 import FileInput from '@/components/common/FileInput.vue'
+import UnsavedChangesGuard from '@/components/common/UnsavedChangesGuard.vue'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { useToast } from 'primevue/usetoast'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -28,32 +39,27 @@ const props = defineProps({ caseId: { type: Number, required: true } })
 const router = useRouter()
 const leftSidebarCollapsed = ref(true)
 
-// --- Maturity date helpers ---
-function startOfMonth(d) {
-    return new Date(d.getFullYear(), d.getMonth(), 1)
-}
-function addMonths(d, months) {
-    return new Date(d.getFullYear(), d.getMonth() + months, 1)
-}
-function monthsBetween(from, to) {
-    return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth())
-}
-
-const today = startOfMonth(new Date())
+const today = new Date()
 const minMaturity = addMonths(today, 1)
 
 // Form inputs (defaults)
-const faceValue = ref(1000)
-const purchasePrice = ref(950)
-const couponRatePct = ref(4)
-const couponFrequency = ref(2)
-const maturityDate = ref(addMonths(today, 120)) // 10 years out
-const maturityYears = ref(10)                    // whole-year slider, kept in sync
-const taxesPct = ref(25)
+const defaults = defaultBondsParams(today)
+const faceValue = ref(defaults.faceValue)
+const purchasePrice = ref(defaults.purchasePrice)
+const couponRatePct = ref(defaults.couponRatePct)
+const couponFrequency = ref(defaults.couponFrequency)
+const maturityDate = ref(parseMaturityDate(defaults.maturityDate))
+const taxesPct = ref(defaults.taxesPct)
 
-// Whole months until maturity (clamped to at least one month).
-const durationMonths = computed(() => Math.max(1, monthsBetween(today, startOfMonth(maturityDate.value))))
+const durationMonths = computed(() => monthsToMaturity(maturityDate.value, today))
 const durationYears = computed(() => durationMonths.value / 12)
+
+// The year slider shows the maturity in whole years, and moving it sets the maturity that many
+// years from now. Only moving it does: a loaded maturity keeps its months.
+const maturityYears = computed({
+    get: () => Math.min(50, Math.max(1, Math.round(durationYears.value))),
+    set: (years) => { maturityDate.value = addMonths(today, years * 12) },
+})
 
 const durationText = computed(() => {
     const y = Math.floor(durationMonths.value / 12)
@@ -64,18 +70,6 @@ const durationText = computed(() => {
     return `Maturity in ${parts.join(', ')}`
 })
 
-// Keep the year slider in sync when the date changes; guard against feedback loop.
-let syncingMaturity = false
-watch(maturityDate, () => {
-    syncingMaturity = true
-    maturityYears.value = Math.min(50, Math.max(1, Math.round(durationYears.value)))
-    syncingMaturity = false
-})
-watch(maturityYears, (n) => {
-    if (syncingMaturity) return
-    maturityDate.value = addMonths(today, n * 12)
-})
-
 const TOOL_TYPE = 'bonds-simulator'
 
 const activeCaseName = ref('')
@@ -84,22 +78,23 @@ const activeCaseAttachmentId = ref(null)
 const selectedAttachmentFile = ref(null)
 const toast = useToast()
 
-function toISODate(d) {
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    return `${y}-${m}-01`
-}
-
 function getCurrentParams() {
     return {
         faceValue: faceValue.value,
         purchasePrice: purchasePrice.value,
         couponRatePct: couponRatePct.value,
         couponFrequency: couponFrequency.value,
-        maturityDate: toISODate(startOfMonth(maturityDate.value)),
+        maturityDate: formatMaturityDate(maturityDate.value),
         taxesPct: taxesPct.value,
     }
 }
+
+// What Save stores; leaving with changes to it asks first
+const { isDirty, markSaved } = useUnsavedChanges(() => ({
+    name: activeCaseName.value,
+    description: activeCaseDescription.value,
+    params: getCurrentParams(),
+}))
 
 const showSaveDialog = ref(false)
 const saveName = ref('')
@@ -112,6 +107,7 @@ function openSaveAsDialog() {
     showSaveDialog.value = true
 }
 
+// The list computes its own, from today
 function computeExpectedAnnualReturn() {
     return computeBondsExpectedReturn(getCurrentParams(), durationYears.value)
 }
@@ -129,6 +125,8 @@ async function handleSaveAs() {
         })
         showSaveDialog.value = false
         toast.add({ severity: 'success', summary: 'Created', detail: `"${created.name}" saved`, life: 3000 })
+        // The changes went into the new case, which opens next
+        markSaved()
         router.push(`/financial-simulator/${TOOL_TYPE}/${created.id}`)
     } catch (e) {
         console.error('Failed to save scenario:', e)
@@ -146,6 +144,7 @@ async function handleSave() {
             name: activeCaseName.value,
             description: activeCaseDescription.value,
         })
+        markSaved()
         toast.add({ severity: 'success', summary: 'Saved', detail: `"${activeCaseName.value}" updated`, life: 3000 })
     } catch (e) {
         console.error('Failed to save scenario:', e)
@@ -153,21 +152,14 @@ async function handleSave() {
 }
 
 function loadCaseData(cs) {
-    const p = cs.params
-    if (p) {
-        faceValue.value = p.faceValue ?? faceValue.value
-        purchasePrice.value = p.purchasePrice ?? purchasePrice.value
-        couponRatePct.value = p.couponRatePct ?? couponRatePct.value
-        couponFrequency.value = p.couponFrequency ?? couponFrequency.value
-        if (p.maturityDate) {
-            const [yy, mm] = p.maturityDate.split('-').map(Number)
-            maturityDate.value = new Date(yy, (mm || 1) - 1, 1)
-        } else if (p.yearsToMaturity) {
-            // Legacy cases stored a whole-year duration instead of a date.
-            maturityDate.value = addMonths(today, Math.round(p.yearsToMaturity) * 12)
-        }
-        taxesPct.value = p.taxesPct ?? taxesPct.value
-    }
+    // The list of simulations reads the case the same way, so both show the same YTM
+    const p = normalizeBondsParams(cs.params ?? {}, today)
+    faceValue.value = p.faceValue
+    purchasePrice.value = p.purchasePrice
+    couponRatePct.value = p.couponRatePct
+    couponFrequency.value = p.couponFrequency
+    maturityDate.value = parseMaturityDate(p.maturityDate)
+    taxesPct.value = p.taxesPct
     activeCaseName.value = cs.name
     activeCaseDescription.value = cs.description ?? ''
     activeCaseAttachmentId.value = cs.attachmentId ?? null
@@ -177,6 +169,7 @@ onMounted(async () => {
     try {
         const cs = await getCase(TOOL_TYPE, props.caseId)
         loadCaseData(cs)
+        markSaved()
     } catch (e) {
         console.error('Failed to load case:', e)
     }
@@ -449,6 +442,8 @@ function formatCurrencyShort(value) {
                         <Button label="Close" text @click="showEditDialog = false" />
                     </template>
                 </Dialog>
+
+                <UnsavedChangesGuard :dirty="isDirty" />
             </div>
         </template>
     </ResponsiveHorizontal>

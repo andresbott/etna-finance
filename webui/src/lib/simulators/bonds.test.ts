@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { computeBondsProjection, computeBondsExpectedReturn } from './bonds'
+import { computeBondsProjection, computeBondsExpectedReturn, monthsToMaturity, normalizeBondsParams } from './bonds'
+import type { StoredBondsParams } from './bonds'
 import type { BondsSimulatorParams } from '@/lib/api/ToolsData'
 
 const BASE: BondsSimulatorParams = {
@@ -10,6 +11,53 @@ const BASE: BondsSimulatorParams = {
     maturityDate: '2036-06-01',
     taxesPct: 0,
 }
+
+// The page counts from the start of this month
+const TODAY = new Date(2026, 9, 19)
+
+describe('normalizeBondsParams', () => {
+    it('gives a new case, stored without params, the defaults: maturing in 10 years', () => {
+        expect(normalizeBondsParams({}, TODAY)).toEqual({
+            faceValue: 1000,
+            purchasePrice: 950,
+            couponRatePct: 4,
+            couponFrequency: 2,
+            maturityDate: '2036-10-01',
+            taxesPct: 25,
+        })
+    })
+
+    it('keeps every value of a complete case', () => {
+        expect(normalizeBondsParams(BASE, TODAY)).toEqual(BASE)
+    })
+
+    it('keeps the falsy values of a complete case', () => {
+        const zero = { ...BASE, purchasePrice: 0, couponRatePct: 0, taxesPct: 0 }
+        expect(normalizeBondsParams(zero, TODAY)).toEqual(zero)
+    })
+
+    it('reads a legacy whole-year duration as a maturity that many years from now', () => {
+        expect(normalizeBondsParams({ yearsToMaturity: 7 }, TODAY).maturityDate).toBe('2033-10-01')
+    })
+
+    it('replaces stored nulls with the defaults', () => {
+        // A field that was cleared and then saved is stored as null
+        const stored = { ...BASE, taxesPct: null } as unknown as StoredBondsParams
+        expect(normalizeBondsParams(stored, TODAY).taxesPct).toBe(25)
+    })
+})
+
+describe('monthsToMaturity', () => {
+    it('counts the whole months from this month to the maturity month', () => {
+        // October 2026 to February 2036
+        expect(monthsToMaturity(new Date(2036, 1, 1), TODAY)).toBe(112)
+    })
+
+    it('is at least a month, for a maturity this month or already past', () => {
+        expect(monthsToMaturity(new Date(2026, 9, 1), TODAY)).toBe(1)
+        expect(monthsToMaturity(new Date(2020, 0, 1), TODAY)).toBe(1)
+    })
+})
 
 describe('computeBondsExpectedReturn — YTM properties', () => {
     it('par bond (price = face, no tax): YTM ≈ coupon rate', () => {

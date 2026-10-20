@@ -49,6 +49,14 @@ export interface RealEstateMortgageDetail extends RealEstateMortgage {
     interestToPrincipalRatio: number
 }
 
+// The year-1 cash flow before tax with every mortgage rate moved up by shift points
+export interface RateStressScenario {
+    shift: number
+    // null without a mortgage
+    averageInterestRate: number | null
+    cashFlow: number
+}
+
 // Every value the simulator page shows. Returns are for year 1, on the cash put in (equity and
 // purchase costs); the avg ones spread each amortizing mortgage's principal evenly over its term.
 export interface RealEstateSnapshot {
@@ -88,6 +96,18 @@ export interface RealEstateSnapshot {
     afterTaxCashFlow: number
     // null when vacancy and management take the whole rent
     breakevenMonthlyRent: number | null
+    // The NOI over the mortgage payments (null without payments), the cash flow before tax on the
+    // cash put in, and the NOI on the price and the purchase costs
+    debtServiceCoverageRatio: number | null
+    cashOnCashReturn: number
+    netYieldOnTotalCost: number
+    // The interest-rate stress test, with every rate moving by the same points: the average rate,
+    // weighted by principal (null without a mortgage); the average at which the cash flow before
+    // tax is zero (null when no rate from 0% to 1000% leaves it there); and the cash flow with
+    // every rate higher
+    averageInterestRate: number | null
+    breakevenInterestRate: number | null
+    rateStress: RateStressScenario[]
     leveredYield: number
     avgLeveredYield: number
     totalLeveredYield: number
@@ -383,6 +403,41 @@ function computeAmortizationScheduleInternal(params: RealEstateSimulatorParams, 
     return years
 }
 
+// ── Interest-rate stress test ────────────────────────────────────────
+
+// The points every rate moves up by in the stress test
+const RATE_STRESS_SHIFTS = [1, 2]
+// How far up the rates move at most when looking for the break-even, in points
+const MAX_RATE_SHIFT = 1000
+
+function withRatesShifted(params: RealEstateSimulatorParams, shift: number): RealEstateSimulatorParams {
+    return { ...params, mortgages: (params.mortgages ?? []).map(m => ({ ...m, interestRate: (m.interestRate ?? 0) + shift })) }
+}
+
+// The year-1 cash flow before tax with every rate moved by shift points: the NOI minus a year of
+// interest and principal at those rates
+function shiftedCashFlow(params: RealEstateSimulatorParams, noi: number, shift: number): number {
+    const [year1] = computeAmortizationScheduleInternal(withRatesShifted(params, shift), 1)
+    return noi - year1.totalInterest - year1.totalPrincipal
+}
+
+// The move of every rate that leaves no cash flow, between the one that takes the lowest rate of a
+// mortgage that borrows something to 0% and MAX_RATE_SHIFT points; null when the cash flow stays
+// below or above 0 in between. The cash flow falls as the rates rise, so halving the range finds it.
+// Only called when something is borrowed.
+function breakevenRateShift(params: RealEstateSimulatorParams, noi: number): number | null {
+    const borrowing = (params.mortgages ?? []).filter(m => deriveMortgagePrincipal(params, m) > 0)
+    let lo = -Math.min(...borrowing.map(m => m.interestRate ?? 0))
+    let hi = MAX_RATE_SHIFT
+    if (shiftedCashFlow(params, noi, lo) < 0 || shiftedCashFlow(params, noi, hi) > 0) return null
+    while (hi - lo > 1e-10) {
+        const mid = (lo + hi) / 2
+        if (shiftedCashFlow(params, noi, mid) >= 0) lo = mid
+        else hi = mid
+    }
+    return (lo + hi) / 2
+}
+
 // Return on the cash put in for one year: cash flow after the mortgage, plus the principal paid
 // off (equity built up), plus appreciation
 function yearReturnPct(noi: number, year: AmortizationYear, appreciation: number, invested: number): number {
@@ -605,6 +660,11 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
     const pctOfInvested = (amount: number) => totalInvested > 0 ? (amount / totalInvested) * 100 : 0
     const pctOfMarketValue = (amount: number) => marketValue > 0 ? (amount / marketValue) * 100 : 0
     const pctOfIncome = (yearly: number) => monthlyIncome > 0 ? (yearly / 12 / monthlyIncome) * 100 : 0
+    const totalPurchaseCost = price + totalOneTimeCosts
+    const averageInterestRate = borrowed > 0
+        ? mortgageDetails.reduce((sum, m) => sum + m.principal * m.interestRate, 0) / borrowed
+        : null
+    const breakevenShift = borrowed > 0 ? breakevenRateShift(params, noi) : null
 
     return {
         totalEquity,
@@ -620,7 +680,7 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
         notaryFeeCost: oneTimeCosts.notaryFee,
         landRegistryCost: oneTimeCosts.landRegistry,
         totalOneTimeCosts,
-        totalPurchaseCost: price + totalOneTimeCosts,
+        totalPurchaseCost,
         totalInvested,
         incidentalCost: costs.incidental,
         maintenanceCost: costs.maintenance,
@@ -640,6 +700,16 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
         breakevenMonthlyRent: rentShare < 1
             ? (costs.fixed + totalAnnualMortgagePayments) / (12 * (1 - rentShare))
             : null,
+        debtServiceCoverageRatio: totalAnnualMortgagePayments > 0 ? noi / totalAnnualMortgagePayments : null,
+        cashOnCashReturn: pctOfInvested(leveragedCashFlow),
+        netYieldOnTotalCost: totalPurchaseCost > 0 ? (noi / totalPurchaseCost) * 100 : 0,
+        averageInterestRate,
+        breakevenInterestRate: averageInterestRate !== null && breakevenShift !== null ? averageInterestRate + breakevenShift : null,
+        rateStress: RATE_STRESS_SHIFTS.map(shift => ({
+            shift,
+            averageInterestRate: averageInterestRate === null ? null : averageInterestRate + shift,
+            cashFlow: shiftedCashFlow(params, noi, shift),
+        })),
         leveredYield: yearReturnPct(noi, year1, 0, totalInvested),
         avgLeveredYield: pctOfInvested(leveragedCashFlow + linearPrincipal),
         totalLeveredYield: yearReturnPct(noi, year1, appreciation, totalInvested),

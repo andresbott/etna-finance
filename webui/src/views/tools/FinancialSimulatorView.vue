@@ -21,6 +21,8 @@ import type { CaseStudy, PortfolioSimulatorParams } from '@/lib/api/ToolsData'
 import { computePortfolioExpectedReturn, normalizePortfolioParams } from '@/lib/simulators/portfolio'
 import { computeRealEstateProjection, computeRealEstateReturn, normalizeRealEstateParams } from '@/lib/simulators/realEstate'
 import type { StoredRealEstateParams } from '@/lib/simulators/realEstate'
+import { computeBondsExpectedReturn, monthsToMaturity, normalizeBondsParams, parseMaturityDate } from '@/lib/simulators/bonds'
+import type { StoredBondsParams } from '@/lib/simulators/bonds'
 import DeleteDialog from '@/components/common/ConfirmDialog.vue'
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent])
@@ -41,15 +43,20 @@ const allCases = computed(() => {
 
 const chartCases = computed(() => allCases.value.filter(cs => cs.toolType !== 'buy-vs-rent-simulator'))
 
-// The yearly return each case shows and the chart compounds. Real-estate and portfolio cases
-// compute it from their inputs, so it can't go stale or read 0 before the first save. A bond keeps
-// the YTM saved with it, which runs from the day it was saved. Null when there is none.
+// The yearly return each case shows and the chart compounds, computed from the case's inputs so it
+// can't go stale or read 0 before the first save. A bond's YTM runs from today to its maturity, as
+// on its page. Null when there is none.
 function caseReturn(cs: CaseStudy): number | null {
     if (cs.toolType === 'real-estate-simulator') {
         return computeRealEstateReturn(normalizeRealEstateParams(cs.params as unknown as StoredRealEstateParams)).irr
     }
     if (cs.toolType === 'portfolio-simulator') {
         return computePortfolioExpectedReturn(normalizePortfolioParams(cs.params as unknown as Partial<PortfolioSimulatorParams>))
+    }
+    if (cs.toolType === 'bonds-simulator') {
+        const today = new Date()
+        const params = normalizeBondsParams(cs.params as unknown as StoredBondsParams, today)
+        return computeBondsExpectedReturn(params, monthsToMaturity(parseMaturityDate(params.maturityDate), today) / 12)
     }
     return cs.expectedAnnualReturn
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import PrimeVue from 'primevue/config'
 import { listCases, type CaseStudy } from '@/lib/api/ToolsData'
@@ -121,7 +121,25 @@ describe('FinancialSimulatorView ROI column', () => {
         expect(await listedRoi(storedCase('portfolio-simulator', {}, 0))).toBe(exact.toFixed(2) + '%')
     })
 
-    it('keeps the YTM saved with a bond', async () => {
-        expect(await listedRoi(storedCase('bonds-simulator', {}, 4.2))).toBe('4.20%')
+    describe('a bond', () => {
+        // The YTM runs from today to the maturity
+        beforeEach(() => {
+            vi.useFakeTimers({ toFake: ['Date'] })
+            vi.setSystemTime(new Date(2026, 9, 19))
+        })
+        afterEach(() => vi.useRealTimers())
+
+        it('computes a new bond case\'s YTM from the defaults instead of listing 0.00%', async () => {
+            // Stored without params, as the page opens it: 950 for 1,000 in 10 years, 4% semi-annual
+            // coupons, 25% tax on the coupons and the gain
+            expect(await listedRoi(storedCase('bonds-simulator', {}, 0))).toBe('3.52%')
+        })
+
+        it('computes a bond\'s YTM from today to its maturity, not from the day it was saved', async () => {
+            // A zero-coupon bond bought at 900 that pays 1,000 in 5 years. Saved 5 years ago, with 10
+            // years to go, it stored 1.06%.
+            const bond = { faceValue: 1000, purchasePrice: 900, couponRatePct: 0, couponFrequency: 1, maturityDate: '2031-10-01', taxesPct: 0 }
+            expect(await listedRoi(storedCase('bonds-simulator', bond, 1.06))).toBe('2.13%')
+        })
     })
 })

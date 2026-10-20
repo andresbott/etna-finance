@@ -779,6 +779,101 @@ describe('page and projection agree on year 1', () => {
     })
 })
 
+describe('computeRealEstateSnapshot — debt coverage and yields', () => {
+    it('covers the interest with the NOI and returns the cash flow on the cash put in', () => {
+        // 19,000 NOI against 6,000 of interest, a 13,000 cash flow on the 200,000 put in, and the
+        // NOI on the 500,000 price
+        expectFields(computeRealEstateSnapshot(PROJECTED), {
+            debtServiceCoverageRatio: 19000 / 6000,
+            cashOnCashReturn: 6.5,
+            netYieldOnTotalCost: 3.8,
+        })
+    })
+
+    it('counts the principal in the payments and the purchase costs in the cost', () => {
+        // 14,700 NOI against 18,333.16 of interest and principal; −3,633.16 on the 227,900 put in;
+        // the NOI on the 800,000 price and 27,900 of purchase costs
+        expectFields(computeRealEstateSnapshot(RENTAL), {
+            debtServiceCoverageRatio: 0.8018259109809056,
+            cashOnCashReturn: -1.5941889469235777,
+            netYieldOnTotalCost: 1.7755767604783188,
+        })
+    })
+
+    it('returns the cash flow before tax', () => {
+        // The 13,000 cash flow, not the 9,750 left after 25% income tax
+        expectFields(computeRealEstateSnapshot({ ...PROJECTED, incomeTaxPct: 25 }), { cashOnCashReturn: 6.5 })
+    })
+
+    it('has no coverage ratio without mortgage payments', () => {
+        expectFields(computeRealEstateSnapshot({ ...PROJECTED, cashEquity: 500000 }), { debtServiceCoverageRatio: null })
+    })
+})
+
+describe('computeRealEstateSnapshot — interest-rate stress test', () => {
+    it('breaks even when the interest of an interest-only mortgage takes the whole NOI', () => {
+        // 19,000 NOI on 300,000 borrowed at 2%: 9,000 interest at 3%, 12,000 at 4%
+        const s = computeRealEstateSnapshot(PROJECTED)
+        expectFields(s, { averageInterestRate: 2, breakevenInterestRate: 19000 / 300000 * 100 })
+        expect(s.rateStress.map(r => r.shift)).toEqual([1, 2])
+        expectFields(s.rateStress[0], { averageInterestRate: 3, cashFlow: 10000 })
+        expectFields(s.rateStress[1], { averageInterestRate: 4, cashFlow: 7000 })
+    })
+
+    it('moves every rate by the same points, recomputing the annuity', () => {
+        // 450,000 interest-only at 1.5% and 150,000 over 15 years at 2%: 1.625% on average
+        const s = computeRealEstateSnapshot(RENTAL)
+        expectFields(s, { averageInterestRate: 1.625, breakevenInterestRate: 0.9415815483114152 })
+        expectFields(s.rateStress[0], { averageInterestRate: 2.625, cashFlow: -8980.469525004031 })
+        expectFields(s.rateStress[1], { averageInterestRate: 3.625, cashFlow: -14364.38266096664 })
+    })
+
+    it('leaves no cash flow at the break-even rate', () => {
+        const s = computeRealEstateSnapshot(RENTAL)
+        const shift = (s.breakevenInterestRate ?? NaN) - (s.averageInterestRate ?? NaN)
+        const mortgages = RENTAL.mortgages.map(m => ({ ...m, interestRate: m.interestRate + shift }))
+        expect(computeRealEstateSnapshot({ ...RENTAL, mortgages }).leveragedCashFlow).toBeCloseTo(0, 6)
+    })
+
+    it('has no break-even when the principal alone takes more than the NOI', () => {
+        // 30,000 a year paid back on 300,000 over 10 years, against 19,000 NOI, even at 0%
+        const linear = { ...PROJECTED, mortgages: [{ ...PROJECTED.mortgages[0], amortize: true, termYears: 10, amortizationType: 'linear' as const }] }
+        expectFields(computeRealEstateSnapshot(linear), { breakevenInterestRate: null })
+    })
+
+    it('has no break-even that needs a rate below 0%', () => {
+        // 2,200 NOI against 150,000 at 0.5% and 150,000 at 3%: still 3,750 of interest with the
+        // first one at 0%
+        const mortgages = [
+            { ...PROJECTED.mortgages[0], splitPct: 50, interestRate: 0.5 },
+            { ...PROJECTED.mortgages[0], splitPct: 50, interestRate: 3 },
+        ]
+        expectFields(computeRealEstateSnapshot({ ...PROJECTED, monthlyRent: 600, mortgages }), {
+            averageInterestRate: 1.75,
+            breakevenInterestRate: null,
+        })
+    })
+
+    it('ignores a mortgage that finances nothing', () => {
+        // 2,200 NOI on 300,000 borrowed at 2%: the empty mortgage at 1% doesn't stop the rate
+        // falling below 1%
+        const mortgages = [
+            { ...PROJECTED.mortgages[0], splitPct: 100, interestRate: 2 },
+            { ...PROJECTED.mortgages[0], splitPct: 0, interestRate: 1 },
+        ]
+        expectFields(computeRealEstateSnapshot({ ...PROJECTED, monthlyRent: 600, mortgages }), {
+            averageInterestRate: 2,
+            breakevenInterestRate: 2200 / 300000 * 100,
+        })
+    })
+
+    it('has no rates without a mortgage, and the NOI as the cash flow', () => {
+        const s = computeRealEstateSnapshot({ ...PROJECTED, cashEquity: 500000 })
+        expectFields(s, { averageInterestRate: null, breakevenInterestRate: null })
+        expectFields(s.rateStress[0], { averageInterestRate: null, cashFlow: 19000 })
+    })
+})
+
 describe('computeRealEstateSnapshot — opportunity cost', () => {
     it('adds what the cash invested would earn elsewhere to the rent equivalent', () => {
         // 4% on the 227,900 of equity and purchase costs, on top of 1,837.50 of interest and costs

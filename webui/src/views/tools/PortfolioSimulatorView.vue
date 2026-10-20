@@ -19,6 +19,8 @@ import {
     normalizePortfolioParams,
 } from '@/lib/simulators/portfolio'
 import FileInput from '@/components/common/FileInput.vue'
+import UnsavedChangesGuard from '@/components/common/UnsavedChangesGuard.vue'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { useToast } from 'primevue/usetoast'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -62,6 +64,13 @@ function getCurrentParams() {
     }
 }
 
+// What Save stores; leaving with changes to it asks first
+const { isDirty, markSaved } = useUnsavedChanges(() => ({
+    name: activeCaseName.value,
+    description: activeCaseDescription.value,
+    params: getCurrentParams(),
+}))
+
 const showSaveDialog = ref(false)
 const saveName = ref('')
 const saveDescription = ref('')
@@ -86,6 +95,8 @@ async function handleSaveAs() {
         })
         showSaveDialog.value = false
         toast.add({ severity: 'success', summary: 'Created', detail: `"${created.name}" saved`, life: 3000 })
+        // The changes went into the new case, which opens next
+        markSaved()
         router.push(`/financial-simulator/${TOOL_TYPE}/${created.id}`)
     } catch (e) {
         console.error('Failed to save scenario:', e)
@@ -108,6 +119,7 @@ async function handleSave() {
             name: activeCaseName.value,
             description: activeCaseDescription.value,
         })
+        markSaved()
         toast.add({ severity: 'success', summary: 'Saved', detail: `"${activeCaseName.value}" updated`, life: 3000 })
     } catch (e) {
         console.error('Failed to save scenario:', e)
@@ -134,6 +146,7 @@ onMounted(async () => {
     try {
         const cs = await getCase(TOOL_TYPE, props.caseId)
         loadCaseData(cs)
+        markSaved()
     } catch (e) {
         console.error('Failed to load case:', e)
     }
@@ -466,6 +479,8 @@ function formatCurrencyShort(value) {
                         <Button label="Close" text @click="showEditDialog = false" />
                     </template>
                 </Dialog>
+
+                <UnsavedChangesGuard :dirty="isDirty" />
             </div>
         </template>
     </ResponsiveHorizontal>

@@ -31,8 +31,17 @@ import {
     normalizeRealEstateParams,
     swissMortgageRules,
 } from '@/lib/simulators/realEstate'
-import { splitsAfterAdd, splitsAfterChange, splitsAfterRemove } from '@/lib/simulators/property'
+import type { RateStressScenario } from '@/lib/simulators/realEstate'
+import {
+    financingGapWarning,
+    splitsAfterAdd,
+    splitsAfterChange,
+    splitsAfterPrincipalChange,
+    splitsAfterRemove,
+} from '@/lib/simulators/property'
 import FileInput from '@/components/common/FileInput.vue'
+import UnsavedChangesGuard from '@/components/common/UnsavedChangesGuard.vue'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { useToast } from 'primevue/usetoast'
 
 const props = defineProps<{ caseId: number }>()
@@ -126,24 +135,16 @@ function updateSplitPct(index: number, value: number) {
 }
 
 function updatePrincipal(index: number, value: number) {
-    const needed = snapshot.value.totalMortgageNeeded
-    if (needed <= 0) return
-    updateSplitPct(index, (value / needed) * 100)
+    applySplits(splitsAfterPrincipalChange(currentSplits(), index, value, snapshot.value.totalMortgageNeeded))
 }
 
 // ── Derived values (all computed in lib/simulators/realEstate.ts) ───
 const snapshot = computed(() => computeRealEstateSnapshot(getCurrentParams()))
 const investmentReturn = computed(() => computeRealEstateReturn(getCurrentParams()))
 
-// Warns when the mortgages don't finance exactly the price minus the equity; a gap under 1 is rounding
-const financingWarning = computed(() => {
-    const { financingGap, totalSplitPct } = snapshot.value
-    if (Math.abs(financingGap) < 1) return ''
-    if (mortgages.value.length === 0) return `No mortgage covers the ${formatCurrency(financingGap)} to finance`
-    const gap = formatCurrency(Math.abs(financingGap))
-    return `Split total: ${totalSplitPct.toFixed(0)}% (should be 100%) — `
-        + (financingGap > 0 ? `${gap} is not financed` : `${gap} more is borrowed than needed`)
-})
+// Warns when the mortgages don't finance exactly the price minus the equity
+const financingWarning = computed(() => financingGapWarning(
+    snapshot.value.financingGap, snapshot.value.totalSplitPct, mortgages.value.length, formatCurrency))
 
 function interestRatioColor(ratio: number): string {
     if (ratio <= 20) return 'var(--c-green-500)'
@@ -212,6 +213,24 @@ const returnHelp = computed(() => {
         + '<p>Set the holding period and the selling costs in the Sale section of the Property tab.</p>'
         + ownUse
 })
+
+// ── Debt coverage and stress test display ───────────────────────────
+const netYieldHelp = '<p>The rent minus the costs you can\'t pass on to a tenant (the recurring costs, so the NOI), as a share of what buying cost you: the price and the one-time purchase costs.</p>'
+    + '<p><strong>Formula:</strong> NOI / (Purchase Price + Purchase Costs)</p>'
+    + '<p>The Cap Rate divides by the market value instead; this is the yield on what you actually paid.</p>'
+
+const dscrHelp = '<p>How many times the NOI covers the year-1 mortgage payments, interest and principal.</p>'
+    + '<p><strong>Formula:</strong> NOI / Mortgage Payments</p>'
+    + '<p>Below <strong>1</strong> the rent doesn\'t cover the mortgage, and the rest comes out of your income.</p>'
+
+const cashOnCashHelp = '<p>The year-1 cash flow before tax as a share of the cash you put in (equity and purchase costs): what the property pays you each year for your money, without the equity buildup or the appreciation.</p>'
+    + '<p><strong>Formula:</strong> Net Cash Flow / Cash Put In (Equity + Purchase Costs)</p>'
+
+const rateStressHelp = '<p>What happens to the year-1 cash flow before tax if interest rates rise, with every mortgage rate moving by the same points. An annuity\'s payment is recomputed at the new rate.</p>'
+    + '<ul><li><strong>Average Interest Rate</strong> — the mortgages\' rates today, weighted by principal.</li>'
+    + '<li><strong>Break-even Interest Rate</strong> — the average rate at which the cash flow is zero: above it you pay the difference out of your income. There is none (—) when the cash flow stays negative even at 0%, because the principal repaid alone takes more than the NOI, or when there is no mortgage.</li>'
+    + '<li><strong>Cash Flow at +1 / +2 pts</strong> — the cash flow with every rate 1 or 2 points higher.</li></ul>'
+    + '<p>A fixed-rate mortgage only feels a rise when it is renewed; a SARON mortgage feels it right away.</p>'
 
 function affordabilityColor(ratio: number): string {
     if (ratio < 25) return 'var(--c-green-500)'
@@ -455,6 +474,13 @@ function getCurrentParams(): RealEstateSimulatorParams {
     }
 }
 
+// What Save stores; leaving with changes to it asks first
+const { isDirty, markSaved } = useUnsavedChanges(() => ({
+    name: activeCaseName.value,
+    description: activeCaseDescription.value,
+    params: getCurrentParams(),
+}))
+
 const showEditDialog = ref(false)
 const showPrintView = ref(false)
 
@@ -484,6 +510,7 @@ async function handleSave() {
             name: activeCaseName.value,
             description: activeCaseDescription.value,
         })
+        markSaved()
         toast.add({ severity: 'success', summary: 'Saved', detail: `"${activeCaseName.value}" updated`, life: 3000 })
     } catch (e) {
         console.error('Failed to save scenario:', e)
@@ -503,6 +530,8 @@ async function handleSaveAs() {
         })
         showSaveDialog.value = false
         toast.add({ severity: 'success', summary: 'Created', detail: `"${created.name}" saved`, life: 3000 })
+        // The changes went into the new case, which opens next
+        markSaved()
         router.push(`/financial-simulator/${TOOL_TYPE}/${created.id}`)
     } catch (e) {
         console.error('Failed to save scenario:', e)
@@ -589,6 +618,7 @@ onMounted(async () => {
     try {
         const cs = await getCase<RealEstateSimulatorParams>(TOOL_TYPE, props.caseId)
         loadCaseData(cs)
+        markSaved()
     } catch (e) {
         console.error('Failed to load case:', e)
     }
@@ -621,9 +651,23 @@ function formatMonthlyRent(value: number | null): string {
     return value === null ? '—' : formatCurrency(value) + ' / mo'
 }
 
-// A home you live in, or a case that never earns back its cash, has no IRR
-function formatReturn(value: number | null): string {
+// A home you live in, or a case that never earns back its cash, has no IRR, and a case without a
+// mortgage no interest rate
+function formatOptionalPct(value: number | null): string {
     return value === null ? '—' : formatPct(value)
+}
+
+// There is no coverage ratio without mortgage payments
+function formatRatio(value: number | null): string {
+    return value === null ? '—' : value.toFixed(2)
+}
+
+// "Cash Flow at 2.70% (+1 pt)"; without a mortgage there is no rate to name
+function stressLabel(scenario: RateStressScenario): string {
+    const points = `+${scenario.shift} pt${scenario.shift === 1 ? '' : 's'}`
+    return scenario.averageInterestRate === null
+        ? `Cash Flow at ${points}`
+        : `Cash Flow at ${formatPct(scenario.averageInterestRate)} (${points})`
 }
 
 function formatMultiple(value: number | null): string {
@@ -1178,11 +1222,11 @@ function formatYears(years: number): string {
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('ROI: IRR after Tax', returnHelp)" />
                                                 </span>
-                                                <span class="result-value font-bold">{{ formatReturn(investmentReturn.irr) }}</span>
+                                                <span class="result-value font-bold">{{ formatOptionalPct(investmentReturn.irr) }}</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label result-label-indent">without Appreciation</span>
-                                                <span class="result-value">{{ formatReturn(investmentReturn.irrWithoutAppreciation) }}</span>
+                                                <span class="result-value">{{ formatOptionalPct(investmentReturn.irrWithoutAppreciation) }}</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Equity Multiple</span>
@@ -1481,6 +1525,50 @@ function formatYears(years: number): string {
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.capRate) }}</span>
                                             </div>
+                                            <div class="result-row">
+                                                <span class="result-label">Net Yield on Total Cost
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Net Yield on Total Cost', netYieldHelp)" />
+                                                </span>
+                                                <span class="result-value">{{ formatPct(snapshot.netYieldOnTotalCost) }}</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="report-section">
+                                            <h4>Cash Flow Metrics (levered)</h4>
+                                            <div class="result-row">
+                                                <span class="result-label">Debt Service Coverage (DSCR)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Debt Service Coverage (DSCR)', dscrHelp)" />
+                                                </span>
+                                                <span class="result-value">{{ formatRatio(snapshot.debtServiceCoverageRatio) }}</span>
+                                            </div>
+                                            <div class="result-row">
+                                                <span class="result-label">Cash-on-Cash Return (before tax)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Cash-on-Cash Return', cashOnCashHelp)" />
+                                                </span>
+                                                <span class="result-value">{{ formatPct(snapshot.cashOnCashReturn) }}</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="report-section">
+                                            <h4>Interest Rate Stress Test
+                                                <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                   @click="openHelp('Interest Rate Stress Test', rateStressHelp)" />
+                                            </h4>
+                                            <div class="result-row">
+                                                <span class="result-label">Average Interest Rate</span>
+                                                <span class="result-value">{{ formatOptionalPct(snapshot.averageInterestRate) }}</span>
+                                            </div>
+                                            <div class="result-row">
+                                                <span class="result-label">Break-even Interest Rate</span>
+                                                <span class="result-value">{{ formatOptionalPct(snapshot.breakevenInterestRate) }}</span>
+                                            </div>
+                                            <div v-for="scenario in snapshot.rateStress" :key="'stress-' + scenario.shift" class="result-row">
+                                                <span class="result-label">{{ stressLabel(scenario) }}</span>
+                                                <span class="result-value">{{ formatCurrency(scenario.cashFlow) }} / yr</span>
+                                            </div>
                                         </div>
 
                                         <div class="report-section">
@@ -1629,6 +1717,8 @@ function formatYears(years: number): string {
                     <div v-html="helpDialogContent"></div>
                 </Dialog>
 
+                <UnsavedChangesGuard :dirty="isDirty" />
+
             </div>
         </template>
     </ResponsiveHorizontal>
@@ -1655,7 +1745,7 @@ function formatYears(years: number): string {
                 <tr><td>Income Tax (year 1)</td><td>{{ formatCurrency(snapshot.incomeTax) }} / yr</td><td class="print-note">{{ incomeTaxPct ?? 0 }}% of {{ formatCurrency(snapshot.taxableIncome) }} taxable</td></tr>
                 <tr><td>Monthly Cash Flow after Tax</td><td>{{ formatCurrency(snapshot.afterTaxCashFlow / 12) }} / mo</td><td class="print-note"></td></tr>
                 <tr><td>Year-1 Total Yield (before tax)</td><td>{{ formatPct(snapshot.totalLeveredYield) }}</td><td class="print-note">Year-1 return on the cash put in: cash flow + equity buildup + appreciation</td></tr>
-                <tr class="print-total"><td>ROI: IRR over {{ formatYears(investmentReturn.years) }} (after tax)</td><td>{{ formatReturn(investmentReturn.irr) }}</td><td class="print-note">Yearly return on the cash put in, held {{ formatYears(investmentReturn.years) }} and then sold; {{ formatReturn(investmentReturn.irrWithoutAppreciation) }} without appreciation</td></tr>
+                <tr class="print-total"><td>ROI: IRR over {{ formatYears(investmentReturn.years) }} (after tax)</td><td>{{ formatOptionalPct(investmentReturn.irr) }}</td><td class="print-note">Yearly return on the cash put in, held {{ formatYears(investmentReturn.years) }} and then sold; {{ formatOptionalPct(investmentReturn.irrWithoutAppreciation) }} without appreciation</td></tr>
                 <tr><td>Equity Multiple</td><td>{{ formatMultiple(investmentReturn.equityMultiple) }}</td><td class="print-note">Everything paid out for every 1 put in</td></tr>
                 </tbody>
             </table>
@@ -1799,7 +1889,29 @@ function formatYears(years: number): string {
                 <tr><td>Gross Annual Return</td><td>{{ formatPct(snapshot.grossAnnualReturn) }}</td><td class="print-note">Annual Rent / Market Value — before any expenses</td></tr>
                 <tr><td>Net Operating Income (NOI)</td><td>{{ formatCurrency(snapshot.noi) }} / yr</td><td class="print-note">Rent − Recurring Costs — before mortgage payments</td></tr>
                 <tr><td>Cap Rate</td><td>{{ formatPct(snapshot.capRate) }}</td><td class="print-note">NOI / Market Value — the property's return regardless of how it's financed</td></tr>
+                <tr><td>Net Yield on Total Cost</td><td>{{ formatPct(snapshot.netYieldOnTotalCost) }}</td><td class="print-note">NOI / (Purchase Price + Purchase Costs) — the yield on what you paid</td></tr>
                 <tr><td>Breakeven Rent</td><td>{{ formatMonthlyRent(snapshot.breakevenMonthlyRent) }}</td><td class="print-note">Minimum rent to cover all costs and achieve zero cash flow</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Section: Cash Flow Metrics and Stress Test -->
+        <div class="print-section">
+            <h2>Cash Flow Metrics (levered)</h2>
+            <table class="print-table">
+                <tbody>
+                <tr><td>Debt Service Coverage (DSCR)</td><td>{{ formatRatio(snapshot.debtServiceCoverageRatio) }}</td><td class="print-note">NOI / Mortgage Payments — below 1 the rent doesn't cover the mortgage</td></tr>
+                <tr><td>Cash-on-Cash Return (before tax)</td><td>{{ formatPct(snapshot.cashOnCashReturn) }}</td><td class="print-note">Net Cash Flow / Cash Put In (Equity + Purchase Costs)</td></tr>
+                </tbody>
+            </table>
+
+            <h3>Interest Rate Stress Test</h3>
+            <p class="print-hint">The year-1 cash flow before tax with every mortgage rate moving by the same points.</p>
+            <table class="print-table">
+                <tbody>
+                <tr><td>Average Interest Rate</td><td>{{ formatOptionalPct(snapshot.averageInterestRate) }}</td><td class="print-note">Weighted by principal</td></tr>
+                <tr><td>Break-even Interest Rate</td><td>{{ formatOptionalPct(snapshot.breakevenInterestRate) }}</td><td class="print-note">The average rate at which the cash flow is zero</td></tr>
+                <tr v-for="scenario in snapshot.rateStress" :key="'print-stress-' + scenario.shift"><td>{{ stressLabel(scenario) }}</td><td>{{ formatCurrency(scenario.cashFlow) }} / yr</td><td class="print-note"></td></tr>
                 </tbody>
             </table>
         </div>
@@ -1829,8 +1941,8 @@ function formatYears(years: number): string {
             <h3>Held {{ formatYears(investmentReturn.years) }}, then sold</h3>
             <table class="print-table">
                 <tbody>
-                <tr class="print-total"><td>IRR after Tax (ROI)</td><td>{{ formatReturn(investmentReturn.irr) }}</td><td class="print-note">The cash put in, each year's cash flow after tax, and the sale after the selling costs, the debt and the gains tax — the saved ROI</td></tr>
-                <tr><td>IRR without Appreciation</td><td>{{ formatReturn(investmentReturn.irrWithoutAppreciation) }}</td><td class="print-note">The same with the value flat</td></tr>
+                <tr class="print-total"><td>IRR after Tax (ROI)</td><td>{{ formatOptionalPct(investmentReturn.irr) }}</td><td class="print-note">The cash put in, each year's cash flow after tax, and the sale after the selling costs, the debt and the gains tax — the saved ROI</td></tr>
+                <tr><td>IRR without Appreciation</td><td>{{ formatOptionalPct(investmentReturn.irrWithoutAppreciation) }}</td><td class="print-note">The same with the value flat</td></tr>
                 <tr><td>Equity Multiple</td><td>{{ formatMultiple(investmentReturn.equityMultiple) }}</td><td class="print-note">Everything paid out for every 1 put in</td></tr>
                 </tbody>
             </table>

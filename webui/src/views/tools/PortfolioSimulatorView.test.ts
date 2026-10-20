@@ -8,6 +8,9 @@ import PortfolioSimulatorView from './PortfolioSimulatorView.vue'
 
 vi.mock('vue-router', () => ({
     useRouter: () => ({ push: vi.fn() }),
+    // The page guards against leaving with unsaved changes, which SimulationEditorView.test.ts tests
+    onBeforeRouteLeave: vi.fn(),
+    onBeforeRouteUpdate: vi.fn(),
 }))
 
 // The charts draw on a canvas, which jsdom doesn't have

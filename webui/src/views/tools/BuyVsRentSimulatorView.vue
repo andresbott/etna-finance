@@ -23,8 +23,16 @@ import { getCase, createCase, updateCase, listCases, uploadCaseAttachment, getCa
 import type { BuyVsRentSimulatorParams, RealEstateSimulatorParams, CaseStudy } from '@/lib/api/ToolsData'
 import { computeBuyVsRentProjection, computeBuyVsRentSummary } from '@/lib/simulators/buyVsRent'
 import { normalizeRealEstateParams } from '@/lib/simulators/realEstate'
-import { splitsAfterAdd, splitsAfterChange, splitsAfterRemove } from '@/lib/simulators/property'
+import {
+    financingGapWarning,
+    splitsAfterAdd,
+    splitsAfterChange,
+    splitsAfterPrincipalChange,
+    splitsAfterRemove,
+} from '@/lib/simulators/property'
 import FileInput from '@/components/common/FileInput.vue'
+import UnsavedChangesGuard from '@/components/common/UnsavedChangesGuard.vue'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { useToast } from 'primevue/usetoast'
 
 const props = defineProps<{ caseId: number }>()
@@ -172,23 +180,15 @@ function updateSplitPct(index: number, value: number) {
 }
 
 function updatePrincipal(index: number, value: number) {
-    const needed = summary.value.totalMortgageNeeded
-    if (needed <= 0) return
-    updateSplitPct(index, (value / needed) * 100)
+    applySplits(splitsAfterPrincipalChange(currentSplits(), index, value, summary.value.totalMortgageNeeded))
 }
 
 // ── Derived values (computed in lib/simulators/buyVsRent.ts) ────────
 const summary = computed(() => computeBuyVsRentSummary(getCurrentParams()))
 
-// Warns when the mortgages don't finance exactly the price minus the equity; a gap under 1 is rounding
-const financingWarning = computed(() => {
-    const { financingGap, totalSplitPct } = summary.value
-    if (Math.abs(financingGap) < 1) return ''
-    if (mortgages.value.length === 0) return `No mortgage covers the ${formatCurrency(financingGap)} to finance`
-    const gap = formatCurrency(Math.abs(financingGap))
-    return `Split total: ${totalSplitPct.toFixed(0)}% (should be 100%) — `
-        + (financingGap > 0 ? `${gap} is not financed` : `${gap} more is borrowed than needed`)
-})
+// Warns when the mortgages don't finance exactly the price minus the equity
+const financingWarning = computed(() => financingGapWarning(
+    summary.value.financingGap, summary.value.totalSplitPct, mortgages.value.length, formatCurrency))
 
 // ── Params helper ───────────────────────────────────────────────────
 function getCurrentParams(): BuyVsRentSimulatorParams {
@@ -294,6 +294,13 @@ function formatCurrencyShort(value: number): string {
 // ── Save / Load ─────────────────────────────────────────────────────
 const TOOL_TYPE = 'buy-vs-rent-simulator'
 
+// The parameters save themselves; the name and description wait for Save, and leaving with
+// changes to them asks first
+const { isDirty, markSaved } = useUnsavedChanges(() => ({
+    name: activeCaseName.value,
+    description: activeCaseDescription.value,
+}))
+
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
 
 watch(
@@ -328,6 +335,8 @@ async function handleSaveAs() {
             params: getCurrentParams(),
         })
         showSaveDialog.value = false
+        // The new case opens next
+        markSaved()
         router.push(`/financial-simulator/${TOOL_TYPE}/${cs.id}`)
     } catch (e) {
         console.error('Save failed:', e)
@@ -349,6 +358,7 @@ async function handleSave() {
             expectedAnnualReturn: 0,
             params: getCurrentParams(),
         })
+        markSaved()
         toast.add({ severity: 'success', summary: 'Saved', life: 2000 })
     } catch (e) {
         console.error('Save failed:', e)
@@ -393,6 +403,7 @@ onMounted(async () => {
             activeCaseName.value = cs.name
             activeCaseDescription.value = cs.description ?? ''
             activeCaseAttachmentId.value = cs.attachmentId ?? null
+            markSaved()
         } catch (e) {
             console.error('Failed to load case:', e)
         }
@@ -820,6 +831,7 @@ function viewAttachment() {
                     </template>
                 </Dialog>
 
+                <UnsavedChangesGuard :dirty="isDirty" />
             </div>
         </template>
     </ResponsiveHorizontal>

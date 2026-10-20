@@ -8,6 +8,9 @@ import RealEstateSimulatorView from './RealEstateSimulatorView.vue'
 
 vi.mock('vue-router', () => ({
     useRouter: () => ({ push: vi.fn() }),
+    // The page guards against leaving with unsaved changes, which SimulationEditorView.test.ts tests
+    onBeforeRouteLeave: vi.fn(),
+    onBeforeRouteUpdate: vi.fn(),
 }))
 
 // The charts draw on a canvas, which jsdom doesn't have
@@ -115,6 +118,18 @@ async function mountWithCase(params: RealEstateSimulatorParams) {
     return wrapper
 }
 
+// The value shown next to the analysis label that starts with this text
+function shownValue(wrapper: VueWrapper, label: string): string {
+    const row = wrapper.findAll('.result-row').find(r => r.find('.result-label').exists() && r.find('.result-label').text().startsWith(label))
+    return row?.find('.result-value').text() ?? `no row "${label}"`
+}
+
+// The value the print view shows next to the label that starts with this text
+function printedValue(wrapper: VueWrapper, label: string): string {
+    const row = wrapper.findAll('.print-view tr').find(r => r.find('td').exists() && r.find('td').text().startsWith(label))
+    return row?.findAll('td')[1].text() ?? `no row "${label}"`
+}
+
 // Clicks Save and returns what was sent
 async function save(wrapper: VueWrapper) {
     await wrapper.findAll('button').filter(button => button.text() === 'Save')[0].trigger('click')
@@ -155,6 +170,38 @@ describe('RealEstateSimulatorView', () => {
         expect(linear).toHaveLength(1)
         await linear[0].trigger('click')
         expect((await save(wrapper)).params?.mortgages[0].amortizationType).toBe('linear')
+    })
+
+    it('shows the debt coverage, the cash-on-cash return and the net yield on the total cost', async () => {
+        // 19,000 NOI against 6,000 of interest; 13,000 on the 200,000 put in; 19,000 on the 500,000 price
+        const wrapper = await mountWithCase(SIMPLE_RENTAL)
+        expect(shownValue(wrapper, 'Debt Service Coverage (DSCR)')).toBe('3.17')
+        expect(shownValue(wrapper, 'Cash-on-Cash Return')).toBe('6.50%')
+        expect(shownValue(wrapper, 'Net Yield on Total Cost')).toBe('3.80%')
+    })
+
+    it('shows the interest-rate stress test', async () => {
+        // 300,000 interest-only at 2%: the 19,000 NOI covers the interest up to 6.33%
+        const wrapper = await mountWithCase(SIMPLE_RENTAL)
+        expect(shownValue(wrapper, 'Average Interest Rate')).toBe('2.00%')
+        expect(shownValue(wrapper, 'Break-even Interest Rate')).toBe('6.33%')
+        expect(shownValue(wrapper, 'Cash Flow at 3.00% (+1 pt)')).toBe('10,000 / yr')
+        expect(shownValue(wrapper, 'Cash Flow at 4.00% (+2 pts)')).toBe('7,000 / yr')
+    })
+
+    it('prints the debt coverage, the yields and the stress test', async () => {
+        const wrapper = await mountWithCase(SIMPLE_RENTAL)
+        expect(printedValue(wrapper, 'Debt Service Coverage (DSCR)')).toBe('3.17')
+        expect(printedValue(wrapper, 'Cash-on-Cash Return')).toBe('6.50%')
+        expect(printedValue(wrapper, 'Net Yield on Total Cost')).toBe('3.80%')
+        expect(printedValue(wrapper, 'Break-even Interest Rate')).toBe('6.33%')
+        expect(printedValue(wrapper, 'Cash Flow at 4.00% (+2 pts)')).toBe('7,000 / yr')
+    })
+
+    it('shows no break-even rate or coverage ratio without a mortgage', async () => {
+        const wrapper = await mountWithCase({ ...SIMPLE_RENTAL, cashEquity: 500000 })
+        expect(shownValue(wrapper, 'Break-even Interest Rate')).toBe('—')
+        expect(shownValue(wrapper, 'Debt Service Coverage (DSCR)')).toBe('—')
     })
 
     it('shows the bank check next to the actual cost', async () => {
