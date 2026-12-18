@@ -66,9 +66,10 @@ import Message from 'primevue/message'
                             <li>
                                 <code>BindIp</code> — IP address to bind to. Default: empty. With the auth method
                                 <code>none</code>, empty means <code>127.0.0.1</code>, so only this machine reaches
-                                Etna. To reach it from other devices, set one specific IP address.
+                                the main server. To reach it from other devices, set one specific IP address.
                                 <code>0.0.0.0</code> and <code>::</code> are refused, and <code>localhost</code> is the
                                 only host name allowed. With <code>proxy</code>, empty means all interfaces.
+                                The server for metrics and health checks has its own <code>Observability.BindIp</code>.
                             </li>
                         </ul>
 
@@ -143,7 +144,7 @@ Auth:
                         </p>
                         <ul>
                             <li><code>Port</code> — Default: <code>9090</code>.</li>
-                            <li><code>BindIp</code> — Default: empty (listen on all interfaces).</li>
+                            <li><code>BindIp</code> — Default: empty (listen on all interfaces, with both auth methods). Set <code>127.0.0.1</code> to keep it on this machine.</li>
                         </ul>
 
                         <h4>MarketDataImporters</h4>

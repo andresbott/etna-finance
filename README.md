@@ -23,8 +23,10 @@ Etna has no login of its own. `Auth.Method` in the config file selects one of tw
 
 | Method | Who gets in |
 | --- | --- |
-| `none` (default) | Everyone who reaches the server. They can read and change all data. Without `Server.BindIp`, Etna listens on `127.0.0.1` only. |
+| `none` (default) | Everyone who reaches the server. They can read and change all data. Without `Server.BindIp`, the main server listens on `127.0.0.1` only. |
 | `proxy` | Everyone whom your reverse proxy admits. The proxy checks the user and sends the name in a request header. |
+
+This applies to the main server (port 8085). A second server for metrics and health checks (port 9090) listens on all network interfaces by default, with both methods and without a login. To keep it on this machine, set `Observability.BindIp: "127.0.0.1"`.
 
 An example for a proxy on the same machine:
 
@@ -55,7 +57,7 @@ Etna ignores a key that it does not know, and upper and lower case matter. `meth
 
 ### From v0.10.3 or older
 
-1. **Other devices can no longer reach Etna if `Server.BindIp` is not set.** Etna now listens on `127.0.0.1` only. To reach it from other devices, set `Server.BindIp` to one specific IP address of the server, or use `Auth.Method: proxy`. Etna starts without an error in this case, so check this first.
+1. **Other devices can no longer reach Etna if `Server.BindIp` is not set.** The main server now listens on `127.0.0.1` only. To reach it from other devices, set `Server.BindIp` to one specific IP address of the server, or use `Auth.Method: proxy`. Etna starts without an error in this case, so check this first. The server for metrics and health checks does not change: it still listens on all network interfaces on port 9090, unless you set `Observability.BindIp`.
 2. **Etna does not start with `Auth.Enabled: true`.** The login with user name and password is gone. Delete the key. Then set `Auth.Method` to `proxy` behind a reverse proxy that checks the user, or to `none` for no login. This also applies to the environment variable `ETNA_AUTH_ENABLED`.
 3. **Etna does not start with `Server.BindIp: 0.0.0.0` or `::` and the method `none`.** Set one specific IP address, or use `proxy`. The only host name allowed is `localhost`.
 4. **You can delete the directory `sessions` in the data directory.** Etna no longer uses it.
