@@ -169,7 +169,7 @@ func InitInstance(cfg *EnvCfg) (*Instance, error) {
 		"ETNA_SERVER_BINDIP=127.0.0.1",
 		"ETNA_OBSERVABILITY_PORT="+strconv.Itoa(obsPort),
 		"ETNA_OBSERVABILITY_BINDIP=127.0.0.1",
-		"ETNA_AUTH_ENABLED=false",
+		"ETNA_AUTH_METHOD=none",
 	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
