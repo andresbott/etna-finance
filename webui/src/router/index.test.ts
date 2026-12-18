@@ -1,0 +1,82 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { apiClient } from '@/lib/api/client'
+
+const page = vi.hoisted(() => ({ default: { template: '<div />' } }))
+vi.mock('@/views/reports/DashboardView.vue', () => page)
+vi.mock('@/views/reports/InvestmentReportView.vue', () => page)
+vi.mock('@/views/tools/FinancialSimulatorView.vue', () => page)
+vi.mock('@/views/entries/EntriesView.vue', () => page)
+
+vi.mock('@/lib/api/client', () => ({ apiClient: { get: vi.fn() } }))
+const get = vi.mocked(apiClient.get)
+
+describe('router', () => {
+    let me: () => Promise<unknown>
+    let settings: () => Promise<unknown>
+
+    beforeEach(() => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        setActivePinia(createPinia())
+        window.history.replaceState(null, '', '/')
+        me = async () => ({ data: { subject: 'alice' } })
+        settings = async () => ({ data: {} })
+        get.mockReset()
+        get.mockImplementation((url) => (url === '/me' ? me() : settings()))
+    })
+
+    // A page load starts with a new router.
+    async function open(path: string) {
+        vi.resetModules()
+        const { default: router } = await import('./index')
+        await router.push(path)
+        return router
+    }
+    const requests = (url: string) => get.mock.calls.filter(([called]) => called === url).length
+
+    it.each(['/', '/login'])('%s goes to the overview', async (path) => {
+        const router = await open(path)
+
+        expect(router.currentRoute.value.path).toBe('/reports/overview')
+    })
+
+    it.each([
+        ['/reports/investment', 'investmentInstruments'],
+        ['/financial-simulator', 'financialSimulator']
+    ])('opens %s only if the settings enable %s', async (path, flag) => {
+        settings = async () => ({ data: { [flag]: true } })
+        expect((await open(path)).currentRoute.value.path).toBe(path)
+
+        setActivePinia(createPinia())
+        settings = async () => ({ data: { [flag]: false } })
+        expect((await open(path)).currentRoute.value.path).toBe('/reports/overview')
+    })
+
+    it('loads the identity and the settings once', async () => {
+        const router = await open('/reports/overview')
+        await router.push('/entries')
+        await router.push('/reports/overview')
+
+        expect(requests('/me')).toBe(1)
+        expect(requests('/settings')).toBe(1)
+    })
+
+    it('does not wait for the settings if the page needs no flag', async () => {
+        settings = () => new Promise(() => {})
+
+        const router = await open('/entries')
+
+        expect(router.currentRoute.value.path).toBe('/entries')
+    })
+
+    it('opens no page and asks for no settings without an identity', async () => {
+        me = () => Promise.reject(new Error('Network Error'))
+
+        const router = await open('/entries')
+
+        expect(router.currentRoute.value.matched).toEqual([])
+        expect(requests('/settings')).toBe(0)
+        // The address stays, so a reload opens the page that the user asked for.
+        expect(window.location.pathname).toBe('/')
+    })
+})

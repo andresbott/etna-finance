@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import type { RouteLocationNormalized } from 'vue-router'
 import { useUserStore } from '@/store/userStore'
 import { useSettingsStore } from '@/store/settingsStore'
 
@@ -18,9 +17,6 @@ const router = createRouter({
         {
             path: '/reports/overview',
             name: 'reports-overview',
-            meta: {
-                requiresAuth: true
-            },
             component: () => import('@/views/reports/DashboardView.vue')
         },
         {
@@ -30,38 +26,27 @@ const router = createRouter({
         {
             path: '/nav/accounts',
             name: 'nav-accounts',
-            meta: { requiresAuth: true },
             component: () => import('@/views/nav/AccountBrowserView.vue')
         },
         {
             path: '/entries',
             name: 'entries',
-            meta: {
-                requiresAuth: true
-            },
             component: () => import('@/views/entries/EntriesView.vue')
         },
         {
             path: '/entries/:id',
             name: 'entries-by-account',
-            meta: {
-                requiresAuth: true
-            },
             component: () => import('@/views/entries/AccountEntriesView.vue')
         },
         {
             path: '/reports/income-expense',
             name: 'reports-income-expense',
-            meta: {
-                requiresAuth: true
-            },
             component: () => import('@/views/reports/IncomeExpenseView.vue')
         },
         {
             path: '/reports/investment',
             name: 'reports-investment',
             meta: {
-                requiresAuth: true,
                 requiresInstruments: true
             },
             component: () => import('@/views/reports/InvestmentReportView.vue')
@@ -72,7 +57,6 @@ const router = createRouter({
         },
         {
             path: '/categories',
-            meta: { requiresAuth: true },
             component: () => import('@/views/categories/CategoriesView.vue'),
             children: [
                 { path: '', name: 'categories', redirect: { name: 'settings-categories' } },
@@ -97,7 +81,6 @@ const router = createRouter({
             path: '/financial-simulator',
             name: 'financial-simulator',
             meta: {
-                requiresAuth: true,
                 requiresTools: true
             },
             component: () => import('@/views/tools/FinancialSimulatorView.vue')
@@ -110,7 +93,6 @@ const router = createRouter({
             path: '/financial-simulator/:toolType/:id',
             name: 'simulation-editor',
             meta: {
-                requiresAuth: true,
                 requiresTools: true
             },
             component: () => import('@/views/tools/SimulationEditorView.vue')
@@ -126,9 +108,6 @@ const router = createRouter({
         {
             path: '/market-data/currency-exchange',
             name: 'currency-exchange',
-            meta: {
-                requiresAuth: true
-            },
             component: () => import('@/views/marketdata/CurrencyExchangeView.vue')
         },
         {
@@ -138,9 +117,6 @@ const router = createRouter({
         {
             path: '/market-data/currency-exchange/:currency/:tab',
             name: 'currency-detail',
-            meta: {
-                requiresAuth: true
-            },
             component: () => import('@/views/marketdata/CurrencyDetailView.vue'),
             beforeEnter: (to) => {
                 const validTabs = ['overview', 'raw-data']
@@ -154,7 +130,6 @@ const router = createRouter({
             path: '/market-data/stock-market',
             name: 'stock-market',
             meta: {
-                requiresAuth: true,
                 requiresInstruments: true
             },
             component: () => import('@/views/marketdata/StockMarketView.vue')
@@ -163,7 +138,6 @@ const router = createRouter({
             path: '/market-data/stock-market/compare',
             name: 'stock-compare',
             meta: {
-                requiresAuth: true,
                 requiresInstruments: true
             },
             component: () => import('@/views/marketdata/StockCompareView.vue')
@@ -176,7 +150,6 @@ const router = createRouter({
             path: '/market-data/stock-market/:id/:tab',
             name: 'stock-detail',
             meta: {
-                requiresAuth: true,
                 requiresInstruments: true
             },
             component: () => import('@/views/marketdata/StockDetailView.vue'),
@@ -190,7 +163,6 @@ const router = createRouter({
         },
         {
             path: '/docs',
-            meta: { requiresAuth: true },
             component: () => import('@/views/docs/DocsView.vue'),
             children: [
                 { path: '', name: 'docs', redirect: { name: 'docs-overview' } },
@@ -206,7 +178,6 @@ const router = createRouter({
         },
         {
             path: '/settings',
-            meta: { requiresAuth: true },
             component: () => import('@/views/settings/SettingsView.vue'),
             children: [
                 { path: '', name: 'settings', redirect: { name: 'settings-configuration' } },
@@ -220,18 +191,11 @@ const router = createRouter({
         },
         {
             path: '/login',
-            name: 'login',
-            meta: {
-                hideFromAuth: true
-            },
-            component: () => import('@/views/LoginView.vue')
+            redirect: '/' // The login page is gone; old open tabs still go here
         },
         {
             path: '/import/:accountId',
             name: 'csv-import',
-            meta: {
-                requiresAuth: true
-            },
             component: () => import('@/views/csvimport/ImportView.vue')
         },
         {
@@ -241,9 +205,6 @@ const router = createRouter({
         {
             path: '/settings/reapply-rules',
             name: 'reapply-rules',
-            meta: {
-                requiresAuth: true
-            },
             component: () => import('@/views/csvimport/ReapplyRulesView.vue')
         },
         {
@@ -256,46 +217,35 @@ const router = createRouter({
     ]
 })
 
-// this checks for metadata in the router and redirects to login page if the user is not logged in
-// the same happens if the user is logged in he is redirected to the entry away from the login page
-// this relies on the user store
-// based on: https://stackoverflow.com/questions/52653337/vuejs-redirect-from-login-register-to-home-if-already-loggedin-redirect-from
+// Loads the identity and the settings before the first page, and keeps the user away from
+// the pages of features that the settings disable.
 router.beforeEach(async (to) => {
     const user = useUserStore()
     const settings = useSettingsStore()
 
-    const navigate = (to: RouteLocationNormalized) => {
-        if (to.matched.some((record) => record.meta.requiresAuth)) {
-            if (!user.isLoggedIn) {
-                return { name: 'login' }
-            } else if (to.matched.some((record) => record.meta.requiresInstruments) && !settings.investmentInstruments) {
-                return { name: 'reports-overview' }
-            } else if (to.matched.some((record) => record.meta.requiresTools) && !settings.financialSimulator) {
-                return { name: 'reports-overview' }
-            }
-            return true // go to wherever I'm going
-        } else if (to.matched.some((record) => record.meta.hideFromAuth)) {
-            if (user.isLoggedIn) {
-                return { name: 'reports-overview' } // hide logged-in users from hitting the login page
-            }
-            return true
+    await user.load()
+    if (user.status !== 'ready') {
+        return false // App.vue shows no page, so the address stays for the reload
+    }
+
+    const needsInstruments = to.matched.some((record) => record.meta.requiresInstruments)
+    const needsTools = to.matched.some((record) => record.meta.requiresTools)
+
+    if (!settings.isLoaded) {
+        const loading = settings.fetchSettings()
+        // Only the pages that depend on a feature flag wait for the settings.
+        if (needsInstruments || needsTools) {
+            await loading
         }
-        return true // does not require auth
     }
 
-    if (user.isFirstLogin) {
-        user.setFirstLoginFalse()
-        await user.checkState().catch(() => { })
+    if (
+        (needsInstruments && !settings.investmentInstruments) ||
+        (needsTools && !settings.financialSimulator)
+    ) {
+        return { name: 'reports-overview' }
     }
-
-    // When the route needs the instruments flag, ensure settings are loaded first (avoids
-    // redirect on F5 when settings were not yet fetched).
-    const needsSettingsCheck = to.matched.some((record) => record.meta.requiresInstruments || record.meta.requiresTools)
-    if (needsSettingsCheck && !settings.isLoaded) {
-        await settings.fetchSettings().catch(() => { })
-    }
-
-    return navigate(to)
+    return true
 })
 
 export default router

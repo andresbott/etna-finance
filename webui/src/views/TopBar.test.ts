@@ -13,8 +13,7 @@ describe('TopBar', () => {
 
     it('shows the profile menu of the current user in the right slot', () => {
         const user = useUserStore()
-        user.isLoggedIn = true
-        user.loggedInUser = 'alice'
+        user.subject = 'alice'
         const router = createRouter({
             history: createMemoryHistory(),
             routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }]

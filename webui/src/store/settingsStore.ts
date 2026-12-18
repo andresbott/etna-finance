@@ -48,22 +48,6 @@ export const useSettingsStore = defineStore('settings', () => {
         }
     }
 
-    const $reset = () => {
-        isLoaded.value = false
-        isLoading.value = false
-        error.value = null
-        dateFormat.value = ''
-        mainCurrency.value = ''
-        currencies.value = []
-        investmentInstruments.value = false
-        rsu.value = false
-        financialSimulator.value = false
-        autoEnabled.value = []
-        marketDataSymbols.value = []
-        version.value = ''
-        maxAttachmentSizeMB.value = 10
-    }
-
     return {
         isLoaded,
         isLoading,
@@ -81,7 +65,6 @@ export const useSettingsStore = defineStore('settings', () => {
         maxAttachmentSizeMB,
         hasMultipleCurrencies,
 
-        fetchSettings,
-        $reset
+        fetchSettings
     }
 })

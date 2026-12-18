@@ -112,9 +112,6 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 	})
 	r.Use(prodMid.Middleware)
 
-	// temporary bridge for the web UI, which still asks /auth/status, see AuthStatusHandler
-	r.Path("/auth/status").Methods(http.MethodGet).Handler(authGuard(handlrs.AuthStatusHandler()))
-
 	// add a handler for /api/v0, every route in it is behind the auth guard
 	if err := app.attachApiV0(app.router.PathPrefix("/api/v0").Subrouter()); err != nil {
 		return nil, err

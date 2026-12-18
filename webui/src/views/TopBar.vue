@@ -34,7 +34,6 @@ const toggleSidebar = () => {
         <template #left>
             <div class="pl-4 flex items-center">
                 <i
-                    v-if="user.isLoggedIn"
                     class="ti ti-menu-2 text-2xl cursor-pointer hamburger-icon"
                     @click="toggleSidebar"
                 ></i>
@@ -50,7 +49,7 @@ const toggleSidebar = () => {
 
         <template #right>
             <div class="pr-4 flex items-center">
-                <ProfileMenu :userName="user.loggedInUser" />
+                <ProfileMenu :userName="user.subject" />
             </div>
         </template>
     </HL>

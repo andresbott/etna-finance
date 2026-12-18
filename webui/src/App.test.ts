@@ -1,51 +1,100 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { shallowMount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { nextTick, ref, type Ref } from 'vue'
+import { nextTick, reactive } from 'vue'
 import PrimeVue from 'primevue/config'
-import { authReload, reloadPage } from '@/lib/authReload'
+import { reloadPage } from '@/lib/authReload'
 import ServerNotice from '@/components/common/ServerNotice.vue'
 import { VerticalLayout } from '@/components/layout'
+import type { IdentityStatus } from '@/store/userStore'
 import App from './App.vue'
 
-vi.mock('@/lib/authReload', () => ({
-    authReload: { signedOut: ref(false), onUnauthorized: vi.fn() },
-    reloadPage: vi.fn()
-}))
+const user = reactive({
+    status: 'loading' as IdentityStatus,
+    httpStatus: undefined as number | undefined,
+    subject: 'alice'
+})
+
+vi.mock('@/store/userStore', () => ({ useUserStore: () => user }))
+vi.mock('@/lib/authReload', () => ({ reloadPage: vi.fn() }))
 
 describe('App', () => {
-    const signedOut = authReload.signedOut as Ref<boolean>
-
     beforeEach(() => {
-        signedOut.value = false
+        user.status = 'loading'
+        user.httpStatus = undefined
         vi.mocked(reloadPage).mockClear()
     })
 
-    const mountApp = () =>
-        shallowMount(App, {
+    const mountApp = () => {
+        const wrapper = shallowMount(App, {
             global: {
                 plugins: [createPinia(), PrimeVue],
                 stubs: { VerticalLayout, ServerNotice: false, Card: false, Button: false, RouterView: true }
             }
         })
+        const parts = () => ({
+            topBar: wrapper.find('topbar-stub').exists(),
+            leftBar: wrapper.find('sidebar-menu-stub').exists(),
+            page: wrapper.find('router-view-stub').exists(),
+            notice: wrapper.findComponent(ServerNotice).exists()
+        })
+        return { wrapper, parts }
+    }
 
-    it('replaces the app with the notice when the user is signed out', async () => {
-        const wrapper = mountApp()
-        expect(wrapper.find('router-view-stub').exists()).toBe(true)
-        expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    const nothing = { topBar: false, leftBar: false, page: false, notice: false }
+    const app = { topBar: true, leftBar: true, page: true, notice: false }
+    const notice = { ...nothing, notice: true }
 
-        signedOut.value = true
+    it.each([
+        ['loading', nothing],
+        ['ready', app],
+        ['signed-out', notice],
+        ['unreachable', notice]
+    ] as const)('shows the right parts when the status is %s', (status, expected) => {
+        user.status = status
+
+        expect(mountApp().parts()).toEqual(expected)
+    })
+
+    it('replaces the app with the notice when the user is signed out later', async () => {
+        user.status = 'ready'
+        const { wrapper, parts } = mountApp()
+
+        user.status = 'signed-out'
         await nextTick()
 
-        expect(wrapper.find('router-view-stub').exists()).toBe(false)
-        expect(wrapper.get('[role="alert"]').text()).toContain('You are not signed in.')
+        expect(parts()).toEqual(notice)
+        const text = wrapper.get('[role="alert"]').text()
+        expect(text).toContain('You are not signed in. The proxy did not send a user name.')
+        expect(text).toContain('UserHeader')
+        expect(text).toContain('TrustedProxies')
     })
 
-    it('reloads the page with the button of the notice', async () => {
-        signedOut.value = true
+    it('says that the server cannot be reached', () => {
+        user.status = 'unreachable'
 
-        await mountApp().get('button').trigger('click')
+        const text = mountApp().wrapper.get('[role="alert"]').text()
 
-        expect(reloadPage).toHaveBeenCalledOnce()
+        expect(text).toContain('The Etna server cannot be reached.')
+        expect(text).not.toContain('HTTP status')
+        expect(text).not.toContain('not signed in')
     })
+
+    it('adds the HTTP status if there is one', () => {
+        user.status = 'unreachable'
+        user.httpStatus = 502
+
+        expect(mountApp().wrapper.get('[role="alert"]').text()).toContain('HTTP status 502')
+    })
+
+    it.each(['signed-out', 'unreachable'] as const)(
+        'reloads the page with the button when the status is %s',
+        async (status) => {
+            user.status = status
+
+            await mountApp().wrapper.get('button').trigger('click')
+
+            expect(reloadPage).toHaveBeenCalledOnce()
+        }
+    )
 })

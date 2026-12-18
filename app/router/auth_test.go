@@ -200,12 +200,4 @@ func TestFullRouter(t *testing.T) {
 			t.Errorf("got %d %s, want 200 with the subject alice", status, body)
 		}
 	})
-
-	// temporary, see AuthStatusHandler
-	t.Run("auth status bridge", func(t *testing.T) {
-		status, body := request(app, http.MethodGet, "/auth/status", trusted, alice)
-		if status != http.StatusOK || body != `{"username":"alice","logged-in":true}` {
-			t.Errorf("got %d %s, want 200 with the user name alice", status, body)
-		}
-	})
 }
