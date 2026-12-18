@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import axios from 'axios'
+import { apiClient } from '@/lib/api/client'
 
-vi.mock('axios')
+vi.mock('@/lib/api/client', () => ({
+    apiClient: { get: vi.fn() }
+}))
 
-const mockedAxios = vi.mocked(axios, true)
+const mockedClient = vi.mocked(apiClient, true)
 
 describe('settingsStore', () => {
     let consoleErrorSpy: ReturnType<typeof vi.spyOn>
@@ -62,7 +64,7 @@ describe('settingsStore', () => {
         }
 
         it('sets all fields on successful fetch', async () => {
-            mockedAxios.get.mockResolvedValue(mockSettingsResponse)
+            mockedClient.get.mockResolvedValue(mockSettingsResponse)
             const store = await importStore()
 
             await store.fetchSettings()
@@ -81,7 +83,7 @@ describe('settingsStore', () => {
         })
 
         it('defaults autoEnabled to empty array when not provided', async () => {
-            mockedAxios.get.mockResolvedValue({
+            mockedClient.get.mockResolvedValue({
                 data: {
                     dateFormat: 'DD/MM/YYYY',
                     mainCurrency: 'EUR',
@@ -98,15 +100,14 @@ describe('settingsStore', () => {
         })
 
         it('calls the correct endpoint', async () => {
-            mockedAxios.get.mockResolvedValue(mockSettingsResponse)
+            mockedClient.get.mockResolvedValue(mockSettingsResponse)
             const store = await importStore()
 
             await store.fetchSettings()
 
-            expect(mockedAxios.get).toHaveBeenCalledOnce()
-            expect(mockedAxios.get).toHaveBeenCalledWith(
-                expect.stringContaining('/settings'),
-            )
+            expect(mockedClient.get).toHaveBeenCalledOnce()
+            // The client adds the base URL, so the path must not repeat it.
+            expect(mockedClient.get).toHaveBeenCalledWith('/settings')
         })
 
         it('sets isLoading to true during fetch', async () => {
@@ -114,7 +115,7 @@ describe('settingsStore', () => {
             const pendingPromise = new Promise((resolve) => {
                 resolvePromise = resolve
             })
-            mockedAxios.get.mockReturnValue(pendingPromise as any)
+            mockedClient.get.mockReturnValue(pendingPromise as any)
 
             const store = await importStore()
             const fetchPromise = store.fetchSettings()
@@ -130,7 +131,7 @@ describe('settingsStore', () => {
         })
 
         it('defaults currencies to empty array when not provided', async () => {
-            mockedAxios.get.mockResolvedValue({
+            mockedClient.get.mockResolvedValue({
                 data: {
                     dateFormat: 'DD/MM/YYYY',
                     mainCurrency: 'EUR',
@@ -147,7 +148,7 @@ describe('settingsStore', () => {
         })
 
         it('defaults marketDataSymbols to empty array when not provided', async () => {
-            mockedAxios.get.mockResolvedValue({
+            mockedClient.get.mockResolvedValue({
                 data: {
                     dateFormat: 'DD/MM/YYYY',
                     mainCurrency: 'EUR',
@@ -163,7 +164,7 @@ describe('settingsStore', () => {
         })
 
         it('defaults version to empty string when not provided', async () => {
-            mockedAxios.get.mockResolvedValue({
+            mockedClient.get.mockResolvedValue({
                 data: {
                     dateFormat: 'DD/MM/YYYY',
                     mainCurrency: 'EUR',
@@ -180,7 +181,7 @@ describe('settingsStore', () => {
         })
 
         it('sets error on fetch failure', async () => {
-            mockedAxios.get.mockRejectedValue(new Error('Network Error'))
+            mockedClient.get.mockRejectedValue(new Error('Network Error'))
             const store = await importStore()
 
             await store.fetchSettings()
@@ -191,7 +192,7 @@ describe('settingsStore', () => {
         })
 
         it('sets fallback error message when err.message is empty', async () => {
-            mockedAxios.get.mockRejectedValue({ message: '' })
+            mockedClient.get.mockRejectedValue({ message: '' })
             const store = await importStore()
 
             await store.fetchSettings()
@@ -200,13 +201,13 @@ describe('settingsStore', () => {
         })
 
         it('clears previous error on new fetch attempt', async () => {
-            mockedAxios.get.mockRejectedValueOnce(new Error('First error'))
+            mockedClient.get.mockRejectedValueOnce(new Error('First error'))
             const store = await importStore()
 
             await store.fetchSettings()
             expect(store.error).toBe('First error')
 
-            mockedAxios.get.mockResolvedValueOnce(mockSettingsResponse)
+            mockedClient.get.mockResolvedValueOnce(mockSettingsResponse)
             await store.fetchSettings()
 
             expect(store.error).toBeNull()
@@ -214,7 +215,7 @@ describe('settingsStore', () => {
         })
 
         it('sets isLoading back to false on error', async () => {
-            mockedAxios.get.mockRejectedValue(new Error('fail'))
+            mockedClient.get.mockRejectedValue(new Error('fail'))
             const store = await importStore()
 
             await store.fetchSettings()
@@ -224,7 +225,7 @@ describe('settingsStore', () => {
 
         it('logs error to console on failure', async () => {
             const err = new Error('Network Error')
-            mockedAxios.get.mockRejectedValue(err)
+            mockedClient.get.mockRejectedValue(err)
             const store = await importStore()
 
             await store.fetchSettings()
@@ -243,7 +244,7 @@ describe('settingsStore', () => {
         })
 
         it('returns false with exactly one currency', async () => {
-            mockedAxios.get.mockResolvedValue({
+            mockedClient.get.mockResolvedValue({
                 data: {
                     dateFormat: '',
                     mainCurrency: 'USD',
@@ -259,7 +260,7 @@ describe('settingsStore', () => {
         })
 
         it('returns true with multiple currencies', async () => {
-            mockedAxios.get.mockResolvedValue({
+            mockedClient.get.mockResolvedValue({
                 data: {
                     dateFormat: '',
                     mainCurrency: 'USD',
@@ -277,7 +278,7 @@ describe('settingsStore', () => {
 
     describe('$reset', () => {
         it('resets all state to initial values', async () => {
-            mockedAxios.get.mockResolvedValue({
+            mockedClient.get.mockResolvedValue({
                 data: {
                     dateFormat: 'YYYY-MM-DD',
                     mainCurrency: 'USD',
@@ -313,7 +314,7 @@ describe('settingsStore', () => {
         })
 
         it('clears error state', async () => {
-            mockedAxios.get.mockRejectedValue(new Error('fail'))
+            mockedClient.get.mockRejectedValue(new Error('fail'))
             const store = await importStore()
 
             await store.fetchSettings()
