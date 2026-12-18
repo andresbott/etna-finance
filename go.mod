@@ -11,12 +11,11 @@ require (
 	github.com/go-bumbu/tempo v0.2.0
 	github.com/go-bumbu/testdbs v0.2.5
 	github.com/go-bumbu/timeseries v0.2.0
-	github.com/go-bumbu/userauth v0.3.0
+	github.com/go-bumbu/userauth v0.8.0
 	github.com/go-rod/rod v0.116.2
 	github.com/google/go-cmp v0.7.0
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/mux v1.8.1
-	github.com/gorilla/securecookie v1.1.2
 	github.com/hashicorp/go-multierror v1.1.1
 	github.com/massive-com/client-go/v2 v2.0.0
 	github.com/mattn/go-isatty v0.0.22
@@ -60,7 +59,6 @@ require (
 	github.com/go-resty/resty/v2 v2.17.2 // indirect
 	github.com/go-sql-driver/mysql v1.9.0 // indirect
 	github.com/gogo/protobuf v1.3.2 // indirect
-	github.com/gorilla/sessions v1.4.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.16.0 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect

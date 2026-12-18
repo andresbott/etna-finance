@@ -23,6 +23,7 @@ func (h *MainAppHandler) attachApiV0(r *mux.Router) error {
 	r.Use(h.authGuard)
 
 	// attach api paths to api/v0
+	r.Path("/me").Methods(http.MethodGet).Handler(handlrs.MeHandler())
 	h.settingsApi(r)
 	h.statsApi(r)
 	h.accountingAPI(r)

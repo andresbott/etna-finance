@@ -16,19 +16,13 @@ import (
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/go-bumbu/http/middleware"
-	"github.com/go-bumbu/userauth"
-	"github.com/go-bumbu/userauth/authenticator"
-	"github.com/go-bumbu/userauth/handlers/sessionauth"
 	"github.com/gorilla/mux"
 	"gorm.io/gorm"
 )
 
 type Cfg struct {
 	Db                *gorm.DB
-	SessionAuth       *sessionauth.Manager
-	UserMngr          userauth.LoginHandler
-	AuthDisabled      bool   // when true, no login required; all operations use DefaultUser
-	DefaultUser       string // used when AuthDisabled=true
+	Auth              AuthCfg
 	Logger            *slog.Logger
 	LogLevel          string // human-readable log level, surfaced on the about page
 	BackupDestination string
@@ -56,10 +50,6 @@ type MainAppHandler struct {
 	db                *gorm.DB
 	finStore          *accounting.Store
 	marketStore       *marketdata.Store
-	SessionAuth       *sessionauth.Manager
-	userMngr          userauth.LoginHandler
-	authDisabled      bool
-	defaultUser       string
 	authGuard         mux.MiddlewareFunc // the one guard in front of every /api/v0 route
 	logLevel          string
 	backupDestination string
@@ -80,15 +70,16 @@ func (h *MainAppHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func New(cfg Cfg) (*MainAppHandler, error) {
+	authGuard, err := newAuthGuard(cfg.Auth, cfg.Logger)
+	if err != nil {
+		return nil, fmt.Errorf("router Cfg: %w", err)
+	}
+
 	r := mux.NewRouter()
 	app := MainAppHandler{
 		router:            r,
 		db:                cfg.Db,
-		SessionAuth:       cfg.SessionAuth,
-		userMngr:          cfg.UserMngr,
-		authDisabled:      cfg.AuthDisabled,
-		defaultUser:       cfg.DefaultUser,
-		authGuard:         newAuthGuard(cfg),
+		authGuard:         authGuard,
 		logLevel:          cfg.LogLevel,
 		backupDestination: cfg.BackupDestination,
 		productionMode:    cfg.ProductionMode,
@@ -121,9 +112,10 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 	})
 	r.Use(prodMid.Middleware)
 
-	app.attachUserAuth(app.router.PathPrefix("/auth").Subrouter())
+	// temporary bridge for the web UI, which still asks /auth/status, see AuthStatusHandler
+	r.Path("/auth/status").Methods(http.MethodGet).Handler(authGuard(handlrs.AuthStatusHandler()))
 
-	// add a handler for /api/v0, this includes authentication on tasks
+	// add a handler for /api/v0, every route in it is behind the auth guard
 	if err := app.attachApiV0(app.router.PathPrefix("/api/v0").Subrouter()); err != nil {
 		return nil, err
 	}
@@ -136,16 +128,6 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 	return &app, nil
 }
 
-// newAuthGuard returns the middleware that authenticates a request, or that injects
-// the default user when auth is disabled.
-func newAuthGuard(cfg Cfg) mux.MiddlewareFunc {
-	var handler authenticator.AuthHandler = cfg.SessionAuth
-	if cfg.AuthDisabled {
-		handler = NewNoAuthHandler(cfg.DefaultUser)
-	}
-	return authenticator.New([]authenticator.AuthHandler{handler}, cfg.Logger, nil, nil).Middleware
-}
-
 func (h *MainAppHandler) attachSpa(r *mux.Router, path string) error {
 	// if you want to serve the spa from the root, pass "/" to the spa handler and the path prefix
 	// note that the SPA base and route needs to be adjusted accordingly
@@ -155,36 +137,6 @@ func (h *MainAppHandler) attachSpa(r *mux.Router, path string) error {
 	}
 	r.Methods(http.MethodGet).PathPrefix(path).Handler(spaHandler)
 	return nil
-}
-
-func (h *MainAppHandler) attachUserAuth(r *mux.Router) {
-	if h.authDisabled {
-		// Auth disabled: no-op login/logout, status returns default user as logged in
-		r.Path("/login").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
-		r.Path("/login").Methods(http.MethodOptions).Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-		r.Path("/login").HandlerFunc(StatusErr(http.StatusMethodNotAllowed))
-		r.Path("/logout").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
-		r.Path("/status").Methods(http.MethodGet).Handler(handlrs.AuthStatusHandler(nil, true, h.defaultUser))
-		r.Path("/status").HandlerFunc(StatusErr(http.StatusMethodNotAllowed))
-	} else {
-		// LOGIN
-		r.Path("/login").Methods(http.MethodPost).Handler(h.SessionAuth.JsonAuthHandler(h.userMngr))
-		r.Path("/login").Methods(http.MethodOptions).Handler(
-			http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {}))
-		// TODO add a basic form login here to the GET method
-		r.Path("/login").HandlerFunc(StatusErr(http.StatusMethodNotAllowed))
-
-		// LOGOUT
-		r.Path("/logout").Handler(h.SessionAuth.LogoutHandler("/"))
-
-		// STATUS
-		r.Path("/status").Methods(http.MethodGet).Handler(handlrs.AuthStatusHandler(h.SessionAuth, false, ""))
-		r.Path("/status").HandlerFunc(StatusErr(http.StatusMethodNotAllowed))
-	}
-
-	// OPTIONS
-	//r.Path("/user/options").Methods(http.MethodGet).Handler(handlers.StatusErr(http.StatusNotImplemented))
-	r.Path("/user/options").HandlerFunc(StatusErr(http.StatusMethodNotAllowed))
 }
 
 func StatusErr(status int) func(w http.ResponseWriter, r *http.Request) {

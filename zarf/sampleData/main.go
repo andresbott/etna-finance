@@ -12,31 +12,17 @@ import (
 
 // Environment variable key
 const envAPIBase = "API_BASE_URL"
-const envAPIUser = "API_USER"
-const envAPIPass = "API_PASS"
 
-// Global HTTP client and cookie storage
+// Global HTTP client
 var client = &http.Client{}
-var authCookie *http.Cookie
 
+// main fills a running server with sample data. It sends no user name, so the server must
+// use the auth method "none".
 func main() {
 	apiBase := os.Getenv(envAPIBase)
 	if apiBase == "" {
 		apiBase = "http://localhost:8085"
 	}
-	user := os.Getenv(envAPIUser)
-	if user == "" {
-		user = "demo"
-	}
-	pass := os.Getenv(envAPIPass)
-	if pass == "" {
-		pass = "demo"
-	}
-
-	if err := login(apiBase, user, pass); err != nil {
-		slog.Error("Login failed", "error", err)
-	}
-	slog.Info("Login success")
 
 	// ======================================================================
 	// Create account provider
@@ -132,58 +118,7 @@ func main() {
 	slog.Info("Sample data creation completed successfully")
 }
 
-type LoginRequest struct {
-	Username     string `json:"username"`
-	Password     string `json:"password"`
-	SessionRenew bool   `json:"sessionRenew"`
-}
-
-// login authenticates and stores session cookie
-func login(baseURL, username, password string) error {
-	url := fmt.Sprintf("%s/auth/login", baseURL)
-
-	//nolint:gosec // G117: LoginRequest legitimately carries a password to authenticate this dev-only seeding tool against the local server
-	body, _ := json.Marshal(LoginRequest{
-		Username:     username,
-		Password:     password,
-		SessionRenew: false,
-	})
-
-	//nolint:gosec // G704: baseURL is an operator-supplied local server address in a dev-only seeding tool, not untrusted input
-	req, err := http.NewRequest("POST", url, bytes.NewBuffer(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	//nolint:gosec // G704: baseURL is an operator-supplied local server address in a dev-only seeding tool, not untrusted input
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		e := resp.Body.Close()
-		if e != nil {
-			panic(e)
-		}
-	}()
-
-	if resp.StatusCode != http.StatusOK {
-		data, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("login failed: %s", data)
-	}
-
-	// Extract and store the authentication cookie
-	for _, c := range resp.Cookies() {
-		if c.Name == "_c_auth" {
-			authCookie = c
-			return nil
-		}
-	}
-	return fmt.Errorf("no session cookie received")
-}
-
-// postJSON is a helper that performs authenticated JSON POST requests
+// postJSON is a helper that performs JSON POST requests
 func postJSON(url string, payload, response interface{}) error {
 	body, _ := json.Marshal(payload)
 
@@ -194,9 +129,6 @@ func postJSON(url string, payload, response interface{}) error {
 	}
 
 	req.Header.Set("Content-Type", "application/json")
-	if authCookie != nil {
-		req.AddCookie(authCookie)
-	}
 
 	//nolint:gosec // G704: baseURL is an operator-supplied local server address in a dev-only seeding tool, not untrusted input
 	resp, err := client.Do(req)
