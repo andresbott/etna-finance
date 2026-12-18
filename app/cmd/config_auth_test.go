@@ -81,6 +81,7 @@ Auth:
 	}{
 		{name: "defaults", want: router.AuthCfg{Method: router.AuthNone}},
 		{name: "empty method", src: cfgSources{file: `Auth: {Method: ""}`}, want: router.AuthCfg{Method: router.AuthNone}},
+		{name: "no method with blank trusted proxies", src: cfgSources{file: `Auth: {ProxyHeader: {TrustedProxies: ["", " "]}}`}, want: router.AuthCfg{Method: router.AuthNone}},
 		{name: "method with spaces and upper case", src: cfgSources{file: `Auth: {Method: " NONE "}`}, want: router.AuthCfg{Method: router.AuthNone}},
 		{
 			name: "file", src: cfgSources{file: proxyFile},
@@ -170,6 +171,15 @@ func TestAuthRefusals(t *testing.T) {
 
 		{name: "unknown method", src: cfgSources{file: `Auth: {Method: oidc}`}, want: []string{"Auth.Method", "ETNA_AUTH_METHOD", "oidc", "none, proxy"}},
 
+		{
+			name: "mistyped method with a trusted proxy", src: cfgSources{file: `Auth: {method: proxy, ProxyHeader: {TrustedProxies: ["127.0.0.1"]}}`},
+			want: []string{"Auth.Method", "ETNA_AUTH_METHOD", trustedKey, `"Method"`, `"proxy"`, `"none"`},
+		},
+		{name: "empty method with a trusted proxy", src: cfgSources{file: `Auth: {Method: " ", ProxyHeader: {TrustedProxies: ["127.0.0.1"]}}`}, want: []string{"Auth.Method", trustedKey}},
+		{name: "no method with a bad address", src: cfgSources{file: `Auth: {ProxyHeader: {TrustedProxies: ["proxy.local"]}}`}, want: []string{"Auth.Method", trustedKey}},
+		{name: "no method with a trusted proxy in .env", src: cfgSources{dotEnv: map[string]string{"ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0": "127.0.0.1"}}, want: []string{"Auth.Method", trustedKey}},
+		{name: "no method with a trusted proxy in the environment", src: cfgSources{env: map[string]string{"ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0": "127.0.0.1"}}, want: []string{"Auth.Method", trustedKey}},
+
 		{name: "empty user header", src: proxy(`UserHeader: "", TrustedProxies: ["10.0.0.5"]`), want: []string{"Auth.ProxyHeader.UserHeader", "ETNA_AUTH_PROXYHEADER_USERHEADER"}},
 		{name: "blank user header", src: proxy(`UserHeader: " ", TrustedProxies: ["10.0.0.5"]`), want: []string{"Auth.ProxyHeader.UserHeader"}},
 
@@ -219,6 +229,45 @@ func TestTrustEveryoneWarns(t *testing.T) {
 			}
 			if got := warnings(cfg); len(got) != 1 || !strings.Contains(got[0], entry) || !strings.Contains(got[0], family) {
 				t.Errorf("warnings = %q, want one that names %s and %s", got, entry, family)
+			}
+		})
+	}
+}
+
+func TestNoneWithTrustedProxiesWarns(t *testing.T) {
+	const trusted = `ProxyHeader: {TrustedProxies: ["127.0.0.1"]}`
+	tcs := []struct {
+		name string
+		src  cfgSources
+		want []string // one part of each warning, in order
+	}{
+		{name: "none in the file", src: cfgSources{file: `Auth: {Method: none, ` + trusted + `}`}, want: []string{"Auth.ProxyHeader.TrustedProxies"}},
+		{
+			name: "none in the environment over proxy in the file",
+			src:  cfgSources{file: `Auth: {Method: proxy, ` + trusted + `}`, env: map[string]string{"ETNA_AUTH_METHOD": "none"}},
+			want: []string{"Auth.ProxyHeader.TrustedProxies"},
+		},
+		{
+			name: "next to the warning about the address",
+			src:  cfgSources{file: "Server: {BindIp: 192.168.1.10}\nAuth: {Method: none, " + trusted + "}\n"},
+			want: []string{"Auth.ProxyHeader.TrustedProxies", "192.168.1.10"},
+		},
+		{name: "none without trusted proxies", src: cfgSources{file: `Auth: {Method: none, ProxyHeader: {TrustedProxies: []}}`}},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := loadTestCfg(t, tc.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := warnings(cfg)
+			if len(got) != len(tc.want) {
+				t.Fatalf("warnings = %q, want %d", got, len(tc.want))
+			}
+			for i, want := range tc.want {
+				if !strings.Contains(got[i], want) {
+					t.Errorf("warning %q does not contain %q", got[i], want)
+				}
 			}
 		})
 	}

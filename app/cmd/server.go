@@ -460,7 +460,7 @@ func logConfigMsgs(l *slog.Logger, msgs []Msg) {
 	}
 }
 
-// logAuthMethod states on every start who can use Etna.
+// logAuthMethod states at startup who can use Etna. The log levels "warn" and "error" hide it.
 func logAuthMethod(l *slog.Logger, cfg router.AuthCfg, addr string) {
 	if cfg.Method == router.AuthProxy {
 		trusted := make([]string, 0, len(cfg.TrustedProxies))

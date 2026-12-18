@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -82,7 +83,7 @@ func trimBrackets(host string) string {
 
 // authConfig selects how requests are authenticated, see router.AuthCfg.
 type authConfig struct {
-	Method      string // none | proxy
+	Method      string // none | proxy, empty means none, see normalizeAuth
 	ProxyHeader proxyHeaderCfg
 	// Enabled turned on the login of older versions. It is only read to refuse a config
 	// that still asks for that login.
@@ -126,7 +127,7 @@ var defaultCfg = AppCfg{
 		Port:   9090,
 	},
 	Auth: authConfig{
-		Method:      router.AuthNone,
+		Method:      "", // see normalizeAuth
 		ProxyHeader: proxyHeaderCfg{UserHeader: "Remote-User"},
 	},
 	Env: Env{
@@ -214,11 +215,26 @@ func normalizeAuth(cfg *AppCfg) (warnings []string, err error) {
 			"all users share the same data, delete the key")
 	}
 
+	hasTrusted := slices.ContainsFunc(auth.ProxyHeader.TrustedProxies, func(e string) bool { return strings.TrimSpace(e) != "" })
 	auth.Method = strings.ToLower(strings.TrimSpace(auth.Method))
-	switch auth.Method {
-	case "", router.AuthNone:
+	if auth.Method == "" {
+		// The config library ignores a mistyped key, so a config meant as "proxy" would start open.
+		if hasTrusted {
+			return nil, errors.New("Auth.ProxyHeader.TrustedProxies is set, but Auth.Method (ETNA_AUTH_METHOD) is not: " +
+				"set it to \"proxy\", or to \"none\" to run without any login. " +
+				"In the config file the key must be spelled exactly \"Method\", with a capital M")
+		}
 		auth.Method = router.AuthNone
-		return normalizeBindIp(&cfg.Server)
+	}
+
+	switch auth.Method {
+	case router.AuthNone:
+		if hasTrusted {
+			warnings = append(warnings, "Auth.ProxyHeader.TrustedProxies is set, but the auth method \"none\" ignores it: "+
+				"Etna runs without any login, set Auth.Method (ETNA_AUTH_METHOD) to \"proxy\" to let the reverse proxy authenticate the user")
+		}
+		bindWarnings, err := normalizeBindIp(&cfg.Server)
+		return append(warnings, bindWarnings...), err
 	case router.AuthProxy:
 		return normalizeProxyHeader(&auth.ProxyHeader)
 	default:

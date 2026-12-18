@@ -124,8 +124,11 @@ Auth:
                         </ol>
                         <Message severity="warn" :closable="false" icon="ti ti-alert-triangle">
                             Etna ignores a key that it does not know, and upper and lower case matter.
-                            <code>method: proxy</code> instead of <code>Method: proxy</code> therefore means
-                            <code>none</code>. The log shows the method in use at every start.
+                            <code>method: proxy</code> instead of <code>Method: proxy</code> therefore counts as
+                            not set, which means <code>none</code>. Etna does not start if
+                            <code>TrustedProxies</code> is set and <code>Method</code> is not. With an explicit
+                            <code>Method: none</code>, it starts and logs a warning. The log shows the method in use at
+                            every start if <code>LogLevel</code> is <code>info</code> or <code>debug</code>.
                         </Message>
 
                         <h4>Env</h4>

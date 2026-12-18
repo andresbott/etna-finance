@@ -46,7 +46,10 @@ Follow these five rules with `proxy`:
 4. A proxy on the same machine needs both `127.0.0.1` and `::1` in `TrustedProxies`.
 5. Everyone whom the proxy admits shares all data. Etna has no separate data per user.
 
-Etna ignores a key that it does not know, and upper and lower case matter. `method: proxy` instead of `Method: proxy` therefore means `none`. The log shows the method in use at every start, for example `auth method "proxy"`.
+Etna ignores a key that it does not know, and upper and lower case matter. `method: proxy` instead of `Method: proxy` therefore counts as not set, which means `none`. Two things help you to notice this:
+
+- Etna does not start if `TrustedProxies` is set and `Auth.Method` is not. With an explicit `Method: none`, it starts and logs a warning.
+- With `Env.LogLevel` set to `info` (default) or `debug`, the log shows the method in use at every start, for example `auth method "proxy"`. The levels `warn` and `error` hide this line.
 
 ## Upgrading
 

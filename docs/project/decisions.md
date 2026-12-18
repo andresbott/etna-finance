@@ -30,7 +30,7 @@
 ## Auth Methods `none` and `proxy` Replace the Login
 **Date:** 2026-12-18
 **Context:** Etna had its own login with passwords and session cookies. It was off by default, and the server then listened on all network interfaces. The go-bumbu reference app uses two methods instead: `none`, and `proxy` with a user name from a trusted proxy header.
-**Decision:** `Auth.Method` is `none` or `proxy`, and the login is gone. One guard covers the whole `/api/v0` subrouter. The config loader refuses settings that would open Etna without a sign: `Auth.Enabled: true`, `proxy` without `TrustedProxies`, `TenantHeader`, and a wildcard `BindIp` under `none`. Under `none`, an empty `BindIp` means `127.0.0.1`. All users share all data.
+**Decision:** `Auth.Method` is `none` or `proxy`, and the login is gone. One guard covers the whole `/api/v0` subrouter. The config loader refuses settings that would open Etna without a sign: `Auth.Enabled: true`, `proxy` without `TrustedProxies`, `TrustedProxies` without a `Method` (a mistyped key such as `method` is ignored), `TenantHeader`, and a wildcard `BindIp` under `none`. Under `none`, an empty `BindIp` means `127.0.0.1`. All users share all data.
 **Rationale:** Three approaches were considered:
 1. ~~Copy the whole auth stack of the reference app~~ — rejected because it adds tenants and user tables that nothing in Etna reads. Separate data per user would need a data migration later
 2. ~~Add `proxy` next to the login~~ — rejected because it keeps password and session code, and needs a header check of our own that `go-bumbu/userauth` already has
