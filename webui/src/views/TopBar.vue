@@ -2,13 +2,11 @@
 import { HorizontalLayout as HL } from '@/components/layout'
 
 import { useUserStore } from '@/store/userStore'
-import Button from 'primevue/button'
 import AppTitle from '@/views/parts/AppTitle.vue'
+import ProfileMenu from '@/components/ProfileMenu.vue'
 import { useUiStore } from '@/store/uiStore.js'
-import { useRouter } from 'vue-router'
 
 const user = useUserStore()
-const router = useRouter()
 const uiStore = useUiStore()
 
 // const menuItems = [
@@ -29,12 +27,6 @@ const uiStore = useUiStore()
 const toggleSidebar = () => {
     uiStore.toggleDrawer()
 }
-
-// Register logout action
-user.registerLogoutAction(() => {
-    router.push({ path: '/', force: true })
-})
-
 </script>
 
 <template>
@@ -57,9 +49,9 @@ user.registerLogoutAction(() => {
         </template>
 
         <template #right>
-            <router-link v-if="!user.isLoggedIn" to="/login" class="layout-topbar-logo">
-                <Button label="Login" icon="ti ti-login" />
-            </router-link>
+            <div class="pr-4 flex items-center">
+                <ProfileMenu :userName="user.loggedInUser" />
+            </div>
         </template>
     </HL>
 
