@@ -9,21 +9,6 @@ import { useUiStore } from '@/store/uiStore.js'
 const user = useUserStore()
 const uiStore = useUiStore()
 
-// const menuItems = [
-//     {
-//         label: 'Entries',
-//         command: () => {
-//             router.push('/entries')
-//         }
-//     },
-//     {
-//         label: 'Reports',
-//         command: () => {
-//             router.push('/reports')
-//         }
-//     }
-// ]
-
 const toggleSidebar = () => {
     uiStore.toggleDrawer()
 }
@@ -41,10 +26,6 @@ const toggleSidebar = () => {
                     <AppTitle icon="ti-cash-banknote" text="Etna" class="ml-4 mr-2" />
                 </router-link>
             </div>
-        </template>
-
-        <template #default>
-            <!-- <Menubar :model="menuItems" class="nav-menu hidden lg:block" /> -->
         </template>
 
         <template #right>
