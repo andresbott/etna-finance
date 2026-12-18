@@ -57,10 +57,17 @@ The backend has a strict three-layer structure:
 
 ### Auth
 
-Auth uses `go-bumbu/userauth` with session cookies. When `AuthDisabled` is true (the default for
-local dev), `NewNoAuthHandler(defaultUser)` injects a default user and no login is required. Demo
-credentials when auth is on: `demo:demo` / `admin:admin`. Handlers read user data via
-`sessionauth.CtxGetUserData(r)`.
+Etna has no login. `Auth.Method` is `none` (default: every request is the user `admin`) or `proxy`
+(a trusted reverse proxy sends the user name in a header). The config loader in `app/cmd/config.go`
+checks the section and refuses unsafe settings; under `none`, an empty `Server.BindIp` means
+`127.0.0.1`. `app/router/auth.go` builds one guard for the whole `/api/v0` subrouter, so a new route
+needs no auth code of its own. Read the user name with `headerauth.CtxGetRequestData(r)`
+(`go-bumbu/userauth`); `GET /api/v0/me` returns it to the UI. All users share all data: never filter
+data by user name.
+
+In the UI, `userStore` loads the identity once, and `lib/authReload.ts` handles a 401. To develop with
+`proxy`, start the backend with `ETNA_AUTH_METHOD=proxy` and
+`ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0=127.0.0.1`, and Vite with `DEV_USER=alice npm run dev`.
 
 ### Stores pass `context.Context`
 
