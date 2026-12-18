@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"net"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -64,11 +65,17 @@ type serverCfg struct {
 	Port   int
 }
 
+// Addr returns the address to listen on. BindIp may be an IPv6 address with or without brackets.
 func (c serverCfg) Addr() string {
-	if c.BindIp == "" {
-		return ":" + strconv.Itoa(c.Port)
+	return net.JoinHostPort(trimBrackets(c.BindIp), strconv.Itoa(c.Port))
+}
+
+// trimBrackets turns "[::1]" into "::1" and leaves every other value as it is.
+func trimBrackets(host string) string {
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		return host[1 : len(host)-1]
 	}
-	return c.BindIp + ":" + strconv.Itoa(c.Port)
+	return host
 }
 
 type authConfig struct {
