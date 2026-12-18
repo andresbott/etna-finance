@@ -26,12 +26,7 @@ export default defineConfig({
         target: 'http://127.0.0.1:8085',
         changeOrigin: true,
         headers: devUser ? { 'Remote-User': devUser } : {},
-        secure: false, // if you are using an HTTPS API, set this to true
-        // Configure how cookies and headers should be handled
-        cookieDomainRewrite: {
-          // Change the domain of the cookies to localhost
-          '*': ''
-        }
+        secure: false // if you are using an HTTPS API, set this to true
       }
     }
   }
