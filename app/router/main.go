@@ -17,6 +17,7 @@ import (
 	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/go-bumbu/http/middleware"
 	"github.com/go-bumbu/userauth"
+	"github.com/go-bumbu/userauth/authenticator"
 	"github.com/go-bumbu/userauth/handlers/sessionauth"
 	"github.com/gorilla/mux"
 	"gorm.io/gorm"
@@ -59,7 +60,7 @@ type MainAppHandler struct {
 	userMngr          userauth.LoginHandler
 	authDisabled      bool
 	defaultUser       string
-	logger            *slog.Logger
+	authGuard         mux.MiddlewareFunc // the one guard in front of every /api/v0 route
 	logLevel          string
 	backupDestination string
 	productionMode    bool
@@ -87,7 +88,7 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 		userMngr:          cfg.UserMngr,
 		authDisabled:      cfg.AuthDisabled,
 		defaultUser:       cfg.DefaultUser,
-		logger:            cfg.Logger,
+		authGuard:         newAuthGuard(cfg),
 		logLevel:          cfg.LogLevel,
 		backupDestination: cfg.BackupDestination,
 		productionMode:    cfg.ProductionMode,
@@ -133,6 +134,16 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 	}
 
 	return &app, nil
+}
+
+// newAuthGuard returns the middleware that authenticates a request, or that injects
+// the default user when auth is disabled.
+func newAuthGuard(cfg Cfg) mux.MiddlewareFunc {
+	var handler authenticator.AuthHandler = cfg.SessionAuth
+	if cfg.AuthDisabled {
+		handler = NewNoAuthHandler(cfg.DefaultUser)
+	}
+	return authenticator.New([]authenticator.AuthHandler{handler}, cfg.Logger, nil, nil).Middleware
 }
 
 func (h *MainAppHandler) attachSpa(r *mux.Router, path string) error {
