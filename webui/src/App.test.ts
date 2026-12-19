@@ -6,6 +6,7 @@ import PrimeVue from 'primevue/config'
 import { reloadPage } from '@/lib/authReload'
 import ServerNotice from '@/components/common/ServerNotice.vue'
 import { VerticalLayout } from '@/components/layout'
+import { useUiStore } from '@/store/uiStore'
 import type { IdentityStatus } from '@/store/userStore'
 import App from './App.vue'
 
@@ -55,6 +56,37 @@ describe('App', () => {
 
         expect(mountApp().parts()).toEqual(expected)
     })
+
+    it.each([
+        { narrow: true, expanded: true, inert: true },
+        { narrow: true, expanded: false, inert: false },
+        { narrow: false, expanded: true, inert: false },
+        { narrow: false, expanded: false, inert: false }
+    ])(
+        'sets the page inert: $inert (narrow screen: $narrow, sidebar expanded: $expanded)',
+        async ({ narrow, expanded, inert }) => {
+            user.status = 'ready'
+            const { wrapper } = mountApp()
+            const ui = useUiStore()
+            const page = wrapper.get('.app-page')
+            expect(page.attributes()).not.toHaveProperty('inert')
+
+            // Set after mounting, because initUi() reads the window width.
+            ui.isNarrow = narrow
+            if (expanded) ui.expandSidebar()
+            else ui.collapseSidebar()
+            await nextTick()
+
+            expect('inert' in page.attributes()).toBe(inert)
+            expect(page.find('router-view-stub').exists()).toBe(true)
+            expect(page.find('topbar-stub').exists()).toBe(false)
+            expect(page.find('sidebar-menu-stub').exists()).toBe(false)
+
+            ui.collapseSidebar()
+            await nextTick()
+            expect(page.attributes()).not.toHaveProperty('inert')
+        }
+    )
 
     it('replaces the app with the notice when the user is signed out later', async () => {
         user.status = 'ready'
