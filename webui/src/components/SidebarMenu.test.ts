@@ -50,4 +50,20 @@ describe('SidebarMenu', () => {
 
         expect(items.at(-1)!.classes()).not.toContain('menu-spacer')
     })
+
+    it('shows the server version in the footer', () => {
+        useSettingsStore().version = '1.2.3'
+
+        expect(mountMenu().find('.sidebar-footer').text()).toBe('Version 1.2.3')
+    })
+
+    it('has no footer until the version is known', async () => {
+        const settings = useSettingsStore()
+        const wrapper = mountMenu()
+        expect(wrapper.find('.sidebar-footer').exists()).toBe(false)
+
+        settings.version = '1.2.3'
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('.sidebar-footer').exists()).toBe(true)
+    })
 })

@@ -89,6 +89,9 @@
                         </li>
                     </template>
                 </ul>
+                <div v-if="settings.version" class="sidebar-footer">
+                    Version {{ settings.version }}
+                </div>
             </div>
         </Transition>
     </div>
@@ -119,19 +122,37 @@ const favoriteAccounts = computed(() => {
 <style scoped>
 .sidebar-panel {
     position: relative;
+    display: flex;
+    flex-direction: column;
     height: 100%;
     width: 300px;
     background: var(--c-primary-500);
     border-right: 1px solid var(--c-primary-600);
     transition: transform 0.3s;
-    overflow-y: auto;
-    padding: 1rem 0;
+    /* The page scrolls, not the panel. "hidden" or "auto" would make the panel a
+       scroll container, and the sticky footer would no longer follow the window. */
+    overflow-x: clip;
+    /* No bottom padding: it would hold the sticky footer above the panel's edge. */
+    padding: 1rem 0 0;
 }
 
 .menu-list {
     list-style: none;
-    padding: 0;
+    padding: 0 0 1rem;
     margin: 0;
+}
+
+/* Stays at the bottom of the window while the page scrolls */
+.sidebar-footer {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding: 0.75rem 1.5rem;
+    background: var(--c-primary-500);
+    border-top: 1px solid var(--c-primary-400);
+    color: var(--c-primary-100);
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
 }
 
 /* Section Labels */
