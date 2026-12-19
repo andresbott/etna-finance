@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/andresbott/etna/internal/marketdata"
 )
@@ -14,9 +15,10 @@ import (
 // currency, a category is deleted, or the fees of a sell reach its total amount. A deleted account or instrument
 // needs the ID of a placeholder, see CreateDeletedAccount.
 //
-// Like CreateTransaction, it takes the shares of a stock transaction from the oldest lots and calculates the gain
-// of a sell. The date of the lots does not matter. It returns an ErrValidation if there are not enough shares.
-func (store *Store) RestoreTransaction(ctx context.Context, input Transaction) (uint, error) {
+// It takes the shares of a stock transaction from the used lots, see ListShareSources. For shares that these lack, it
+// takes the oldest lots, like CreateTransaction. The cost always comes from the stored lots, and it calculates the gain
+// of a sell again. The date of the lots does not matter. It returns an ErrValidation if there are not enough shares.
+func (store *Store) RestoreTransaction(ctx context.Context, input Transaction, used []UsedLot) (uint, error) {
 	switch item := input.(type) {
 	case Income:
 		return store.restoreEntries(ctx, incomeToDb(item))
@@ -31,15 +33,15 @@ func (store *Store) RestoreTransaction(ctx context.Context, input Transaction) (
 	case StockBuy:
 		return store.restoreStockBuy(ctx, item)
 	case StockSell:
-		return store.restoreStockSell(ctx, item)
+		return store.restoreStockSell(ctx, item, used)
 	case StockGrant:
 		return store.restoreStockGrant(ctx, item)
 	case StockTransfer:
-		return store.restoreStockTransfer(ctx, item)
+		return store.restoreStockTransfer(ctx, item, used)
 	case StockVest:
-		return store.restoreStockVest(ctx, item)
+		return store.restoreStockVest(ctx, item, used)
 	case StockForfeit:
-		return store.restoreStockForfeit(ctx, item)
+		return store.restoreStockForfeit(ctx, item, used)
 	default:
 		return 0, errors.New("invalid transaction type")
 	}
@@ -84,15 +86,15 @@ func (store *Store) restoreStockBuy(ctx context.Context, item StockBuy) (uint, e
 	return store.writeStockBuy(ctx, item, currency)
 }
 
-func (store *Store) restoreStockSell(ctx context.Context, item StockSell) (uint, error) {
+func (store *Store) restoreStockSell(ctx context.Context, item StockSell, used []UsedLot) (uint, error) {
 	if err := checkRestoredStock(item.Quantity, item.InstrumentID, item.InvestmentAccountID, item.CashAccountID); err != nil {
 		return 0, err
 	}
-	lots, available, err := store.oldestLots(ctx, item.InvestmentAccountID, item.InstrumentID, item.Quantity)
+	lots, available, err := store.selectLots(ctx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, used)
 	if err != nil {
 		return 0, err
 	}
-	if item.Quantity > available {
+	if len(used) > 0 || item.Quantity > available {
 		item.LotSelections = lots // only a manual selection can take more than a lot has
 	}
 	currency, err := store.tradeCurrency(ctx, item.InstrumentID)
@@ -114,67 +116,158 @@ func (store *Store) restoreStockGrant(ctx context.Context, item StockGrant) (uin
 	return store.writeStockGrant(ctx, item, currency)
 }
 
-func (store *Store) restoreStockTransfer(ctx context.Context, item StockTransfer) (uint, error) {
+func (store *Store) restoreStockTransfer(ctx context.Context, item StockTransfer, used []UsedLot) (uint, error) {
 	if err := checkRestoredStock(item.Quantity, item.InstrumentID, item.SourceAccountID, item.TargetAccountID); err != nil {
 		return 0, err
 	}
-	_, available, err := store.oldestLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity)
+	lots, available, err := store.selectLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity, used)
 	if err != nil {
 		return 0, err
 	}
-	return store.writeStockTransfer(ctx, item, math.Min(item.Quantity, available))
+	return store.writeStockTransfer(ctx, item, math.Min(item.Quantity, available), lots)
 }
 
-func (store *Store) restoreStockVest(ctx context.Context, item StockVest) (uint, error) {
+func (store *Store) restoreStockVest(ctx context.Context, item StockVest, used []UsedLot) (uint, error) {
 	if err := checkRestoredStock(item.Quantity, item.InstrumentID, item.SourceAccountID, item.TargetAccountID); err != nil {
 		return 0, err
 	}
 	var err error
-	item.LotSelections, _, err = store.oldestLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity)
+	item.LotSelections, _, err = store.selectLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity, used)
 	if err != nil {
 		return 0, err
 	}
 	return store.writeStockVest(ctx, item)
 }
 
-func (store *Store) restoreStockForfeit(ctx context.Context, item StockForfeit) (uint, error) {
+func (store *Store) restoreStockForfeit(ctx context.Context, item StockForfeit, used []UsedLot) (uint, error) {
 	if err := checkRestoredStock(item.Quantity, item.InstrumentID, item.AccountID); err != nil {
 		return 0, err
 	}
 	var err error
-	item.LotSelections, _, err = store.oldestLots(ctx, item.AccountID, item.InstrumentID, item.Quantity)
+	item.LotSelections, _, err = store.selectLots(ctx, item.AccountID, item.InstrumentID, item.Quantity, used)
 	if err != nil {
 		return 0, err
 	}
 	return store.writeStockForfeit(ctx, item)
 }
 
+// UsedLot is a part of a lot that a transaction took its shares from. It has no ID, because a restore creates new lots.
+// Lots with the same date and cost are equal.
+type UsedLot struct {
+	OpenDate     time.Time
+	CostPerShare float64
+	Quantity     float64
+}
+
+// IsFrom reports whether a lot with this date and cost is the used one.
+func (u UsedLot) IsFrom(openDate time.Time, costPerShare float64) bool {
+	return u.OpenDate.Equal(openDate) && math.Abs(u.CostPerShare-costPerShare) <= floatError*math.Abs(costPerShare)
+}
+
+// ShareSource tells how a stock transaction got its shares, so that a restore can repeat it.
+type ShareSource struct {
+	// Order is the position of the transaction in the order in which they took or brought shares. Each edit of a
+	// transaction takes its shares again, so it moves the transaction to the end.
+	Order uint
+	// Lots are the lots that the shares came from. There are none for a buy or grant. Shares of a lot that does not
+	// exist any more can be missing, because the buy was edited or deleted later.
+	Lots []UsedLot
+}
+
+// ListShareSources returns the sources of all stock transactions by transaction ID.
+func (store *Store) ListShareSources(ctx context.Context) (map[uint]ShareSource, error) {
+	var trades []dbTrade
+	var lots []dbLot
+	var disposals []dbLotDisposal
+	for _, target := range []any{&trades, &lots, &disposals} {
+		if err := store.db.WithContext(ctx).Order("id ASC").Find(target).Error; err != nil {
+			return nil, err
+		}
+	}
+	var transferIDs []uint
+	if err := store.db.WithContext(ctx).Model(&dbTransaction{}).Where("type = ?", StockTransferTransaction).Pluck("id", &transferIDs).Error; err != nil {
+		return nil, err
+	}
+	isTransfer := map[uint]bool{}
+	for _, id := range transferIDs {
+		isTransfer[id] = true
+	}
+
+	lotsByID := map[uint]dbLot{}
+	newLots := map[uint][]UsedLot{} // by the ID of the trade that created them
+	for _, lot := range lots {
+		lotsByID[lot.Id] = lot
+		newLots[lot.TradeID] = append(newLots[lot.TradeID], UsedLot{lot.OpenDate, lot.CostPerShare, lot.OriginalQty})
+	}
+	usedLots := map[uint][]UsedLot{} // by the ID of the trade that took the shares
+	for _, d := range disposals {
+		if lot, ok := lotsByID[d.LotID]; ok {
+			usedLots[d.SellTradeID] = append(usedLots[d.SellTradeID], UsedLot{lot.OpenDate, lot.CostPerShare, d.Quantity})
+		}
+	}
+
+	sources := map[uint]ShareSource{}
+	for _, trade := range trades {
+		source := sources[trade.TransactionID]
+		source.Order = trade.Id // the highest one, because the trades are sorted
+		source.Lots = append(source.Lots, usedLots[trade.Id]...)
+		if trade.TradeType == TransferInTrade && isTransfer[trade.TransactionID] {
+			// A transfer has no disposals, but its new lots have the date and the cost of the old ones
+			source.Lots = newLots[trade.Id]
+		}
+		sources[trade.TransactionID] = source
+	}
+	return sources, nil
+}
+
 // floatError is larger than any error of adding up share quantities, and smaller than any real quantity.
 const floatError = 1e-9
 
-// oldestLots selects the shares from the oldest lots of a position, and returns how many shares the position has.
+// selectLots selects the shares of a transaction from the lots of a position: first from the used lots, and then from
+// the oldest lots for the shares that the used ones do not have. It also returns how many shares the position has.
 // A quantity that is larger by at most LotQtyEpsilon is accepted, as for a manual selection of lots: the last lot
 // then gives more than it has.
-func (store *Store) oldestLots(ctx context.Context, accountID, instrumentID uint, quantity float64) ([]LotSelection, float64, error) {
+func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint, quantity float64, used []UsedLot) ([]LotSelection, float64, error) {
 	lots, err := store.ListLots(ctx, ListLotsOpts{AccountID: accountID, InstrumentID: instrumentID})
 	if err != nil {
 		return nil, 0, err
 	}
-	var selections []LotSelection
-	available, remaining := 0.0, quantity
+	available := 0.0
 	for _, lot := range lots {
 		available += lot.Quantity // 0 for a closed lot
-		take := math.Min(lot.Quantity, remaining)
-		if take > 0 && lot.Quantity-take < floatError {
-			take = lot.Quantity // close the lot, as the original selection of the whole lot did
+	}
+	if available <= 0 || quantity > available+LotQtyEpsilon {
+		return nil, 0, ErrValidation(fmt.Sprintf("not enough lots: need %g more shares", quantity-available))
+	}
+
+	var selections []LotSelection
+	remaining := quantity
+	take := func(lot *Lot, limit float64) (taken float64) {
+		taken = min(lot.Quantity, remaining, limit)
+		if taken <= 0 {
+			return 0
 		}
-		if take > 0 {
-			selections = append(selections, LotSelection{LotID: lot.Id, Quantity: take})
-			remaining -= take
+		if lot.Quantity-taken < floatError {
+			taken = lot.Quantity // close the lot, as the original selection of the whole lot did
+		}
+		selections = append(selections, LotSelection{LotID: lot.Id, Quantity: taken})
+		lot.Quantity -= taken
+		remaining -= taken
+		return taken
+	}
+	for _, u := range used {
+		left := u.Quantity
+		for i := range lots {
+			if u.IsFrom(lots[i].OpenDate, lots[i].CostPerShare) {
+				left -= take(&lots[i], left)
+			}
 		}
 	}
-	if len(selections) == 0 || quantity > available+LotQtyEpsilon {
-		return nil, 0, ErrValidation(fmt.Sprintf("not enough lots: need %g more shares", quantity-available))
+	// A sell leaves a remainder of at most LotQtyEpsilon in its lot, so the used lots can have a little less
+	if len(selections) == 0 || remaining > LotQtyEpsilon {
+		for i := range lots {
+			take(&lots[i], remaining)
+		}
 	}
 	if quantity > available {
 		selections[len(selections)-1].Quantity += quantity - available

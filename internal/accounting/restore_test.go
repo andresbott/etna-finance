@@ -2,6 +2,8 @@ package accounting
 
 import (
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/go-bumbu/testdbs"
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
 )
 
@@ -178,7 +181,7 @@ func TestRestoreTransaction(t *testing.T) {
 			}
 			var last uint
 			for _, tc := range tcs {
-				id, err := f.store.RestoreTransaction(t.Context(), tc.tx)
+				id, err := f.store.RestoreTransaction(t.Context(), tc.tx, nil)
 				if err != nil {
 					t.Fatalf("%s: %v", tc.name, err)
 				}
@@ -249,14 +252,14 @@ func TestRestoreTransactionErrors(t *testing.T) {
 			}
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-					_, err := f.store.RestoreTransaction(t.Context(), tc.tx)
+					_, err := f.store.RestoreTransaction(t.Context(), tc.tx, nil)
 					var invalid ErrValidation
 					if !errors.As(err, &invalid) || !strings.Contains(err.Error(), tc.want) {
 						t.Errorf("got error %v, want an ErrValidation with %q", err, tc.want)
 					}
 				})
 			}
-			if _, err := f.store.RestoreTransaction(t.Context(), EmptyTransaction{}); err == nil {
+			if _, err := f.store.RestoreTransaction(t.Context(), EmptyTransaction{}, nil); err == nil {
 				t.Error("restored an unknown type, want an error")
 			}
 			_, count, err := f.store.ListTransactions(t.Context(), ListOpts{EndDate: f.day.AddDate(1, 0, 0)})
@@ -285,6 +288,203 @@ func TestCreateDeletedAccount(t *testing.T) {
 			if err != nil || second == f.deletedAccount {
 				t.Errorf("got ID %d and error %v for a second one, want a new ID", second, err)
 			}
+		})
+	}
+}
+
+// lotsOf returns the quantities of the open lots of an account by their cost per share.
+func (f restoreFixture) lotsOf(t *testing.T, account uint) map[float64]float64 {
+	t.Helper()
+	lots, err := f.store.ListLots(t.Context(), ListLotsOpts{AccountID: account})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := map[float64]float64{}
+	for _, lot := range lots {
+		if lot.Quantity > 0 {
+			open[lot.CostPerShare] += lot.Quantity
+		}
+	}
+	return open
+}
+
+func TestRestoreTransactionUsedLots(t *testing.T) {
+	// Each position has 10 shares at 10, then 10 at 20, then 10 at 30, one day apart
+	lot := func(f restoreFixture, number int, quantity float64) UsedLot {
+		return UsedLot{OpenDate: f.day.AddDate(0, 0, number), CostPerShare: float64(number * 10), Quantity: quantity}
+	}
+	tcs := []struct {
+		name     string
+		used     func(f restoreFixture) []UsedLot
+		quantity float64
+		want     map[float64]float64 // the shares that stay, by cost per share
+		wantCost float64             // the cost of the shares that are taken
+	}{
+		{"no used lots", func(restoreFixture) []UsedLot { return nil }, 12, map[float64]float64{20: 8, 30: 10}, 140},
+		{"used lots", func(f restoreFixture) []UsedLot { return []UsedLot{lot(f, 3, 10), lot(f, 2, 2)} }, 12, map[float64]float64{10: 10, 20: 8}, 340},
+		{"one lot used twice", func(f restoreFixture) []UsedLot { return []UsedLot{lot(f, 3, 4), lot(f, 3, 6)} }, 10, map[float64]float64{10: 10, 20: 10}, 300},
+		{"one lot used twice for more than it has", func(f restoreFixture) []UsedLot { return []UsedLot{lot(f, 3, 8), lot(f, 3, 8)} }, 16, map[float64]float64{10: 4, 20: 10}, 360},
+		{"too few used lots", func(f restoreFixture) []UsedLot { return []UsedLot{lot(f, 3, 5)} }, 12, map[float64]float64{10: 3, 20: 10, 30: 5}, 220},
+		{"a used lot has too few shares", func(f restoreFixture) []UsedLot { return []UsedLot{lot(f, 3, 12)} }, 12, map[float64]float64{10: 8, 20: 10}, 320},
+		{"a used lot with another date", func(f restoreFixture) []UsedLot {
+			gone := lot(f, 3, 10)
+			gone.OpenDate = f.day
+			return []UsedLot{gone}
+		}, 10, map[float64]float64{20: 10, 30: 10}, 100},
+		{"a used lot with another cost", func(f restoreFixture) []UsedLot {
+			gone := lot(f, 3, 10)
+			gone.CostPerShare = 1
+			return []UsedLot{gone, lot(f, 2, 2)}
+		}, 12, map[float64]float64{20: 8, 30: 10}, 140},
+		{"a rounding error more than all shares", func(f restoreFixture) []UsedLot {
+			return []UsedLot{lot(f, 3, 10), lot(f, 1, 10), lot(f, 2, 10.00005)}
+		}, 30.00005, map[float64]float64{}, 600},
+	}
+	kinds := []struct {
+		name string
+		// tx takes the shares from the account
+		tx func(f restoreFixture, quantity float64) (tx Transaction, account, target uint)
+	}{
+		{"sell", func(f restoreFixture, quantity float64) (Transaction, uint, uint) {
+			return f.sell(quantity, 1000, 0), f.inv, 0
+		}},
+		{"transfer", func(f restoreFixture, quantity float64) (Transaction, uint, uint) {
+			return f.move(f.inv, f.pension, quantity), f.inv, f.pension
+		}},
+		{"vest", func(f restoreFixture, quantity float64) (Transaction, uint, uint) {
+			return StockVest{Date: f.day, SourceAccountID: f.rsu, TargetAccountID: f.pension, InstrumentID: f.instrument, Quantity: quantity, VestingPrice: 7}, f.rsu, 0
+		}},
+		{"forfeit", func(f restoreFixture, quantity float64) (Transaction, uint, uint) {
+			return StockForfeit{Date: f.day, AccountID: f.rsu, InstrumentID: f.instrument, Quantity: quantity}, f.rsu, 0
+		}},
+	}
+	approx := cmpopts.EquateApprox(0, LotQtyEpsilon)
+	for _, db := range testdbs.DBs() {
+		for _, kind := range kinds {
+			for _, tc := range tcs {
+				t.Run(db.DbType()+"/"+kind.name+"/"+tc.name, func(t *testing.T) {
+					f := newRestoreFixture(t, db, "usedlots"+strings.ReplaceAll(kind.name+tc.name, " ", ""))
+					tx, account, target := kind.tx(f, tc.quantity)
+					for number := range 3 {
+						grant := f.grant(account)
+						grant.Date, grant.FairMarketValue = f.day.AddDate(0, 0, number+1), float64(number+1)*10
+						f.add(t, grant)
+					}
+					id, err := f.store.RestoreTransaction(t.Context(), tx, tc.used(f))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if diff := cmp.Diff(tc.want, f.lotsOf(t, account), approx); diff != "" {
+						t.Errorf("unexpected lots (-want +got):\n%s", diff)
+					}
+					if target != 0 {
+						cost := 0.0
+						for costPerShare, quantity := range f.lotsOf(t, target) {
+							cost += costPerShare * quantity
+						}
+						if diff := cmp.Diff(tc.wantCost, cost, approx); diff != "" {
+							t.Errorf("unexpected cost of the moved shares (-want +got):\n%s", diff)
+						}
+					}
+					stored, err := f.store.GetTransaction(t.Context(), id)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if sell, ok := stored.(StockSell); ok && sell.CostBasis != tc.wantCost {
+						t.Errorf("got the cost %v, want %v", sell.CostBasis, tc.wantCost)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestListShareSources(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "TestListShareSources")
+			later := f.day.AddDate(0, 0, 1)
+			target, err := f.store.CreateAccount(t.Context(), Account{AccountProviderID: 1, Name: "stocks 2", Currency: currency.USD, Type: InvestmentAccountType})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			income := f.add(t, Income{Description: "income", Amount: 1, AccountID: f.cash, Date: f.day})
+			buy := f.add(t, f.buy(f.inv, 10, 100))
+			secondBuy := f.buy(f.inv, 10, 200)
+			secondBuy.Date = later
+			buy2 := f.add(t, secondBuy)
+			sell := f.add(t, f.sell(4, 60, 0))
+			move := f.move(f.inv, target, 8)
+			move.Date = later
+			moved := f.add(t, move)
+			grant := f.add(t, f.grant(f.rsu))
+			granted, err := f.store.ListLots(t.Context(), ListLotsOpts{AccountID: f.rsu})
+			if err != nil || len(granted) != 1 {
+				t.Fatalf("got lots %v and error %v, want the one of the grant", granted, err)
+			}
+			vested := f.add(t, StockVest{
+				Description: "vest", Date: later, SourceAccountID: f.rsu, TargetAccountID: f.inv, InstrumentID: f.instrument,
+				VestingPrice: 7, CategoryID: f.category, LotSelections: []LotSelection{{LotID: granted[0].Id, Quantity: 6}},
+			})
+			forfeited := f.add(t, StockForfeit{
+				Description: "forfeit", Date: later, AccountID: f.rsu, InstrumentID: f.instrument,
+				LotSelections: []LotSelection{{LotID: granted[0].Id, Quantity: 4}},
+			})
+			notes := "typo"
+			if err := f.store.UpdateTransaction(t.Context(), StockSellUpdate{Notes: &notes}, sell); err != nil {
+				t.Fatal(err)
+			}
+
+			check := func(wantOrder []uint, want map[uint][]UsedLot) {
+				t.Helper()
+				sources, err := f.store.ListShareSources(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if source, ok := sources[income]; ok {
+					t.Errorf("got the source %v for an income, want none", source)
+				}
+				order := slices.SortedFunc(maps.Keys(sources), func(a, b uint) int {
+					return int(sources[a].Order) - int(sources[b].Order)
+				})
+				if diff := cmp.Diff(wantOrder, order); diff != "" {
+					t.Errorf("unexpected order (-want +got):\n%s", diff)
+				}
+				got := map[uint][]UsedLot{}
+				for id, source := range sources {
+					if len(source.Lots) > 0 {
+						got[id] = source.Lots
+					}
+				}
+				if diff := cmp.Diff(want, got); diff != "" {
+					t.Errorf("unexpected lots (-want +got):\n%s", diff)
+				}
+			}
+			check([]uint{buy, buy2, moved, grant, vested, forfeited, sell}, map[uint][]UsedLot{
+				sell:      {{f.day, 10, 4}},
+				moved:     {{f.day, 10, 6}, {later, 20, 2}},
+				vested:    {{f.day, 5, 6}},
+				forfeited: {{f.day, 5, 4}},
+			})
+
+			// The lots of a deleted buy are gone, but the moved shares keep its date and cost
+			if err := f.store.DeleteTransaction(t.Context(), buy); err != nil {
+				t.Fatal(err)
+			}
+			check([]uint{buy2, moved, grant, vested, forfeited, sell}, map[uint][]UsedLot{
+				moved:     {{f.day, 10, 6}, {later, 20, 2}},
+				vested:    {{f.day, 5, 6}},
+				forfeited: {{f.day, 5, 4}},
+			})
+
+			// A vest without its lots must not name the lots that it created
+			if err := f.store.db.Where("1 = 1").Delete(&dbLotDisposal{}).Error; err != nil {
+				t.Fatal(err)
+			}
+			check([]uint{buy2, moved, grant, vested, forfeited, sell}, map[uint][]UsedLot{
+				moved: {{f.day, 10, 6}, {later, 20, 2}},
+			})
 		})
 	}
 }

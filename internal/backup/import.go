@@ -498,7 +498,7 @@ func importTransactions(ctx context.Context, store *accounting.Store, txs []Tran
 		if err != nil {
 			return err
 		}
-		newTxID, err := store.RestoreTransaction(ctx, item)
+		newTxID, err := store.RestoreTransaction(ctx, item, nil)
 		if err != nil {
 			return fmt.Errorf("failed to create transaction %d: %w", tx.Id, err)
 		}

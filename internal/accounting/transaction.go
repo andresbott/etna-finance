@@ -1128,11 +1128,12 @@ func (store *Store) CreateStockTransfer(ctx context.Context, item StockTransfer)
 	if err := store.validateStockTransfer(ctx, item); err != nil {
 		return 0, err
 	}
-	return store.writeStockTransfer(ctx, item, item.Quantity)
+	return store.writeStockTransfer(ctx, item, item.Quantity, nil)
 }
 
-// writeStockTransfer stores a transfer. The only check is that the source has lotQuantity shares to move.
-func (store *Store) writeStockTransfer(ctx context.Context, item StockTransfer, lotQuantity float64) (uint, error) {
+// writeStockTransfer stores a transfer. The only check is that the source has lotQuantity shares to move. Without lot
+// selections, it moves the shares of the oldest lots.
+func (store *Store) writeStockTransfer(ctx context.Context, item StockTransfer, lotQuantity float64, selections []LotSelection) (uint, error) {
 	// Transfer: no cash movement, lot transfer logic + trade records for metadata.
 	tx := dbTransaction{
 		Description: item.Description,
@@ -1173,7 +1174,7 @@ func (store *Store) writeStockTransfer(ctx context.Context, item StockTransfer, 
 		}
 
 		// Transfer lots from source to target
-		if err := store.transferLots(ctx, dbTx, item.SourceAccountID, item.TargetAccountID, item.InstrumentID, lotQuantity, item.Date, inTrade.Id); err != nil {
+		if err := store.transferLots(ctx, dbTx, item.SourceAccountID, item.TargetAccountID, item.InstrumentID, lotQuantity, selections, item.Date, inTrade.Id); err != nil {
 			return err
 		}
 
@@ -3161,7 +3162,7 @@ func (store *Store) UpdateStockTransfer(ctx context.Context, input StockTransfer
 		}
 
 		// Transfer lots
-		if err := store.transferLots(ctx, dbTx, transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID, transfer.Quantity, transfer.Date, inTrade.Id); err != nil {
+		if err := store.transferLots(ctx, dbTx, transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID, transfer.Quantity, nil, transfer.Date, inTrade.Id); err != nil {
 			return err
 		}
 

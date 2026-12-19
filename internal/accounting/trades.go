@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -513,8 +514,9 @@ func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
 	return allocations, totalCostBasis, nil
 }
 
-// transferLots closes source lots and creates new lots in the target account with the same cost basis.
-func (store *Store) transferLots(ctx context.Context, tx *gorm.DB, sourceAccountID, targetAccountID, instrumentID uint, qty float64, date time.Time, tradeID uint) error {
+// transferLots closes source lots and creates new lots in the target account with the same cost basis. Without lot
+// selections, it takes the oldest lots. The selections must have enough shares for the quantity.
+func (store *Store) transferLots(ctx context.Context, tx *gorm.DB, sourceAccountID, targetAccountID, instrumentID uint, qty float64, selections []LotSelection, date time.Time, tradeID uint) error {
 	var lots []dbLot
 
 	if err := tx.WithContext(ctx).
@@ -533,13 +535,22 @@ func (store *Store) transferLots(ctx context.Context, tx *gorm.DB, sourceAccount
 		return ErrValidation("insufficient quantity for transfer")
 	}
 
-	for i := range lots {
+	if len(selections) == 0 {
+		for _, lot := range lots {
+			selections = append(selections, LotSelection{LotID: lot.Id, Quantity: lot.Quantity})
+		}
+	}
+	for _, sel := range selections {
 		if remaining <= 0 {
 			break
 		}
 
+		i := slices.IndexFunc(lots, func(lot dbLot) bool { return lot.Id == sel.LotID })
+		if i < 0 {
+			return ErrValidation(fmt.Sprintf("lot %d is not an open lot of the source account", sel.LotID))
+		}
 		lot := &lots[i]
-		moveQty := math.Min(lot.Quantity, remaining)
+		moveQty := min(lot.Quantity, sel.Quantity, remaining)
 		moveCost := roundMoney(moveQty * lot.CostPerShare)
 
 		// Reduce source lot
