@@ -201,6 +201,28 @@ describe('buildCategoryPath', () => {
         expect(path).toBe('RootLabel > ChildName')
     })
 
+    it('builds the path of nodes without label and path, as useCategoryTree returns them', () => {
+        const tree: CategoryNode[] = [
+            {
+                key: '10',
+                data: { id: 10, name: 'Root' },
+                children: [{ key: '20', data: { id: 20, parentId: 10, name: 'Child' } }]
+            }
+        ]
+        expect(buildCategoryPath(tree, 20)).toBe('Root > Child')
+    })
+
+    it('leaves the place of a category without a name empty', () => {
+        const tree: CategoryNode[] = [
+            {
+                key: '10',
+                data: { id: 10, name: '' },
+                children: [{ key: '20', data: { id: 20, parentId: 10, name: 'Child' } }]
+            }
+        ]
+        expect(buildCategoryPath(tree, 20)).toBe(' > Child')
+    })
+
     it('handles single node with no parent (no data.path)', () => {
         const tree: CategoryNode[] = [
             {

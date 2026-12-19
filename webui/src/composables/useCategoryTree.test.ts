@@ -81,8 +81,8 @@ describe('useCategoryTree', () => {
             expect(tree[1].key).toBe('2')
             expect(tree[1].data.name).toBe('Freelance')
             expect(tree[1].children).toHaveLength(1)
-            expect(tree[1].children[0].key).toBe('3')
-            expect(tree[1].children[0].data.name).toBe('Consulting')
+            expect(tree[1].children![0].key).toBe('3')
+            expect(tree[1].children![0].data.name).toBe('Consulting')
         })
 
         it('builds tree nodes with key and data properties for TreeTable', async () => {
@@ -176,8 +176,8 @@ describe('useCategoryTree', () => {
             expect(tree[0].key).toBe('100')
             expect(tree[0].data.name).toBe('Housing')
             expect(tree[0].children).toHaveLength(2)
-            expect(tree[0].children[0].data.name).toBe('Rent')
-            expect(tree[0].children[1].data.name).toBe('Utilities')
+            expect(tree[0].children![0].data.name).toBe('Rent')
+            expect(tree[0].children![1].data.name).toBe('Utilities')
 
             // Food with no children
             expect(tree[1].key).toBe('103')

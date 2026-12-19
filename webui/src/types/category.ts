@@ -1,5 +1,6 @@
 export interface Category {
-    id: string
+    id: number
+    parentId?: number
     name: string
     description?: string
     icon?: string
@@ -20,7 +21,8 @@ export interface UpdateIncomeCategoryDTO {
 }
 
 export interface ExpenseCategory {
-    id: string
+    id: number
+    parentId?: number
     name: string
     description?: string
     icon?: string
