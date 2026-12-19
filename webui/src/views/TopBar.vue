@@ -13,14 +13,27 @@ const uiStore = useUiStore()
 <template>
     <HL class="topbar" :centerContent="true" :verticalCenterContent="false">
         <template #left>
-            <div class="pl-4 flex items-center">
-                <i
-                    class="ti ti-menu-2 text-2xl cursor-pointer hamburger-icon"
-                    @click="uiStore.toggleSidebar()"
-                ></i>
-                <router-link to="/start" class="layout-topbar-logo">
-                    <AppTitle icon="ti-cash-banknote" text="Etna" class="ml-4 mr-2" />
+            <div class="sidebar-head" :class="{ collapsed: uiStore.sidebarCollapsed }">
+                <router-link to="/start" class="layout-topbar-logo" aria-label="Etna: overview">
+                    <AppTitle
+                        icon="ti-cash-banknote"
+                        :text="uiStore.sidebarCollapsed ? '' : 'Etna'"
+                    />
                 </router-link>
+                <button
+                    type="button"
+                    class="sidebar-toggle"
+                    :aria-label="uiStore.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+                    :aria-expanded="!uiStore.sidebarCollapsed"
+                    aria-controls="sidebar-menu"
+                    @click="uiStore.toggleSidebar()"
+                >
+                    <i
+                        class="ti"
+                        :class="uiStore.sidebarCollapsed ? 'ti-chevron-right' : 'ti-chevron-left'"
+                        aria-hidden="true"
+                    ></i>
+                </button>
             </div>
         </template>
 
@@ -40,7 +53,30 @@ const uiStore = useUiStore()
     padding: 5px 0;
 }
 
+/* The block above the sidebar, always as wide as the sidebar (variables in App.vue).
+   The fixed height keeps the top bar from changing when the name hides. */
+.sidebar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: var(--sidebar-width-expanded);
+    height: 2.8rem;
+    padding: 0 0.5rem 0 1.5rem;
+    transition:
+        width var(--sidebar-transition),
+        padding var(--sidebar-transition);
+}
+
+.sidebar-head.collapsed {
+    width: var(--sidebar-width-collapsed);
+    padding: 0 4px;
+}
+
+/* Cuts the name off, instead of wrapping it, while the block grows */
 .layout-topbar-logo {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
     text-decoration: none;
     color: inherit;
 }
@@ -60,18 +96,27 @@ const uiStore = useUiStore()
     gap: 2rem;
 }
 
-i {
-    line-height: inherit;
-}
-
-.hamburger-icon {
-    font-size: 1.75rem !important;
+.sidebar-toggle {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 2rem;
+    padding: 0;
+    border: none;
+    background: transparent;
     color: var(--c-primary-50);
-    transition: color 0.2s ease;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
 }
 
-.hamburger-icon:hover {
-    color: var(--c-primary-100);
+.sidebar-toggle:hover {
+    background-color: var(--c-primary-400);
+}
+
+.sidebar-toggle:focus-visible {
+    outline: 2px solid var(--c-focus-ring-color);
 }
 
 //:deep(.p-menubar .p-menuitem > .p-menuitem-link .p-menuitem-text),
