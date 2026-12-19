@@ -77,6 +77,44 @@ license-check: ## check for invalid licenses
 	modules=$$(go list -m -mod=readonly -json all) || exit 1; \
 	printf '%s\n' "$$modules" | "$$detector" -includeIndirect -rules allowedLicenses.json -overrides overrideLicenses.json
 
+# The platforms the release ships, which make vuln scans one by one, as GOOS/GOARCH/CGO_ENABLED. Keep them in sync with
+# the goos/goarch of .goreleaser.yaml. The release builds with CGO_ENABLED=1 (release.yml), so linux/amd64 is scanned
+# like that, which covers the files that need cgo; it needs a C compiler. The others would need a cross compiler and are
+# scanned with 0.
+VULN_PLATFORMS := linux/amd64/1 linux/arm64/0 windows/amd64/0 windows/arm64/0
+
+# govulncheck (https://go.dev/doc/security/vuln) is pinned in tools/go.mod. It fails only on a vulnerability that the
+# code can reach, in a module or in the standard library of the Go it finds on PATH. That must be the Go that CI and the
+# release build with, so the Go of the toolchain line of go.mod goes first on PATH, also when a newer Go is installed
+# (the go command downloads it when needed). Every platform is scanned, then the target names the ones that failed. Not
+# part of verify: the database changes over time, so the same commit can pass today and fail tomorrow. vuln.yml runs it
+# daily.
+.PHONY: vuln
+vuln: ## find known vulnerabilities that the Go code reaches, per release platform (not in verify)
+	@toolchain=$$(awk '$$1 == "toolchain" { print $$2 }' go.mod); \
+	if [ -z "$$toolchain" ]; then echo "❌ go.mod has no toolchain line"; exit 1; fi; \
+	goroot=$$(GOTOOLCHAIN=$$toolchain go env GOROOT) || exit 1; \
+	govulncheck=$$($(GO_TOOL_PATH) govulncheck) || exit 1; \
+	failed=; \
+	for platform in $(VULN_PLATFORMS); do \
+		cgo=$${platform##*/}; target=$${platform%/*}; \
+		echo "==================== govulncheck $$target, CGO_ENABLED=$$cgo, $$toolchain ===================="; \
+		PATH="$$goroot/bin:$$PATH" GOROOT="$$goroot" GOTOOLCHAIN=local \
+			GOOS=$${target%/*} GOARCH=$${target#*/} CGO_ENABLED=$$cgo \
+			"$$govulncheck" -show version ./... || failed="$$failed $$target"; \
+	done; \
+	if [ -n "$$failed" ]; then \
+		echo "❌ govulncheck found reachable vulnerabilities, or could not scan, on:$$failed"; \
+		exit 1; \
+	fi; \
+	echo "✅ govulncheck found no reachable vulnerabilities"
+
+# npm audit of the packages the release ships (--omit=dev), as the lockfile pins them. Not part of verify, like make vuln.
+.PHONY: ui-audit
+ui-audit: ## find high and critical advisories in the production npm packages (not in verify)
+	@cd webui && npm audit --omit=dev --audit-level=high
+	@echo "✅ npm audit found no high or critical advisories"
+
 # The gates of `make verify`. To add a gate, write a target that exits non-zero on failure and add its name here.
 VERIFY_TARGETS := test ui-test license-check lint coverage
 

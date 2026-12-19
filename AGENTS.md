@@ -25,12 +25,18 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | License check of the Go modules | `make license-check` (the pinned `go-licence-detector`) |
 | Coverage gate (70% on internal/ + libs/) | `make coverage` |
 | Full verification suite | `make verify` (every gate of `VERIFY_TARGETS`: test, ui-test, license-check, lint, coverage) |
+| Known vulnerabilities that the Go code reaches, per release platform | `make vuln` (the pinned `govulncheck`) |
+| High and critical advisories of the production npm packages | `make ui-audit` (`npm audit`) |
 | Download the pinned tools into `bin/` | `make tools` (optional: each target fetches the tool it needs) |
 | Seed sample data into a running instance | `make sampledata` |
 
 `make verify` runs every gate and names the failed ones at the end. To add a gate, write a make target and add it to
 `VERIFY_TARGETS`. Never call a check tool from `PATH`: pin a release binary with a `*_VERSION` variable in the
 `Makefile`, and a Go tool in `tools/go.mod` (`go -C tools get -tool <module>@<version>`).
+
+`make vuln` and `make ui-audit` are not in `make verify`, because their databases change over time;
+`.github/workflows/vuln.yml` runs both daily. `make vuln` scans the Go of the `toolchain` line of `go.mod`: raise that
+line to fix a finding in the standard library. Keep `VULN_PLATFORMS` in sync with `.goreleaser.yaml`.
 
 Run a single Go test: `go test ./internal/accounting -run TestName`.
 Run a single frontend test: `cd webui && npx vitest run path/to/file.test.ts`.

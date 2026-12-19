@@ -1,0 +1,44 @@
+# Known vulnerabilities in the Go code (make vuln) and in the production npm packages (make ui-audit). The databases
+# change over time, so the same commit can pass today and fail tomorrow: this is a daily run, not a pull request check
+# and not part of `make verify`.
+name: vuln
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vuln:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # make vuln scans with the Go of the toolchain line of go.mod, which is the Go of the release.
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Check the Go code for known vulnerabilities
+        run: make vuln
+
+  ui-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      # npm audit reads the lockfile, so nothing has to be installed.
+      - name: Check the production npm packages for known vulnerabilities
+        run: make ui-audit
