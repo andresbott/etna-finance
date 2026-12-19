@@ -329,6 +329,8 @@ func reconcileFeatureSettings(cfg *AppCfg, finStore *accounting.Store, l *slog.L
 			facts.hasInvestment = true
 		case accounting.InvestmentAccountType:
 			facts.hasInvestment = true
+		default:
+			// no other account type turns a feature on
 		}
 	}
 

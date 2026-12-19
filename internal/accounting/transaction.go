@@ -1521,6 +1521,8 @@ func stockSellFromDb(in dbTransaction) (Transaction, error) {
 			incomeAmount += e.Amount
 		case expenseEntry:
 			expenseAmounts = append(expenseAmounts, math.Abs(e.Amount))
+		default:
+			// the other entry types do not count for a sell: its shares come from the trade
 		}
 	}
 
@@ -1590,6 +1592,8 @@ func stockTransferFromDb(in dbTransaction) (Transaction, error) {
 			outTrade = t
 		case TransferInTrade:
 			inTrade = t
+		default:
+			// only the pair of transfer trades counts here
 		}
 	}
 	if outTrade == nil || inTrade == nil {
@@ -1617,6 +1621,8 @@ func stockVestFromDb(in dbTransaction) (Transaction, error) {
 			outTrade = t
 		case TransferInTrade:
 			inTrade = t
+		default:
+			// only the pair of transfer trades counts here
 		}
 	}
 	if outTrade == nil || inTrade == nil {
@@ -1901,8 +1907,9 @@ func (store *Store) guardBeforeDelete(ctx context.Context, tx *gorm.DB, txType T
 		return store.guardVestHasDownstream(ctx, tx, id)
 	case StockTransferTransaction:
 		return store.guardTransferHasDownstream(ctx, tx, id)
+	default:
+		return nil
 	}
-	return nil
 }
 
 func (store *Store) DeleteTransaction(ctx context.Context, Id uint) error {

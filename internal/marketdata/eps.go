@@ -123,6 +123,8 @@ func (s *Store) LatestEPS(ctx context.Context, symbol string) (*EPSRecord, error
 		return nil, nil
 	case timeseries.CoveragePartial:
 		return nil, fmt.Errorf("partial EPS record for %q at latest timestamp", symbol)
+	case timeseries.CoverageFull:
+		// every field is there
 	}
 	rec := pointToEPSRecord(symbol, p)
 	return &rec, nil

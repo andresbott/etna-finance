@@ -120,6 +120,8 @@ func (s *Store) LatestPrice(ctx context.Context, symbol string) (*PriceRecord, e
 		return nil, nil
 	case timeseries.CoveragePartial:
 		return nil, fmt.Errorf("partial price candle for %q at latest timestamp", symbol)
+	case timeseries.CoverageFull:
+		// every field is there
 	}
 	rec := pointToPriceRecord(symbol, p)
 	return &rec, nil
@@ -149,6 +151,8 @@ func (s *Store) PriceAt(ctx context.Context, symbol string, t time.Time) (*Price
 		return nil, nil
 	case timeseries.CoveragePartial:
 		return nil, fmt.Errorf("partial price candle for %q at %v", symbol, t)
+	case timeseries.CoverageFull:
+		// every field is there
 	}
 	rec := pointToPriceRecord(symbol, p)
 	return &rec, nil

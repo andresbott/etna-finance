@@ -639,7 +639,7 @@ func writeAttachment(ctx context.Context, zw *zipWriter, fileStore *filestore.St
 	}
 	content, err := os.ReadFile(filePath) //nolint:gosec // path from trusted filestore
 	if err != nil {
-		return nil, &MissingAttachment{ID: id, OriginalName: att.OriginalName, Reason: err}, nil
+		return nil, &MissingAttachment{ID: id, OriginalName: att.OriginalName, Reason: err}, nil //nolint:nilerr // the caller gets the error in MissingAttachment.Reason: a file that cannot be read does not stop the backup
 	}
 
 	zipPath := fmt.Sprintf("%s%d%s", attachmentsDir, att.Id, attachmentMimeToExt(att.MimeType))

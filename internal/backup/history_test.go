@@ -222,6 +222,8 @@ func (s scheduleTestStores) checkShares(t *testing.T, tolerance float64) {
 			shares[trade.InstrumentID] += trade.Quantity
 		case accounting.SellTrade, accounting.ForfeitTrade:
 			shares[trade.InstrumentID] -= trade.Quantity
+		case accounting.TransferOutTrade, accounting.TransferInTrade:
+			// a transfer moves shares between accounts, so the total stays the same
 		}
 	}
 	for _, p := range positions {
