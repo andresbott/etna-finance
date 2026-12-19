@@ -24,9 +24,11 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | Frontend tests with the coverage gate | `make ui-coverage` (the thresholds of `webui/vitest.config.ts`) |
 | Frontend production build into `webui/dist` | `make ui-build` (`make package-ui` also copies it into `app/spa/files/ui`) |
 | Go lint | `make lint` (the pinned `golangci-lint`) |
-| License check of the Go modules | `make license-check` (the pinned `go-licence-detector`) |
+| Tidy check of `go.mod` and `tools/go.mod` | `make tidy-check` |
+| Check of the Go modules against `go.sum`, and of `vendor/` against `go mod vendor` | `make mod-verify`, `make vendor-check` |
+| License check of the Go modules and the production npm packages | `make license-check` (the policy is `allowedLicenses.json`) |
 | Coverage gate (70% per package and 75% in total, on `internal/` + `libs/`) | `make coverage` (reads the `coverage.out` of `make test`, so run that first) |
-| Full verification suite | `make verify` (every gate of `VERIFY_TARGETS`: test, license-check, lint, coverage, ui-lint, ui-fmt-check, ui-type-check, ui-coverage, ui-build) |
+| Full verification suite | `make verify` (every gate of `VERIFY_TARGETS`: tidy-check, mod-verify, vendor-check, test, license-check, lint, coverage, ui-lint, ui-fmt-check, ui-type-check, ui-coverage, ui-build) |
 | Known vulnerabilities that the Go code reaches, per release platform | `make vuln` (the pinned `govulncheck`) |
 | High and critical advisories of the production npm packages | `make ui-audit` (`npm audit`) |
 | Download the pinned tools into `bin/` | `make tools` (optional: each target fetches the tool it needs) |
@@ -38,6 +40,9 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 
 The coverage thresholds live in `.testcoverage.yml` (Go) and `webui/vitest.config.ts` (web UI). Raise them as tests are
 added; never lower them to get a green build.
+After a change to `go.mod`, run `go mod tidy` and `go mod vendor`, and commit `vendor/` too: the release does not run them.
+The `npmOverrides` of `allowedLicenses.json` give the license of an npm package whose metadata lacks it. A key names one
+version, so check the license again when the package is updated. Never allow a new license without asking the user.
 `webui/go.mod` is only a module boundary: it keeps the Go code of npm packages out of `./...`.
 
 `make vuln` and `make ui-audit` are not in `make verify`, because their databases change over time;

@@ -14,8 +14,9 @@
         "lint": "eslint . --max-warnings 0",
         "lint:fix": "eslint . --fix",
         "type-check": "vue-tsc --noEmit",
-        "format": "prettier --write src/ \"*.ts\" eslint.config.js tsconfig.json jsconfig.json package.json .prettierrc.json",
-        "format:check": "prettier --check src/ \"*.ts\" eslint.config.js tsconfig.json jsconfig.json package.json .prettierrc.json"
+        "license-check": "node scripts/license-check.mjs",
+        "format": "prettier --write src/ scripts/ \"*.ts\" eslint.config.js tsconfig.json jsconfig.json package.json .prettierrc.json",
+        "format:check": "prettier --check src/ scripts/ \"*.ts\" eslint.config.js tsconfig.json jsconfig.json package.json .prettierrc.json"
     },
     "dependencies": {
         "@primevue/forms": "^4.2.4",
@@ -48,6 +49,7 @@
         "eslint-plugin-vue": "^10.9.2",
         "globals": "^17.6.0",
         "jsdom": "^29.1.1",
+        "license-checker-rseidelsohn": "^5.0.1",
         "prettier": "^3.4.1",
         "sass": "^1.82.0",
         "typescript": "^6.0.3",

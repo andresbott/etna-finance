@@ -19,6 +19,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # make license-check also reads the production npm packages, and installs them with npm ci.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+          cache-dependency-path: webui/package-lock.json
+
       # Install go-licence-detector
       - name: Install go-licence-detector
         run: |

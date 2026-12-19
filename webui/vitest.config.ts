@@ -16,8 +16,9 @@ export default mergeConfig(
             coverage: {
                 provider: 'v8',
                 // Without include, only files that a test loads count, and the total reads about 77%.
-                include: ['src/**'],
-                exclude: ['src/test/**', 'src/main.ts', '**/*.d.ts'],
+                include: ['src/**', 'scripts/**'],
+                // `make license-check` runs scripts/license-check.mjs itself.
+                exclude: ['src/test/**', 'src/main.ts', 'scripts/license-check.mjs', '**/*.d.ts'],
                 reporter: ['text-summary', 'html'],
                 // A floor, not a target: the coverage measured on 2026-12-19 (statements 33.46, branches
                 // 29.47, functions 26.35, lines 33.51), each rounded down to a multiple of 5. Raise them as

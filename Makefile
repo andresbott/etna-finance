@@ -91,12 +91,50 @@ coverage: ## gate package and total coverage (.testcoverage.yml) on the cover pr
 benchmark: ## run go benchmarks
 	@go test -run=^$$ -bench=. ./...
 
-# go-licence-detector (https://github.com/elastic/go-licence-detector) is pinned in tools/go.mod. The module list is read
-# first, so a failing go list fails the target: the detector passes on empty input.
-license-check: ## check for invalid licenses
+# go mod tidy -diff changes nothing: it prints the diff tidy would make and fails when there is one. tools/go.mod is a
+# module of its own. Both are checked, then the target fails if either is not tidy.
+.PHONY: tidy-check
+tidy-check: ## check that go.mod and tools/go.mod, with their go.sum, are tidy
+	@failed=; \
+	go mod tidy -diff || { echo "❌ go.mod/go.sum are not tidy: run go mod tidy"; failed=1; }; \
+	go -C tools mod tidy -diff || { echo "❌ tools/go.mod/go.sum are not tidy: run go -C tools mod tidy"; failed=1; }; \
+	if [ -n "$$failed" ]; then exit 1; fi; \
+	echo "✅ go.mod and tools/go.mod are tidy"
+
+# go mod verify skips modules that are not in the module cache, so they are downloaded first. It does not look at
+# vendor/: that is vendor-check.
+.PHONY: mod-verify
+mod-verify: ## check that the downloaded Go modules match go.sum
+	@go mod download
+	@go mod verify
+
+# Builds and tests read vendor/, so an edited or stale file there ships. The fresh copy goes into a temp folder of its
+# own, so the checkout stays as it is.
+.PHONY: vendor-check
+vendor-check: ## check that vendor/ equals the output of go mod vendor
+	@tmp=$$(mktemp -d) || exit 1; \
+	trap 'rm -rf "$${tmp:?}"' EXIT; \
+	go mod vendor -o "$$tmp/vendor" || exit 1; \
+	if ! diff -rq vendor "$$tmp/vendor"; then \
+		echo "❌ vendor/ differs from the output of go mod vendor: run go mod vendor"; \
+		exit 1; \
+	fi; \
+	echo "✅ vendor/ equals the output of go mod vendor"
+
+# One policy for both ecosystems, allowedLicenses.json. go-licence-detector
+# (https://github.com/elastic/go-licence-detector), pinned in tools/go.mod, checks the Go modules, indirect ones included.
+# The module list is read first, so a failing go list fails the target: the detector passes on empty input.
+# webui/scripts/license-check.mjs checks the production npm packages. Both run, then the target fails if either failed.
+.PHONY: license-check
+license-check: webui/node_modules/.installed ## check the licenses of the Go modules and the production npm packages
 	@detector=$$($(GO_TOOL_PATH) go-licence-detector) || exit 1; \
 	modules=$$(go list -m -mod=readonly -json all) || exit 1; \
-	printf '%s\n' "$$modules" | "$$detector" -includeIndirect -rules allowedLicenses.json -overrides overrideLicenses.json
+	failed=; \
+	printf '%s\n' "$$modules" | "$$detector" -includeIndirect -rules allowedLicenses.json -overrides overrideLicenses.json \
+		|| { echo "❌ a Go module has a license that allowedLicenses.json does not allow"; failed=1; }; \
+	(cd webui && npm run -s license-check) || failed=1; \
+	if [ -n "$$failed" ]; then exit 1; fi; \
+	echo "✅ every Go module and production npm package has an allowed license"
 
 # The platforms the release ships, which make vuln scans one by one, as GOOS/GOARCH/CGO_ENABLED. Keep them in sync with
 # the goos/goarch of .goreleaser.yaml. The release builds with CGO_ENABLED=1 (release.yml), so linux/amd64 is scanned
@@ -139,7 +177,7 @@ ui-audit: ## find high and critical advisories in the production npm packages (n
 # The gates of `make verify`. To add a gate, write a target that exits non-zero on failure and add its name here.
 # coverage reads the cover profile of test, so it comes after it. ui-coverage runs the web UI tests itself, so there is no
 # ui-test.
-VERIFY_TARGETS := test license-check lint coverage ui-lint ui-fmt-check ui-type-check ui-coverage ui-build
+VERIFY_TARGETS := tidy-check mod-verify vendor-check test license-check lint coverage ui-lint ui-fmt-check ui-type-check ui-coverage ui-build
 
 # run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
 # 2 names the run in the result line. The + runs the loop under make -n too, so make -n lists the commands of every gate.
