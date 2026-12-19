@@ -28,11 +28,11 @@ func assertOnlyInstrument(t *testing.T, ctx context.Context, store *Store, symbo
 	if len(symbols) != 1 || symbols[0] != symbol {
 		t.Errorf("got price series %v, want only %s", symbols, symbol)
 	}
-	record, err := store.PriceAt(ctx, symbol, day)
+	record, found, err := store.PriceAt(ctx, symbol, day)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if record == nil || record.Close != price {
+	if !found || record.Close != price {
 		t.Errorf("got price %+v, want %v", record, price)
 	}
 }

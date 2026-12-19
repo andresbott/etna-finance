@@ -38,8 +38,8 @@ func TestNewTaskExecutionStore(t *testing.T) {
 
 func TestNewTaskExecutionStore_NilDB(t *testing.T) {
 	store, err := NewTaskExecutionStore(nil, nil, nil)
-	if err != nil {
-		t.Fatalf("unexpected error for nil db: %v", err)
+	if err == nil {
+		t.Error("expected an error for nil db")
 	}
 	if store != nil {
 		t.Fatal("expected nil store for nil db")

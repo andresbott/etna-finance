@@ -10,6 +10,7 @@ linters:
     # correctness
     - errorlint # errors compared or type-asserted without errors.Is / errors.As, or wrapped without %w
     - nilerr # a non-nil error checked, then nil returned
+    - nilnil # nil result and nil error returned together
     - bodyclose # an HTTP response body never closed
     - noctx # a request, listener or dial without a context
     - contextcheck # a function that receives a context but calls on with a new one

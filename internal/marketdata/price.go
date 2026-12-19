@@ -101,61 +101,61 @@ func (s *Store) PriceHistory(ctx context.Context, symbol string, start, end time
 	return out, nil
 }
 
-// LatestPrice returns the most recent candle, or nil if none. As with PriceAt, a
-// partial candle (the newest timestamp missing an OHLCV leg) is rejected with an
-// error rather than zero-filled, so it can never silently feed a corrupt price.
-func (s *Store) LatestPrice(ctx context.Context, symbol string) (*PriceRecord, error) {
+// LatestPrice returns the most recent candle. The bool is false, without an error, when there
+// is none: the record is then a zero price, so check it before using the record. As with PriceAt,
+// a partial candle (the newest timestamp missing an OHLCV leg) is rejected with an error
+// rather than zero-filled, so it can never silently feed a corrupt price.
+func (s *Store) LatestPrice(ctx context.Context, symbol string) (PriceRecord, bool, error) {
 	if symbol == "" {
-		return nil, fmt.Errorf("instrument symbol cannot be empty")
+		return PriceRecord{}, false, fmt.Errorf("instrument symbol cannot be empty")
 	}
 	p, cov, err := s.store.Latest(ctx, seriesName(symbol))
 	if err != nil {
 		if errors.Is(err, timeseries.ErrSeriesNotFound) {
-			return nil, nil
+			return PriceRecord{}, false, nil
 		}
-		return nil, fmt.Errorf("failed to get latest price for %q: %w", symbol, err)
+		return PriceRecord{}, false, fmt.Errorf("failed to get latest price for %q: %w", symbol, err)
 	}
 	switch cov {
 	case timeseries.CoverageNone:
-		return nil, nil
+		return PriceRecord{}, false, nil
 	case timeseries.CoveragePartial:
-		return nil, fmt.Errorf("partial price candle for %q at latest timestamp", symbol)
+		return PriceRecord{}, false, fmt.Errorf("partial price candle for %q at latest timestamp", symbol)
 	case timeseries.CoverageFull:
 		// every field is there
 	}
-	rec := pointToPriceRecord(symbol, p)
-	return &rec, nil
+	return pointToPriceRecord(symbol, p), true, nil
 }
 
 // PriceAt returns the as-of candle (each field's latest value ≤ t). Record.Time is t.
-// Returns nil if no data at or before t. Used for portfolio valuation (Close).
+// The bool is false, without an error, when there is no data at or before t: the record is then
+// a zero price, so check it before using the record. Used for portfolio valuation (Close).
 //
 // The store's At is best-effort per field, so it can return a partial snapshot
 // (some OHLCV legs missing) when a field has a gap in its history. Since candles
 // are always written whole, a partial snapshot is an anomaly: rather than
 // silently zero-filling the missing legs into a real-looking candle (which would
 // corrupt valuation), PriceAt rejects anything short of full coverage.
-func (s *Store) PriceAt(ctx context.Context, symbol string, t time.Time) (*PriceRecord, error) {
+func (s *Store) PriceAt(ctx context.Context, symbol string, t time.Time) (PriceRecord, bool, error) {
 	if symbol == "" {
-		return nil, fmt.Errorf("instrument symbol cannot be empty")
+		return PriceRecord{}, false, fmt.Errorf("instrument symbol cannot be empty")
 	}
 	p, cov, err := s.store.At(ctx, seriesName(symbol), t)
 	if err != nil {
 		if errors.Is(err, timeseries.ErrSeriesNotFound) {
-			return nil, nil
+			return PriceRecord{}, false, nil
 		}
-		return nil, fmt.Errorf("failed to get price for %q at %v: %w", symbol, t, err)
+		return PriceRecord{}, false, fmt.Errorf("failed to get price for %q at %v: %w", symbol, t, err)
 	}
 	switch cov {
 	case timeseries.CoverageNone:
-		return nil, nil
+		return PriceRecord{}, false, nil
 	case timeseries.CoveragePartial:
-		return nil, fmt.Errorf("partial price candle for %q at %v", symbol, t)
+		return PriceRecord{}, false, fmt.Errorf("partial price candle for %q at %v", symbol, t)
 	case timeseries.CoverageFull:
 		// every field is there
 	}
-	rec := pointToPriceRecord(symbol, p)
-	return &rec, nil
+	return pointToPriceRecord(symbol, p), true, nil
 }
 
 // EditPrice overwrites the candle at its timestamp. The date is the record's identity and cannot

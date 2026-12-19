@@ -2,6 +2,7 @@ package taskrunner
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -32,14 +33,14 @@ type TaskExecutionStore struct {
 	cleaner TaskLogCleaner // optional; called from RemoveTasks to delete task log files
 }
 
-// NewTaskExecutionStore creates a store and runs AutoMigrate for task_executions.
+// NewTaskExecutionStore creates a store and runs AutoMigrate for task_executions. A nil db is an error.
 // On startup, any task left in Running status (e.g. after a crash) is marked Failed
 // so it can be cleared and does not block stop/cancel.
 // Logger is used for startup warnings; if nil, a discard logger is used.
 // cleaner, when set, is called from RemoveTasks so task log files (e.g. FileTaskLogSink) can be deleted.
 func NewTaskExecutionStore(db *gorm.DB, logger *slog.Logger, cleaner TaskLogCleaner) (*TaskExecutionStore, error) {
 	if db == nil {
-		return nil, nil
+		return nil, errors.New("db cannot be nil")
 	}
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)

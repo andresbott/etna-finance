@@ -136,18 +136,18 @@ func (h *Handler) LatestPrice(symbol string) http.Handler {
 			return
 		}
 
-		rec, err := h.Store.LatestPrice(r.Context(), symbol)
+		rec, found, err := h.Store.LatestPrice(r.Context(), symbol)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("unable to get latest price: %s", err.Error()), http.StatusInternalServerError)
 			return
 		}
-		if rec == nil {
+		if !found {
 			http.Error(w, "no price data found", http.StatusNotFound)
 			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(recordToPayload(*rec))
+		_ = json.NewEncoder(w).Encode(recordToPayload(rec))
 	})
 }
 
@@ -396,17 +396,17 @@ func (h *Handler) LatestEPS(symbol string) http.Handler {
 			http.Error(w, "symbol is required", http.StatusBadRequest)
 			return
 		}
-		rec, err := h.Store.LatestEPS(r.Context(), symbol)
+		rec, found, err := h.Store.LatestEPS(r.Context(), symbol)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("unable to get latest EPS: %s", err.Error()), http.StatusInternalServerError)
 			return
 		}
-		if rec == nil {
+		if !found {
 			http.Error(w, "no EPS data found", http.StatusNotFound)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(epsRecordToPayload(*rec))
+		_ = json.NewEncoder(w).Encode(epsRecordToPayload(rec))
 	})
 }
 
@@ -620,17 +620,17 @@ func (h *Handler) LatestFXRate(main, secondary string) http.Handler {
 			http.Error(w, "main and secondary currency are required", http.StatusBadRequest)
 			return
 		}
-		rec, err := h.Store.LatestRate(r.Context(), main, secondary)
+		rec, found, err := h.Store.LatestRate(r.Context(), main, secondary)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("unable to get latest rate: %s", err.Error()), http.StatusInternalServerError)
 			return
 		}
-		if rec == nil {
+		if !found {
 			http.Error(w, "no rate data found", http.StatusNotFound)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(fxRecordToPayload(*rec))
+		_ = json.NewEncoder(w).Encode(fxRecordToPayload(rec))
 	})
 }
 

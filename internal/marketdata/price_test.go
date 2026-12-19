@@ -182,19 +182,19 @@ func TestLatestPrice(t *testing.T) {
 			}
 
 			t.Run("empty symbol returns error", func(t *testing.T) {
-				_, err := store.LatestPrice(ctx, "")
+				_, _, err := store.LatestPrice(ctx, "")
 				if err == nil {
 					t.Fatal("expected error for empty symbol")
 				}
 			})
 
-			t.Run("non-existent symbol returns nil", func(t *testing.T) {
-				rec, err := store.LatestPrice(ctx, "NOPE")
+			t.Run("non-existent symbol is not found", func(t *testing.T) {
+				rec, found, err := store.LatestPrice(ctx, "NOPE")
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if rec != nil {
-					t.Errorf("expected nil, got %+v", rec)
+				if found {
+					t.Errorf("expected no record, got %+v", rec)
 				}
 			})
 
@@ -213,12 +213,12 @@ func TestLatestPrice(t *testing.T) {
 					t.Fatalf("seed ingest: %v", err)
 				}
 
-				rec, err := store.LatestPrice(ctx, "LATEST")
+				rec, found, err := store.LatestPrice(ctx, "LATEST")
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if rec == nil {
-					t.Fatal("expected a record, got nil")
+				if !found {
+					t.Fatal("expected a record, got none")
 				}
 				if rec.Symbol != "LATEST" {
 					t.Errorf("expected symbol LATEST, got %q", rec.Symbol)
@@ -366,13 +366,13 @@ func TestPriceAt(t *testing.T) {
 				t.Fatalf("register: %v", err)
 			}
 
-			t.Run("no data at or before t returns nil", func(t *testing.T) {
-				rec, err := store.PriceAt(ctx, "ASOF", base)
+			t.Run("no data at or before t is not found", func(t *testing.T) {
+				rec, found, err := store.PriceAt(ctx, "ASOF", base)
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if rec != nil {
-					t.Fatalf("expected nil record, got %+v", rec)
+				if found {
+					t.Fatalf("expected no record, got %+v", rec)
 				}
 			})
 
@@ -382,12 +382,12 @@ func TestPriceAt(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				rec, err := store.PriceAt(ctx, "ASOF", base.Add(time.Hour))
+				rec, found, err := store.PriceAt(ctx, "ASOF", base.Add(time.Hour))
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if rec == nil {
-					t.Fatal("expected a record, got nil")
+				if !found {
+					t.Fatal("expected a record, got none")
 				}
 				if rec.Open != 10 || rec.High != 12 || rec.Low != 9 || rec.Close != 11 || rec.Volume != 500 {
 					t.Fatalf("record = %+v, want full OHLCV 10/12/9/11/500", rec)
@@ -407,7 +407,7 @@ func TestPriceAt(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := store.PriceAt(ctx, "PART", base.Add(time.Hour)); err == nil {
+				if _, _, err := store.PriceAt(ctx, "PART", base.Add(time.Hour)); err == nil {
 					t.Fatal("expected error for partial candle, got nil")
 				}
 			})

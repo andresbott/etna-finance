@@ -104,30 +104,30 @@ func (s *Store) EPSHistory(ctx context.Context, symbol string, start, end time.T
 	return out, nil
 }
 
-// LatestEPS returns the most recent EPS record, or nil if none. A partial record
-// (the newest timestamp missing the basic or diluted leg) is rejected with an
-// error rather than zero-filled.
-func (s *Store) LatestEPS(ctx context.Context, symbol string) (*EPSRecord, error) {
+// LatestEPS returns the most recent EPS record. The bool is false, without an error, when there
+// is none: the record then holds zeros, so check it before using the record. A partial record
+// (the newest timestamp missing the basic or diluted leg) is rejected with an error rather
+// than zero-filled.
+func (s *Store) LatestEPS(ctx context.Context, symbol string) (EPSRecord, bool, error) {
 	if symbol == "" {
-		return nil, fmt.Errorf("instrument symbol cannot be empty")
+		return EPSRecord{}, false, fmt.Errorf("instrument symbol cannot be empty")
 	}
 	p, cov, err := s.store.Latest(ctx, epsSeriesName(symbol))
 	if err != nil {
 		if errors.Is(err, timeseries.ErrSeriesNotFound) {
-			return nil, nil
+			return EPSRecord{}, false, nil
 		}
-		return nil, fmt.Errorf("failed to get latest EPS for %q: %w", symbol, err)
+		return EPSRecord{}, false, fmt.Errorf("failed to get latest EPS for %q: %w", symbol, err)
 	}
 	switch cov {
 	case timeseries.CoverageNone:
-		return nil, nil
+		return EPSRecord{}, false, nil
 	case timeseries.CoveragePartial:
-		return nil, fmt.Errorf("partial EPS record for %q at latest timestamp", symbol)
+		return EPSRecord{}, false, fmt.Errorf("partial EPS record for %q at latest timestamp", symbol)
 	case timeseries.CoverageFull:
 		// every field is there
 	}
-	rec := pointToEPSRecord(symbol, p)
-	return &rec, nil
+	return pointToEPSRecord(symbol, p), true, nil
 }
 
 // EditEPS overwrites the EPS observation at its timestamp. The date is the record's identity and

@@ -324,8 +324,8 @@ func (store *Store) convertAmount(ctx context.Context, amount float64, from, to 
 
 // mainCurrencyRate returns the "main/secondary" FX rate at time t, or false when it is missing or zero.
 func (store *Store) mainCurrencyRate(ctx context.Context, secondary string, t time.Time) (float64, bool) {
-	rec, err := store.marketStore.RateAt(ctx, store.mainCurrency, secondary, t)
-	if err != nil || rec == nil || rec.Rate == 0 {
+	rec, found, err := store.marketStore.RateAt(ctx, store.mainCurrency, secondary, t)
+	if err != nil || !found || rec.Rate == 0 {
 		return 0, false
 	}
 	return rec.Rate, true
@@ -448,8 +448,8 @@ func (store *Store) investmentValueAtDate(ctx context.Context, accountID uint, a
 
 		// .UTC() satisfies the market store's UTC-only contract without shifting the instant
 		// (date may be in a non-UTC zone from the handler's default time.Now()).
-		priceRec, err := store.marketStore.PriceAt(ctx, inst.Symbol, endOfDay(date).UTC())
-		if err != nil || priceRec == nil {
+		priceRec, found, err := store.marketStore.PriceAt(ctx, inst.Symbol, endOfDay(date).UTC())
+		if err != nil || !found {
 			total.HasUnconvertedAmounts = true
 			continue
 		}

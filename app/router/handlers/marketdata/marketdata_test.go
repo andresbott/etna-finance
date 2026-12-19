@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-bumbu/testdbs"
 	"golang.org/x/text/currency"
@@ -58,6 +59,85 @@ func TestEditEndpoints_DateChangeReturns400(t *testing.T) {
 					if recorder.Code != http.StatusBadRequest {
 						t.Fatalf("status = %d, want 400; body = %s", recorder.Code, recorder.Body.String())
 					}
+				})
+			}
+		})
+	}
+}
+
+// The store reports missing data with a bool next to a zero record. A handler that does not check it would answer 200
+// with a price of 0.
+func TestLatestEndpoints(t *testing.T) {
+	day := time.Date(2025, 1, 15, 0, 0, 0, 0, time.UTC)
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store, err := marketdata.NewStore(db.ConnDbName("HandlerLatest"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A stock instrument gets both a price and an EPS series at creation, and they hold no record yet.
+			if _, err := store.CreateInstrument(ctx, marketdata.Instrument{Symbol: "SYM", Currency: currency.USD, Type: marketdata.StockInstrumentType}); err != nil {
+				t.Fatalf("create instrument: %v", err)
+			}
+			if err := store.RegisterPair(ctx, "EUR", "USD"); err != nil {
+				t.Fatalf("register pair: %v", err)
+			}
+			h := &Handler{Store: store}
+
+			cases := []struct {
+				name     string
+				unknown  http.Handler // the series does not exist
+				handler  http.Handler
+				notFound string
+				ingest   func() error
+				want     string
+			}{
+				{
+					name:     "price",
+					unknown:  h.LatestPrice("NOPE"),
+					handler:  h.LatestPrice("SYM"),
+					notFound: "no price data found",
+					ingest: func() error {
+						return store.IngestPrice(ctx, "SYM", marketdata.PricePoint{Time: day, Open: 9, High: 12, Low: 8, Close: 10, Volume: 100})
+					},
+					want: `{"symbol":"SYM","time":"2025-01-15","open":9,"high":12,"low":8,"close":10,"volume":100}`,
+				},
+				{
+					name:     "fx",
+					unknown:  h.LatestFXRate("EUR", "NOK"),
+					handler:  h.LatestFXRate("EUR", "USD"),
+					notFound: "no rate data found",
+					ingest:   func() error { return store.IngestRate(ctx, "EUR", "USD", day, 1.1) },
+					want:     `{"main":"EUR","secondary":"USD","time":"2025-01-15","rate":1.1}`,
+				},
+				{
+					name:     "eps",
+					unknown:  h.LatestEPS("NOPE"),
+					handler:  h.LatestEPS("SYM"),
+					notFound: "no EPS data found",
+					ingest: func() error {
+						return store.IngestEPS(ctx, "SYM", marketdata.EPSPoint{Time: day, Basic: 1.2, Diluted: 1.1})
+					},
+					want: `{"time":"2025-01-15","eps_basic":1.2,"eps_diluted":1.1}`,
+				},
+			}
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					check := func(handler http.Handler, wantStatus int, wantBody string) {
+						t.Helper()
+						recorder := httptest.NewRecorder()
+						handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+						if got := strings.TrimSpace(recorder.Body.String()); recorder.Code != wantStatus || got != wantBody {
+							t.Errorf("got %d %s, want %d %s", recorder.Code, got, wantStatus, wantBody)
+						}
+					}
+					check(tc.unknown, http.StatusNotFound, tc.notFound)
+					check(tc.handler, http.StatusNotFound, tc.notFound)
+					if err := tc.ingest(); err != nil {
+						t.Fatal(err)
+					}
+					check(tc.handler, http.StatusOK, tc.want)
 				})
 			}
 		})

@@ -635,7 +635,7 @@ func TestAccountBalance_InvestmentMarketValue(t *testing.T) {
 			store, mktStore := newAccountingStoreWithMarketData(t, dbCon)
 			ctx := t.Context()
 
-			investmentAccountID, _ := setupInvestmentBalanceTest(t, ctx, store, mktStore)
+			investmentAccountID, cashAccountID := setupInvestmentBalanceTest(t, ctx, store, mktStore)
 
 			t.Run("single step returns market value at date", func(t *testing.T) {
 				got, err := store.AccountBalance(ctx, investmentAccountID, 1, time.Time{}, getDate("2025-03-01"))
@@ -682,6 +682,36 @@ func TestAccountBalance_InvestmentMarketValue(t *testing.T) {
 				}
 				if got[0].NativeBalance != 0 {
 					t.Errorf("got NativeBalance=%v, want 0", got[0].NativeBalance)
+				}
+			})
+
+			t.Run("a position without a price is reported and not valued at zero", func(t *testing.T) {
+				instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "NOPRICE", Name: "No Price Corp", Currency: currency.USD})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := store.CreateTransaction(ctx, StockBuy{
+					Description:         "buy NOPRICE",
+					Date:                getDateTime("2025-01-15 10:00:00"),
+					Quantity:            5,
+					TotalAmount:         500,
+					StockAmount:         500,
+					InstrumentID:        instrumentID,
+					InvestmentAccountID: investmentAccountID,
+					CashAccountID:       cashAccountID,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				got, err := store.AccountBalance(ctx, investmentAccountID, 1, time.Time{}, getDate("2025-03-01"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				// Only the 10 shares of TEST × $150 have a price
+				if got[0].NativeBalance != 1500 {
+					t.Errorf("got NativeBalance=%v, want 1500", got[0].NativeBalance)
+				}
+				if !got[0].HasUnconvertedAmounts {
+					t.Error("got HasUnconvertedAmounts=false, want true: NOPRICE has no price")
 				}
 			})
 		})

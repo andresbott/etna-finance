@@ -194,26 +194,26 @@ func TestLatestRate(t *testing.T) {
 			}
 
 			t.Run("empty main returns error", func(t *testing.T) {
-				_, err := store.LatestRate(ctx, "", "USD")
+				_, _, err := store.LatestRate(ctx, "", "USD")
 				if err == nil {
 					t.Fatal("expected error for empty main")
 				}
 			})
 
 			t.Run("empty secondary returns error", func(t *testing.T) {
-				_, err := store.LatestRate(ctx, "EUR", "")
+				_, _, err := store.LatestRate(ctx, "EUR", "")
 				if err == nil {
 					t.Fatal("expected error for empty secondary")
 				}
 			})
 
-			t.Run("non-existent pair returns nil", func(t *testing.T) {
-				rec, err := store.LatestRate(ctx, "ZZZ", "QQQ")
+			t.Run("non-existent pair is not found", func(t *testing.T) {
+				rec, found, err := store.LatestRate(ctx, "ZZZ", "QQQ")
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if rec != nil {
-					t.Errorf("expected nil, got %+v", rec)
+				if found {
+					t.Errorf("expected no record, got %+v", rec)
 				}
 			})
 
@@ -226,12 +226,12 @@ func TestLatestRate(t *testing.T) {
 				_ = store.IngestRate(ctx, "GBP", "EUR", base.AddDate(0, 0, 1), 1.16)
 				_ = store.IngestRate(ctx, "GBP", "EUR", base.AddDate(0, 0, 2), 1.17)
 
-				rec, err := store.LatestRate(ctx, "GBP", "EUR")
+				rec, found, err := store.LatestRate(ctx, "GBP", "EUR")
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if rec == nil {
-					t.Fatal("expected a record, got nil")
+				if !found {
+					t.Fatal("expected a record, got none")
 				}
 				if rec.Main != "GBP" || rec.Secondary != "EUR" {
 					t.Errorf("expected GBP/EUR, got %s/%s", rec.Main, rec.Secondary)
@@ -311,19 +311,19 @@ func TestEditRate(t *testing.T) {
 				}
 
 				// Nothing changed: original rate intact at base, no record at newTime.
-				atOld, err := store.RateAt(ctx, "CAD", "USD", base)
+				atOld, found, err := store.RateAt(ctx, "CAD", "USD", base)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if atOld == nil || atOld.Rate != 0.74 {
+				if !found || atOld.Rate != 0.74 {
 					t.Errorf("expected original record unchanged (rate 0.74), got %+v", atOld)
 				}
 				// As-of read at newTime still carries the base value forward (no new 0.75 record).
-				atNew, err := store.RateAt(ctx, "CAD", "USD", newTime)
+				atNew, found, err := store.RateAt(ctx, "CAD", "USD", newTime)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if atNew == nil || atNew.Rate != 0.74 {
+				if !found || atNew.Rate != 0.74 {
 					t.Errorf("expected as-of rate at %v to remain 0.74 (no new record), got %+v", newTime, atNew)
 				}
 			})
