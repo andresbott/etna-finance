@@ -8,10 +8,6 @@ import { useUiStore } from '@/store/uiStore.js'
 
 const user = useUserStore()
 const uiStore = useUiStore()
-
-const toggleSidebar = () => {
-    uiStore.toggleDrawer()
-}
 </script>
 
 <template>
@@ -20,7 +16,7 @@ const toggleSidebar = () => {
             <div class="pl-4 flex items-center">
                 <i
                     class="ti ti-menu-2 text-2xl cursor-pointer hamburger-icon"
-                    @click="toggleSidebar"
+                    @click="uiStore.toggleSidebar()"
                 ></i>
                 <router-link to="/start" class="layout-topbar-logo">
                     <AppTitle icon="ti-cash-banknote" text="Etna" class="ml-4 mr-2" />

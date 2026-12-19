@@ -1,7 +1,7 @@
 <template>
     <div class="relative-sidebar-wrapper">
         <Transition name="slide-left">
-            <div v-if="uiStore.isDrawerVisible" class="sidebar-panel">
+            <div v-if="!uiStore.sidebarCollapsed" class="sidebar-panel">
                 <ul class="menu-list">
                     <!-- REPORTS SECTION -->
                     <li class="menu-section">

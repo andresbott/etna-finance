@@ -15,7 +15,7 @@ vi.mock('@/composables/useAccounts', () => ({
 describe('SidebarMenu', () => {
     beforeEach(() => {
         setActivePinia(createPinia())
-        useUiStore().openDrawer()
+        useUiStore().expandSidebar()
     })
 
     function mountMenu() {
