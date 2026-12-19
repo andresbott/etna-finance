@@ -18,6 +18,16 @@ linters:
     - sqlclosecheck # sql.Rows or sql.Stmt never closed
     - forcetypeassert # a type assertion without the ok result
     - exhaustive # a switch over an enum that misses a value
+    # idiom and modern go
+    - modernize # code a newer go release writes shorter: min/max, slices, maps, range over int, new(expr)
+    - intrange # a counting for loop that can range over an int
+    - perfsprint # fmt.Sprintf or fmt.Errorf where a plain concatenation, strconv or errors.New does
+    - usestdlibvars # a literal where net/http names a constant (methods, status codes)
+    - unconvert # a conversion to the type the value already has
+    # tests
+    # docs
+    - godot # a doc comment that does not end in a period; its default scope skips inline comments, which are notes
+    - misspell # a commonly misspelled English word in a comment or string
 
   # exclude test files
   exclusions:
@@ -45,6 +55,17 @@ linters:
     exhaustive:
       # a default case is an explicit decision about the values the switch does not name
       default-signifies-exhaustive: true
+    gocritic:
+      # the default checks plus the diagnostic tag (likely bugs); performance gives unbenchmarked micro-optimisations
+      # and style is taste
+      enabled-tags:
+        - diagnostic
+    revive:
+      enable-default-rules: true
+      rules:
+        # nobody imports etna as a library: a package needs a doc comment, an exported name does not
+        - name: exported
+          disabled: true
 
 # `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.
 formatters:
