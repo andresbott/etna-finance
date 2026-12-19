@@ -8,13 +8,26 @@ import { useUiStore } from '@/store/uiStore.js'
 
 const user = useUserStore()
 const uiStore = useUiStore()
+
+// A sidebar over the page closes on a route change by itself (SidebarMenu.vue), but this
+// click does not change the route when the overview is already open.
+const onLogoClick = () => {
+    if (uiStore.sidebarOverPage) {
+        uiStore.collapseSidebar()
+    }
+}
 </script>
 
 <template>
     <HL class="topbar" :centerContent="true" :verticalCenterContent="false">
         <template #left>
             <div class="sidebar-head" :class="{ collapsed: uiStore.sidebarCollapsed }">
-                <router-link to="/start" class="layout-topbar-logo" aria-label="Etna: overview">
+                <router-link
+                    to="/start"
+                    class="layout-topbar-logo"
+                    aria-label="Etna: overview"
+                    @click="onLogoClick"
+                >
                     <AppTitle
                         icon="ti-cash-banknote"
                         :text="uiStore.sidebarCollapsed ? '' : 'Etna'"

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import PrimeVue from 'primevue/config'
@@ -83,4 +83,29 @@ describe('TopBar', () => {
         await wrapper.vm.$nextTick()
         expect(linkState()).toEqual({ ...common, text: '' })
     })
+
+    it.each([
+        { narrow: true, expanded: true, from: '/entries', collapsed: true },
+        { narrow: true, expanded: true, from: '/start', collapsed: true },
+        { narrow: false, expanded: true, from: '/entries', collapsed: false },
+        { narrow: false, expanded: true, from: '/start', collapsed: false },
+        { narrow: false, expanded: false, from: '/start', collapsed: true }
+    ])(
+        'after a click on the main icon on $from, the sidebar is collapsed: $collapsed (narrow screen: $narrow, expanded before: $expanded)',
+        async ({ narrow, expanded, from, collapsed }) => {
+            const ui = useUiStore()
+            ui.isNarrow = narrow
+            const wrapper = mountTopBar()
+            const router = wrapper.vm.$router
+            await router.push(from)
+            if (expanded) ui.expandSidebar()
+            else ui.collapseSidebar()
+
+            await wrapper.get('.c-left a').trigger('click')
+            await flushPromises()
+
+            expect(ui.sidebarCollapsed).toBe(collapsed)
+            expect(router.currentRoute.value.path).toBe('/start')
+        }
+    )
 })

@@ -231,6 +231,18 @@ describe('SidebarMenu', () => {
             expect(wrapper.find('.sidebar-backdrop').exists()).toBe(false)
         })
 
+        it('collapses on every route change', async () => {
+            const ui = useUiStore()
+            const router = mountMenu().vm.$router
+
+            for (const target of ['/settings', '/docs', '/docs?page=2']) {
+                ui.expandSidebar()
+                await router.push(target)
+                await nextTick()
+                expect(ui.sidebarCollapsed, target).toBe(true)
+            }
+        })
+
         it('collapses on Escape, and on no other key', async () => {
             const ui = useUiStore()
             mountMenu()
@@ -280,6 +292,19 @@ describe('SidebarMenu', () => {
         expect(wrapper.find('.sidebar-backdrop').exists()).toBe(false)
         expect(wrapper.get('.sidebar-wrapper').classes()).not.toContain('narrow')
     })
+
+    it.each([false, true])(
+        'keeps its state on a wide screen after a route change (collapsed: %s)',
+        async (collapsed) => {
+            const ui = useUiStore()
+            if (collapsed) ui.collapseSidebar()
+
+            await mountMenu().vm.$router.push('/settings')
+            await nextTick()
+
+            expect(ui.sidebarCollapsed).toBe(collapsed)
+        }
+    )
 
     it('uses a different icon for Income/Expense and Stock Market', () => {
         useSettingsStore().investmentInstruments = true

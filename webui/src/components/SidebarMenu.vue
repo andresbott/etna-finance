@@ -137,10 +137,12 @@
 
 <script setup>
 import { computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useUiStore } from '@/store/uiStore.js'
 import { useAccounts } from '@/composables/useAccounts'
 import { useSettingsStore } from '@/store/settingsStore.js'
 
+const route = useRoute()
 const uiStore = useUiStore()
 const settings = useSettingsStore()
 const { accounts } = useAccounts()
@@ -159,8 +161,18 @@ const favoriteAccounts = computed(() => {
 // The icon column has no visible labels, so a hover names the entry.
 const entryTooltip = (value) => ({ value, disabled: !uiStore.sidebarCollapsed })
 
-// On narrow screens the expanded sidebar lies over the page. It closes after a click on
-// an entry, a click outside (the backdrop), or Escape.
+// On narrow screens the expanded sidebar lies over the page. It closes after a route
+// change, a click on an entry, a click outside (the backdrop), or Escape.
+watch(
+    () => route.fullPath,
+    () => {
+        if (uiStore.sidebarOverPage) {
+            uiStore.collapseSidebar()
+        }
+    }
+)
+
+// A click on the current entry does not change the route.
 const onMenuClick = (event) => {
     if (uiStore.sidebarOverPage && event.target.closest('a')) {
         uiStore.collapseSidebar()
