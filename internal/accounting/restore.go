@@ -64,6 +64,18 @@ func checkRestoredStock(quantity float64, instrumentID uint, accountIDs ...uint)
 	if quantity <= 0 {
 		return ErrValidation("quantity must be positive")
 	}
+	return checkRestoredIDs(instrumentID, accountIDs...)
+}
+
+// checkRestoredRelease is checkRestoredStock for a vest or forfeit: an edit of its lots can leave it with 0 shares.
+func checkRestoredRelease(quantity float64, instrumentID uint, accountIDs ...uint) error {
+	if quantity < 0 {
+		return ErrValidation("quantity must not be negative")
+	}
+	return checkRestoredIDs(instrumentID, accountIDs...)
+}
+
+func checkRestoredIDs(instrumentID uint, accountIDs ...uint) error {
 	if instrumentID == 0 {
 		return ErrValidation("instrument id is required")
 	}
@@ -96,6 +108,9 @@ func (store *Store) restoreStockSell(ctx context.Context, item StockSell, used [
 	}
 	if len(used) > 0 || item.Quantity > available {
 		item.LotSelections = lots // only a manual selection can take more than a lot has
+		if len(lots) == 0 {
+			item.LotSelections = []LotSelection{{}} // takes no shares, while no selection would look for some
+		}
 	}
 	currency, err := store.tradeCurrency(ctx, item.InstrumentID)
 	if err != nil {
@@ -128,7 +143,7 @@ func (store *Store) restoreStockTransfer(ctx context.Context, item StockTransfer
 }
 
 func (store *Store) restoreStockVest(ctx context.Context, item StockVest, used []UsedLot) (uint, error) {
-	if err := checkRestoredStock(item.Quantity, item.InstrumentID, item.SourceAccountID, item.TargetAccountID); err != nil {
+	if err := checkRestoredRelease(item.Quantity, item.InstrumentID, item.SourceAccountID, item.TargetAccountID); err != nil {
 		return 0, err
 	}
 	var err error
@@ -140,7 +155,7 @@ func (store *Store) restoreStockVest(ctx context.Context, item StockVest, used [
 }
 
 func (store *Store) restoreStockForfeit(ctx context.Context, item StockForfeit, used []UsedLot) (uint, error) {
-	if err := checkRestoredStock(item.Quantity, item.InstrumentID, item.AccountID); err != nil {
+	if err := checkRestoredRelease(item.Quantity, item.InstrumentID, item.AccountID); err != nil {
 		return 0, err
 	}
 	var err error
@@ -223,10 +238,19 @@ func (store *Store) ListShareSources(ctx context.Context) (map[uint]ShareSource,
 // floatError is larger than any error of adding up share quantities, and smaller than any real quantity.
 const floatError = 1e-9
 
+// lotTolerance accepts a difference of exactly LotQtyEpsilon too, whatever the rounding errors are.
+const lotTolerance = LotQtyEpsilon + floatError
+
+// EnoughShares reports whether a restored transaction finds its shares in a position. A quantity that is larger by at
+// most LotQtyEpsilon is accepted, as for a manual selection of lots. A rounding error instead of a quantity needs no
+// shares at all: etna stores it when a transaction takes the rest of a lot that is empty but for that error.
+func EnoughShares(quantity, available float64) bool {
+	return quantity <= floatError || available > 0 && quantity <= available+lotTolerance
+}
+
 // selectLots selects the shares of a transaction from the lots of a position: first from the used lots, and then from
 // the oldest lots for the shares that the used ones do not have. It also returns how many shares the position has.
-// A quantity that is larger by at most LotQtyEpsilon is accepted, as for a manual selection of lots: the last lot
-// then gives more than it has.
+// If the quantity or a used lot is a little larger, see EnoughShares, a lot gives more than it has.
 func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint, quantity float64, used []UsedLot) ([]LotSelection, float64, error) {
 	lots, err := store.ListLots(ctx, ListLotsOpts{AccountID: accountID, InstrumentID: instrumentID})
 	if err != nil {
@@ -236,19 +260,16 @@ func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint
 	for _, lot := range lots {
 		available += lot.Quantity // 0 for a closed lot
 	}
-	if available <= 0 || quantity > available+LotQtyEpsilon {
+	if !EnoughShares(quantity, available) {
 		return nil, 0, ErrValidation(fmt.Sprintf("not enough lots: need %g more shares", quantity-available))
 	}
 
 	var selections []LotSelection
 	remaining := quantity
 	take := func(lot *Lot, limit float64) (taken float64) {
-		taken = min(lot.Quantity, remaining, limit)
+		taken = min(lot.Quantity, limit)
 		if taken <= 0 {
 			return 0
-		}
-		if lot.Quantity-taken < floatError {
-			taken = lot.Quantity // close the lot, as the original selection of the whole lot did
 		}
 		selections = append(selections, LotSelection{LotID: lot.Id, Quantity: taken})
 		lot.Quantity -= taken
@@ -256,20 +277,36 @@ func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint
 		return taken
 	}
 	for _, u := range used {
-		left := u.Quantity
+		// The used lots of a sell can have a little more than its quantity, for example when it closed a lot
+		left := min(u.Quantity, remaining+lotTolerance)
 		for i := range lots {
-			if u.IsFrom(lots[i].OpenDate, lots[i].CostPerShare) {
-				left -= take(&lots[i], left)
+			lot := &lots[i]
+			if !u.IsFrom(lot.OpenDate, lot.CostPerShare) {
+				continue
+			}
+			wanted := left
+			left -= take(lot, left)
+			if left < wanted && left <= lotTolerance {
+				selections[len(selections)-1].Quantity = wanted // also the little that the sell took more than the lot had
+				remaining -= left
+				break
 			}
 		}
 	}
 	// A sell leaves a remainder of at most LotQtyEpsilon in its lot, so the used lots can have a little less
-	if len(selections) == 0 || remaining > LotQtyEpsilon {
+	if len(selections) == 0 || remaining > lotTolerance {
 		for i := range lots {
-			take(&lots[i], remaining)
+			if remaining <= 0 {
+				break
+			}
+			limit := remaining
+			if lots[i].Quantity-remaining < floatError {
+				limit = lots[i].Quantity // close the lot, as the original selection of the whole lot did
+			}
+			take(&lots[i], limit)
 		}
 	}
-	if quantity > available {
+	if len(used) == 0 && quantity > available && len(selections) > 0 {
 		selections[len(selections)-1].Quantity += quantity - available
 	}
 	return selections, available, nil

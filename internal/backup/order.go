@@ -158,18 +158,19 @@ func (s shareLots) available(p position) float64 {
 // take removes the shares of a transaction from the oldest lots and returns them.
 func (s shareLots) take(p position, tx TransactionV1) (taken []shareLot, ok bool) {
 	lots, available := s[p], s.available(p)
-	if available <= 0 || tx.Quantity > available+accounting.LotQtyEpsilon {
+	if !accounting.EnoughShares(tx.Quantity, available) {
 		return nil, false
 	}
-	if tx.Quantity > available {
+	shares := takenShares(tx)
+	if shares > available {
 		delete(s, p)
 		return lots, true
 	}
 	dust := 0.0 // a sell leaves what is not larger in its lot
-	if tx.Type == txTypeStockSell {
+	if tx.Type == txTypeStockSell && len(tx.Lots) == 0 {
 		dust = accounting.LotQtyEpsilon
 	}
-	remaining := tx.Quantity
+	remaining := shares
 	for i := range lots {
 		if remaining <= dust {
 			break
@@ -183,4 +184,20 @@ func (s shareLots) take(p position, tx TransactionV1) (taken []shareLot, ok bool
 	}
 	s[p] = slices.DeleteFunc(lots, func(lot shareLot) bool { return lot.quantity <= 0 })
 	return taken, true
+}
+
+// takenShares returns how many shares a transaction takes from its lots. A sell can take up to LotQtyEpsilon more or
+// less than its quantity, for example to close a lot, and only its used lots tell that.
+func takenShares(tx TransactionV1) float64 {
+	if len(tx.Lots) == 0 {
+		return tx.Quantity
+	}
+	sum := 0.0
+	for _, lot := range tx.Lots {
+		sum += lot.Quantity
+	}
+	if math.Abs(sum-tx.Quantity) <= accounting.LotQtyEpsilon {
+		return sum
+	}
+	return tx.Quantity // the restore takes the shares of the missing lots from others
 }

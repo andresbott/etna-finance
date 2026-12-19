@@ -546,6 +546,45 @@ func TestRestoreKeepsStoredState(t *testing.T) {
 			lot := b.openLots(b.inv)[0].LotID
 			b.sellOf(b.instrument, "sell", "2024-02-01", 10.00005, 100, accounting.LotSelection{LotID: lot, Quantity: 10.00005})
 		}},
+		{name: "sell of slightly less than the lot has", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.sellOf(b.instrument, "sell", "2024-02-01", 9.99995, 120, b.openLots(b.inv)[0])
+		}},
+		{name: "vest of 0 shares of a lot", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 10)
+			lot := b.openLots(b.rsu)[0].LotID
+			b.update(b.vest("2024-02-01"), accounting.StockVestUpdate{LotSelections: []accounting.LotSelection{{LotID: lot, Quantity: 0}}})
+		}},
+		{name: "vest of 0 shares edited when no shares are left", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 10)
+			lot := b.openLots(b.rsu)[0].LotID
+			vest := b.vest("2024-02-01")
+			b.update(vest, accounting.StockVestUpdate{LotSelections: []accounting.LotSelection{{LotID: lot, Quantity: 0}}})
+			b.forfeit("2024-03-01")
+			b.update(vest, accounting.StockVestUpdate{Notes: ptr("typo")})
+		}},
+		{name: "forfeit of 0 shares of a lot", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 10)
+			lot := b.openLots(b.rsu)[0].LotID
+			b.update(b.forfeit("2024-02-01"), accounting.StockForfeitUpdate{LotSelections: []accounting.LotSelection{{LotID: lot, Quantity: 0}}})
+		}},
+		{name: "forfeit of a float remainder", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 0.8)
+			for i, quantity := range []float64{0.7, 0.1} {
+				b.add(accounting.StockVest{
+					Description: fmt.Sprint("vest ", i), Date: getDate("2024-02-01"), SourceAccountID: b.rsu, TargetAccountID: b.inv, InstrumentID: b.instrument,
+					VestingPrice: 7, CategoryID: b.category, LotSelections: []accounting.LotSelection{{LotID: b.openLots(b.rsu)[0].LotID, Quantity: quantity}},
+				})
+			}
+			b.forfeit("2024-03-01") // 8e-17 shares
+		}},
+		{name: "sell of a float remainder", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 0.8, 80)
+			b.sell("sell", "2024-02-01", 0.7, 90)
+			b.sell("sell 2", "2024-02-02", 0.1, 20)
+			rest := b.openLots(b.inv)[0] // 8e-17 shares
+			b.sellOf(b.instrument, "sell 3", "2024-02-03", rest.Quantity, 1, rest)
+		}},
 		{name: "buy moved to a restricted stock account", setup: func(b *book) {
 			buy := b.buy("buy", "2024-01-01", 10, 100)
 			b.update(buy, accounting.StockBuyUpdate{InvestmentAccountID: &b.rsu})

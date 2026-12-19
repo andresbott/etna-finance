@@ -29,6 +29,12 @@ func TestOrderTransactions(t *testing.T) {
 	}
 	order := func(v1 TransactionV1, order uint) TransactionV1 { v1.StockOrder = order; return v1 }
 	dated := func(v1 TransactionV1, date string) TransactionV1 { v1.Date = getDate(date); return v1 }
+	from := func(v1 TransactionV1, quantities ...float64) TransactionV1 {
+		for _, quantity := range quantities {
+			v1.Lots = append(v1.Lots, usedLotV1{Quantity: quantity})
+		}
+		return v1
+	}
 	otherInstrument := func(v1 TransactionV1) TransactionV1 { v1.InstrumentID++; return v1 }
 
 	tcs := []struct {
@@ -62,6 +68,34 @@ func TestOrderTransactions(t *testing.T) {
 			name: "sums with rounding errors",
 			txs:  []TransactionV1{buy(1, 0.1), buy(2, 0.2), sell(3, 0.3), buy(4, 10), sell(5, 10.00005)},
 			want: []uint{1, 2, 3, 4, 5},
+		},
+		{
+			name: "no shares, or only a rounding error, need no lots",
+			txs:  []TransactionV1{tx(1, txTypeStockVest, "2024-01-01", 0), tx(2, txTypeStockForfeit, "2024-01-01", 0), tx(3, txTypeStockForfeit, "2024-01-01", 8e-17)},
+			want: []uint{1, 2, 3},
+		},
+		{
+			name:        "a sell that closed a lot of slightly more shares",
+			txs:         []TransactionV1{buy(1, 10), from(sell(2, 9.9999), 10), sell(3, 0.0001)},
+			want:        []uint{1, 2},
+			wantMissing: map[uint]float64{3: 0},
+		},
+		{
+			name: "a sell that left the rounding in its lot",
+			txs:  []TransactionV1{buy(1, 20), from(sell(2, 10.0001), 10), from(sell(3, 2.0001), 2), sell(4, 8)},
+			want: []uint{1, 2, 3, 4},
+		},
+		{
+			name:        "a sell of small lots leaves nothing in them",
+			txs:         []TransactionV1{buy(1, 0.00005), buy(2, 1), from(sell(3, 1.00005), 0.00005, 1), sell(4, 0.00005)},
+			want:        []uint{1, 2, 3},
+			wantMissing: map[uint]float64{4: 0},
+		},
+		{
+			name:        "a sell that lost a lot takes others",
+			txs:         []TransactionV1{buy(1, 10), from(sell(2, 10), 4), sell(3, 1)},
+			want:        []uint{1, 2},
+			wantMissing: map[uint]float64{3: 0},
 		},
 		{
 			name:        "more than the rounding",

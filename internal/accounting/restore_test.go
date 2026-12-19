@@ -95,6 +95,7 @@ func TestCreateTransactionStaysStrict(t *testing.T) {
 				t.Fatalf("got lots %v of grant %d and error %v, want one lot", lots, grant, err)
 			}
 			selection := []LotSelection{{LotID: lots[0].Id, Quantity: 10}}
+			noShares := []LotSelection{{LotID: lots[0].Id, Quantity: 0}}
 			earlyMove := f.move(f.inv, f.pension, 1)
 			earlyMove.Date = f.day.AddDate(0, -1, 0)
 
@@ -115,6 +116,8 @@ func TestCreateTransactionStaysStrict(t *testing.T) {
 				{"transfer dated before its shares", earlyMove},
 				{"transfer to a deleted account", f.move(f.inv, f.deletedAccount, 1)},
 				{"vest without a category", StockVest{Description: "vest", Date: f.day, SourceAccountID: f.rsu, TargetAccountID: f.inv, InstrumentID: f.instrument, VestingPrice: 7, LotSelections: selection}},
+				{"vest of 0 shares", StockVest{Description: "vest", Date: f.day, SourceAccountID: f.rsu, TargetAccountID: f.inv, InstrumentID: f.instrument, VestingPrice: 7, CategoryID: f.category, LotSelections: noShares}},
+				{"forfeit of 0 shares", StockForfeit{Description: "forfeit", Date: f.day, AccountID: f.rsu, InstrumentID: f.instrument, LotSelections: noShares}},
 				{"forfeit in a deleted account", StockForfeit{Description: "forfeit", Date: f.day, AccountID: f.deletedAccount, InstrumentID: f.instrument, LotSelections: selection}},
 				{"income in a pension account", Income{Description: "income", Amount: 1, AccountID: f.pension, Date: f.day}},
 				{"income without a description", Income{Amount: 1, AccountID: f.cash, Date: f.day}},
@@ -229,8 +232,8 @@ func TestRestoreTransactionErrors(t *testing.T) {
 			noInstrument.InstrumentID = 0
 			vest := StockVest{Date: f.day, SourceAccountID: f.rsu, TargetAccountID: f.inv, InstrumentID: f.instrument, Quantity: 1}
 			forfeit := StockForfeit{Date: f.day, AccountID: f.rsu, InstrumentID: f.instrument, Quantity: 1}
-			noVest, noForfeit, noGrant := vest, forfeit, f.grant(f.rsu)
-			noVest.TargetAccountID, noForfeit.Quantity, noGrant.Quantity = 0, 0, -1
+			noVest, negativeVest, negativeForfeit, noGrant := vest, vest, forfeit, f.grant(f.rsu)
+			noVest.TargetAccountID, negativeVest.Quantity, negativeForfeit.Quantity, noGrant.Quantity = 0, -5, -1e-12, -1
 
 			tcs := []struct {
 				name string
@@ -244,8 +247,11 @@ func TestRestoreTransactionErrors(t *testing.T) {
 				{"grant of a negative quantity", noGrant, "quantity must be positive"},
 				{"transfer without a target", f.move(f.inv, 0, 1), "account id is required"},
 				{"vest without a target", noVest, "account id is required"},
-				{"forfeit without shares", noForfeit, "quantity must be positive"},
+				{"vest of a negative quantity", negativeVest, "quantity must not be negative"},
+				{"forfeit of a negative quantity", negativeForfeit, "quantity must not be negative"},
+				{"transfer without shares", f.move(f.inv, f.rsu, 0), "quantity must be positive"},
 				{"sell of too many shares", f.sell(11, 12, 0), "not enough lots: need 1 more shares"},
+				{"sell of more than the tolerance", f.sell(10.0002, 12, 0), "not enough lots"},
 				{"transfer of too many shares", f.move(f.inv, f.rsu, 12), "not enough lots: need 2 more shares"},
 				{"vest without a grant", vest, "not enough lots: need 1 more shares"},
 				{"forfeit without a grant", forfeit, "not enough lots: need 1 more shares"},
@@ -267,6 +273,81 @@ func TestRestoreTransactionErrors(t *testing.T) {
 				t.Errorf("got %d transactions and error %v, want only the buy", count, err)
 			}
 		})
+	}
+}
+
+// etna stores these when a vest or forfeit is edited, or when a transaction takes the rest of a lot after a rounding error.
+func TestRestoreTransactionWithoutShares(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "TestRestoreTransactionWithoutShares")
+			const rest = 8e-17
+			gone := []UsedLot{{OpenDate: f.day, CostPerShare: 5, Quantity: rest}}
+			vest := StockVest{Date: f.day, SourceAccountID: f.rsu, TargetAccountID: f.inv, InstrumentID: f.instrument, VestingPrice: 7}
+			forfeit := StockForfeit{Date: f.day, AccountID: f.rsu, InstrumentID: f.instrument}
+			restVest, restForfeit := vest, forfeit
+			restVest.Quantity, restForfeit.Quantity = rest, rest
+			for _, tc := range []struct {
+				name string
+				tx   Transaction
+				used []UsedLot
+			}{
+				{"vest of 0 shares", vest, nil},
+				{"forfeit of 0 shares", forfeit, nil},
+				{"vest of a rounding error", restVest, nil},
+				{"forfeit of a rounding error", restForfeit, gone},
+				{"transfer of a rounding error", f.move(f.inv, f.pension, rest), gone},
+				{"sell of a rounding error", f.sell(rest, 1, 0), nil},
+				{"sell of a rounding error from a lost lot", f.sell(rest, 1, 0), gone},
+			} {
+				if _, err := f.store.RestoreTransaction(t.Context(), tc.tx, tc.used); err != nil {
+					t.Errorf("%s: %v", tc.name, err)
+				}
+			}
+			positions, err := f.store.ListAllPositions(t.Context())
+			if err != nil || len(positions) != 0 {
+				t.Errorf("got the positions %v and error %v, want none", positions, err)
+			}
+		})
+	}
+}
+
+// The used lots of a sell can differ from its quantity by up to LotQtyEpsilon. The restore must take the lots.
+func TestRestoreSellTakesUsedLotsExactly(t *testing.T) {
+	tcs := []struct {
+		name           string
+		quantity, used float64
+		want           map[float64]float64
+		wantCost       float64
+	}{
+		{"closes the lot", 9.99995, 10, map[float64]float64{2000: 10}, 10000},
+		{"closes the lot, with the whole tolerance", 9.9999, 10, map[float64]float64{2000: 10}, 10000},
+		{"takes less than its quantity", 10.0001, 10, map[float64]float64{2000: 10}, 10000},
+		{"takes more than the lot has", 10.0001, 10.0001, map[float64]float64{2000: 10}, 10000.1},
+	}
+	for _, db := range testdbs.DBs() {
+		for _, tc := range tcs {
+			t.Run(db.DbType()+"/"+tc.name, func(t *testing.T) {
+				f := newRestoreFixture(t, db, "exactlots"+strings.NewReplacer(" ", "", ",", "").Replace(tc.name))
+				f.add(t, f.buy(f.inv, 10, 10000))
+				f.add(t, f.buy(f.inv, 10, 20000))
+				used := []UsedLot{{OpenDate: f.day, CostPerShare: 1000, Quantity: tc.used}}
+				id, err := f.store.RestoreTransaction(t.Context(), f.sell(tc.quantity, 12000, 0), used)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff(tc.want, f.lotsOf(t, f.inv)); diff != "" {
+					t.Errorf("unexpected lots (-want +got):\n%s", diff)
+				}
+				tx, err := f.store.GetTransaction(t.Context(), id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if sell := tx.(StockSell); sell.CostBasis != tc.wantCost {
+					t.Errorf("got the cost %v, want %v", sell.CostBasis, tc.wantCost)
+				}
+			})
+		}
 	}
 }
 
