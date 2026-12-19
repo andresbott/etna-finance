@@ -3,6 +3,8 @@ package filestore
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io/fs"
 	"mime/multipart"
 	"os"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-bumbu/testdbs"
+	"gorm.io/gorm"
 )
 
 func TestMain(m *testing.M) {
@@ -447,10 +450,6 @@ func TestDeleteNotFound(t *testing.T) {
 	}
 }
 
-// TestSaveCleanupOnDBError is harder to test without mocking — we skip this
-// as the main flow is covered. The cleanup logic is tested implicitly through
-// normal operation and the Delete test.
-
 // Verify that we use the content bytes (not the extension) for MIME detection.
 func TestMimeDetectionByContent(t *testing.T) {
 	for _, db := range testdbs.DBs() {
@@ -649,6 +648,316 @@ func TestTotalSize(t *testing.T) {
 			}
 			if total != int64(len(png)) {
 				t.Errorf("expected total %d after delete, got %d", len(png), total)
+			}
+		})
+	}
+}
+
+var (
+	testJpeg = append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, bytes.Repeat([]byte{0x00}, 100)...)
+	testDate = time.Date(2025, 5, 20, 0, 0, 0, 0, time.UTC)
+)
+
+// filesIn returns the paths of all files below dir, relative to dir.
+func filesIn(t *testing.T, dir string) []string {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		files = append(files, filepath.ToSlash(rel))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func countRows(t *testing.T, db *gorm.DB) int64 {
+	t.Helper()
+	var n int64
+	if err := db.Unscoped().Model(&dbAttachment{}).Count(&n).Error; err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestWriteFileAndAddRecord(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			baseDir := t.TempDir()
+			conn := db.ConnDbName("TestWriteFileAndAddRecord")
+			store, err := New(conn, baseDir, 10*1024*1024)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.SaveRaw(t.Context(), testDate, testJpeg, "old.jpg", "image/jpeg"); err != nil {
+				t.Fatal(err)
+			}
+
+			file, err := store.WriteFile(testDate, testJpeg, "new.jpg", "image/jpeg")
+			if err != nil {
+				t.Fatalf("WriteFile failed: %v", err)
+			}
+			if got := countRows(t, conn); got != 1 {
+				t.Errorf("WriteFile changed the rows: got %d, want 1", got)
+			}
+			if got := readTestFile(t, filepath.Join(baseDir, file.StoragePath)); !bytes.Equal(got, testJpeg) {
+				t.Error("disk content does not match original")
+			}
+
+			id, err := store.AddRecord(t.Context(), file)
+			if err != nil {
+				t.Fatalf("AddRecord failed: %v", err)
+			}
+			att, err := store.Get(t.Context(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := Attachment{
+				Id: id, OriginalName: "new.jpg", StoragePath: file.StoragePath,
+				MimeType: "image/jpeg", FileSize: int64(len(testJpeg)),
+			}
+			if *att != want {
+				t.Errorf("got attachment %+v, want %+v", *att, want)
+			}
+		})
+	}
+}
+
+func TestWriteFileErrors(t *testing.T) {
+	const maxSize = 200
+	tcs := []struct {
+		name    string
+		size    int
+		mime    string
+		wantErr error
+	}{
+		{name: "content over the limit", size: maxSize + 1, mime: "image/jpeg", wantErr: ErrTooLarge},
+		{name: "type not allowed", size: maxSize, mime: "text/plain", wantErr: ErrMimeNotAllowed},
+	}
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			baseDir := t.TempDir()
+			store, err := New(db.ConnDbName("TestWriteFileErrors"), baseDir, maxSize)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := store.MaxSize(); got != maxSize {
+				t.Errorf("got MaxSize %d, want %d", got, maxSize)
+			}
+			for _, tc := range tcs {
+				t.Run(tc.name, func(t *testing.T) {
+					_, err := store.WriteFile(testDate, make([]byte, tc.size), "a", tc.mime)
+					if !errors.Is(err, tc.wantErr) {
+						t.Errorf("got error %v, want %v", err, tc.wantErr)
+					}
+					if files := filesIn(t, baseDir); len(files) != 0 {
+						t.Errorf("expected no files, got %v", files)
+					}
+				})
+			}
+		})
+	}
+}
+
+// A file where the year directory belongs makes the write fail.
+func TestWriteFileDirectoryError(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			baseDir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(baseDir, "2025"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			store, err := New(db.ConnDbName("TestWriteFileDirectoryError"), baseDir, 10*1024*1024)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.WriteFile(testDate, testJpeg, "a.jpg", "image/jpeg"); err == nil {
+				t.Error("expected an error, got nil")
+			}
+		})
+	}
+}
+
+func TestWriteNewFileKeepsExistingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.jpg")
+	if err := writeNewFile(path, []byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeNewFile(path, []byte("second")); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("got error %v, want %v", err, fs.ErrExist)
+	}
+	if got := readTestFile(t, path); string(got) != "first" {
+		t.Errorf("the existing file was changed: %q", got)
+	}
+}
+
+func TestSaveRawDatabaseErrorLeavesNoFile(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			baseDir := t.TempDir()
+			store, err := New(db.ConnDbName("TestSaveRawDatabaseError"), baseDir, 10*1024*1024)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel() // the insert fails, the file is written before it
+
+			if _, err := store.SaveRaw(ctx, testDate, testJpeg, "a.jpg", "image/jpeg"); !errors.Is(err, context.Canceled) {
+				t.Errorf("got error %v, want %v", err, context.Canceled)
+			}
+			if files := filesIn(t, baseDir); len(files) != 0 {
+				t.Errorf("expected no files, got %v", files)
+			}
+		})
+	}
+}
+
+func TestWipeRowsKeepsFiles(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			baseDir := t.TempDir()
+			conn := db.ConnDbName("TestWipeRowsKeepsFiles")
+			store, err := New(conn, baseDir, 10*1024*1024)
+			if err != nil {
+				t.Fatal(err)
+			}
+			kept, err := store.SaveRaw(ctx, testDate, testJpeg, "kept.jpg", "image/jpeg")
+			if err != nil {
+				t.Fatal(err)
+			}
+			keptAtt, err := store.Get(ctx, kept)
+			if err != nil {
+				t.Fatal(err)
+			}
+			deleted, err := store.SaveRaw(ctx, testDate, testJpeg, "deleted.jpg", "image/jpeg")
+			if err != nil {
+				t.Fatal(err)
+			}
+			deletedAtt, err := store.Get(ctx, deleted)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Delete(ctx, deleted); err != nil {
+				t.Fatal(err)
+			}
+
+			paths, err := store.WipeRows(ctx)
+			if err != nil {
+				t.Fatalf("WipeRows failed: %v", err)
+			}
+			got := map[string]bool{}
+			for _, p := range paths {
+				got[p] = true
+			}
+			if len(paths) != 2 || !got[keptAtt.StoragePath] || !got[deletedAtt.StoragePath] {
+				t.Errorf("got paths %v, want %q and %q", paths, keptAtt.StoragePath, deletedAtt.StoragePath)
+			}
+			if n := countRows(t, conn); n != 0 {
+				t.Errorf("expected no rows, got %d", n)
+			}
+			if files := filesIn(t, baseDir); len(files) != 1 || files[0] != keptAtt.StoragePath {
+				t.Errorf("got files %v, want %q", files, keptAtt.StoragePath)
+			}
+		})
+	}
+}
+
+func TestRemoveFiles(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			parent := t.TempDir()
+			baseDir := filepath.Join(parent, "attachments")
+			store, err := New(db.ConnDbName("TestRemoveFiles"), baseDir, 10*1024*1024)
+			if err != nil {
+				t.Fatal(err)
+			}
+			outside := filepath.Join(parent, "x")
+			if err := os.WriteFile(outside, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			file, err := store.WriteFile(testDate, testJpeg, "a.jpg", "image/jpeg")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := store.RemoveFiles([]string{"2025/05/missing.jpg"}); err != nil {
+				t.Errorf("a missing file must not be an error, got %v", err)
+			}
+			// The bad path gives an error, and the files after it are still removed.
+			if err := store.RemoveFiles([]string{"../x", file.StoragePath}); err == nil {
+				t.Error("expected an error for a path outside the base directory")
+			}
+			if _, err := os.Stat(outside); err != nil {
+				t.Errorf("the file outside the base directory must stay: %v", err)
+			}
+			if files := filesIn(t, baseDir); len(files) != 0 {
+				t.Errorf("expected no files, got %v", files)
+			}
+		})
+	}
+}
+
+func TestWithTx(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			// With one connection, a query outside the transaction blocks until the timeout.
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			conn := db.ConnDbName("TestFilestoreWithTx")
+			sqlDB, err := conn.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB.SetMaxOpenConns(1)
+			store, err := New(conn, t.TempDir(), 10*1024*1024)
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldID, err := store.SaveRaw(ctx, testDate, testJpeg, "old.jpg", "image/jpeg")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var newID uint
+			replace := func(tx *gorm.DB) error {
+				bound := store.WithTx(tx)
+				if _, err := bound.WipeRows(ctx); err != nil {
+					return err
+				}
+				newID, err = bound.SaveRaw(ctx, testDate, testJpeg, "new.jpg", "image/jpeg")
+				return err
+			}
+
+			errForced := errors.New("forced")
+			err = conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+				if err := replace(tx); err != nil {
+					return err
+				}
+				return errForced
+			})
+			if !errors.Is(err, errForced) {
+				t.Fatalf("got error %v, want the forced one", err)
+			}
+			att, err := store.Get(ctx, oldID)
+			if err != nil || att.OriginalName != "old.jpg" {
+				t.Fatalf("after the rollback: got %+v, error %v, want old.jpg", att, err)
+			}
+
+			if err := conn.WithContext(ctx).Transaction(replace); err != nil {
+				t.Fatal(err)
+			}
+			att, err = store.Get(ctx, newID)
+			if err != nil || att.OriginalName != "new.jpg" {
+				t.Fatalf("after the commit: got %+v, error %v, want new.jpg", att, err)
+			}
+			if n := countRows(t, conn); n != 1 {
+				t.Errorf("got %d rows after the commit, want 1", n)
 			}
 		})
 	}
