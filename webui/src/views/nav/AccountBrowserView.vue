@@ -19,7 +19,11 @@ import { getAccountBalances } from '@/lib/api/report'
 import { toLocalDateString } from '@/utils/date'
 import { formatAmount } from '@/utils/currency'
 import { ACCOUNT_TYPES, getAccountTypeLabel, getAccountTypeIcon } from '@/types/account'
-import type { Account } from '@/types/account'
+import type { Account, AccountProvider } from '@/types/account'
+
+// The rows of the tree table: a provider with its accounts below
+type ProviderRow = { kind: 'provider' } & Omit<AccountProvider, 'accounts'>
+type AccountRow = { kind: 'account'; providerId: number } & Account
 
 const router = useRouter()
 const settings = useSettingsStore()
@@ -138,7 +142,11 @@ const treeTableData = computed(() => {
             .filter((account) => accountMatches(account, provider.name))
             .map((account) => ({
                 key: `account-${account.id}`,
-                data: { kind: 'account', providerId: provider.id, ...account }
+                data: {
+                    kind: 'account',
+                    providerId: provider.id,
+                    ...account
+                } satisfies AccountRow
             }))
 
         if (children.length === 0) continue
@@ -151,7 +159,7 @@ const treeTableData = computed(() => {
                 name: provider.name,
                 description: provider.description,
                 icon: provider.icon
-            },
+            } satisfies ProviderRow,
             children
         })
     }
@@ -208,15 +216,15 @@ function openAccount(id: number) {
 }
 
 // --- Add / edit / delete actions (mirrors settings/accounts) ---
-const selectedItem = ref<any>(null)
+const selectedItem = ref<ProviderRow | AccountRow | null>(null)
 
 const accountDialogVisible = ref(false)
 const isEdit = ref(false)
-const selectedAccount = ref<any>(null)
+const selectedAccount = ref<(Partial<Account> & { providerId: number }) | null>(null)
 
 const providerDialogVisible = ref(false)
 const isEditProvider = ref(false)
-const selectedProvider = ref<any>(null)
+const selectedProvider = ref<ProviderRow | null>(null)
 
 const deleteAccountDialogVisible = ref(false)
 const deleteProviderDialogVisible = ref(false)
@@ -227,13 +235,13 @@ function openNewProviderDialog() {
     providerDialogVisible.value = true
 }
 
-function editProvider(provider: any) {
+function editProvider(provider: ProviderRow) {
     selectedProvider.value = provider
     isEditProvider.value = true
     providerDialogVisible.value = true
 }
 
-function addAccountToProvider(provider: any) {
+function addAccountToProvider(provider: { data: ProviderRow }) {
     selectedAccount.value = {
         providerId: provider.data.id,
         icon: 'wallet'
@@ -242,18 +250,18 @@ function addAccountToProvider(provider: any) {
     accountDialogVisible.value = true
 }
 
-function editAccount(account: any) {
+function editAccount(account: AccountRow) {
     selectedAccount.value = account
     isEdit.value = true
     accountDialogVisible.value = true
 }
 
-function showDeleteAccountDialog(account: any) {
+function showDeleteAccountDialog(account: AccountRow) {
     selectedItem.value = account
     deleteAccountDialogVisible.value = true
 }
 
-function showDeleteProviderDialog(provider: any) {
+function showDeleteProviderDialog(provider: ProviderRow) {
     selectedItem.value = provider
     deleteProviderDialogVisible.value = true
 }
@@ -272,7 +280,7 @@ async function handleDeleteProvider() {
     }
 }
 
-async function toggleFavorite(account: any) {
+async function toggleFavorite(account: AccountRow) {
     await updateAccount({
         id: account.id,
         favorite: !account.favorite
@@ -280,9 +288,9 @@ async function toggleFavorite(account: any) {
 }
 
 const profileDialogVisible = ref(false)
-const profileDialogAccount = ref<any>(null)
+const profileDialogAccount = ref<AccountRow | null>(null)
 
-function editImportProfile(account: any) {
+function editImportProfile(account: AccountRow) {
     profileDialogAccount.value = account
     profileDialogVisible.value = true
 }

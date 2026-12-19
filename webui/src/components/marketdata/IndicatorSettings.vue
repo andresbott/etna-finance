@@ -7,16 +7,33 @@ import InputNumber from 'primevue/inputnumber'
 import Slider from 'primevue/slider'
 import Checkbox from 'primevue/checkbox'
 
+// The settings of all five indicators: each one uses the fields its section shows.
+// A number is null after the user empties its field: InputNumber emits null then, though its type says number.
+interface IndicatorSettingValues {
+    period1?: number | null
+    period2?: number | null
+    showSecond?: boolean
+    period?: number | null
+    stdDev?: number | null
+    fast?: number | null
+    slow?: number | null
+    signal?: number | null
+}
+
 defineProps<{
     type: 'sma' | 'ema' | 'bollinger' | 'rsi' | 'macd'
-    params: Record<string, any>
+    params: IndicatorSettingValues
 }>()
 
 defineEmits<{
-    (e: 'update:params', value: Record<string, any>): void
+    (e: 'update:params', value: IndicatorSettingValues): void
 }>()
 
 const popoverRef = ref()
+
+// A Slider without `range` emits one number; its type also allows the pair of a range. The type of its value
+// refuses null, so the template passes undefined, which puts the handle at the minimum just the same.
+const single = (value: number | number[]) => (Array.isArray(value) ? value[0] : value)
 
 function toggle(event: Event) {
     popoverRef.value.toggle(event)
@@ -40,12 +57,12 @@ function toggle(event: Event) {
                     <label>Period 1</label>
                     <div class="slider-input-row">
                         <Slider
-                            :model-value="params.period1"
+                            :model-value="params.period1 ?? undefined"
                             :min="2"
                             :max="500"
                             class="setting-slider"
                             @update:model-value="
-                                $emit('update:params', { ...params, period1: $event })
+                                $emit('update:params', { ...params, period1: single($event) })
                             "
                         />
                         <InputNumber
@@ -74,12 +91,12 @@ function toggle(event: Event) {
                     <label>Period 2</label>
                     <div class="slider-input-row">
                         <Slider
-                            :model-value="params.period2"
+                            :model-value="params.period2 ?? undefined"
                             :min="2"
                             :max="500"
                             class="setting-slider"
                             @update:model-value="
-                                $emit('update:params', { ...params, period2: $event })
+                                $emit('update:params', { ...params, period2: single($event) })
                             "
                         />
                         <InputNumber
@@ -101,12 +118,12 @@ function toggle(event: Event) {
                     <label>Period 1</label>
                     <div class="slider-input-row">
                         <Slider
-                            :model-value="params.period1"
+                            :model-value="params.period1 ?? undefined"
                             :min="2"
                             :max="500"
                             class="setting-slider"
                             @update:model-value="
-                                $emit('update:params', { ...params, period1: $event })
+                                $emit('update:params', { ...params, period1: single($event) })
                             "
                         />
                         <InputNumber
@@ -135,12 +152,12 @@ function toggle(event: Event) {
                     <label>Period 2</label>
                     <div class="slider-input-row">
                         <Slider
-                            :model-value="params.period2"
+                            :model-value="params.period2 ?? undefined"
                             :min="2"
                             :max="500"
                             class="setting-slider"
                             @update:model-value="
-                                $emit('update:params', { ...params, period2: $event })
+                                $emit('update:params', { ...params, period2: single($event) })
                             "
                         />
                         <InputNumber
@@ -162,12 +179,12 @@ function toggle(event: Event) {
                     <label>Period</label>
                     <div class="slider-input-row">
                         <Slider
-                            :model-value="params.period"
+                            :model-value="params.period ?? undefined"
                             :min="2"
                             :max="500"
                             class="setting-slider"
                             @update:model-value="
-                                $emit('update:params', { ...params, period: $event })
+                                $emit('update:params', { ...params, period: single($event) })
                             "
                         />
                         <InputNumber
@@ -185,13 +202,13 @@ function toggle(event: Event) {
                     <label>Std Dev</label>
                     <div class="slider-input-row">
                         <Slider
-                            :model-value="params.stdDev"
+                            :model-value="params.stdDev ?? undefined"
                             :min="0.5"
                             :max="5"
                             :step="0.5"
                             class="setting-slider"
                             @update:model-value="
-                                $emit('update:params', { ...params, stdDev: $event })
+                                $emit('update:params', { ...params, stdDev: single($event) })
                             "
                         />
                         <InputNumber
@@ -215,12 +232,12 @@ function toggle(event: Event) {
                     <label>Period</label>
                     <div class="slider-input-row">
                         <Slider
-                            :model-value="params.period"
+                            :model-value="params.period ?? undefined"
                             :min="2"
                             :max="100"
                             class="setting-slider"
                             @update:model-value="
-                                $emit('update:params', { ...params, period: $event })
+                                $emit('update:params', { ...params, period: single($event) })
                             "
                         />
                         <InputNumber
@@ -242,12 +259,12 @@ function toggle(event: Event) {
                     <label>Fast</label>
                     <div class="slider-input-row">
                         <Slider
-                            :model-value="params.fast"
+                            :model-value="params.fast ?? undefined"
                             :min="2"
                             :max="100"
                             class="setting-slider"
                             @update:model-value="
-                                $emit('update:params', { ...params, fast: $event })
+                                $emit('update:params', { ...params, fast: single($event) })
                             "
                         />
                         <InputNumber
@@ -265,12 +282,12 @@ function toggle(event: Event) {
                     <label>Slow</label>
                     <div class="slider-input-row">
                         <Slider
-                            :model-value="params.slow"
+                            :model-value="params.slow ?? undefined"
                             :min="2"
                             :max="200"
                             class="setting-slider"
                             @update:model-value="
-                                $emit('update:params', { ...params, slow: $event })
+                                $emit('update:params', { ...params, slow: single($event) })
                             "
                         />
                         <InputNumber
@@ -288,12 +305,12 @@ function toggle(event: Event) {
                     <label>Signal</label>
                     <div class="slider-input-row">
                         <Slider
-                            :model-value="params.signal"
+                            :model-value="params.signal ?? undefined"
                             :min="2"
                             :max="100"
                             class="setting-slider"
                             @update:model-value="
-                                $emit('update:params', { ...params, signal: $event })
+                                $emit('update:params', { ...params, signal: single($event) })
                             "
                         />
                         <InputNumber

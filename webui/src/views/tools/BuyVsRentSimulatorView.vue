@@ -441,7 +441,7 @@ onMounted(async () => {
                 // A new case is stored without mortgages and keeps the default ones
                 const stored = p.mortgages
                 if (stored) {
-                    mortgages.value = stored.map((m: any) => ({
+                    mortgages.value = stored.map((m) => ({
                         name: m.name,
                         // The page hides the split of a single mortgage, so it always finances everything
                         splitPct: stored.length === 1 ? 100 : (m.splitPct ?? 100),
