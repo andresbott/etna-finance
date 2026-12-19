@@ -7,19 +7,31 @@
                     <div class="menu-section-label">Reports</div>
                 </li>
                 <li>
-                    <router-link to="/reports/overview" class="menu-item">
+                    <router-link
+                        v-tooltip.right="entryTooltip('Reports: Overview')"
+                        to="/reports/overview"
+                        class="menu-item"
+                    >
                         <i class="ti ti-home menu-icon"></i>
                         <span class="menu-label">Overview</span>
                     </router-link>
                 </li>
                 <li>
-                    <router-link to="/reports/income-expense" class="menu-item">
+                    <router-link
+                        v-tooltip.right="entryTooltip('Income/Expense')"
+                        to="/reports/income-expense"
+                        class="menu-item"
+                    >
                         <i class="ti ti-arrows-down-up menu-icon"></i>
                         <span class="menu-label">Income/Expense</span>
                     </router-link>
                 </li>
                 <li v-if="settings.investmentInstruments">
-                    <router-link to="/reports/investment" class="menu-item">
+                    <router-link
+                        v-tooltip.right="entryTooltip('Investment Portfolio')"
+                        to="/reports/investment"
+                        class="menu-item"
+                    >
                         <i class="ti ti-chart-pie menu-icon"></i>
                         <span class="menu-label">Investment Portfolio</span>
                     </router-link>
@@ -31,7 +43,11 @@
                     <div class="menu-section-label">Accounts</div>
                 </li>
                 <li>
-                    <router-link to="/nav/accounts" class="menu-item">
+                    <router-link
+                        v-tooltip.right="entryTooltip('Accounts: Overview')"
+                        to="/nav/accounts"
+                        class="menu-item"
+                    >
                         <i class="ti ti-building-bank menu-icon"></i>
                         <span class="menu-label">Overview</span>
                     </router-link>
@@ -43,13 +59,21 @@
                     <div class="menu-section-label">Transactions</div>
                 </li>
                 <li>
-                    <router-link to="/entries" class="menu-item">
+                    <router-link
+                        v-tooltip.right="entryTooltip('Transactions: All Accounts')"
+                        to="/entries"
+                        class="menu-item"
+                    >
                         <i class="ti ti-layout-grid menu-icon"></i>
                         <span class="menu-label">All Accounts</span>
                     </router-link>
                 </li>
                 <li v-for="fav in favoriteAccounts" :key="'fav-' + fav.id">
-                    <router-link :to="`/entries/${fav.id}`" class="menu-item favorite-item">
+                    <router-link
+                        v-tooltip.right="entryTooltip(fav.name)"
+                        :to="`/entries/${fav.id}`"
+                        class="menu-item favorite-item"
+                    >
                         <i :class="['ti', `ti-${fav.icon || 'wallet'}`, 'menu-icon']"></i>
                         <span class="menu-label">{{ fav.name }}</span>
                     </router-link>
@@ -62,13 +86,21 @@
                     <div class="menu-section-label">Market Data</div>
                 </li>
                 <li>
-                    <router-link to="/market-data/currency-exchange" class="menu-item">
+                    <router-link
+                        v-tooltip.right="entryTooltip('Currency Exchange')"
+                        to="/market-data/currency-exchange"
+                        class="menu-item"
+                    >
                         <i class="ti ti-currency-dollar menu-icon"></i>
                         <span class="menu-label">Currency Exchange</span>
                     </router-link>
                 </li>
                 <li v-if="settings.investmentInstruments">
-                    <router-link to="/market-data/stock-market" class="menu-item">
+                    <router-link
+                        v-tooltip.right="entryTooltip('Stock Market')"
+                        to="/market-data/stock-market"
+                        class="menu-item"
+                    >
                         <i class="ti ti-chart-line menu-icon"></i>
                         <span class="menu-label">Stock Market</span>
                     </router-link>
@@ -82,7 +114,11 @@
                         <div class="menu-section-label">Tools</div>
                     </li>
                     <li>
-                        <router-link to="/financial-simulator" class="menu-item">
+                        <router-link
+                            v-tooltip.right="entryTooltip('Financial Simulator')"
+                            to="/financial-simulator"
+                            class="menu-item"
+                        >
                             <i class="ti ti-calculator menu-icon"></i>
                             <span class="menu-label">Financial Simulator</span>
                         </router-link>
@@ -116,6 +152,9 @@ const favoriteAccounts = computed(() => {
             .map(acc => ({ ...acc, providerIcon: provider.icon }))
     )
 })
+
+// The icon column has no visible labels, so a hover names the entry.
+const entryTooltip = (value) => ({ value, disabled: !uiStore.sidebarCollapsed })
 </script>
 
 <style scoped>

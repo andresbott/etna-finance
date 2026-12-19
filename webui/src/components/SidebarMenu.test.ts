@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ref } from 'vue'
 import PrimeVue from 'primevue/config'
+import Tooltip from 'primevue/tooltip'
 import { useSettingsStore } from '@/store/settingsStore'
 import { useUiStore } from '@/store/uiStore'
 import SidebarMenu from './SidebarMenu.vue'
@@ -23,6 +24,8 @@ vi.mock('@/composables/useAccounts', () => ({
     })
 }))
 
+enableAutoUnmount(afterEach)
+
 describe('SidebarMenu', () => {
     beforeEach(() => {
         setActivePinia(createPinia())
@@ -34,7 +37,10 @@ describe('SidebarMenu', () => {
             history: createMemoryHistory(),
             routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }]
         })
-        return mount(SidebarMenu, { global: { plugins: [PrimeVue, router] } })
+        return mount(SidebarMenu, {
+            attachTo: document.body,
+            global: { plugins: [PrimeVue, router], directives: { tooltip: Tooltip } }
+        })
     }
 
     it.each([false, true])('has no System group (simulator enabled: %s)', (simulator) => {
@@ -124,6 +130,52 @@ describe('SidebarMenu', () => {
         for (const i of sections.slice(1)) {
             expect(items[i - 1].classes()).toContain('menu-spacer')
         }
+    })
+
+    describe('tooltips', () => {
+        beforeEach(() => {
+            vi.useFakeTimers()
+            useSettingsStore().investmentInstruments = true
+            useSettingsStore().financialSimulator = true
+        })
+
+        afterEach(() => {
+            vi.useRealTimers()
+        })
+
+        // The tooltip text of every entry, or undefined where a hover shows none.
+        async function hoverAll() {
+            const wrapper = mountMenu()
+            const texts: (string | undefined)[] = []
+            for (const link of wrapper.findAll('a')) {
+                await link.trigger('mouseenter')
+                vi.runAllTimers()
+                texts.push(document.querySelector('[role="tooltip"]')?.textContent)
+                await link.trigger('mouseleave')
+                vi.runAllTimers()
+            }
+            return texts
+        }
+
+        it('name each entry when collapsed', async () => {
+            useUiStore().collapseSidebar()
+
+            expect(await hoverAll()).toEqual([
+                'Reports: Overview',
+                'Income/Expense',
+                'Investment Portfolio',
+                'Accounts: Overview',
+                'Transactions: All Accounts',
+                'Savings',
+                'Currency Exchange',
+                'Stock Market',
+                'Financial Simulator'
+            ])
+        })
+
+        it('do not show when expanded', async () => {
+            expect(await hoverAll()).toEqual(Array(9).fill(undefined))
+        })
     })
 
     it('uses a different icon for Income/Expense and Stock Market', () => {
