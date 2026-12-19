@@ -26,8 +26,9 @@ func (m MissingAttachment) String() string {
 	return fmt.Sprintf("%s of %s: %v", name, m.Entry, m.Reason)
 }
 
-// MissingSharesHint tells the user how to get a backup that can be restored.
-const MissingSharesHint = "The purchase or grant of these shares was deleted or reduced, so their cost is unknown. To solve this, delete each transaction, and then enter the missing purchase or grant and the transaction again."
+// MissingSharesHint tells the user how to get a backup that can be restored. The last transaction is the first to delete,
+// because etna refuses to delete a transfer whose shares were used later.
+const MissingSharesHint = "etna has no purchase or grant for these shares, so their cost is unknown. This happens when a purchase or grant is deleted or changed after its shares were used. To solve this, delete each of these transactions, the last one first. Then enter the missing purchase or grant, or correct it, and enter the transactions again."
 
 // MissingShares is a transaction that takes more shares from an account than the account had.
 type MissingShares struct {

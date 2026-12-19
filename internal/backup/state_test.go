@@ -787,6 +787,17 @@ func TestExportReportsMissingShares(t *testing.T) {
 			b.sell("my sell", "2024-02-01", 10, 120)
 			b.update(buy, accounting.StockBuyUpdate{Quantity: ptr(5.0)})
 		}, []string{`transaction 2 (stocksell, 2024-02-01, "my sell") needs 10 shares, but there are only 5`}},
+		{"buy moved to another account after the sell", func(b *book) {
+			buy := b.buy("buy", "2024-01-01", 10, 100)
+			b.sell("my sell", "2024-02-01", 10, 120)
+			b.update(buy, accounting.StockBuyUpdate{InvestmentAccountID: &b.inv2})
+		}, []string{`transaction 2 (stocksell, 2024-02-01, "my sell") needs 10 shares, but there are only 0`}},
+		{"shares sold twice, because an edit of the buy gave them back", func(b *book) {
+			buy := b.buy("buy", "2024-01-01", 10, 100)
+			b.sell("first sell", "2024-02-01", 10, 120)
+			b.update(buy, accounting.StockBuyUpdate{Notes: ptr("typo")})
+			b.sell("my sell", "2024-03-01", 10, 120)
+		}, []string{`transaction 3 (stocksell, 2024-03-01, "my sell") needs 10 shares, but there are only 0`}},
 		{"buy deleted after the transfer and the sell", func(b *book) {
 			buy := b.buy("buy", "2024-01-01", 10, 100)
 			b.move("2024-02-01", 10)
@@ -843,17 +854,54 @@ func TestExportReportsMissingShares(t *testing.T) {
 	}
 }
 
-// The way out that the error describes must work.
+// The way out that the error describes must work: delete the transactions, the last one first, then enter or correct the
+// purchase, then enter the transactions again.
 func TestMissingSharesHintWorks(t *testing.T) {
-	b := newBook(t)
-	buy := b.buy("buy", "2024-01-01", 10, 100)
-	sell := b.sell("sell", "2024-02-01", 10, 120)
-	b.deleteTx(buy)
+	sellMoved := func(b *book) uint {
+		return b.add(accounting.StockSell{
+			Description: "sell", Date: getDate("2024-03-01"), InvestmentAccountID: b.inv2, CashAccountID: b.cash,
+			InstrumentID: b.instrument, Quantity: 10, TotalAmount: 120,
+		})
+	}
+	tcs := []struct {
+		name        string
+		spoil, undo func(b *book, buy uint)
+	}{
+		{
+			"buy deleted",
+			func(b *book, buy uint) { b.deleteTx(buy) },
+			func(b *book, _ uint) { b.buy("buy", "2024-01-01", 10, 100) },
+		},
+		{
+			"buy reduced",
+			func(b *book, buy uint) { b.update(buy, accounting.StockBuyUpdate{Quantity: ptr(5.0)}) },
+			func(b *book, buy uint) { b.update(buy, accounting.StockBuyUpdate{Quantity: ptr(10.0)}) },
+		},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBook(t)
+			buy := b.buy("buy", "2024-01-01", 10, 100)
+			move := b.move("2024-02-01", 10)
+			sell := sellMoved(b)
+			want := b.s.readState(t)
+			tc.spoil(b, buy)
+			err := ExportToFile(t.Context(), b.s.stores(), filepath.Join(t.TempDir(), "backup.zip"))
+			if err == nil || !strings.Contains(err.Error(), MissingSharesHint) {
+				t.Fatalf("got error %v, want the hint", err)
+			}
 
-	b.deleteTx(sell)
-	b.buy("buy", "2024-01-01", 10, 100)
-	b.sell("sell", "2024-02-01", 10, 120)
-	checkRestores(t, b.s)
+			b.deleteTx(sell)
+			b.deleteTx(move)
+			tc.undo(b, buy)
+			b.move("2024-02-01", 10)
+			sellMoved(b)
+			if diff := cmp.Diff(want, b.s.readState(t)); diff != "" {
+				t.Errorf("the way out gives another state than before the problem (-want +got):\n%s", diff)
+			}
+			checkRestores(t, b.s)
+		})
+	}
 }
 
 func TestExportReportsMissingSharesAndAttachments(t *testing.T) {
