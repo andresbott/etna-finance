@@ -102,7 +102,7 @@ nfpms:
     # Default is extracted from `version` if it is semver compatible.
     #    prerelease: snapshot
 
-    #pacakge classification
+    #package classification
     section: default
     priority: optional
 

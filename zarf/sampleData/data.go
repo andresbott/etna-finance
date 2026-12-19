@@ -485,7 +485,7 @@ var StockEntries = []StockEntryDefinition{
 var ExpenseCategories = []Category{
 	{
 		Name:        "Cost of living",
-		Description: "Recuring cost of living",
+		Description: "Recurring cost of living",
 		Children: []Category{
 			{
 				Name:        "Housing",

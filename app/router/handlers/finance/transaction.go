@@ -346,7 +346,7 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 
 		tr, err := h.Store.GetTransaction(r.Context(), Id)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to retrive transaction: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, fmt.Sprintf("unable to retrieve transaction: %s", err.Error()), http.StatusInternalServerError)
 			return
 		}
 

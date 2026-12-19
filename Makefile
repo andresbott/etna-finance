@@ -5,9 +5,22 @@ PWD_DIR := ${CURDIR}
 #  Tool versions: the one place the pins of the release binaries live
 #==========================================================================================
 # `make tools` (or the first target that needs one) downloads them into TOOLS_BIN, with the version in the file name, and
-# checks them against the checksums of the release. Bump a version here and the next run fetches it.
+# checks their sha256. Bump a version here and the next run fetches it.
 GOLANGCI_LINT_VERSION := v2.13.2
 GORELEASER_VERSION := v2.20.5
+# shellcheck and typos publish no checksums file, so the sha256 of each platform is pinned here. Update it with the
+# version: hash a download of your own and compare it with the digest GitHub lists for the release asset
+# (gh release view --repo koalaman/shellcheck <version> --json assets, or --repo crate-ci/typos).
+SHELLCHECK_VERSION := v0.12.0
+SHELLCHECK_SHA256_linux_amd64 := 11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e
+SHELLCHECK_SHA256_linux_arm64 := 67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed
+SHELLCHECK_SHA256_darwin_amd64 := 5d7d970bb3b1f4bbc085bb832931732628969873df9e13678cd0204ab540fc65
+SHELLCHECK_SHA256_darwin_arm64 := c014f7e5f766d68c9ce6f2cd322f8c2b7e531dc7ad7f008b30ec76b6d606a307
+TYPOS_VERSION := v1.53.0
+TYPOS_SHA256_linux_amd64 := e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681
+TYPOS_SHA256_linux_arm64 := 836dc050ba38f728ec8ed35ecb6d47d2959a8a6a9f22003c2dac0e08e605f7e6
+TYPOS_SHA256_darwin_amd64 := 5324d78ad8e0ee0579e515fdfb473c5730b5c76ebbc3da99832f5c48bd08e3b2
+TYPOS_SHA256_darwin_arm64 := a4877e9ec7062dcd4115a65184c31452dbdc59f06e42c81e13a2230710d92717
 
 # Where and for which platform `make tools` downloads. To fetch for another platform, set another TOOLS_BIN as well:
 # make tools TOOLS_OS=darwin TOOLS_ARCH=arm64 TOOLS_BIN=/tmp/darwin-tools
@@ -21,6 +34,11 @@ GORELEASER := $(TOOLS_BIN)/goreleaser-$(GORELEASER_VERSION)
 # goreleaser names its archives goreleaser_<Os>_<arch> with Darwin/Linux and x86_64.
 GORELEASER_OS = $(patsubst darwin,Darwin,$(patsubst linux,Linux,$(TOOLS_OS)))
 GORELEASER_ARCH = $(patsubst amd64,x86_64,$(TOOLS_ARCH))
+SHELLCHECK := $(TOOLS_BIN)/shellcheck-$(SHELLCHECK_VERSION)
+TYPOS := $(TOOLS_BIN)/typos-$(TYPOS_VERSION)
+# shellcheck and typos name the architectures x86_64 and aarch64; typos names its archives after Rust targets.
+UNAME_ARCH = $(patsubst arm64,aarch64,$(patsubst amd64,x86_64,$(TOOLS_ARCH)))
+TYPOS_TARGET = $(UNAME_ARCH)-$(patsubst darwin,apple-darwin,$(patsubst linux,unknown-linux-musl,$(TOOLS_OS)))
 
 # Go tools are pinned in tools/go.mod, a separate module, so the main go.mod gets no tool dependencies. This command
 # builds the tool NAME if needed and prints the path of its binary: tool=$$($(GO_TOOL_PATH) NAME) || exit 1. Run that
@@ -75,6 +93,45 @@ ui-coverage: webui/node_modules/.installed ## run the web UI unit tests and gate
 # golangci-lint (https://github.com/golangci/golangci-lint) is the pinned release binary of bin/, fetched on first use.
 lint: $(GOLANGCI_LINT) ## run go linter
 	@$(GOLANGCI_LINT) run
+
+# shellcheck (https://github.com/koalaman/shellcheck) is the pinned release binary of bin/, fetched on first use. It
+# checks the shell scripts git tracks, except those of vendor/. The list is read first, so a failing git ls-files fails
+# the target instead of checking nothing.
+.PHONY: lint-sh
+lint-sh: $(SHELLCHECK) ## run shellcheck on every committed shell script outside vendor/
+	@list=$$(git -c core.quotePath=false ls-files -- '*.sh' ':!vendor/') || exit 1; \
+	if [ -z "$$list" ]; then echo "❌ git lists no shell script"; exit 1; fi; \
+	printf '%s\n' "$$list" | tr '\n' '\0' | xargs -0 $(SHELLCHECK)
+	@echo "✅ shellcheck found no issues"
+
+# typos (https://github.com/crate-ci/typos) is the pinned release binary of bin/, fetched on first use. It checks every
+# file git does not ignore; _typos.toml holds the exclusions (vendor/ is one) and the allowed words. The brief format prints
+# only the flagged word: the default prints its whole line, which can hold a secret.
+.PHONY: spell
+spell: $(TYPOS) ## check docs and code for typos (_typos.toml)
+	@$(TYPOS) --format brief
+	@echo "✅ typos found no typos"
+
+# gitleaks (https://github.com/gitleaks/gitleaks) is pinned in tools/go.mod. --redact keeps a found secret out of the
+# output, which a CI log would publish. This scan reads the files on disk, so it also catches a new file before it is
+# committed. .gitleaks-worktree.toml skips gitignored paths.
+.PHONY: secrets
+secrets: ## scan the working tree, untracked files included, for secrets (.gitleaks-worktree.toml)
+	@gitleaks=$$($(GO_TOOL_PATH) gitleaks) || exit 1; \
+	"$$gitleaks" dir . --config=.gitleaks-worktree.toml --no-banner --redact --verbose
+	@echo "✅ gitleaks found no secrets in the working tree"
+
+# Scans each commit of BASE..HEAD, so it also finds a secret that one commit adds and a later one removes. --remerge-diff
+# (git 2.36+) shows what a merge commit changed against the automatic merge, so a secret added in a conflict resolution is
+# found too. It uses the strict .gitleaks.toml: a gitignored file that git add -f forced into a commit is scanned. A BASE
+# that is not a local commit fails, since gitleaks would scan nothing. Not part of verify: it needs BASE and the history.
+.PHONY: secrets-range
+secrets-range: ## scan the commits BASE..HEAD for secrets (BASE=<commit>, .gitleaks.toml)
+	@if [ -z "$(BASE)" ]; then echo "❌ BASE is not set: run make secrets-range BASE=<commit>"; exit 1; fi
+	@git rev-parse --quiet --verify "$(BASE)^{commit}" >/dev/null || { echo "❌ BASE $(BASE) is not a local commit"; exit 1; }
+	@gitleaks=$$($(GO_TOOL_PATH) gitleaks) || exit 1; \
+	"$$gitleaks" git . --config=.gitleaks.toml --no-banner --redact --verbose --log-opts="--remerge-diff $(BASE)..HEAD"
+	@echo "✅ gitleaks found no secrets in the commits $(BASE)..HEAD"
 
 # go-test-coverage (https://github.com/vladopajic/go-test-coverage) is pinned in tools/go.mod. It reads the profile of
 # `make test` (no test run of its own) and checks it against the thresholds and exclusions of COVERAGE_CONFIG.
@@ -177,7 +234,7 @@ ui-audit: ## find high and critical advisories in the production npm packages (n
 # The gates of `make verify`. To add a gate, write a target that exits non-zero on failure and add its name here.
 # coverage reads the cover profile of test, so it comes after it. ui-coverage runs the web UI tests itself, so there is no
 # ui-test.
-VERIFY_TARGETS := tidy-check mod-verify vendor-check test license-check lint coverage ui-lint ui-fmt-check ui-type-check ui-coverage ui-build
+VERIFY_TARGETS := tidy-check mod-verify vendor-check test license-check lint lint-sh spell secrets coverage ui-lint ui-fmt-check ui-type-check ui-coverage ui-build
 
 # run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
 # 2 names the run in the result line. The + runs the loop under make -n too, so make -n lists the commands of every gate.
@@ -218,7 +275,7 @@ sampledata: ## create sample data on a running instance
 #==========================================================================================
 ##@ Building
 #==========================================================================================
-package-ui: ui-build ## build the web and copy into Go pacakge
+package-ui: ui-build ## build the web and copy into Go package
 	rm -rf ./app/spa/files/ui*
 	mkdir -p ./app/spa/files/ui
 	cp -r ./webui/dist/* ./app/spa/files/ui/
@@ -243,9 +300,9 @@ build: package-ui $(GORELEASER) ## use goreleaser to build to current OS/Arch
 ##@ Tools
 #==========================================================================================
 # fetch-release: download a release archive, check its sha256, and install one binary from it. Arguments: 1 release
-# download URL, 2 archive name, 3 name of the release's checksums file ("<sha256>  <file>" lines), 4 path of the binary
-# in the archive, 5 target file. The binary is copied next to the target and renamed onto it, so an interrupted run
-# never leaves a half-written tool behind.
+# download URL, 2 archive name, 3 the expected sha256, as the name of the release's checksums file ("<sha256>  <file>"
+# lines) or as sha256:<hex> for a release that has none, 4 path of the binary in the archive, 5 target file. The binary is
+# copied next to the target and renamed onto it, so an interrupted run never leaves a half-written tool behind.
 define fetch-release
 @case "$(TOOLS_OS)/$(TOOLS_ARCH)" in \
 	linux/amd64|linux/arm64|darwin/amd64|darwin/arm64) ;; \
@@ -254,8 +311,11 @@ esac; \
 tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 echo "downloading $(1)/$(2)" && \
 curl -fsSL --retry 3 -o "$$tmp/$(2)" "$(1)/$(2)" && \
-curl -fsSL --retry 3 -o "$$tmp/checksums" "$(1)/$(3)" && \
-want=$$(awk -v f="$(2)" '$$2 == f || $$2 == "*" f { print $$1 }' "$$tmp/checksums") && \
+case "$(3)" in \
+	sha256:*) want="$(3)"; want="$${want#sha256:}" ;; \
+	*) curl -fsSL --retry 3 -o "$$tmp/checksums" "$(1)/$(3)" && \
+		want=$$(awk -v f="$(2)" '$$2 == f || $$2 == "*" f { print $$1 }' "$$tmp/checksums") ;; \
+esac && \
 got=$$($(SHA256) "$$tmp/$(2)" | awk '{ print $$1 }') && \
 if [ -z "$$want" ] || [ "$$want" != "$$got" ]; then \
 	echo "❌ checksum mismatch for $(2): want '$$want', got '$$got'"; \
@@ -275,8 +335,14 @@ $(GOLANGCI_LINT):
 $(GORELEASER):
 	$(call fetch-release,https://github.com/goreleaser/goreleaser/releases/download/$(GORELEASER_VERSION),goreleaser_$(GORELEASER_OS)_$(GORELEASER_ARCH).tar.gz,checksums.txt,goreleaser,$@)
 
+$(SHELLCHECK):
+	$(call fetch-release,https://github.com/koalaman/shellcheck/releases/download/$(SHELLCHECK_VERSION),shellcheck-$(SHELLCHECK_VERSION).$(TOOLS_OS).$(UNAME_ARCH).tar.gz,sha256:$(SHELLCHECK_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),shellcheck-$(SHELLCHECK_VERSION)/shellcheck,$@)
+
+$(TYPOS):
+	$(call fetch-release,https://github.com/crate-ci/typos/releases/download/$(TYPOS_VERSION),typos-$(TYPOS_VERSION)-$(TYPOS_TARGET).tar.gz,sha256:$(TYPOS_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),./typos,$@)
+
 .PHONY: tools
-tools: $(GOLANGCI_LINT) $(GORELEASER) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
+tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) $(TYPOS) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
 	@go -C tools mod download
 
 #==========================================================================================
@@ -310,7 +376,7 @@ docker-build: docker-base ## build a snapshot release within docker
 #	@git tag -a $(version) -m "Release version: $(version)"
 #	@git push --delete origin $(version) || true
 #	@git push origin $(version) || true
-#	@GITHUB_TOKEN=${GITHUB_TOKEN} docker build -t etna-finace:${COMMIT_SHA_SHORT} --secret id=GITHUB_TOKEN ./ -f zarf/Docker/release.Dockerfile
+#	@GITHUB_TOKEN=${GITHUB_TOKEN} docker build -t etna-finance:${COMMIT_SHA_SHORT} --secret id=GITHUB_TOKEN ./ -f zarf/Docker/release.Dockerfile
 #	@ echo "using goreleaser config in zarf/.goreleaser-all.yaml"
 #	@./zarf/Docker/dockerCP.sh bumbu-todo-release:${COMMIT_SHA_SHORT} /project/dist/ ${PWD_DIR}
 
@@ -323,7 +389,7 @@ check-branch:
 	fi
 
 .PHONY: check-git-clean
-check-git-clean: # check if git repo is clen
+check-git-clean: # check if git repo is clean
 	@git diff --quiet
 
 tag: check-git-clean check-branch ## create a git tag to publish a new release

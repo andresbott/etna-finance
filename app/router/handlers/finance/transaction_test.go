@@ -19,7 +19,7 @@ func TestFinanceHandler_CreateTx(t *testing.T) {
 		name       string
 		userId     string
 		payload    io.Reader
-		expecErr   string
+		expectErr  string
 		expectCode int
 	}{
 		{
@@ -32,14 +32,14 @@ func TestFinanceHandler_CreateTx(t *testing.T) {
 			name:       "empty payload",
 			userId:     tenant1,
 			payload:    nil,
-			expecErr:   "request had empty body",
+			expectErr:  "request had empty body",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "malformed payload",
 			userId:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"description":"Salary"`)),
-			expecErr:   "unable to decode json: unexpected EOF",
+			expectErr:  "unable to decode json: unexpected EOF",
 			expectCode: http.StatusBadRequest,
 		},
 	}
@@ -54,7 +54,7 @@ func TestFinanceHandler_CreateTx(t *testing.T) {
 			handler := h.CreateTx()
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -63,8 +63,8 @@ func TestFinanceHandler_CreateTx(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {
@@ -162,7 +162,7 @@ func TestFinanceHandler_DeleteTx(t *testing.T) {
 		name       string
 		userId     string
 		entryId    uint
-		expecErr   string
+		expectErr  string
 		expectCode int
 	}{
 		{
@@ -183,7 +183,7 @@ func TestFinanceHandler_DeleteTx(t *testing.T) {
 			handler := h.DeleteTx(tc.entryId)
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -192,8 +192,8 @@ func TestFinanceHandler_DeleteTx(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {

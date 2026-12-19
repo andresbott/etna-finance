@@ -70,7 +70,7 @@ func Import(ctx context.Context, store *accounting.Store, mdStore *marketdata.St
 		return err
 	}
 	if metaInfo.Version != "1.0.0" {
-		return fmt.Errorf("unsuported backup shema: %s", metaInfo.Version)
+		return fmt.Errorf("unsupported backup schema: %s", metaInfo.Version)
 	}
 
 	if err := wipeStores(ctx, store, mdStore, csvStore, fileStore, tdStore, schStore); err != nil {

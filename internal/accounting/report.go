@@ -30,7 +30,7 @@ type CategoryReportValues struct {
 
 // TODO there should be another report that converts transactions to the target currency, so that instead of
 // having one report per currency we only have one with the maine currency, this currently depends on having a way
-// to capture currency conversion values over time + calculating the conversion at the time of the transaciton no at the
+// to capture currency conversion values over time + calculating the conversion at the time of the transaction no at the
 // time of generating the report
 
 // ReportInOutByCategory generates a tree report of all incomes and expenses by grouped categories during the selected time frame

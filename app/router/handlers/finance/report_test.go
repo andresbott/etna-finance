@@ -18,7 +18,7 @@ func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 		name       string
 		userId     string
 		query      string
-		expecErr   string
+		expectErr  string
 		expectCode int
 	}{
 		{
@@ -49,14 +49,14 @@ func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 			name:       "invalid start date format",
 			userId:     tenant1,
 			query:      "?startDate=invalid&end_date=2025-12-31",
-			expecErr:   "unable to parse start date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
+			expectErr:  "unable to parse start date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "invalid end date format",
 			userId:     tenant1,
 			query:      "?startDate=2025-01-01&endDate=invalid",
-			expecErr:   "unable to parse end date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
+			expectErr:  "unable to parse end date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
 			expectCode: http.StatusBadRequest,
 		},
 	}
@@ -71,7 +71,7 @@ func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 			handler := h.IncomeExpenseReport()
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -80,8 +80,8 @@ func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {
@@ -140,7 +140,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 		name       string
 		userId     string
 		query      string
-		expecErr   string
+		expectErr  string
 		expectCode int
 		wantValue  map[uint][]float64
 	}{
@@ -206,7 +206,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 			handler := h.AccountBalance()
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -215,8 +215,8 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {

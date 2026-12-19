@@ -259,21 +259,21 @@ func TestAccountBalanceSingle(t *testing.T) {
 		wantErr   string
 	}{
 		{
-			name:      "asert over all time on account 1",
+			name:      "assert over all time on account 1",
 			accountId: 1,
 			date:      getDate("2022-01-30"),
 			tenant:    tenant1,
 			want:      AccountBalance{Date: getDate("2022-01-30"), NativeBalance: 604.5, MainCurrencyBalance: 604.5, EntryCount: 5},
 		},
 		{
-			name:      "asert over all time on account 2",
+			name:      "assert over all time on account 2",
 			accountId: 2,
 			date:      getDate("2022-01-30"),
 			tenant:    tenant1,
 			want:      AccountBalance{Date: getDate("2022-01-30"), NativeBalance: 247.2, MainCurrencyBalance: 247.2, EntryCount: 5},
 		},
 		{
-			name:      "asert account 1 at day 4",
+			name:      "assert account 1 at day 4",
 			accountId: 1,
 			date:      getDate("2022-01-04"),
 			tenant:    tenant1,

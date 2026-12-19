@@ -25,7 +25,7 @@ func loadTestCfg(t *testing.T, src cfgSources) (AppCfg, error) {
 	t.Helper()
 	t.Chdir(t.TempDir())
 	for _, kv := range os.Environ() {
-		if key, _, _ := strings.Cut(kv, "="); strings.HasPrefix(key, EnvBarPrefix+"_") {
+		if key, _, _ := strings.Cut(kv, "="); strings.HasPrefix(key, EnvBarPrefix+"_") { // gitleaks:allow: the name of a constant
 			t.Setenv(key, "")
 		}
 	}

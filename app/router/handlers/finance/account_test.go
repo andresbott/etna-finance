@@ -27,7 +27,7 @@ func TestCreateAccountProvider(t *testing.T) {
 		name       string
 		userId     string
 		payload    io.Reader
-		expecErr   string
+		expectErr  string
 		expectCode int
 	}{
 		{
@@ -46,21 +46,21 @@ func TestCreateAccountProvider(t *testing.T) {
 			name:       "empty payload",
 			userId:     "user123",
 			payload:    nil,
-			expecErr:   "request had empty body",
+			expectErr:  "request had empty body",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "malformed payload",
 			userId:     "user123",
 			payload:    bytes.NewBuffer([]byte(`{"name":"Savings"`)),
-			expecErr:   "unable to decode json: unexpected EOF",
+			expectErr:  "unable to decode json: unexpected EOF",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "error on missing information",
 			userId:     "user123",
 			payload:    bytes.NewBuffer([]byte(`{"currency":"USD", "type":"cash"}`)),
-			expecErr:   "name cannot be empty",
+			expectErr:  "name cannot be empty",
 			expectCode: http.StatusBadRequest,
 		},
 	}
@@ -75,7 +75,7 @@ func TestCreateAccountProvider(t *testing.T) {
 			handler := h.CreateAccountProvider()
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -84,8 +84,8 @@ func TestCreateAccountProvider(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {
@@ -411,7 +411,7 @@ func TestUpdateAccount(t *testing.T) {
 		name       string
 		user       string
 		payload    io.Reader
-		expecErr   string
+		expectErr  string
 		expectCode int
 	}{
 		{
@@ -441,14 +441,14 @@ func TestUpdateAccount(t *testing.T) {
 		{
 			name:       "empty payload",
 			user:       tenant1,
-			expecErr:   "request had empty body",
+			expectErr:  "request had empty body",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "malformed payload",
 			user:       tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"name":"Savings","cur`)),
-			expecErr:   "unable to decode json: unexpected EOF",
+			expectErr:  "unable to decode json: unexpected EOF",
 			expectCode: http.StatusBadRequest,
 		},
 	}
@@ -470,7 +470,7 @@ func TestUpdateAccount(t *testing.T) {
 			handler := h.UpdateAccount(accountId)
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -479,8 +479,8 @@ func TestUpdateAccount(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {

@@ -1,0 +1,35 @@
+# gitleaks (https://github.com/gitleaks/gitleaks) config of `make secrets`, which scans the files on disk.
+#
+# It extends .gitleaks.toml with the gitignored paths that hold local settings, local data, dependencies or generated
+# files: git never gets them, but this scan would read them. Every other file is scanned, tracked or not, so a new file is
+# caught before it is committed. `make secrets-range` does not use this list, so it still scans such a file when
+# `git add -f` forces it into a commit. When you add such a path to .gitignore, add it here too.
+[extend]
+path = ".gitleaks.toml"
+
+[[allowlists]]
+description = "gitignored local settings, local data, dependencies and generated files"
+paths = [
+  # local settings of the root, which may hold real secrets; webui/.env, .env.example and zarf/localdata/config.yaml are
+  # tracked, so they are scanned
+  '''^\.env$''',
+  '''^config\.yaml$''',
+  # local data and notes
+  '''^\.tokensave/''',
+  '''^\.superpowers/''',
+  '''^docs/superpowers/''',
+  '''^data/''',
+  '''(?:^|/)carbon\.db$''',
+  '''(?:^|/)testdbs_sqlite/''',
+  '''^zarf/appData/session/''',
+  '''^zarf/localdata/data/''',
+  # dependencies, tools and build output
+  '''^bin/''',
+  '''^dist/''',
+  '''^webui/node_modules/''',
+  '''^webui/dist/''',
+  '''^app/spa/files/ui/''',
+  # coverage reports
+  '''^coverage\.out(?:\.partial)?$''',
+  '''^webui/coverage/''',
+]

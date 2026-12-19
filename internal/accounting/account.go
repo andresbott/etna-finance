@@ -114,7 +114,7 @@ func (store *Store) UpdateAccountProvider(item AccountProviderUpdatePayload, Id 
 
 func (store *Store) ListAccountsProvider(ctx context.Context, fetchAccounts bool) ([]AccountProvider, error) {
 
-	// NOTE I don't forsee the need of pagination for private usage
+	// NOTE I don't foresee the need of pagination for private usage
 	db := store.db.WithContext(ctx)
 	db = db.Order("db_account_providers.id ASC")
 
@@ -466,7 +466,7 @@ func (store *Store) DeleteAccount(ctx context.Context, Id uint) error {
 func (store *Store) ListAccounts(ctx context.Context) ([]Account, error) {
 
 	db := store.db.WithContext(ctx)
-	// NOTE I don't forsee the need of pagination for private usage
+	// NOTE I don't foresee the need of pagination for private usage
 	db = db.Order("id ASC")
 
 	var results []dbAccount
