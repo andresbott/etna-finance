@@ -153,20 +153,9 @@ func (s *Store) WriteFile(date time.Time, content []byte, originalName, mimeType
 		return StoredFile{}, ErrMimeNotAllowed
 	}
 
-	// Generate storage path: YYYY/MM/DD_<8-char-hex>.<ext>
-	randBytes := make([]byte, 4)
-	if _, err := rand.Read(randBytes); err != nil {
-		return StoredFile{}, fmt.Errorf("generating random name: %w", err)
-	}
-	storagePath := fmt.Sprintf("%04d/%02d/%02d_%s%s",
-		date.Year(), date.Month(), date.Day(), hex.EncodeToString(randBytes), mimeToExt[mimeType])
-
-	absPath := filepath.Join(s.baseDir, storagePath)
-	if err := os.MkdirAll(filepath.Dir(absPath), 0o750); err != nil {
-		return StoredFile{}, fmt.Errorf("creating directory: %w", err)
-	}
-	if err := writeNewFile(absPath, content); err != nil {
-		return StoredFile{}, fmt.Errorf("writing file: %w", err)
+	storagePath, err := s.createFile(date, mimeToExt[mimeType], content)
+	if err != nil {
+		return StoredFile{}, err
 	}
 
 	return StoredFile{
@@ -175,6 +164,37 @@ func (s *Store) WriteFile(date time.Time, content []byte, originalName, mimeType
 		MimeType:     mimeType,
 		FileSize:     int64(len(content)),
 	}, nil
+}
+
+// maxNameAttempts limits how many random names createFile tries.
+const maxNameAttempts = 5
+
+// createFile writes the content to a new file with a random name and returns its storage path:
+// YYYY/MM/DD_<8-char-hex>.<ext>. It tries another name when a file of that name already exists. Such a
+// clash is rare, but not impossible: a restore stores all files under the same day.
+func (s *Store) createFile(date time.Time, ext string, content []byte) (string, error) {
+	var writeErr error
+	for range maxNameAttempts {
+		randBytes := make([]byte, 4)
+		if _, err := rand.Read(randBytes); err != nil {
+			return "", fmt.Errorf("generating random name: %w", err)
+		}
+		storagePath := fmt.Sprintf("%04d/%02d/%02d_%s%s",
+			date.Year(), date.Month(), date.Day(), hex.EncodeToString(randBytes), ext)
+
+		absPath := filepath.Join(s.baseDir, storagePath)
+		if err := os.MkdirAll(filepath.Dir(absPath), 0o750); err != nil {
+			return "", fmt.Errorf("creating directory: %w", err)
+		}
+		writeErr = writeNewFile(absPath, content)
+		if writeErr == nil {
+			return storagePath, nil
+		}
+		if !errors.Is(writeErr, fs.ErrExist) {
+			break
+		}
+	}
+	return "", fmt.Errorf("writing file: %w", writeErr)
 }
 
 // writeNewFile writes and syncs a file that must not exist yet. It removes the file again on an error.
