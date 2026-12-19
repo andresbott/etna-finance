@@ -7,8 +7,11 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/text/currency"
 )
 
 // ParsedRow represents a single parsed CSV row ready for preview.
@@ -221,7 +224,8 @@ func detectAmountColumns(numericCols []columnProfile, sample [][]string, result 
 	}
 }
 
-// detectDescriptionColumn picks the text column with the longest average text length.
+// detectDescriptionColumn picks the text column with the longest average text length. Date columns are not text, also
+// those that are not the picked date column.
 func detectDescriptionColumn(profiles []columnProfile, numericCols []columnProfile, dateIdx int, result *DetectedColumns) {
 	usedCols := map[int]bool{}
 	if dateIdx >= 0 {
@@ -234,7 +238,7 @@ func detectDescriptionColumn(profiles []columnProfile, numericCols []columnProfi
 	bestDescIdx := -1
 	var bestDescLen float64
 	for i, p := range profiles {
-		if usedCols[i] || p.emptyRatio > 0.5 {
+		if usedCols[i] || p.emptyRatio > 0.5 || p.dateRatio > 0.5 {
 			continue
 		}
 		if p.avgTextLen > bestDescLen {
@@ -532,6 +536,9 @@ func readCSV(r io.Reader, profile ImportProfile) (header []string, dataRows [][]
 	}
 
 	skip = profile.SkipRows
+	if skip < 0 {
+		return nil, nil, 0, nil, fmt.Errorf("skip_rows (%d) is negative", skip)
+	}
 	if skip >= len(allRows) {
 		return nil, nil, 0, nil, fmt.Errorf("skip_rows (%d) >= total rows (%d)", skip, len(allRows))
 	}
@@ -930,75 +937,95 @@ func MatchCategory(description string, groups []CategoryRuleGroup) uint {
 	return 0
 }
 
-// parseAmount parses a string amount handling various formats:
-//   - Standard:        "1234.56"
-//   - Comma decimal:   "1234,56"
-//   - European mixed:  "1.234,56" (dot = thousands, comma = decimal)
-//   - US mixed:        "1,234.56" (comma = thousands, dot = decimal)
-//   - Negative:        "-45.60"
-//   - Empty → error
+// maxAmount is the limit for the size of an amount. Below it an amount has at most 15 significant digits with its cents,
+// which a float64 always keeps.
+const maxAmount = 1e13
+
+// amountPattern splits an amount into its leading sign, number, trailing sign or dash, and currency code. A currency
+// symbol is matched but not captured.
+var amountPattern = regexp.MustCompile(
+	`^([+-]?)[\s\p{Zs}]*([0-9.,]+(?:[eE][+-]?[0-9]+)?)(\+|--?)?[\s\p{Zs}]*(?:\p{Sc}|([A-Z]{3}))?$`)
+
+// numberFormats lists the ways to write a number that parseAmount reads, with the thousands separator of each. A number
+// matches at most one of them.
+var numberFormats = []struct {
+	pattern   *regexp.Regexp
+	thousands string
+}{
+	// 1234.56 and 1e3; a single dot is always the decimal point
+	{regexp.MustCompile(`^[0-9]*\.?[0-9]*(?:[eE][+-]?[0-9]+)?$`), ""},
+	// 1234,56; a comma with more than 2 digits after it is not read as the decimal separator
+	{regexp.MustCompile(`^[0-9]*,[0-9]{0,2}$`), ""},
+	// 1,234 and 1,234,567.89
+	{regexp.MustCompile(`^[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:\.[0-9]*)?$`), ","},
+	// 12,34,567.89 (Indian grouping)
+	{regexp.MustCompile(`^[1-9][0-9]?(?:,[0-9]{2})+,[0-9]{3}(?:\.[0-9]*)?$`), ","},
+	// 1.234,56 and 1.234.567,89; without the comma, 1.234.567 is an error
+	{regexp.MustCompile(`^[1-9][0-9]{0,2}(?:\.[0-9]{3})+,[0-9]*$`), "."},
+}
+
+// parseAmount reads an amount and rounds it to 2 decimals. The number is in one of numberFormats, and can have:
+//   - a sign before or after it: "-45.60", "45.60-"
+//   - a dash in place of the cents: "5.-", "100,-"
+//   - an ISO 4217 code or a currency symbol at the end: "100.00 CHF", "100.00 €"
+//
+// The whole text must match. Anything else is an error: a guess could import a wrong amount unnoticed.
 func parseAmount(s string) (float64, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return 0, fmt.Errorf("empty amount")
 	}
 
-	// Detect sign and strip it for processing
-	negative := false
-	if strings.HasPrefix(s, "-") {
-		negative = true
-		s = s[1:]
-	} else if strings.HasPrefix(s, "+") {
-		s = s[1:]
+	m := amountPattern.FindStringSubmatch(s)
+	if m == nil {
+		return 0, fmt.Errorf("unsupported number format")
+	}
+	sign, number, suffix, currencyCode := m[1], m[2], m[3], m[4]
+
+	if currencyCode != "" {
+		if _, err := currency.ParseISO(currencyCode); err != nil {
+			return 0, fmt.Errorf("unknown currency %q", currencyCode)
+		}
 	}
 
-	hasDot := strings.Contains(s, ".")
-	hasComma := strings.Contains(s, ",")
-
-	var cleaned string
-
-	switch {
-	case hasDot && hasComma:
-		// Both present: determine which is the decimal separator
-		lastDot := strings.LastIndex(s, ".")
-		lastComma := strings.LastIndex(s, ",")
-		if lastComma > lastDot {
-			// European: 1.234,56 — dot is thousands, comma is decimal
-			cleaned = strings.ReplaceAll(s, ".", "")
-			cleaned = strings.Replace(cleaned, ",", ".", 1)
-		} else {
-			// US: 1,234.56 — comma is thousands, dot is decimal
-			cleaned = strings.ReplaceAll(s, ",", "")
+	// A dash after the decimal separator means "no cents". Any other suffix is a trailing sign.
+	negative := sign == "-"
+	noCents := strings.HasPrefix(suffix, "-") && strings.ContainsAny(number[len(number)-1:], ".,")
+	if suffix != "" && !noCents {
+		if sign != "" || suffix == "--" {
+			return 0, fmt.Errorf("more than one sign")
 		}
-	case hasComma && !hasDot:
-		// Could be "1234,56" (comma as decimal) or "1,234" (comma as thousands)
-		// Heuristic: if exactly 2 digits after the last comma, treat as decimal
-		lastComma := strings.LastIndex(s, ",")
-		afterComma := s[lastComma+1:]
-		if len(afterComma) == 2 {
-			cleaned = strings.Replace(s, ",", ".", 1)
-		} else {
-			// Thousands separator only
-			cleaned = strings.ReplaceAll(s, ",", "")
-		}
-	default:
-		// Only dots or no separators
-		cleaned = s
+		negative = suffix == "-"
 	}
 
-	// Parse the cleaned string
-	var val float64
-	_, err := fmt.Sscanf(cleaned, "%f", &val)
+	plain, ok := plainNumber(number)
+	if !ok {
+		return 0, fmt.Errorf("unsupported number format")
+	}
+	val, err := strconv.ParseFloat(plain, 64)
 	if err != nil {
-		return 0, fmt.Errorf("cannot parse amount %q: %w", s, err)
+		return 0, fmt.Errorf("cannot parse number: %w", err)
+	}
+
+	// Round to 2 decimal places to avoid floating point artifacts
+	val = math.Round(val*100) / 100
+	if val >= maxAmount {
+		return 0, fmt.Errorf("amount is too large")
 	}
 
 	if negative {
 		val = -val
 	}
-
-	// Round to 2 decimal places to avoid floating point artifacts
-	val = math.Round(val*100) / 100
-
 	return val, nil
+}
+
+// plainNumber removes the thousands separators of number and makes the dot its decimal separator. It returns false if
+// number matches none of numberFormats.
+func plainNumber(number string) (string, bool) {
+	for _, f := range numberFormats {
+		if f.pattern.MatchString(number) {
+			return strings.ReplaceAll(strings.ReplaceAll(number, f.thousands, ""), ",", "."), true
+		}
+	}
+	return "", false
 }

@@ -1,6 +1,7 @@
 package csvimport
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"strings"
@@ -304,6 +305,64 @@ func TestParseAmount(t *testing.T) {
 		{name: "whitespace only", input: "   ", wantErr: true},
 		{name: "large european", input: "1.234.567,89", want: 1234567.89},
 		{name: "large us", input: "1,234,567.89", want: 1234567.89},
+
+		// Formats that existing files and profiles rely on.
+		{name: "one decimal", input: "1.5", want: 1.5},
+		{name: "three decimals are rounded", input: "45.125", want: 45.13},
+		{name: "one dot is always the decimal point", input: "1.234", want: 1.23},
+		{name: "one comma before three digits is the thousands separator", input: "1,234", want: 1234},
+		{name: "comma thousands only", input: "1,234,567", want: 1234567},
+		{name: "indian grouping", input: "12,34,567.89", want: 1234567.89},
+		{name: "exponent", input: "1e3", want: 1000},
+		{name: "no leading digit", input: ".50", want: 0.5},
+		{name: "trailing dot", input: "5.", want: 5},
+		{name: "dash for no cents", input: "5.-", want: 5},
+		{name: "dash for no cents, comma", input: "100,-", want: 100},
+		{name: "double dash for no cents", input: "100,--", want: 100},
+		{name: "dash for no cents, with thousands", input: "1.234,-", want: 1234},
+		{name: "dash for no cents, negative", input: "-5.-", want: -5},
+		{name: "currency code", input: "100.00 CHF", want: 100},
+		{name: "currency symbol", input: "100.00 €", want: 100},
+		{name: "currency symbol without a space", input: "100.00€", want: 100},
+		{name: "currency after a no-break space", input: "100.00\u00a0€", want: 100},
+		{name: "dash for no cents and currency", input: "5.- CHF", want: 5},
+		{name: "space after the sign", input: "- 45.60", want: -45.60},
+		{name: "plus sign", input: "+45.60", want: 45.60},
+		{name: "largest amount", input: "9999999999999.99", want: 9999999999999.99},
+
+		// Formats that were read as a wrong amount.
+		{name: "comma and one decimal", input: "1,5", want: 1.5},
+		{name: "comma decimals and currency", input: "100,00 EUR", want: 100},
+		{name: "trailing minus", input: "45.60-", want: -45.60},
+		{name: "trailing minus and currency", input: "1.234,56- EUR", want: -1234.56},
+
+		// Anything else is an error, never a guess.
+		{name: "letters after the number", input: "12abc", wantErr: true},
+		{name: "iso date", input: "2024-01-31", wantErr: true},
+		{name: "date with dots", input: "31.01.2024", wantErr: true},
+		{name: "day and month", input: "31 JAN", wantErr: true},
+		{name: "dot thousands only", input: "1.234.567", wantErr: true},
+		{name: "apostrophe thousands", input: "1'234.56", wantErr: true},
+		{name: "space thousands", input: "1 234,56", wantErr: true},
+		{name: "infinity", input: "Inf", wantErr: true},
+		{name: "negative infinity", input: "-Inf", wantErr: true},
+		{name: "not a number", input: "NaN", wantErr: true},
+		{name: "overflow of float64", input: "1e400", wantErr: true},
+		{name: "overflow when rounding", input: "1e308", wantErr: true},
+		{name: "too large to keep the cents", input: "10000000000000", wantErr: true},
+		{name: "too large only after rounding", input: "9999999999999.999", wantErr: true},
+		{name: "comma and leading zero", input: "0,125", wantErr: true},
+		{name: "comma and long first group", input: "1234,567", wantErr: true},
+		{name: "comma and four decimals", input: "1,2345", wantErr: true},
+		{name: "broken thousands groups", input: "1,23.45", wantErr: true},
+		{name: "two signs", input: "-45.60-", wantErr: true},
+		{name: "two leading signs", input: "--45.60", wantErr: true},
+		{name: "double trailing minus", input: "45.60--", wantErr: true},
+		{name: "debit marker", input: "45.60 DR", wantErr: true},
+		{name: "unknown currency code", input: "45.60 DEB", wantErr: true},
+		{name: "hexadecimal", input: "0x10", wantErr: true},
+		{name: "separators only", input: ".,", wantErr: true},
+		{name: "sign only", input: "-", wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -322,6 +381,53 @@ func TestParseAmount(t *testing.T) {
 				t.Errorf("expected %f, got %f", tt.want, got)
 			}
 		})
+	}
+}
+
+// An amount that cannot be read marks its own row, and the result still encodes to JSON.
+func TestParse_UnreadableAmountIsARowError(t *testing.T) {
+	for _, amount := range []string{"12abc", "1.234.567", "1'234.56", "1 234.56", "Inf", "NaN", "1e308"} {
+		t.Run(amount, func(t *testing.T) {
+			csv := "Date,Description,Amount\n01/03/2026,Bad," + amount + "\n01/03/2026,Good,5.00\n"
+			rows, err := Parse(strings.NewReader(csv), defaultProfile(), nil, nil)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(rows) != 2 {
+				t.Fatalf("expected 2 rows, got %d", len(rows))
+			}
+			if rows[0].Error == "" || rows[0].Amount != 0 {
+				t.Errorf("expected a row error and no amount, got error %q and amount %f", rows[0].Error, rows[0].Amount)
+			}
+			if rows[1].Error != "" || rows[1].Amount != 5 {
+				t.Errorf("good row: got error %q and amount %f", rows[1].Error, rows[1].Amount)
+			}
+
+			preview, err := ParsePreviewWithAutoDetect([]byte(csv), defaultProfile())
+			if err != nil {
+				t.Fatalf("unexpected preview error: %v", err)
+			}
+			if _, err := json.Marshal(preview); err != nil {
+				t.Errorf("the preview does not encode to JSON: %v", err)
+			}
+			if preview.Rows[0].Error == "" {
+				t.Error("expected a row error in the preview")
+			}
+		})
+	}
+}
+
+// A restored backup can hold a profile with a negative skip count.
+func TestParse_NegativeSkipRows(t *testing.T) {
+	csv := "Date,Description,Amount\n01/03/2026,Test,50.00\n"
+	profile := defaultProfile()
+	profile.SkipRows = -1
+
+	if _, err := Parse(strings.NewReader(csv), profile, nil, nil); err == nil {
+		t.Error("Parse: expected an error")
+	}
+	if _, err := ParsePreviewWithAutoDetect([]byte(csv), profile); err == nil {
+		t.Error("ParsePreviewWithAutoDetect: expected an error")
 	}
 }
 
@@ -1131,6 +1237,33 @@ func TestDetectColumns_BankExportContent(t *testing.T) {
 	}
 }
 
+// A second date column is no amount, and no description even when its text is the longest.
+func TestDetectColumns_SecondDateColumn(t *testing.T) {
+	tests := []struct {
+		name  string
+		dates [2]string
+	}{
+		{name: "iso", dates: [2]string{"2024-01-31", "2024-02-01"}},
+		{name: "dots", dates: [2]string{"31.01.2024", "01.02.2024"}},
+		{name: "slashes", dates: [2]string{"31/01/2024", "01/02/2024"}},
+		{name: "date and time", dates: [2]string{"2024-01-31 13:58:16", "2024-02-01 08:00:00"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			headers := []string{"Booked", "Value date", "Text", "Total"}
+			dataRows := [][]string{
+				{tt.dates[0], tt.dates[0], "Salary", "1500.00"},
+				{tt.dates[1], tt.dates[1], "Coffee", "-3.50"},
+			}
+			cols := DetectColumns(headers, dataRows)
+			want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text", AmountMode: "single", AmountColumn: "Total"}
+			if cols == nil || *cols != want {
+				t.Errorf("got %+v, want %+v", cols, want)
+			}
+		})
+	}
+}
+
 func TestParsePreviewWithAutoDetect_DetectsColumns(t *testing.T) {
 	data := []byte("Date,Description,Amount\n01/03/2026,Salary from employer,1500.00\n02/03/2026,Grocery store,-45.30\n")
 	profile := ImportProfile{} // empty — triggers full auto-detect
@@ -1271,6 +1404,12 @@ Deposit,Current,2018-12-15 13:58:49,2018-12-15 13:59:33,Top-up by *9509,10.00,0.
 	}
 	if result.DetectedColumns.DateColumn != "Started Date" && result.DetectedColumns.DateColumn != "Completed Date" {
 		t.Errorf("expected a date column detected, got %q", result.DetectedColumns.DateColumn)
+	}
+	if result.DetectedColumns.DescriptionColumn != "Description" {
+		t.Errorf("expected DescriptionColumn=Description, got %q", result.DetectedColumns.DescriptionColumn)
+	}
+	if result.DetectedColumns.AmountColumn != "Amount" {
+		t.Errorf("expected AmountColumn=Amount, got %q", result.DetectedColumns.AmountColumn)
 	}
 	if result.DetectedDateFormat != "2006-01-02 15:04:05" {
 		t.Errorf("expected DetectedDateFormat='2006-01-02 15:04:05', got %q", result.DetectedDateFormat)
