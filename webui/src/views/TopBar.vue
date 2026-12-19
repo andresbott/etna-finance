@@ -68,6 +68,9 @@ const onLogoClick = () => {
     z-index: 900;
     background-color: var(--c-primary-600);
     padding: 5px 0;
+    /* Paints the bar on to the right on a page wider than the window, so the sidebar
+       backdrop does not show beside it after a sideways scroll. Adds no scroll width. */
+    border-image: conic-gradient(var(--c-primary-600) 0 0) fill 0 / / 0 300vw 0 0;
 }
 
 /* The block above the sidebar, always as wide as the sidebar (variables in App.vue).
