@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 )
 
 // maxJSONEntrySize limits the unpacked size of one JSON entry, so a damaged backup cannot fill the memory.
@@ -35,8 +36,8 @@ type backupData struct {
 }
 
 // loadBackup decodes all JSON entries of a backup and checks them, without any change to the data of the
-// app. Old backups have no attachments, case studies or schedules, so only these entries may be absent.
-// It does not read the attachment files.
+// app. Old backups have no attachments, case studies or schedules, so only these entries may be absent, and
+// only if the zip has no unknown entry. It does not read the attachment files.
 func loadBackup(files []*zip.File) (backupData, error) {
 	var meta metaInfoV1
 	if err := decodeEntry(files, metaInfoFile, &meta); err != nil {
@@ -47,41 +48,48 @@ func loadBackup(files []*zip.File) (backupData, error) {
 	}
 
 	var data backupData
+	known := []string{metaInfoFile}
+	var absent []string
 	for _, entry := range []struct {
-		name   string
-		target any
+		name     string
+		target   any
+		optional bool
 	}{
-		{accountProviderFile, &data.providers},
-		{accountsFile, &data.accounts},
-		{incomeCategoriesFile, &data.incomeCategories},
-		{expenseCategoriesFile, &data.expenseCategories},
-		{transactionsFile, &data.transactions},
-		{instrumentsFile, &data.instruments},
-		{priceHistoryFile, &data.priceHistory},
-		{fxRatesFile, &data.fxRates},
-		{importProfilesFile, &data.importProfiles},
-		{categoryRulesFile, &data.categoryRules},
+		{accountProviderFile, &data.providers, false},
+		{accountsFile, &data.accounts, false},
+		{incomeCategoriesFile, &data.incomeCategories, false},
+		{expenseCategoriesFile, &data.expenseCategories, false},
+		{transactionsFile, &data.transactions, false},
+		{instrumentsFile, &data.instruments, false},
+		{priceHistoryFile, &data.priceHistory, false},
+		{fxRatesFile, &data.fxRates, false},
+		{importProfilesFile, &data.importProfiles, false},
+		{categoryRulesFile, &data.categoryRules, false},
+		{caseStudiesFile, &data.caseStudies, true},
+		{schedulesFile, &data.schedules, true},
+		{attachmentsFile, &data.attachments, true},
 	} {
-		if err := decodeEntry(files, entry.name, entry.target); err != nil {
+		known = append(known, entry.name)
+		err := decodeEntry(files, entry.name, entry.target)
+		if entry.optional && errors.Is(err, errNotInZip) {
+			absent = append(absent, entry.name)
+			continue
+		}
+		if err != nil {
 			return backupData{}, err
 		}
 	}
 
-	if _, err := decodeOptionalEntry(files, caseStudiesFile, &data.caseStudies); err != nil {
-		return backupData{}, err
-	}
-	if _, err := decodeOptionalEntry(files, schedulesFile, &data.schedules); err != nil {
-		return backupData{}, err
-	}
-	hasAttachments, err := decodeOptionalEntry(files, attachmentsFile, &data.attachments)
-	if err != nil {
-		return backupData{}, err
-	}
-
-	if !hasAttachments {
+	if slices.Contains(absent, attachmentsFile) {
 		if err := checkNoAttachmentRefs(data); err != nil {
 			return backupData{}, err
 		}
+	}
+	for _, att := range data.attachments {
+		known = append(known, att.ZipPath)
+	}
+	if err := checkAbsentEntries(files, known, absent); err != nil {
+		return backupData{}, err
 	}
 	if err := checkTxTypes(data.transactions); err != nil {
 		return backupData{}, err
@@ -92,6 +100,22 @@ func loadBackup(files []*zip.File) (backupData, error) {
 		}
 	}
 	return data, nil
+}
+
+// checkAbsentEntries refuses a zip that lacks an entry and has an unknown one: that can be the lost entry
+// with a damaged name. An unknown entry alone is no error, because a newer etna can add some. The export
+// always writes all entries, so a newer backup lacks none.
+func checkAbsentEntries(files []*zip.File, known, absent []string) error {
+	if len(absent) == 0 {
+		return nil
+	}
+	for _, f := range files {
+		isFolder := strings.HasSuffix(f.Name, "/")
+		if !isFolder && !slices.Contains(known, f.Name) {
+			return fmt.Errorf("%s: %w, but the zip has the unknown entry %q", strings.Join(absent, ", "), errNotInZip, f.Name)
+		}
+	}
+	return nil
 }
 
 // checkNoAttachmentRefs refuses a backup that lost its attachment list. Do not call it for a backup with
@@ -137,15 +161,6 @@ func checkCategoryIDs(categories []categoryV1) error {
 		seen[category.ID] = true
 	}
 	return nil
-}
-
-// decodeOptionalEntry is decodeEntry for an entry that may be absent. It reports whether the entry exists.
-func decodeOptionalEntry(files []*zip.File, name string, target any) (bool, error) {
-	err := decodeEntry(files, name, target)
-	if errors.Is(err, errNotInZip) {
-		return false, nil
-	}
-	return err == nil, err
 }
 
 func decodeEntry(files []*zip.File, name string, target any) error {

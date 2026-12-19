@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -183,6 +184,16 @@ func damagedBackups(t *testing.T) []damagedBackup {
 			})
 		}
 	}
+	for _, name := range []string{caseStudiesFile, schedulesFile} {
+		all = append(all, damagedBackup{
+			name: name + " with a damaged name",
+			content: editZip(t, oldBackup, name, func(e *zipEntry) bool {
+				e.name = "x" + e.name[1:]
+				return true
+			}),
+			wantText: name + `: not found in zip, but the zip has the unknown entry "x` + name[1:] + `"`,
+		})
+	}
 
 	return append(all,
 		damagedBackup{
@@ -288,7 +299,8 @@ func TestLoadBackupDamaged(t *testing.T) {
 	}
 }
 
-// An old backup has no case studies, schedules or attachments.
+// An old backup has no case studies, schedules or attachments. An unknown entry can be the damaged name of
+// such an entry, so it is only allowed when no entry is absent, as in a backup of a newer etna.
 func TestLoadBackupOptionalEntries(t *testing.T) {
 	withoutRefs := func() []zipEntry {
 		txs := editJSON(t, oldBackup, transactionsFile, func(txs []TransactionV1) []TransactionV1 {
@@ -306,11 +318,25 @@ func TestLoadBackupOptionalEntries(t *testing.T) {
 	tcs := []struct {
 		name     string
 		remove   []string
+		add      string // the name of an additional entry
 		wantText string // empty for no error
 	}{
 		{name: "no schedules", remove: []string{schedulesFile}},
 		{name: "no case studies", remove: []string{caseStudiesFile}},
-		{name: "no optional entry", remove: []string{schedulesFile, caseStudiesFile, attachmentsFile}},
+		{name: "no optional entry", remove: []string{schedulesFile, caseStudiesFile, attachmentsFile, "attachments/1.jpg", "attachments/3.pdf"}},
+		{name: "unknown entry, but no entry is absent", add: "eps.json"},
+		{name: "no schedules, but a folder", remove: []string{schedulesFile}, add: attachmentsDir},
+		{
+			name:     "no schedules, but an unknown entry",
+			remove:   []string{schedulesFile},
+			add:      "eps.json",
+			wantText: `task_schedules.json: not found in zip, but the zip has the unknown entry "eps.json"`,
+		},
+		{
+			name:     "no attachment list, but the files of attachments",
+			remove:   []string{attachmentsFile, caseStudiesFile},
+			wantText: `case_studies.json, attachments.json: not found in zip, but the zip has the unknown entry "attachments/1.jpg"`,
+		},
 		{
 			name:     "no attachment list, but a case study with an attachment",
 			remove:   []string{attachmentsFile},
@@ -324,6 +350,9 @@ func TestLoadBackupOptionalEntries(t *testing.T) {
 				if !slices.Contains(tc.remove, e.name) {
 					entries = append(entries, e)
 				}
+			}
+			if tc.add != "" {
+				entries = append(entries, zipEntry{name: tc.add})
 			}
 			data, err := loadBytes(t, zipBytes(t, entries))
 			if tc.wantText != "" {
@@ -339,6 +368,43 @@ func TestLoadBackupOptionalEntries(t *testing.T) {
 				t.Errorf("got %d transactions, want 12", len(data.transactions))
 			}
 		})
+	}
+}
+
+// A backup with one wrong bit in the name of an entry is either refused, or it loads without a loss.
+func TestLoadBackupDamagedNames(t *testing.T) {
+	raw, err := os.ReadFile(oldBackup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := loadBytes(t, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, e := range readZipEntries(t, oldBackup) {
+		// The zip reader takes the names from the directory at the end, not from the headers before the content
+		start, refused := bytes.LastIndex(raw, []byte(e.name)), 0
+		for bit := range len(e.name) * 8 {
+			damaged := bytes.Clone(raw)
+			damaged[start+bit/8] ^= 1 << (bit % 8)
+			r, err := zip.NewReader(bytes.NewReader(damaged), int64(len(damaged)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := loadBackup(r.File)
+			if err != nil {
+				refused++
+				continue
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: bit %d of byte %d is wrong, and the backup loads with other data", e.name, bit%8, bit/8)
+			}
+		}
+		// loadBackup does not read the attachment files, so only the restore notices their wrong names
+		if isFile := strings.HasPrefix(e.name, attachmentsDir); !isFile && refused != len(e.name)*8 {
+			t.Errorf("%s: %d damaged names are refused, want %d", e.name, refused, len(e.name)*8)
+		}
 	}
 }
 
