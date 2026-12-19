@@ -1,10 +1,12 @@
 package backup
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -201,6 +203,29 @@ func generateRandomFilename() (string, error) {
 	return fmt.Sprintf("restore-%s-%s.zip", timestamp, randomStr), nil
 }
 
+// restore restores the backup file and writes the response. It goes on when the client disconnects, because
+// the timeout of a proxy would stop every long restore. The result is also logged, as nobody may be left to
+// read the response.
+func (h *Handler) restore(w http.ResponseWriter, r *http.Request, file string) {
+	logger := h.Logger
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	logger = logger.With(slog.String("component", "backup"), slog.String("file", file))
+
+	if err := backup.Import(context.WithoutCancel(r.Context()), h.stores(), file, h.Logger); err != nil {
+		logger.Error("restore failed, the data is unchanged", slog.String("error", err.Error()))
+		status := http.StatusInternalServerError
+		if errors.Is(err, backup.ErrInvalidBackup) {
+			status = http.StatusBadRequest
+		}
+		http.Error(w, fmt.Sprintf("failed to restore backup: %v", err), status)
+		return
+	}
+	logger.Info("restore completed")
+	w.WriteHeader(http.StatusOK)
+}
+
 // RestoreUpload handles uploading a backup file and restoring from it
 func (h *Handler) RestoreUpload() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -268,12 +293,7 @@ func (h *Handler) RestoreUpload() http.Handler {
 		}
 
 		// Attempt to restore from the uploaded file
-		if err := backup.Import(r.Context(), h.stores(), dstPath, h.Logger); err != nil {
-			http.Error(w, fmt.Sprintf("failed to restore backup: %v", err), http.StatusInternalServerError)
-			return
-		}
-
-		w.WriteHeader(http.StatusOK)
+		h.restore(w, r, dstPath)
 	})
 }
 
@@ -306,11 +326,6 @@ func (h *Handler) RestoreFromExisting(id string) http.Handler {
 		}
 
 		// Attempt to restore from the file
-		if err := backup.Import(r.Context(), h.stores(), targetFile, h.Logger); err != nil {
-			http.Error(w, fmt.Sprintf("failed to restore backup: %v", err), http.StatusInternalServerError)
-			return
-		}
-
-		w.WriteHeader(http.StatusOK)
+		h.restore(w, r, targetFile)
 	})
 }

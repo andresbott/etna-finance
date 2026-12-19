@@ -219,6 +219,57 @@ func TestImportDamagedBackup(t *testing.T) {
 			wantText: "failed to parse currency",
 		},
 		damagedBackup{
+			name: "account with an unknown currency",
+			content: editJSON(t, oldBackup, accountsFile, func(list []accountV1) []accountV1 {
+				list[0].Currency = "??"
+				return list
+			}),
+			wantText: "failed to parse currency",
+		},
+		damagedBackup{
+			name: "two instruments with the same symbol",
+			content: editJSON(t, oldBackup, instrumentsFile, func(list []instrumentV1) []instrumentV1 {
+				return append(list, list[0])
+			}),
+			wantText: "failed to create instrument: ",
+		},
+		damagedBackup{
+			name: "vest of more shares than granted",
+			content: editJSON(t, oldBackup, transactionsFile, func(list []TransactionV1) []TransactionV1 {
+				for i := range list {
+					if list[i].Type == txTypeStockVest {
+						list[i].Quantity = 1e6
+					}
+				}
+				return list
+			}),
+			wantText: "not enough lots",
+		},
+		damagedBackup{
+			name: "category rule without a name",
+			content: editJSON(t, oldBackup, categoryRulesFile, func(list []categoryRuleGroupV1) []categoryRuleGroupV1 {
+				list[0].Name = ""
+				return list
+			}),
+			wantText: "failed to create category rule group: ",
+		},
+		damagedBackup{
+			name: "case study without a name",
+			content: editJSON(t, oldBackup, caseStudiesFile, func(list []caseStudyV1) []caseStudyV1 {
+				list[0].Name = ""
+				return list
+			}),
+			wantText: "failed to create case study: ",
+		},
+		damagedBackup{
+			name: "instrument without a symbol",
+			content: editJSON(t, oldBackup, instrumentsFile, func(list []instrumentV1) []instrumentV1 {
+				list[0].Symbol = ""
+				return list
+			}),
+			wantText: "failed to create instrument: ",
+		},
+		damagedBackup{
 			name: "unknown account type",
 			content: editJSON(t, oldBackup, accountsFile, func(list []accountV1) []accountV1 {
 				list[0].Type = "Gold"
@@ -246,6 +297,9 @@ func TestImportDamagedBackup(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tc.wantText) {
 				t.Errorf("got error %q, want it to contain %q", err, tc.wantText)
+			}
+			if !errors.Is(err, ErrInvalidBackup) {
+				t.Errorf("got error %q, want it to be ErrInvalidBackup", err)
 			}
 			s.checkUnchanged(t, before)
 		})
@@ -304,6 +358,9 @@ func TestImportDatabaseError(t *testing.T) {
 				s.mustExec(t, "DROP TRIGGER test_fail")
 				if err == nil || !strings.Contains(err.Error(), "forced failure") {
 					t.Errorf("got error %v, want the forced failure", err)
+				}
+				if errors.Is(err, ErrInvalidBackup) {
+					t.Errorf("the error %q blames the backup", err)
 				}
 				s.checkUnchanged(t, before)
 			})

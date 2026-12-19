@@ -34,13 +34,15 @@ func TestHandler_List(t *testing.T) {
 	// Prepare temporary directories and files
 	tempDir := t.TempDir()
 	zipFile1 := filepath.Join(tempDir, "file1.zip")
-	zipFile2 := filepath.Join(tempDir, "file2.ZIP") // test case-insensitive
-	txtFile := filepath.Join(tempDir, "file3.txt")  // should be ignored
+	zipFile2 := filepath.Join(tempDir, "file2.ZIP")    // test case-insensitive
+	txtFile := filepath.Join(tempDir, "file3.txt")     // should be ignored
+	tmpFile := filepath.Join(tempDir, "file4.zip.tmp") // a backup that is not complete
 
 	// Create fake files
 	_ = os.WriteFile(zipFile1, []byte("dummy1"), 0600)
 	_ = os.WriteFile(zipFile2, []byte("dummy2"), 0600)
 	_ = os.WriteFile(txtFile, []byte("dummy3"), 0600)
+	_ = os.WriteFile(tmpFile, []byte("dummy4"), 0600)
 
 	// Make file1 newer than file2 so the date sort yields [file1, file2].
 	now := time.Now()
@@ -371,8 +373,8 @@ func TestHandler_RestoreUpload(t *testing.T) {
 			setupFile: func(t *testing.T) (string, []byte) {
 				return "invalid.zip", []byte("not a valid zip")
 			},
-			expectCode: http.StatusInternalServerError,
-			expectErr:  "failed to restore backup",
+			expectCode: http.StatusBadRequest,
+			expectErr:  "failed to restore backup: invalid backup file: failed to open zip",
 		},
 	}
 
@@ -516,8 +518,8 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 				}
 				return filename, hashFilename(filename)
 			},
-			expectCode: http.StatusInternalServerError,
-			expectErr:  "failed to restore backup",
+			expectCode: http.StatusBadRequest,
+			expectErr:  "failed to restore backup: invalid backup file: failed to open zip",
 		},
 	}
 
@@ -558,6 +560,126 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 			}
 		})
 	}
+}
+
+// restoreHandlers calls both restore handlers with a backup of a database that has only the account provider
+// "backup". The database of the handler has only the provider "current".
+func restoreHandlers(t *testing.T, test func(t *testing.T, h *Handler, serve func(ctx context.Context) *httptest.ResponseRecorder)) {
+	newHandler := func(t *testing.T, provider string) *Handler {
+		t.Helper()
+		// A file as in a running etna: a cancelled context can drop the connection of an in-memory database
+		db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "etna.db")), &gorm.Config{Logger: logger.Discard})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sqlDB, err := db.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = sqlDB.Close() })
+		h := &Handler{Destination: t.TempDir(), DB: db}
+		if h.MdStore, err = marketdata.NewStore(db); err != nil {
+			t.Fatal(err)
+		}
+		if h.Store, err = accounting.NewStore(db, h.MdStore); err != nil {
+			t.Fatal(err)
+		}
+		if h.CsvStore, err = csvimport.NewStore(db); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.Store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: provider}); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	backupFile := filepath.Join(t.TempDir(), "source.zip")
+	if err := backup.ExportToFile(t.Context(), newHandler(t, "backup").stores(), backupFile); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(filepath.Clean(backupFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("upload", func(t *testing.T) {
+		h := newHandler(t, "current")
+		test(t, h, func(ctx context.Context) *httptest.ResponseRecorder {
+			var body bytes.Buffer
+			contentType := createMultipartForm(t, &body, "backup.zip", content).FormDataContentType()
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/restore", &body)
+			req.Header.Set("Content-Type", contentType)
+			recorder := httptest.NewRecorder()
+			h.RestoreUpload().ServeHTTP(recorder, req)
+			return recorder
+		})
+	})
+	t.Run("existing", func(t *testing.T) {
+		h := newHandler(t, "current")
+		h.Destination = filepath.Dir(backupFile)
+		test(t, h, func(ctx context.Context) *httptest.ResponseRecorder {
+			recorder := httptest.NewRecorder()
+			h.RestoreFromExisting(hashFilename(filepath.Base(backupFile))).ServeHTTP(recorder, httptest.NewRequestWithContext(ctx, http.MethodPost, "/restore", nil))
+			return recorder
+		})
+	})
+}
+
+func checkProvider(t *testing.T, h *Handler, want string) {
+	t.Helper()
+	providers, err := h.Store.ListAccountsProvider(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(providers) != 1 || providers[0].Name != want {
+		t.Errorf("got account providers %+v, want only %q", providers, want)
+	}
+}
+
+// A client that disconnects in the middle of the restore does not stop it.
+func TestHandler_RestoreGoesOnWithoutClient(t *testing.T) {
+	restoreHandlers(t, func(t *testing.T, h *Handler, serve func(ctx context.Context) *httptest.ResponseRecorder) {
+		var logs bytes.Buffer
+		h.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+		ctx, disconnect := context.WithCancel(t.Context())
+		defer disconnect()
+		// The first insert comes after the wipe
+		if err := h.DB.Callback().Create().Before("gorm:create").Register("test:disconnect", func(*gorm.DB) { disconnect() }); err != nil {
+			t.Fatal(err)
+		}
+
+		if recorder := serve(ctx); recorder.Code != http.StatusOK {
+			t.Errorf("got status %d, want %d: %s", recorder.Code, http.StatusOK, recorder.Body)
+		}
+		if ctx.Err() == nil {
+			t.Fatal("the client did not disconnect during the restore")
+		}
+		checkProvider(t, h, "backup")
+		if got := logs.String(); !strings.Contains(got, "level=INFO") || !strings.Contains(got, "restore completed") {
+			t.Errorf("got log %q, want the result of the restore", got)
+		}
+	})
+}
+
+// A database error is not the fault of the client, and the old data stays.
+func TestHandler_RestoreDatabaseError(t *testing.T) {
+	restoreHandlers(t, func(t *testing.T, h *Handler, serve func(ctx context.Context) *httptest.ResponseRecorder) {
+		var logs bytes.Buffer
+		h.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+		if err := h.DB.Exec("CREATE TRIGGER test_fail BEFORE INSERT ON db_account_providers BEGIN SELECT RAISE(ABORT, 'forced failure'); END").Error; err != nil {
+			t.Fatal(err)
+		}
+		recorder := serve(t.Context())
+		if recorder.Code != http.StatusInternalServerError {
+			t.Errorf("got status %d, want %d", recorder.Code, http.StatusInternalServerError)
+		}
+		if got := recorder.Body.String(); !strings.Contains(got, "failed to create account provider") || strings.Contains(got, backup.ErrInvalidBackup.Error()) {
+			t.Errorf("got message %q, want the database error", got)
+		}
+		checkProvider(t, h, "current")
+		if got := logs.String(); !strings.Contains(got, "level=ERROR") || !strings.Contains(got, "forced failure") {
+			t.Errorf("got log %q, want the error of the restore", got)
+		}
+	})
 }
 
 // A restore that cannot remove an old attachment file succeeds and says so in the log of the app.

@@ -125,6 +125,10 @@ Categories use `go-bumbu/closure-tree` (a tenant-scoped tree). Market data (pric
 stored as time series via `go-bumbu/timeseries`, keyed by name prefixes (`price:`, `eps:`); see
 `internal/marketdata`.
 
+A store whose data belongs in a backup needs a `WithTx` method and a field in `backup.Stores`
+(`internal/backup/stores.go`): the export reads all stores in one transaction, and the restore replaces
+them in one.
+
 ### Tasks and scheduling
 
 `app/tasks` defines `TaskDef`s (backup, financial import/backfill, FX import/backfill, EPS import,

@@ -27,6 +27,8 @@ import (
 // changes nothing: it checks the whole backup before the first change, runs all changes in one database
 // transaction, and removes the old attachment files only after the commit.
 //
+// The error is ErrInvalidBackup when the backup file is the cause, and not the server.
+//
 // An old attachment file that cannot be removed is only logged, because the data is restored by then.
 // The logger is optional.
 func Import(ctx context.Context, stores Stores, file string, logger *slog.Logger) error {
@@ -48,7 +50,7 @@ func Import(ctx context.Context, stores Stores, file string, logger *slog.Logger
 	}
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {
-		return fmt.Errorf("failed to open zip: %w", err)
+		return readError(fmt.Errorf("failed to open zip: %w", err))
 	}
 	defer func() {
 		_ = r.Close()
@@ -56,7 +58,7 @@ func Import(ctx context.Context, stores Stores, file string, logger *slog.Logger
 
 	data, err := loadBackup(r.File)
 	if err != nil {
-		return err
+		return readError(err)
 	}
 	return restore(ctx, stores, r.File, data, logger)
 }
@@ -133,7 +135,7 @@ func replaceData(ctx context.Context, tx *gorm.DB, stores Stores, data backupDat
 	if err != nil {
 		return nil, err
 	}
-	return oldFiles, importData(ctx, bound, data, staged)
+	return oldFiles, contentError(importData(ctx, bound, data, staged))
 }
 
 // wipeOtherStores deletes the rows of all stores but the csv import store. It returns the storage paths of
@@ -248,13 +250,13 @@ func importAccounts(ctx context.Context, store *accounting.Store, accounts []acc
 
 		cur, err := currency.ParseISO(account.Currency)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse currency %s: %w", account.Currency, err)
+			return nil, invalidBackup(fmt.Errorf("failed to parse currency %s: %w", account.Currency, err))
 		}
 		item.Currency = cur
 
 		t := parseAccountType(account.Type)
 		if t == accounting.UnknownAccountType {
-			return nil, fmt.Errorf("unable to parse account type, got unexpected %s", account.Type)
+			return nil, invalidBackup(fmt.Errorf("unable to parse account type, got unexpected %s", account.Type))
 		}
 		item.Type = t
 
@@ -506,7 +508,7 @@ func fifoLotSelections(ctx context.Context, store *accounting.Store, accountID, 
 		remaining -= take
 	}
 	if remaining > 0 {
-		return nil, fmt.Errorf("not enough lots: need %.2f more shares", remaining)
+		return nil, invalidBackup(fmt.Errorf("not enough lots: need %.2f more shares", remaining))
 	}
 	return sels, nil
 }
@@ -543,7 +545,7 @@ func importInstruments(ctx context.Context, mdStore *marketdata.Store, instrumen
 	for _, inst := range instruments {
 		cur, err := currency.ParseISO(inst.Currency)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse currency %s: %w", inst.Currency, err)
+			return nil, invalidBackup(fmt.Errorf("failed to parse currency %s: %w", inst.Currency, err))
 		}
 		item := marketdata.Instrument{
 			// InstrumentProviderID is copied verbatim: there is no instrument-provider
@@ -720,11 +722,11 @@ func stageAttachments(fileStore *filestore.Store, files []*zip.File, attachments
 	for _, att := range attachments {
 		content, err := readEntry(files, att.ZipPath, fileStore.MaxSize())
 		if err != nil {
-			return staged, fmt.Errorf("failed to read attachment %d from zip: %w", att.ID, err)
+			return staged, readError(fmt.Errorf("failed to read attachment %d from zip: %w", att.ID, err))
 		}
 		file, err := fileStore.WriteFile(now, content, att.OriginalName, att.MimeType)
 		if err != nil {
-			return staged, fmt.Errorf("failed to write attachment %d: %w", att.ID, err)
+			return staged, contentError(fmt.Errorf("failed to write attachment %d: %w", att.ID, err))
 		}
 		staged = append(staged, stagedAttachment{id: att.ID, file: file})
 	}
