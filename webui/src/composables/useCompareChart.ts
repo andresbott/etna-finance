@@ -1,5 +1,7 @@
 // webui/src/composables/useCompareChart.ts
 import { computed, type Ref } from 'vue'
+import type { LineSeriesOption } from 'echarts'
+import type { AxisTooltipParam } from '@/types/chart'
 import { format } from 'echarts/core'
 import { computeSMA, computeEMA, computeRSI } from '@/composables/useIndicators'
 import { useDateFormat } from '@/composables/useDateFormat'
@@ -76,7 +78,7 @@ export function buildCompareChartOption(
         const byDate = new Map<string, number | null>()
         for (let k = 0; k < s.dates.length; k++) byDate.set(s.dates[k], s.values[k])
         const color = COMPARE_PALETTE[idx % COMPARE_PALETTE.length]
-        const out: any = {
+        const out: LineSeriesOption = {
             name: s.symbol,
             type: 'line',
             data: axisDates.map((d) => (byDate.has(d) ? byDate.get(d)! : null)),
@@ -105,7 +107,7 @@ export function buildCompareChartOption(
         legend: { type: 'scroll', top: 0 },
         tooltip: {
             trigger: 'axis',
-            formatter: (params: any[]) => {
+            formatter: (params: AxisTooltipParam[]) => {
                 const header = params.length
                     ? `<strong>${formatDate(params[0].axisValue ?? params[0].name ?? '')}</strong>`
                     : ''
@@ -118,7 +120,7 @@ export function buildCompareChartOption(
                             maximumFractionDigits: 2
                         })
                         const suffix = view === 'price' ? ` ${cur}` : ''
-                        return `${p.marker}${format.encodeHTML(p.seriesName)}: <strong>${v}</strong>${suffix}`
+                        return `${p.marker}${format.encodeHTML(p.seriesName ?? '')}: <strong>${v}</strong>${suffix}`
                     })
                 return [header, ...lines].join('<br/>')
             }

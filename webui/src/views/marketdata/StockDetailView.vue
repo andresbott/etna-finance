@@ -17,6 +17,7 @@ import InputNumber from 'primevue/inputnumber'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StockChartTab from '@/views/marketdata/StockChartTab.vue'
 import { useDateFormat } from '@/composables/useDateFormat'
+import type { AxisTooltipParam } from '@/types/chart'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -362,10 +363,10 @@ const chartOption = computed(() => {
         },
         tooltip: {
             trigger: 'axis',
-            formatter: (params: any) => {
+            formatter: (params: AxisTooltipParam[]) => {
                 const p = params[0]
                 return `<strong>${formatDate(p.axisValue ?? p.name ?? '')}</strong><br/>
-                    Price: <strong>${p.value.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong> ${inst.currency || ''}`
+                    Price: <strong>${typeof p.value === 'number' ? p.value.toLocaleString('en-US', { minimumFractionDigits: 2 }) : '-'}</strong> ${inst.currency || ''}`
             }
         },
         xAxis: {

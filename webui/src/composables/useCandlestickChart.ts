@@ -1,10 +1,21 @@
 // webui/src/composables/useCandlestickChart.ts
 import { computed, type Ref } from 'vue'
+import type {
+    BarSeriesOption,
+    CandlestickSeriesOption,
+    GridComponentOption,
+    LineSeriesOption,
+    XAXisComponentOption,
+    YAXisComponentOption
+} from 'echarts'
+import type { AxisTooltipParam } from '@/types/chart'
 import type { OhlcvData } from '@/composables/useTsdbPrices'
 import type { IndicatorParams, BollingerResult, MACDResult } from '@/composables/useIndicators'
 import { getGreenColor, getRedColor } from '@/utils/chartColors'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { formatCompact } from '@/utils/currency'
+
+type CategoryXAxis = Extract<XAXisComponentOption, { type?: 'category' }>
 
 interface IndicatorData {
     sma1: (number | null)[]
@@ -61,10 +72,10 @@ export function useCandlestickChart(
         const volumeHeight = Math.round(unit * VOLUME_WEIGHT)
         const subPanelHeight = Math.round(unit * SUB_PANEL_WEIGHT)
 
-        const grids: any[] = []
-        const xAxes: any[] = []
-        const yAxes: any[] = []
-        const series: any[] = []
+        const grids: GridComponentOption[] = []
+        const xAxes: CategoryXAxis[] = []
+        const yAxes: YAXisComponentOption[] = []
+        const series: (BarSeriesOption | CandlestickSeriesOption | LineSeriesOption)[] = []
         let top = TOP_PAD
 
         // Grid 0: Main candlestick
@@ -350,13 +361,13 @@ export function useCandlestickChart(
         const dataZoom = [
             {
                 type: 'inside',
-                xAxisIndex: xAxes.map((_: any, i: number) => i),
+                xAxisIndex: xAxes.map((_, i) => i),
                 start: 0,
                 end: 100
             },
             {
                 type: 'slider',
-                xAxisIndex: xAxes.map((_: any, i: number) => i),
+                xAxisIndex: xAxes.map((_, i) => i),
                 bottom: BOTTOM_PAD,
                 height: DATAZOOM_HEIGHT,
                 start: 0,
@@ -375,14 +386,15 @@ export function useCandlestickChart(
             tooltip: {
                 trigger: 'axis',
                 axisPointer: { type: 'cross' },
-                formatter(params: any) {
+                formatter(params: AxisTooltipParam[]) {
                     if (!Array.isArray(params) || params.length === 0) return ''
                     const date = formatDate(params[0].axisValue ?? params[0].name ?? '')
                     let html = `<div style="font-weight:600;margin-bottom:4px">${date}</div>`
                     // Render OHLC first, then Volume, then the remaining series so the
                     // tooltip order stays readable regardless of ECharts' series order.
                     const candle = params.find(
-                        (p: any) => p.seriesType === 'candlestick' && Array.isArray(p.data)
+                        (p): p is AxisTooltipParam & { data: number[] } =>
+                            p.seriesType === 'candlestick' && Array.isArray(p.data)
                     )
                     if (candle) {
                         // ECharts prepends the data index to candlestick tooltip data,
@@ -392,7 +404,7 @@ export function useCandlestickChart(
                         )
                         html += `${candle.marker ?? ''} O: ${open}  H: ${high}  L: ${low}  C: ${close}<br/>`
                     }
-                    const volume = params.find((p: any) => p.seriesName === 'Volume')
+                    const volume = params.find((p) => p.seriesName === 'Volume')
                     if (volume) {
                         const raw =
                             typeof volume.value === 'number'

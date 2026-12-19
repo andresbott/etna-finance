@@ -22,6 +22,7 @@ import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/compon
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { useSettingsStore } from '@/store/settingsStore'
 import { useDateFormat } from '@/composables/useDateFormat'
+import type { AxisTooltipParam } from '@/types/chart'
 import { toLocalDateString } from '@/composables/useMarketData'
 import {
     useRateHistory,
@@ -132,7 +133,7 @@ const chartOption = computed(() => {
         },
         tooltip: {
             trigger: 'axis',
-            formatter: (params: any) => {
+            formatter: (params: AxisTooltipParam[]) => {
                 const x = params[0]
                 return `<strong>${formatDate(x.axisValue ?? x.name ?? '')}</strong><br/>${format.encodeHTML(pairLabel.value)}: <strong>${Number(x.value).toFixed(4)}</strong>`
             }
