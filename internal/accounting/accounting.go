@@ -82,6 +82,23 @@ func NewStore(db *gorm.DB, marketStore *marketdata.Store, opts ...Option) (*Stor
 	return &b, nil
 }
 
+// WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
+// Pass the market data store bound to the same tx: the store reads instruments and prices through it.
+//
+// It reads the schema first. In SQLite, a transaction that starts with a read cannot write after
+// another connection has committed, so write in tx before this call when the transaction writes.
+func (store *Store) WithTx(tx *gorm.DB, marketStore *marketdata.Store) (*Store, error) {
+	categoryTree, err := closuretree.New(tx, dbCategory{})
+	if err != nil {
+		return nil, fmt.Errorf("failed to bind category tree: %w", err)
+	}
+	bound := *store
+	bound.db = tx
+	bound.categoryTree = categoryTree
+	bound.marketStore = marketStore
+	return &bound, nil
+}
+
 // GetInstrument returns instrument info by id from the marketdata store.
 // Returns marketdata.ErrInstrumentNotFound if no marketdata store is set or the instrument is missing.
 func (s *Store) GetInstrument(ctx context.Context, id uint) (marketdata.Instrument, error) {

@@ -59,6 +59,13 @@ func NewScheduleStore(db *gorm.DB) (*ScheduleStore, error) {
 	return &ScheduleStore{db: db}, nil
 }
 
+// WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
+func (s *ScheduleStore) WithTx(tx *gorm.DB) *ScheduleStore {
+	bound := *s
+	bound.db = tx
+	return &bound
+}
+
 // List returns all schedules (including disabled).
 func (s *ScheduleStore) List(ctx context.Context) ([]Schedule, error) {
 	var list []dbSchedule

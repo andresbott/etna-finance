@@ -89,6 +89,21 @@ func NewStore(db *gorm.DB) (*Store, error) {
 	return s, nil
 }
 
+// WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
+//
+// It reads the schema first. In SQLite, a transaction that starts with a read cannot write after
+// another connection has committed, so write in tx before this call when the transaction writes.
+func (s *Store) WithTx(tx *gorm.DB) (*Store, error) {
+	ts, err := timeseries.New(tx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to bind timeseries store: %w", err)
+	}
+	bound := *s
+	bound.db = tx
+	bound.store = ts
+	return &bound, nil
+}
+
 // ensureInstrumentSeries defines the price series for every existing instrument that lacks one (and
 // the EPS series for stock-type instruments). DefineSeries is idempotent and cheap on the no-op
 // path, so this is safe to run on every startup.

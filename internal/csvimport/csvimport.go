@@ -29,6 +29,13 @@ func NewStore(db *gorm.DB) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
+// WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
+func (s *Store) WithTx(tx *gorm.DB) *Store {
+	bound := *s
+	bound.db = tx
+	return &bound
+}
+
 func migrateOldCategoryRules(db *gorm.DB) error {
 	if !db.Migrator().HasTable("db_category_rules") {
 		return nil

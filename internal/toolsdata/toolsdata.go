@@ -78,6 +78,13 @@ func NewStore(db *gorm.DB) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
+// WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
+func (s *Store) WithTx(tx *gorm.DB) *Store {
+	bound := *s
+	bound.db = tx
+	return &bound
+}
+
 func (s *Store) Create(ctx context.Context, cs CaseStudy) (CaseStudy, error) {
 	if cs.ToolType == "" {
 		return CaseStudy{}, ErrValidation("tool_type cannot be empty")
