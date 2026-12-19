@@ -271,9 +271,9 @@ describe('getSubmitValues', () => {
     })
 
     it('event can add new keys not present in formValues', () => {
-        const formValues = ref({ a: 1 })
+        const formValues = ref<Record<string, unknown>>({ a: 1 })
         const event: SubmitEvent = { values: { a: 2, b: 3 } }
-        const result = getSubmitValues(event, formValues as any)
+        const result = getSubmitValues(event, formValues)
         expect(result).toEqual({ a: 2, b: 3 })
     })
 })

@@ -115,7 +115,7 @@ describe('settingsStore', () => {
             const pendingPromise = new Promise((resolve) => {
                 resolvePromise = resolve
             })
-            mockedClient.get.mockReturnValue(pendingPromise as any)
+            mockedClient.get.mockReturnValue(pendingPromise)
 
             const store = await importStore()
             const fetchPromise = store.fetchSettings()

@@ -271,9 +271,9 @@ describe('edge cases', () => {
     })
 
     it('defaults missing expenseRatioPct to 0', () => {
-        const params = { ...BASE_PARAMS }
-        delete (params as any).expenseRatioPct
-        const result = computePortfolioProjection(params)
+        const params: Partial<PortfolioSimulatorParams> = { ...BASE_PARAMS }
+        delete params.expenseRatioPct
+        const result = computePortfolioProjection(params as PortfolioSimulatorParams)
         const withTER = computePortfolioProjection(BASE_PARAMS)
         expect(result.finalValueAfterTax).toBeGreaterThan(withTER.finalValueAfterTax)
     })
@@ -287,9 +287,9 @@ describe('edge cases', () => {
     })
 
     it('defaults missing taxModel to exit', () => {
-        const params = { ...BASE_PARAMS }
-        delete (params as any).taxModel
-        const result = computePortfolioProjection(params)
+        const params: Partial<PortfolioSimulatorParams> = { ...BASE_PARAMS }
+        delete params.taxModel
+        const result = computePortfolioProjection(params as PortfolioSimulatorParams)
         const exitResult = computePortfolioProjection({ ...BASE_PARAMS, taxModel: 'exit' })
         expect(result.finalValueAfterTax).toBeCloseTo(exitResult.finalValueAfterTax, 2)
     })

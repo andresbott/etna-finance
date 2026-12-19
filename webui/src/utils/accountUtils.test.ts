@@ -67,7 +67,14 @@ describe('findAccountById', () => {
             makeProvider({
                 id: 1,
                 name: 'Bank',
-                accounts: [{ id: '20' as any, name: 'StringId', currency: 'CHF', type: 'savings' }]
+                accounts: [
+                    {
+                        id: '20' as unknown as number,
+                        name: 'StringId',
+                        currency: 'CHF',
+                        type: 'savings'
+                    }
+                ]
             })
         ]
         const result = findAccountById(providers, '20')

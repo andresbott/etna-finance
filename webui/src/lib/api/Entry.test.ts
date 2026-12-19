@@ -47,6 +47,7 @@ import {
     createStockGrant,
     createStockTransfer
 } from '@/lib/api/Entry'
+import type { CreateEntryDTO, UpdateEntryDTO } from '@/types/entry'
 import { apiClient } from '@/lib/api/client'
 
 const mockedClient = vi.mocked(apiClient, true)
@@ -140,7 +141,12 @@ describe('Entry API wrappers', () => {
 
     describe('createEntry', () => {
         it('posts payload to /fin/entries and returns data', async () => {
-            const payload = { description: 'Test', date: '2024-01-15', amount: 100 } as any
+            const payload: CreateEntryDTO = {
+                description: 'Test',
+                date: '2024-01-15',
+                amount: 100,
+                accountId: '1'
+            }
             const created = { id: 42, ...payload }
             mockedClient.post.mockResolvedValue({ data: created })
 
@@ -155,7 +161,7 @@ describe('Entry API wrappers', () => {
 
     describe('updateEntry', () => {
         it('puts payload to /fin/entries/:id and returns data', async () => {
-            const payload = { id: '7', description: 'Updated' } as any
+            const payload: UpdateEntryDTO = { id: '7', description: 'Updated' }
             const updated = { ...payload }
             mockedClient.put.mockResolvedValue({ data: updated })
 
