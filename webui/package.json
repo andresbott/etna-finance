@@ -26,7 +26,7 @@
     "pinia": "^3.0.4",
     "primeflex": "^3.3.1",
     "primevue": "^4.2.5",
-    "vue": "^3.5.13",
+    "vue": "^3.5.48",
     "vue-axios": "^3.5.2",
     "vue-echarts": "^8.0.1",
     "vue-router": "^5.0.0",
