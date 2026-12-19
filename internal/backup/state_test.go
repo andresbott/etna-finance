@@ -1,0 +1,674 @@
+package backup
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/csvimport"
+	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/google/go-cmp/cmp"
+	"golang.org/x/text/currency"
+)
+
+func ptr[T any](v T) *T { return &v }
+
+// book creates the data of one test in empty stores, through the same methods as the API.
+type book struct {
+	t                                          *testing.T
+	s                                          scheduleTestStores
+	provider, cash, inv, inv2, rsu, instrument uint
+	category                                   uint
+}
+
+func newBook(t *testing.T) *book {
+	t.Helper()
+	b := &book{t: t, s: newScheduleTestStores(t, filepath.Join(t.TempDir(), "source.db"))}
+	b.provider = b.id(b.s.accounting.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "broker"}))
+	b.cash = b.account("cash", accounting.CashAccountType)
+	b.inv = b.account("stocks", accounting.InvestmentAccountType)
+	b.inv2 = b.account("stocks 2", accounting.InvestmentAccountType)
+	b.rsu = b.account("rsu", accounting.RestrictedStockAccountType)
+	b.instrument = b.newInstrument("AAA")
+	b.category = b.id(b.s.accounting.CreateCategory(t.Context(), accounting.CategoryData{Name: "salary", Type: accounting.IncomeCategory}, 0))
+	return b
+}
+
+func (b *book) ok(err error) {
+	b.t.Helper()
+	if err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+func (b *book) id(id uint, err error) uint {
+	b.t.Helper()
+	b.ok(err)
+	return id
+}
+
+func (b *book) account(name string, accountType accounting.AccountType) uint {
+	b.t.Helper()
+	return b.id(b.s.accounting.CreateAccount(b.t.Context(), accounting.Account{
+		AccountProviderID: b.provider, Name: name, Currency: currency.USD, Type: accountType,
+	}))
+}
+
+func (b *book) newInstrument(symbol string) uint {
+	b.t.Helper()
+	return b.id(b.s.marketdata.CreateInstrument(b.t.Context(), marketdata.Instrument{Symbol: symbol, Name: symbol, Currency: currency.USD}))
+}
+
+func (b *book) add(tx accounting.Transaction) uint {
+	b.t.Helper()
+	return b.id(b.s.accounting.CreateTransaction(b.t.Context(), tx))
+}
+
+func (b *book) update(id uint, change accounting.TransactionUpdate) {
+	b.t.Helper()
+	b.ok(b.s.accounting.UpdateTransaction(b.t.Context(), change, id))
+}
+
+func (b *book) deleteTx(id uint) {
+	b.t.Helper()
+	b.ok(b.s.accounting.DeleteTransaction(b.t.Context(), id))
+}
+
+func (b *book) deleteAccount(id uint) {
+	b.t.Helper()
+	b.ok(b.s.accounting.DeleteAccount(b.t.Context(), id))
+}
+
+func (b *book) deleteInstrument(id uint) {
+	b.t.Helper()
+	b.ok(b.s.marketdata.DeleteInstrument(b.t.Context(), id))
+}
+
+func (b *book) deleteCategory() {
+	b.t.Helper()
+	b.ok(b.s.accounting.DeleteCategoryRecursive(b.t.Context(), b.category))
+}
+
+func (b *book) updateAccount(id uint, change accounting.AccountUpdatePayload) {
+	b.t.Helper()
+	b.ok(b.s.accounting.UpdateAccount(b.t.Context(), change, id))
+}
+
+func (b *book) buyOf(instrument uint, name, date string, quantity, total float64) uint {
+	b.t.Helper()
+	return b.add(accounting.StockBuy{
+		Description: name, Date: getDate(date), InvestmentAccountID: b.inv, CashAccountID: b.cash,
+		InstrumentID: instrument, Quantity: quantity, TotalAmount: total, StockAmount: total,
+	})
+}
+
+func (b *book) buy(name, date string, quantity, total float64) uint {
+	b.t.Helper()
+	return b.buyOf(b.instrument, name, date, quantity, total)
+}
+
+func (b *book) sellOf(instrument uint, name, date string, quantity, total float64, lots ...accounting.LotSelection) uint {
+	b.t.Helper()
+	return b.add(accounting.StockSell{
+		Description: name, Date: getDate(date), InvestmentAccountID: b.inv, CashAccountID: b.cash,
+		InstrumentID: instrument, Quantity: quantity, TotalAmount: total, LotSelections: lots,
+	})
+}
+
+func (b *book) sell(name, date string, quantity, total float64) uint {
+	b.t.Helper()
+	return b.sellOf(b.instrument, name, date, quantity, total)
+}
+
+func (b *book) move(date string, quantity float64) uint {
+	b.t.Helper()
+	return b.add(accounting.StockTransfer{
+		Description: "move", Date: getDate(date), SourceAccountID: b.inv, TargetAccountID: b.inv2,
+		InstrumentID: b.instrument, Quantity: quantity,
+	})
+}
+
+func (b *book) grant(name, date string, quantity float64) uint {
+	b.t.Helper()
+	return b.add(accounting.StockGrant{
+		Description: name, Date: getDate(date), AccountID: b.rsu, InstrumentID: b.instrument, Quantity: quantity, FairMarketValue: 5,
+	})
+}
+
+// openLots selects all shares of an account.
+func (b *book) openLots(account uint) []accounting.LotSelection {
+	b.t.Helper()
+	lots, err := b.s.accounting.ListLots(b.t.Context(), accounting.ListLotsOpts{AccountID: account})
+	b.ok(err)
+	var all []accounting.LotSelection
+	for _, lot := range lots {
+		if lot.Quantity > 0 {
+			all = append(all, accounting.LotSelection{LotID: lot.Id, Quantity: lot.Quantity})
+		}
+	}
+	return all
+}
+
+func (b *book) vest(date string) uint {
+	b.t.Helper()
+	return b.add(accounting.StockVest{
+		Description: "vest", Date: getDate(date), SourceAccountID: b.rsu, TargetAccountID: b.inv, InstrumentID: b.instrument,
+		VestingPrice: 7, CategoryID: b.category, LotSelections: b.openLots(b.rsu),
+	})
+}
+
+func (b *book) forfeit(date string) uint {
+	b.t.Helper()
+	return b.add(accounting.StockForfeit{
+		Description: "forfeit", Date: getDate(date), AccountID: b.rsu, InstrumentID: b.instrument, LotSelections: b.openLots(b.rsu),
+	})
+}
+
+// labels gives every ID a name that is the same before and after a restore.
+type labels struct {
+	known map[uint]string
+	lost  string // the kind of the IDs that the stores do not list
+	seen  map[uint]string
+}
+
+func (l labels) of(id uint) string {
+	if id == 0 {
+		return "none"
+	}
+	if name, ok := l.known[id]; ok {
+		return name
+	}
+	if l.seen[id] == "" {
+		l.seen[id] = fmt.Sprintf("%s %d", l.lost, len(l.seen)+1)
+	}
+	return l.seen[id]
+}
+
+// bookState is everything that a user sees, with names instead of IDs. Each item is one line.
+type bookState struct {
+	Accounts, Transactions, Positions, Lots, Trades, Returns, Categories, Rules, Instruments, Prices []string
+}
+
+// readState returns the state of the stores. The descriptions of the transactions must be unique.
+func (s scheduleTestStores) readState(t *testing.T) bookState {
+	t.Helper()
+	ctx := t.Context()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var state bookState
+
+	providers := labels{known: map[uint]string{}, lost: "provider", seen: map[uint]string{}}
+	providerList, err := s.accounting.ListAccountsProvider(ctx, false)
+	check(err)
+	for _, p := range providerList {
+		providers.known[p.ID] = "provider:" + p.Name
+	}
+	accounts := labels{known: map[uint]string{}, lost: "deleted account", seen: map[uint]string{}}
+	accountList, err := s.accounting.ListAccounts(ctx)
+	check(err)
+	for _, a := range accountList {
+		accounts.known[a.ID] = "account:" + a.Name
+		balance, err := s.accounting.AccountBalanceSingle(ctx, a.ID, getDate("2030-01-01"))
+		check(err)
+		provider := "unknown"
+		if name, ok := providers.known[a.AccountProviderID]; ok {
+			provider = name
+		}
+		state.Accounts = append(state.Accounts, fmt.Sprintf("%q %s %s of %s: %.6f", a.Name, a.Type, a.Currency, provider, balance.NativeBalance))
+	}
+	instruments := labels{known: map[uint]string{}, lost: "deleted instrument", seen: map[uint]string{}}
+	instrumentList, err := s.marketdata.ListInstruments(ctx)
+	check(err)
+	for _, i := range instrumentList {
+		instruments.known[i.ID] = i.Symbol
+		state.Instruments = append(state.Instruments, fmt.Sprintf("%s %q %s", i.Symbol, i.Name, i.Currency))
+	}
+	categories := labels{known: map[uint]string{}, lost: "deleted category", seen: map[uint]string{}}
+	categoryList, err := s.accounting.ListDescendantCategories(ctx, 0, -1, accounting.IncomeCategory)
+	check(err)
+	for _, c := range categoryList {
+		categories.known[c.Id] = "category:" + c.Name
+	}
+
+	txs, _, err := s.accounting.ListTransactions(ctx, accounting.ListOpts{EndDate: dataFuture(), Limit: 100})
+	check(err)
+	slices.SortFunc(txs, func(a, b accounting.Transaction) int { return strings.Compare(describe(t, a), describe(t, b)) })
+	descriptions := map[uint]string{}
+	for _, tx := range txs {
+		v1, err := txToV1(tx)
+		check(err)
+		descriptions[v1.Id] = v1.Description
+		category := "none" // a deleted category can keep its ID in a row, but the app shows none
+		if name, ok := categories.known[v1.CategoryID]; ok {
+			category = name
+		}
+		ids := fmt.Sprintf("account %s, investment %s, cash %s, source %s, target %s, instrument %s, category %s",
+			accounts.of(v1.AccountID), accounts.of(v1.InvestmentAccountID), accounts.of(v1.CashAccountID),
+			accounts.of(v1.SourceAccountID), accounts.of(v1.TargetAccountID), instruments.of(v1.InstrumentID), category)
+		gain := ""
+		if sell, ok := tx.(accounting.StockSell); ok {
+			gain = fmt.Sprintf(", cost %.6f, gain %.6f", sell.CostBasis, sell.RealizedGainLoss)
+		}
+		v1.Id, v1.AccountID, v1.InvestmentAccountID, v1.CashAccountID, v1.SourceAccountID = 0, 0, 0, 0, 0
+		v1.TargetAccountID, v1.InstrumentID, v1.CategoryID = 0, 0, 0
+		state.Transactions = append(state.Transactions, fmt.Sprintf("%+v: %s%s", v1, ids, gain))
+	}
+
+	positions, err := s.accounting.ListAllPositions(ctx)
+	check(err)
+	for _, p := range positions {
+		state.Positions = append(state.Positions, fmt.Sprintf("%s %s: %.6f shares, cost %.6f, average %.6f",
+			accounts.of(p.AccountID), instruments.of(p.InstrumentID), p.Quantity, p.CostBasis, p.AvgCost))
+	}
+	trades, err := s.accounting.ListTrades(ctx, accounting.ListTradesOpts{})
+	check(err)
+	tradeNames := map[uint]string{}
+	for _, trade := range trades {
+		tradeNames[trade.Id] = descriptions[trade.TransactionID]
+		state.Trades = append(state.Trades, fmt.Sprintf("%q type %d %s %s %s: %v shares, price %.6f, total %.6f",
+			descriptions[trade.TransactionID], trade.TradeType, trade.Date.Format("2006-01-02"), accounts.of(trade.AccountID),
+			instruments.of(trade.InstrumentID), trade.Quantity, trade.PricePerShare, trade.TotalAmount))
+	}
+	lots, err := s.accounting.ListLots(ctx, accounting.ListLotsOpts{})
+	check(err)
+	for _, lot := range lots {
+		closed := "open"
+		if lot.ClosedDate != nil {
+			closed = lot.ClosedDate.Format("2006-01-02")
+		}
+		state.Lots = append(state.Lots, fmt.Sprintf("%q %s %s %s: %.6f of %.6f shares, cost %.6f at %.6f, status %d, closed %s",
+			tradeNames[lot.TradeID], lot.OpenDate.Format("2006-01-02"), accounts.of(lot.AccountID), instruments.of(lot.InstrumentID),
+			lot.Quantity, lot.OriginalQty, lot.CostBasis, lot.CostPerShare, lot.Status, closed))
+	}
+	returns, err := s.accounting.ListInstrumentReturns(ctx)
+	check(err)
+	for _, r := range returns {
+		name := instruments.of(r.InstrumentID)
+		r.InstrumentID = 0
+		state.Returns = append(state.Returns, fmt.Sprintf("%s: invested %.6f, proceeds %.6f, gain %.6f, holds %.6f for %.6f, from %s to %s", name,
+			r.TotalInvested, r.RealizedProceeds, r.RealizedGL, r.CurrentQuantity, r.CurrentCostBasis,
+			r.FirstTradeDate.Format("2006-01-02"), r.LastTradeDate.Format("2006-01-02")))
+	}
+	report, err := s.accounting.ReportInOutByCategory(ctx, getDate("2000-01-01"), getDate("2030-01-01"))
+	check(err)
+	for _, item := range slices.Concat(report.Income, report.Expenses) {
+		state.Categories = append(state.Categories, fmt.Sprintf("%q: %v", item.Name, item.Values))
+	}
+	state.Rules = s.readRules(t, categories)
+	state.Prices = s.readPrices(t)
+	for _, list := range [][]string{
+		state.Accounts, state.Transactions, state.Positions, state.Lots, state.Trades,
+		state.Returns, state.Categories, state.Rules, state.Instruments, state.Prices,
+	} {
+		slices.Sort(list)
+	}
+	return state
+}
+
+func (s scheduleTestStores) readRules(t *testing.T, categories labels) (lines []string) {
+	t.Helper()
+	rules, err := s.csvimport.ListCategoryRuleGroups(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range rules {
+		category := "none"
+		if name, ok := categories.known[rule.CategoryID]; ok {
+			category = name
+		}
+		lines = append(lines, fmt.Sprintf("%q: %s, %d patterns", rule.Name, category, len(rule.Patterns)))
+	}
+	return lines
+}
+
+func (s scheduleTestStores) readPrices(t *testing.T) (lines []string) {
+	t.Helper()
+	symbols, err := s.marketdata.ListPriceSymbols(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, symbol := range symbols {
+		prices, err := s.marketdata.PriceHistory(t.Context(), symbol, getDate("2000-01-01"), getDate("2030-01-01"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, price := range prices {
+			lines = append(lines, fmt.Sprintf("%s %s: %v", symbol, price.Time.Format("2006-01-02"), price.Close))
+		}
+	}
+	return lines
+}
+
+func describe(t *testing.T, tx accounting.Transaction) string {
+	t.Helper()
+	v1, err := txToV1(tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v1.Description
+}
+
+// checkRestores exports the stores, restores the backup into stores with other data, and compares the states. Then
+// it does the same with a backup of the restored data. It returns the stores of the first restore. The category
+// report must be the same too, unless wantCategories has another one.
+func checkRestores(t *testing.T, source scheduleTestStores, wantCategories ...string) scheduleTestStores {
+	t.Helper()
+	want := source.readState(t)
+	if len(wantCategories) > 0 {
+		want.Categories = wantCategories
+	}
+	var first scheduleTestStores
+	for i, round := range []string{"first", "second"} {
+		zipFile := filepath.Join(t.TempDir(), "backup.zip")
+		if err := ExportToFile(t.Context(), source.stores(), zipFile); err != nil {
+			t.Fatalf("%s backup: %v", round, err)
+		}
+		target := newScheduleTestStores(t, filepath.Join(t.TempDir(), "target.db"))
+		if i == 0 {
+			target = newRestoreTarget(t)
+		}
+		if err := target.restoreFile(t, zipFile); err != nil {
+			t.Fatalf("%s restore: %v", round, err)
+		}
+		if diff := cmp.Diff(want, target.readState(t)); diff != "" {
+			t.Errorf("the %s restore changed the data (-original +restored):\n%s", round, diff)
+		}
+		if i == 0 {
+			first = target
+		}
+		source = target
+	}
+	return first
+}
+
+// The app allows all these states, but not all of them as a new entry.
+func TestRestoreKeepsStoredState(t *testing.T) {
+	tcs := []struct {
+		name  string
+		setup func(b *book)
+		// The report leaves out the amounts of a deleted category. The restore sets category 0, so they count again.
+		wantCategories []string
+	}{
+		{name: "all stock transactions", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.sell("sell", "2024-02-01", 4, 48)
+			b.move("2024-02-02", 3)
+			b.grant("grant", "2024-01-01", 3)
+			b.vest("2024-02-01")
+			b.grant("grant 2", "2024-03-01", 2)
+			b.forfeit("2024-03-02")
+		}},
+		{name: "account deleted: buy", setup: func(b *book) { b.buy("buy", "2024-01-01", 10, 100); b.deleteAccount(b.inv) }},
+		{name: "account deleted: grant", setup: func(b *book) { b.grant("grant", "2024-01-01", 10); b.deleteAccount(b.rsu) }},
+		{name: "account deleted: transfer source", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.move("2024-02-01", 10)
+			b.deleteAccount(b.inv)
+		}},
+		{name: "account deleted: vest source", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 10)
+			b.vest("2024-02-01")
+			b.deleteAccount(b.rsu)
+		}},
+		{name: "account deleted: forfeit", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 10)
+			b.forfeit("2024-02-01")
+			b.deleteAccount(b.rsu)
+		}},
+		{name: "two accounts deleted", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.move("2024-02-01", 4)
+			b.deleteAccount(b.inv)
+			b.deleteAccount(b.inv2)
+		}},
+		{name: "instrument deleted: buy", setup: func(b *book) { b.buy("buy", "2024-01-01", 10, 100); b.deleteInstrument(b.instrument) }},
+		{name: "instrument deleted: buy and sell", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.sell("sell", "2024-02-01", 10, 120)
+			b.deleteInstrument(b.instrument)
+		}},
+		{name: "instrument deleted: prices", setup: func(b *book) {
+			b.ok(b.s.marketdata.IngestPrice(b.t.Context(), "AAA", marketdata.PricePoint{Time: getDate("2024-01-01"), Open: 1, High: 1, Low: 1, Close: 1, Volume: 1}))
+			b.deleteInstrument(b.instrument)
+		}},
+		{name: "category deleted: income", setup: func(b *book) {
+			b.add(accounting.Income{Description: "income", Amount: 1, AccountID: b.cash, CategoryID: b.category, Date: getDate("2024-01-01")})
+			b.deleteCategory()
+		}, wantCategories: []string{`"unclassified": map[USD:{0 0}]`, `"unclassified": map[USD:{1 1}]`}},
+		{name: "category deleted: vest", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 10)
+			b.vest("2024-02-01")
+			b.deleteCategory()
+		}, wantCategories: []string{`"unclassified": map[USD:{0 0}]`, `"unclassified": map[USD:{70 1}]`}},
+		{name: "category deleted: rule", setup: func(b *book) {
+			b.id(b.s.csvimport.CreateCategoryRuleGroup(b.t.Context(), csvimport.CategoryRuleGroup{
+				Name: "rule", CategoryID: b.category, Patterns: []csvimport.CategoryRulePattern{{Pattern: "x"}},
+			}))
+			b.deleteCategory()
+		}},
+		{name: "sell dated before its buy", setup: func(b *book) {
+			b.buy("buy", "2024-02-01", 10, 100)
+			b.sell("sell", "2024-01-01", 10, 120)
+		}},
+		{name: "transfer dated before its buy", setup: func(b *book) {
+			b.buy("buy", "2024-02-01", 10, 100)
+			b.move("2024-01-01", 10)
+		}},
+		{name: "vest dated before its grant", setup: func(b *book) {
+			b.grant("grant", "2024-02-01", 10)
+			b.vest("2024-01-01")
+		}},
+		{name: "older buy entered after the sell", setup: func(b *book) {
+			b.buy("buy", "2024-03-01", 10, 100)
+			b.sell("sell", "2024-04-01", 10, 120)
+			b.buy("older buy", "2024-01-01", 10, 50)
+		}},
+		{name: "vest of 0.1 and 0.2 shares", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 0.1)
+			b.grant("grant 2", "2024-01-01", 0.2)
+			b.vest("2024-02-01")
+		}},
+		{name: "sell of slightly more than the lot has", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			lot := b.openLots(b.inv)[0].LotID
+			b.sellOf(b.instrument, "sell", "2024-02-01", 10.00005, 100, accounting.LotSelection{LotID: lot, Quantity: 10.00005})
+		}},
+		{name: "buy moved to a restricted stock account", setup: func(b *book) {
+			buy := b.buy("buy", "2024-01-01", 10, 100)
+			b.update(buy, accounting.StockBuyUpdate{InvestmentAccountID: &b.rsu})
+		}},
+		{name: "transfer to the same account", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.update(b.move("2024-02-01", 10), accounting.StockTransferUpdate{TargetAccountID: &b.inv})
+		}},
+		{name: "fees equal to the total", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.update(b.sell("sell", "2024-02-01", 10, 120), accounting.StockSellUpdate{Fees: ptr(120.0)})
+		}},
+		{name: "account type changed", setup: func(b *book) {
+			b.add(accounting.Income{Description: "income", Amount: 1, AccountID: b.cash, Date: getDate("2024-01-01")})
+			b.updateAccount(b.cash, accounting.AccountUpdatePayload{Type: accounting.PensionAccountType})
+		}},
+		{name: "account currency changed", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.updateAccount(b.cash, accounting.AccountUpdatePayload{Currency: &currency.EUR})
+		}},
+		{name: "instrument currency changed", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 10)
+			b.ok(b.s.marketdata.UpdateInstrument(b.t.Context(), b.instrument, marketdata.InstrumentUpdatePayload{Currency: ptr("EUR")}))
+		}},
+		{name: "account without a name", setup: func(b *book) { b.updateAccount(b.cash, accounting.AccountUpdatePayload{Name: ptr("")}) }},
+		{name: "account with an unknown provider", setup: func(b *book) {
+			b.updateAccount(b.cash, accounting.AccountUpdatePayload{ProviderID: ptr(uint(999))})
+		}},
+		{name: "provider without a name", setup: func(b *book) {
+			b.ok(b.s.accounting.UpdateAccountProvider(accounting.AccountProviderUpdatePayload{Name: ptr("")}, b.provider))
+		}},
+		{name: "category without a name", setup: func(b *book) {
+			b.ok(b.s.accounting.UpdateCategory(b.t.Context(), b.category, accounting.CategoryData{Type: accounting.IncomeCategory}))
+		}},
+		{name: "vest without a description", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 10)
+			b.update(b.vest("2024-02-01"), accounting.StockVestUpdate{Description: ptr("")})
+		}},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBook(t)
+			tc.setup(b)
+			checkRestores(t, b.s, tc.wantCategories...)
+		})
+	}
+}
+
+// Two deleted instruments in one account must not share their lots: the cost of each sell comes from its own buy.
+func TestRestoreKeepsDeletedInstrumentsApart(t *testing.T) {
+	b := newBook(t)
+	other := b.newInstrument("BBB")
+	b.buy("buy a", "2024-01-01", 10, 100)
+	b.buyOf(other, "buy b", "2024-01-02", 10, 700)
+	b.sellOf(other, "sell b", "2024-02-01", 10, 750)
+	b.sell("sell a", "2024-02-02", 4, 60)
+	b.deleteInstrument(b.instrument)
+	b.deleteInstrument(other)
+
+	restored := checkRestores(t, b.s)
+
+	instruments, err := restored.marketdata.ListInstruments(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(instruments) != 0 {
+		t.Errorf("got the instruments %+v, want none: they are deleted", instruments)
+	}
+	// A new instrument with an old symbol must not take over the transactions
+	id, err := restored.marketdata.CreateInstrument(t.Context(), marketdata.Instrument{Symbol: "AAA", Name: "new", Currency: currency.USD})
+	if err != nil {
+		t.Fatal(err)
+	}
+	returns, err := restored.accounting.ListInstrumentReturns(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range returns {
+		if r.InstrumentID == id {
+			t.Errorf("the new instrument has the old trades: %+v", r)
+		}
+	}
+}
+
+func TestExportReportsMissingShares(t *testing.T) {
+	tcs := []struct {
+		name  string
+		setup func(b *book)
+		want  []string
+	}{
+		{"buy deleted after the sell", func(b *book) {
+			buy := b.buy("buy", "2024-01-01", 10, 100)
+			b.sell("my sell", "2024-02-01", 10, 120)
+			b.deleteTx(buy)
+		}, []string{`transaction 2 (stocksell, 2024-02-01, "my sell") needs 10 shares, but there are only 0`}},
+		{"buy reduced after the sell", func(b *book) {
+			buy := b.buy("buy", "2024-01-01", 10, 100)
+			b.sell("my sell", "2024-02-01", 10, 120)
+			b.update(buy, accounting.StockBuyUpdate{Quantity: ptr(5.0)})
+		}, []string{`transaction 2 (stocksell, 2024-02-01, "my sell") needs 10 shares, but there are only 5`}},
+		{"buy deleted after the transfer and the sell", func(b *book) {
+			buy := b.buy("buy", "2024-01-01", 10, 100)
+			b.move("2024-02-01", 10)
+			b.deleteTx(buy)
+			b.buy("enough", "2024-03-01", 2, 20)
+			b.sell("good sell", "2024-03-02", 2, 20)
+		}, []string{`transaction 2 (stocktransfer, 2024-02-01, "move") needs 10 shares, but there are only 0`}},
+		{"buy deleted after the transfer and a sell in the target account", func(b *book) {
+			buy := b.buy("buy", "2024-01-01", 10, 100)
+			b.move("2024-02-01", 10)
+			b.add(accounting.StockSell{
+				Description: "my sell", Date: getDate("2024-03-01"), InvestmentAccountID: b.inv2, CashAccountID: b.cash,
+				InstrumentID: b.instrument, Quantity: 10, TotalAmount: 120,
+			})
+			b.deleteTx(buy)
+		}, []string{
+			`transaction 2 (stocktransfer, 2024-02-01, "move") needs 10 shares, but there are only 0`,
+			`transaction 3 (stocksell, 2024-03-01, "my sell") needs 10 shares, but there are only 0`,
+		}},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBook(t)
+			tc.setup(b)
+			zipFile := filepath.Join(t.TempDir(), "backup.zip")
+			err := ExportToFile(t.Context(), b.s.stores(), zipFile)
+			var incomplete *IncompleteError
+			if !errors.As(err, &incomplete) {
+				t.Fatalf("got error %v, want an IncompleteError", err)
+			}
+			var got []string
+			for _, m := range incomplete.MissingShares {
+				got = append(got, m.String())
+			}
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("unexpected missing shares (-want +got):\n%s", diff)
+			}
+			want := fmt.Sprintf("the backup %s was written, but it cannot be restored: %s. %s", zipFile, strings.Join(tc.want, "; "), MissingSharesHint)
+			if err.Error() != want {
+				t.Errorf("got error  %q\nwant error %q", err, want)
+			}
+			if data, err := readFromZip(zipFile); err != nil || len(data.Transactions) == 0 {
+				t.Errorf("the zip has %d transactions and the error %v, want all data", len(data.Transactions), err)
+			}
+
+			target := newRestoreTarget(t)
+			before := target.snapshot(t)
+			err = target.restoreFile(t, zipFile)
+			if !errors.Is(err, ErrInvalidBackup) || !strings.Contains(err.Error(), tc.want[0]) {
+				t.Errorf("got error %v, want %v with %q", err, ErrInvalidBackup, tc.want[0])
+			}
+			target.checkUnchanged(t, before)
+		})
+	}
+}
+
+// The way out that the error describes must work.
+func TestMissingSharesHintWorks(t *testing.T) {
+	b := newBook(t)
+	buy := b.buy("buy", "2024-01-01", 10, 100)
+	sell := b.sell("sell", "2024-02-01", 10, 120)
+	b.deleteTx(buy)
+
+	b.deleteTx(sell)
+	b.buy("buy", "2024-01-01", 10, 100)
+	b.sell("sell", "2024-02-01", 10, 120)
+	checkRestores(t, b.s)
+}
+
+func TestExportReportsMissingSharesAndAttachments(t *testing.T) {
+	b := newBook(t)
+	buy := b.buy("buy", "2024-01-01", 10, 100)
+	sell := b.sell("my sell", "2024-02-01", 10, 120)
+	b.deleteTx(buy)
+	attachment := b.s.addAttachment(t, "lost.jpg")
+	b.ok(b.s.accounting.SetAttachmentID(t.Context(), sell, &attachment))
+	path, err := b.s.filestore.GetFilePath(t.Context(), attachment)
+	b.ok(err)
+	b.ok(os.Remove(path))
+
+	err = ExportToFile(t.Context(), b.s.stores(), filepath.Join(t.TempDir(), "backup.zip"))
+	if err == nil {
+		t.Fatal("got no error")
+	}
+	for _, want := range []string{"it cannot be restored: transaction 2 ", MissingSharesHint, "it is incomplete: attachment 1 ", MissingAttachmentHint} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("got error %q, want it to contain %q", err, want)
+		}
+	}
+}

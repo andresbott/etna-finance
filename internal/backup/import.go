@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"time"
 
 	"github.com/andresbott/etna/internal/accounting"
@@ -194,6 +193,10 @@ func importData(ctx context.Context, stores Stores, data backupData, staged []st
 	if err != nil {
 		return err
 	}
+	m.deletedAccounts, m.deletedInstruments, err = importPlaceholders(ctx, stores, data.transactions, m)
+	if err != nil {
+		return err
+	}
 	if err := importTransactions(ctx, stores.Accounting, data.transactions, m); err != nil {
 		return err
 	}
@@ -229,7 +232,7 @@ func importAccountProviders(ctx context.Context, store *accounting.Store, provid
 	providersMap := map[uint]uint{}
 	for _, provider := range providers {
 		item := accounting.AccountProvider{Name: provider.Name, Description: provider.Description, Icon: provider.Icon}
-		prId, err := store.CreateAccountProvider(ctx, item)
+		prId, err := store.RestoreAccountProvider(ctx, item)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create account provider: %w", err)
 		}
@@ -260,7 +263,7 @@ func importAccounts(ctx context.Context, store *accounting.Store, accounts []acc
 		}
 		item.Type = t
 
-		accId, err := store.CreateAccount(ctx, item)
+		accId, err := store.RestoreAccount(ctx, item)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create account: %w", err)
 		}
@@ -316,7 +319,7 @@ func createCategoriesRecursive(ctx context.Context, store *accounting.Store, cat
 				newParent = (*categoriesMap)[parentID]
 			}
 
-			newID, err := store.CreateCategory(ctx, data, newParent)
+			newID, err := store.RestoreCategory(ctx, data, newParent)
 			if err != nil {
 				return err
 			}
@@ -336,6 +339,61 @@ type importMaps struct {
 	expense     map[uint]uint
 	instruments map[uint]uint
 	attachments map[uint]uint
+
+	// the placeholders for the accounts and instruments that only stock transactions still know
+	deletedAccounts    map[uint]uint
+	deletedInstruments map[uint]uint
+}
+
+// stockAccount returns the new ID of an account of a stock transaction.
+func (m importMaps) stockAccount(id uint) uint {
+	if newID, ok := m.accounts[id]; ok {
+		return newID
+	}
+	return m.deletedAccounts[id]
+}
+
+// instrument returns the new ID of an instrument of a stock transaction.
+func (m importMaps) instrument(id uint) uint {
+	if newID, ok := m.instruments[id]; ok {
+		return newID
+	}
+	return m.deletedInstruments[id]
+}
+
+// importPlaceholders creates a deleted account and a deleted instrument for each one that a stock transaction has,
+// but the backup lacks: the user has deleted it, and etna keeps its transactions. Each lost ID has its own
+// placeholder, because transactions with the same one share their lots.
+func importPlaceholders(ctx context.Context, stores Stores, txs []TransactionV1, m importMaps) (accounts, instruments map[uint]uint, err error) {
+	accounts, instruments = map[uint]uint{}, map[uint]uint{}
+	for _, tx := range txs {
+		from, to := shareAccounts(tx)
+		if from == 0 && to == 0 {
+			continue
+		}
+		for _, id := range []uint{from, to, tx.CashAccountID} {
+			if err := addPlaceholder(ctx, id, m.accounts, accounts, stores.Accounting.CreateDeletedAccount); err != nil {
+				return nil, nil, fmt.Errorf("failed to create the deleted account %d: %w", id, err)
+			}
+		}
+		if err := addPlaceholder(ctx, tx.InstrumentID, m.instruments, instruments, stores.MarketData.CreateDeletedInstrument); err != nil {
+			return nil, nil, fmt.Errorf("failed to create the deleted instrument %d: %w", tx.InstrumentID, err)
+		}
+	}
+	return accounts, instruments, nil
+}
+
+// addPlaceholder adds the ID to the placeholders, unless it is 0 or known already.
+func addPlaceholder(ctx context.Context, id uint, known, placeholders map[uint]uint, create func(context.Context) (uint, error)) error {
+	if id == 0 || known[id] != 0 || placeholders[id] != 0 {
+		return nil
+	}
+	newID, err := create(ctx)
+	if err != nil {
+		return err
+	}
+	placeholders[id] = newID
+	return nil
 }
 
 // v1LacksAccount reports whether a transaction has lost an account it needs. The import skips such a
@@ -375,28 +433,41 @@ func v1ToBasicTx(tx TransactionV1, m importMaps, attID *uint) (accounting.Transa
 	case txTypeStockBuy:
 		return accounting.StockBuy{
 			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			InvestmentAccountID: m.accounts[tx.InvestmentAccountID], CashAccountID: m.accounts[tx.CashAccountID],
-			InstrumentID: m.instruments[tx.InstrumentID], Quantity: tx.Quantity,
+			InvestmentAccountID: m.stockAccount(tx.InvestmentAccountID), CashAccountID: m.stockAccount(tx.CashAccountID),
+			InstrumentID: m.instrument(tx.InstrumentID), Quantity: tx.Quantity,
 			TotalAmount: tx.TotalAmount, StockAmount: tx.StockAmount, AttachmentID: attID,
 		}, nil
 	case txTypeStockSell:
 		return accounting.StockSell{
 			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			InvestmentAccountID: m.accounts[tx.InvestmentAccountID], CashAccountID: m.accounts[tx.CashAccountID],
-			InstrumentID: m.instruments[tx.InstrumentID], Quantity: tx.Quantity,
+			InvestmentAccountID: m.stockAccount(tx.InvestmentAccountID), CashAccountID: m.stockAccount(tx.CashAccountID),
+			InstrumentID: m.instrument(tx.InstrumentID), Quantity: tx.Quantity,
 			PricePerShare: tx.PricePerShare, TotalAmount: tx.TotalAmount, Fees: tx.Fees, AttachmentID: attID,
 		}, nil
 	case txTypeStockGrant:
 		return accounting.StockGrant{
 			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			AccountID: m.accounts[tx.AccountID], InstrumentID: m.instruments[tx.InstrumentID],
+			AccountID: m.stockAccount(tx.AccountID), InstrumentID: m.instrument(tx.InstrumentID),
 			Quantity: tx.Quantity, FairMarketValue: tx.FairMarketValue, AttachmentID: attID,
 		}, nil
 	case txTypeStockTransfer:
 		return accounting.StockTransfer{
 			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			SourceAccountID: m.accounts[tx.SourceAccountID], TargetAccountID: m.accounts[tx.TargetAccountID],
-			InstrumentID: m.instruments[tx.InstrumentID], Quantity: tx.Quantity, AttachmentID: attID,
+			SourceAccountID: m.stockAccount(tx.SourceAccountID), TargetAccountID: m.stockAccount(tx.TargetAccountID),
+			InstrumentID: m.instrument(tx.InstrumentID), Quantity: tx.Quantity, AttachmentID: attID,
+		}, nil
+	case txTypeStockVest:
+		return accounting.StockVest{
+			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
+			SourceAccountID: m.stockAccount(tx.SourceAccountID), TargetAccountID: m.stockAccount(tx.TargetAccountID),
+			InstrumentID: m.instrument(tx.InstrumentID), Quantity: tx.Quantity, VestingPrice: tx.VestingPrice,
+			CategoryID: m.income[tx.CategoryID], AttachmentID: attID,
+		}, nil
+	case txTypeStockForfeit:
+		return accounting.StockForfeit{
+			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
+			AccountID: m.stockAccount(tx.AccountID), InstrumentID: m.instrument(tx.InstrumentID),
+			Quantity: tx.Quantity, AttachmentID: attID,
 		}, nil
 	case txTypeBalanceStatus:
 		return accounting.BalanceStatus{
@@ -413,53 +484,9 @@ func v1ToBasicTx(tx TransactionV1, m importMaps, attID *uint) (accounting.Transa
 	}
 }
 
-// v1ToTx returns the transaction to create. A vest or a forfeit takes its shares from the lots that the
-// transactions before it have created.
-func v1ToTx(ctx context.Context, store *accounting.Store, tx TransactionV1, m importMaps, attID *uint) (accounting.Transaction, error) {
-	switch tx.Type {
-	case txTypeStockVest:
-		sourceAccID := m.accounts[tx.SourceAccountID]
-		instID := m.instruments[tx.InstrumentID]
-		lotSels, err := fifoLotSelections(ctx, store, sourceAccID, instID, tx.Quantity, tx.Date)
-		if err != nil {
-			return nil, fmt.Errorf("failed to build lot selections for vest %q: %w", tx.Description, err)
-		}
-		return accounting.StockVest{
-			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			SourceAccountID: sourceAccID, TargetAccountID: m.accounts[tx.TargetAccountID],
-			InstrumentID: instID, VestingPrice: tx.VestingPrice,
-			CategoryID: m.income[tx.CategoryID], LotSelections: lotSels, AttachmentID: attID,
-		}, nil
-	case txTypeStockForfeit:
-		accID := m.accounts[tx.AccountID]
-		instID := m.instruments[tx.InstrumentID]
-		lotSels, err := fifoLotSelections(ctx, store, accID, instID, tx.Quantity, tx.Date)
-		if err != nil {
-			return nil, fmt.Errorf("failed to build lot selections for forfeit %q: %w", tx.Description, err)
-		}
-		return accounting.StockForfeit{
-			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			AccountID: accID, InstrumentID: instID, LotSelections: lotSels, AttachmentID: attID,
-		}, nil
-	default:
-		return v1ToBasicTx(tx, m, attID)
-	}
-}
-
 func importTransactions(ctx context.Context, store *accounting.Store, txs []TransactionV1, m importMaps) error {
-	// Sort transactions by date ASC (then by original ID) so that buys/grants
-	// create lots before sells/transfers try to consume them.
-	sort.Slice(txs, func(i, j int) bool {
-		if txs[i].Date.Equal(txs[j].Date) {
-			return txs[i].Id < txs[j].Id
-		}
-		return txs[i].Date.Before(txs[j].Date)
-	})
-
-	for _, tx := range txs {
-		if v1LacksAccount(tx) {
-			continue
-		}
+	ordered, _ := orderTransactions(txs) // loadBackup has refused a backup with missing shares
+	for _, tx := range ordered {
 		var remappedAttID *uint
 		if tx.AttachmentID != nil {
 			if newID, ok := m.attachments[*tx.AttachmentID]; ok {
@@ -467,11 +494,11 @@ func importTransactions(ctx context.Context, store *accounting.Store, txs []Tran
 			}
 		}
 
-		item, err := v1ToTx(ctx, store, tx, m, remappedAttID)
+		item, err := v1ToBasicTx(tx, m, remappedAttID)
 		if err != nil {
 			return err
 		}
-		newTxID, err := store.CreateTransaction(ctx, item)
+		newTxID, err := store.RestoreTransaction(ctx, item)
 		if err != nil {
 			return fmt.Errorf("failed to create transaction %d: %w", tx.Id, err)
 		}
@@ -482,35 +509,6 @@ func importTransactions(ctx context.Context, store *accounting.Store, txs []Tran
 		}
 	}
 	return nil
-}
-
-// fifoLotSelections builds lot selections by picking open lots in FIFO order
-// until the requested quantity is fulfilled. Only lots opened on or before txDate are considered.
-func fifoLotSelections(ctx context.Context, store *accounting.Store, accountID, instrumentID uint, quantity float64, txDate time.Time) ([]accounting.LotSelection, error) {
-	lots, err := store.ListLots(ctx, accounting.ListLotsOpts{AccountID: accountID, InstrumentID: instrumentID, BeforeDate: &txDate})
-	if err != nil {
-		return nil, err
-	}
-	var sels []accounting.LotSelection
-	remaining := quantity
-	for _, lot := range lots {
-		if remaining <= 0 {
-			break
-		}
-		if lot.Quantity <= 0 {
-			continue
-		}
-		take := lot.Quantity
-		if take > remaining {
-			take = remaining
-		}
-		sels = append(sels, accounting.LotSelection{LotID: lot.Id, Quantity: take})
-		remaining -= take
-	}
-	if remaining > 0 {
-		return nil, invalidBackup(fmt.Errorf("not enough lots: need %.2f more shares", remaining))
-	}
-	return sels, nil
 }
 
 // checkZip validates that the given path is a zip file
@@ -556,7 +554,7 @@ func importInstruments(ctx context.Context, mdStore *marketdata.Store, instrumen
 			Currency:             cur,
 			Notes:                inst.Notes,
 		}
-		newID, err := mdStore.CreateInstrument(ctx, item)
+		newID, err := mdStore.RestoreInstrument(ctx, item)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create instrument: %w", err)
 		}
@@ -590,6 +588,10 @@ func importPriceHistory(ctx context.Context, mdStore *marketdata.Store, records 
 		tempo.Info(ctx, fmt.Sprintf("backup restore: skipped %d legacy price-only record(s) without OHLCV; run the financial-backfill task to refill candles", skippedLegacy))
 	}
 	for symbol, points := range bySymbol {
+		// The prices of a deleted instrument stay, so the series can exist without an instrument
+		if err := mdStore.RegisterInstrument(ctx, symbol); err != nil {
+			return fmt.Errorf("failed to register the prices of %s: %w", symbol, err)
+		}
 		if err := mdStore.IngestPricesBulk(ctx, symbol, points); err != nil {
 			return fmt.Errorf("failed to ingest prices for %s: %w", symbol, err)
 		}
@@ -689,7 +691,7 @@ func importCategoryRules(ctx context.Context, csvStore *csvimport.Store, groups 
 				IsRegex: p.IsRegex,
 			})
 		}
-		_, err := csvStore.CreateCategoryRuleGroup(ctx, item)
+		_, err := csvStore.RestoreCategoryRuleGroup(ctx, item)
 		if err != nil {
 			return fmt.Errorf("failed to create category rule group: %w", err)
 		}

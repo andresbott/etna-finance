@@ -39,8 +39,8 @@ func verifyZipPath(zipFile string) error {
 	return nil
 }
 
-// ExportToFile writes a backup of all stores to zipFile. An *IncompleteError means that the zip exists,
-// but some attachments are missing or damaged. After any other error there is no zip. The export reads the
+// ExportToFile writes a backup of all stores to zipFile. An *IncompleteError means that the zip exists, but some
+// attachments are missing or damaged, or it cannot be restored. After any other error there is no zip. The export reads the
 // database in one transaction, so the backup is not a mix of the states before and after a concurrent change.
 // It waits while another backup or a restore runs.
 func ExportToFile(ctx context.Context, stores Stores, zipFile string) error {
@@ -62,95 +62,97 @@ func export(ctx context.Context, stores Stores, fullPath string) error {
 		return err
 	}
 
-	var missing []MissingAttachment
+	var incomplete IncompleteError
 	err := writeZipFile(fullPath, func(zw *zipWriter) error {
 		return inTransaction(ctx, stores.DB, func(tx *gorm.DB) error {
 			bound, err := stores.withTx(tx)
 			if err != nil {
 				return err
 			}
-			missing, err = writeBackup(ctx, zw, bound)
+			incomplete, err = writeBackup(ctx, zw, bound)
 			return err
 		})
 	})
 	if err != nil {
 		return err
 	}
-	if len(missing) > 0 {
-		return &IncompleteError{ZipFile: fullPath, Missing: missing}
+	if len(incomplete.Missing) > 0 || len(incomplete.MissingShares) > 0 {
+		incomplete.ZipFile = fullPath
+		return &incomplete
 	}
 	return nil
 }
 
-// writeBackup writes all entries of the backup into the zip and returns the missing or damaged attachments.
-func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) ([]MissingAttachment, error) {
+// writeBackup writes all entries of the backup into the zip and returns what is missing, without the zip file.
+func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) (IncompleteError, error) {
 	err := writeMeta(zw, time.Now())
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
 	err = writeAccountProviders(ctx, zw, stores.Accounting)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
 	err = writeAccounts(ctx, zw, stores.Accounting)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
 	err = writeCategories(ctx, zw, stores.Accounting)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
-	attachments, err := writeTransactions(ctx, zw, stores.Accounting)
+	txs, err := writeTransactions(ctx, zw, stores.Accounting)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
 	caseStudyAttachments, err := writeCaseStudies(ctx, zw, stores.ToolsData)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
-	attachments = append(attachments, caseStudyAttachments...)
+	attachments := append(transactionAttachments(txs), caseStudyAttachments...)
 
 	missing, err := writeAttachments(ctx, zw, stores.Files, attachments)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
 	err = writeInstruments(ctx, zw, stores.MarketData)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
 	err = writePriceHistory(ctx, zw, stores.MarketData)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
 	err = writeFXRates(ctx, zw, stores.MarketData)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
 	err = writeImportProfiles(ctx, zw, stores.CSVImport)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
 	err = writeCategoryRules(ctx, zw, stores.CSVImport)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
 	err = writeSchedules(ctx, zw, stores.Schedules)
 	if err != nil {
-		return nil, err
+		return IncompleteError{}, err
 	}
 
-	return missing, nil
+	_, missingShares := orderTransactions(txs)
+	return IncompleteError{Missing: missing, MissingShares: missingShares}, nil
 }
 
 func writeSchedules(ctx context.Context, zw *zipWriter, schStore *taskrunner.ScheduleStore) error {
@@ -368,7 +370,7 @@ func txToV1(tx accounting.Transaction) (TransactionV1, error) {
 	}
 }
 
-func writeTransactions(ctx context.Context, zw *zipWriter, store *accounting.Store) ([]attachmentRef, error) {
+func writeTransactions(ctx context.Context, zw *zipWriter, store *accounting.Store) ([]TransactionV1, error) {
 	jsonData := []TransactionV1{}
 	// No filter on the types: it would hide a transaction of an unknown type
 	opts := accounting.ListOpts{
@@ -403,8 +405,12 @@ func writeTransactions(ctx context.Context, zw *zipWriter, store *accounting.Sto
 			break
 		}
 	}
+	return jsonData, zw.writeJsonFile(transactionsFile, jsonData)
+}
+
+func transactionAttachments(txs []TransactionV1) []attachmentRef {
 	var attachments []attachmentRef
-	for _, tx := range jsonData {
+	for _, tx := range txs {
 		if tx.AttachmentID != nil {
 			attachments = append(attachments, attachmentRef{
 				id:    *tx.AttachmentID,
@@ -412,11 +418,7 @@ func writeTransactions(ctx context.Context, zw *zipWriter, store *accounting.Sto
 			})
 		}
 	}
-
-	if err := zw.writeJsonFile(transactionsFile, jsonData); err != nil {
-		return nil, err
-	}
-	return attachments, nil
+	return attachments
 }
 
 func writeInstruments(ctx context.Context, zw *zipWriter, mdStore *marketdata.Store) error {

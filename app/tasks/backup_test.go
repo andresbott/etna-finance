@@ -17,6 +17,7 @@ import (
 	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/go-bumbu/tempo"
 	"github.com/go-bumbu/testdbs"
+	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 )
 
@@ -69,6 +70,42 @@ func emptyAttachment(t *testing.T, _ *gorm.DB, attachment string) {
 	}
 }
 
+// sellDeletedShares adds a sell whose buy is deleted.
+func sellDeletedShares(t *testing.T, conn *gorm.DB) {
+	t.Helper()
+	ctx := t.Context()
+	md, err := marketdata.NewStore(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := accounting.NewStore(conn, md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	must := func(id uint, err error) uint {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	provider := must(store.CreateAccountProvider(ctx, accounting.AccountProvider{Name: "broker"}))
+	cash := must(store.CreateAccount(ctx, accounting.Account{AccountProviderID: provider, Name: "cash", Currency: currency.USD, Type: accounting.CashAccountType}))
+	stocks := must(store.CreateAccount(ctx, accounting.Account{AccountProviderID: provider, Name: "stocks", Currency: currency.USD, Type: accounting.InvestmentAccountType}))
+	instrument := must(md.CreateInstrument(ctx, marketdata.Instrument{Symbol: "AAA", Name: "AAA", Currency: currency.USD}))
+	buy := must(store.CreateTransaction(ctx, accounting.StockBuy{
+		Description: "my buy", Date: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), InvestmentAccountID: stocks, CashAccountID: cash,
+		InstrumentID: instrument, Quantity: 10, TotalAmount: 100, StockAmount: 100,
+	}))
+	must(store.CreateTransaction(ctx, accounting.StockSell{
+		Description: "my sell", Date: time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC), InvestmentAccountID: stocks, CashAccountID: cash,
+		InstrumentID: instrument, Quantity: 10, TotalAmount: 120,
+	}))
+	if err := store.DeleteTransaction(ctx, buy); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBackupTask(t *testing.T) {
 	tcs := []struct {
 		name       string
@@ -107,6 +144,34 @@ func TestBackupTask(t *testing.T) {
 			wantLog: []string{
 				"ERROR the backup is incomplete: ",
 				`ERROR attachment 1 "plan.pdf" of case study 1 (buy_vs_rent, "house"): the file has 0 bytes instead of `,
+				"ERROR " + backup.MissingAttachmentHint,
+			},
+		},
+		{
+			name:       "missing shares",
+			damage:     func(t *testing.T, conn *gorm.DB, _ string) { sellDeletedShares(t, conn) },
+			wantStatus: "failed",
+			wantZip:    true,
+			wantLog: []string{
+				"ERROR the backup cannot be restored: ",
+				`ERROR transaction 2 (stocksell, 2024-02-01, "my sell") needs 10 shares, but there are only 0`,
+				"ERROR " + backup.MissingSharesHint,
+			},
+		},
+		{
+			name: "missing shares and an emptied attachment",
+			damage: func(t *testing.T, conn *gorm.DB, attachment string) {
+				sellDeletedShares(t, conn)
+				emptyAttachment(t, conn, attachment)
+			},
+			wantStatus: "failed",
+			wantZip:    true,
+			wantLog: []string{
+				"ERROR the backup cannot be restored: ",
+				"ERROR transaction 2 ",
+				"ERROR " + backup.MissingSharesHint,
+				"ERROR the backup is incomplete: ",
+				`ERROR attachment 1 "plan.pdf" `,
 				"ERROR " + backup.MissingAttachmentHint,
 			},
 		},
