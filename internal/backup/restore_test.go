@@ -307,18 +307,57 @@ func TestImportDamagedBackup(t *testing.T) {
 }
 
 // The limit of an attachment is the one of the file store, not the one of a JSON entry.
-func TestImportAttachmentTooLarge(t *testing.T) {
-	s := newRestoreTarget(t)
-	var err error
-	s.filestore, err = filestore.New(s.db, s.fileDir, 30) // the first attachment has 64 bytes
-	if err != nil {
-		t.Fatal(err)
+func TestImportAttachmentLimit(t *testing.T) {
+	tcs := []struct {
+		name         string
+		storeLimit   int64
+		declaredSize uint64 // 0 keeps the attachment of 64 bytes
+		wantLimit    int64 // 0 when the backup restores
+	}{
+		{name: "the file store accepts less than the backup has", storeLimit: 30},
+		{name: "the fixed limit counts when the file store has a smaller one", storeLimit: 30, declaredSize: maxAttachmentSize + 1, wantLimit: maxAttachmentSize},
+		{name: "the file store has the larger limit", storeLimit: 2 * maxAttachmentSize, declaredSize: 2*maxAttachmentSize + 1, wantLimit: 2 * maxAttachmentSize},
 	}
-	before := s.snapshot(t)
-	if err := s.restoreFile(t, oldBackup); !errors.Is(err, errEntryTooLarge) {
-		t.Errorf("got error %v, want %v", err, errEntryTooLarge)
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newRestoreTarget(t)
+			var err error
+			s.filestore, err = filestore.New(s.db, s.fileDir, tc.storeLimit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := oldBackup
+			if tc.declaredSize != 0 {
+				data, err := readFromZip(oldBackup)
+				if err != nil {
+					t.Fatal(err)
+				}
+				path = writeTestZip(t, editZip(t, oldBackup, data.Attachments[0].ZipPath, func(e *zipEntry) bool {
+					e.declaredSize = tc.declaredSize
+					return true
+				}))
+			}
+			before := s.snapshot(t)
+			err = s.restoreFile(t, path)
+			if tc.wantLimit != 0 {
+				if !errors.Is(err, errEntryTooLarge) || !errors.Is(err, ErrInvalidBackup) {
+					t.Fatalf("got error %v, want %v", err, errEntryTooLarge)
+				}
+				if want := fmt.Sprintf("the limit is %d bytes", tc.wantLimit); !strings.Contains(err.Error(), want) {
+					t.Errorf("got error %v, want %q", err, want)
+				}
+				s.checkUnchanged(t, before)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A new file is still refused
+			if _, err := s.filestore.SaveRaw(t.Context(), time.Now(), testJpeg, "new.jpg", "image/jpeg"); !errors.Is(err, filestore.ErrTooLarge) {
+				t.Errorf("got error %v for a new file, want %v", err, filestore.ErrTooLarge)
+			}
+		})
 	}
-	s.checkUnchanged(t, before)
 }
 
 // Every table that the restore empties or fills fails once. ABORT undoes the failed statement only, as most

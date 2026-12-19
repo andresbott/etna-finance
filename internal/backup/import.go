@@ -720,8 +720,9 @@ func stageAttachments(fileStore *filestore.Store, files []*zip.File, attachments
 	}
 	var staged []stagedAttachment
 	now := time.Now()
+	limit := max(maxAttachmentSize, fileStore.MaxSize())
 	for _, att := range attachments {
-		content, err := readEntry(files, att.ZipPath, fileStore.MaxSize())
+		content, err := readEntry(files, att.ZipPath, limit)
 		if err != nil {
 			return staged, readError(fmt.Errorf("failed to read attachment %d from zip: %w", att.ID, err))
 		}
@@ -734,7 +735,7 @@ func stageAttachments(fileStore *filestore.Store, files []*zip.File, attachments
 				slog.Int64("expected_bytes", att.FileSize),
 			)
 		}
-		file, err := fileStore.WriteFile(now, content, att.OriginalName, att.MimeType)
+		file, err := fileStore.RestoreFile(now, content, att.OriginalName, att.MimeType)
 		if err != nil {
 			return staged, contentError(fmt.Errorf("failed to write attachment %d: %w", att.ID, err))
 		}

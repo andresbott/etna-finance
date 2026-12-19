@@ -13,6 +13,10 @@ import (
 // maxJSONEntrySize limits the unpacked size of one JSON entry, so a damaged backup cannot fill the memory.
 const maxJSONEntrySize = 256 << 20
 
+// maxAttachmentSize limits the size of one attachment. A larger limit of the file store counts instead. A smaller
+// one does not: the user can lower it after an upload, and the export writes such a file nevertheless.
+const maxAttachmentSize = 256 << 20
+
 var (
 	errNotInZip      = errors.New("not found in zip")
 	errEntryTooLarge = errors.New("entry too large")

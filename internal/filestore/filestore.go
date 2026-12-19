@@ -60,7 +60,7 @@ type Attachment struct {
 	FileSize     int64
 }
 
-// StoredFile describes a file that WriteFile wrote and that AddRecord can add to the database.
+// StoredFile describes a file that WriteFile or RestoreFile wrote and that AddRecord can add to the database.
 type StoredFile struct {
 	OriginalName string
 	StoragePath  string // relative to the base directory of the store
@@ -104,7 +104,7 @@ func (s *Store) WithTx(tx *gorm.DB) *Store {
 	return &bound
 }
 
-// MaxSize returns the largest file size in bytes that the store accepts.
+// MaxSize returns the largest file size in bytes that the store accepts for a new file.
 func (s *Store) MaxSize() int64 {
 	return s.maxSize
 }
@@ -150,6 +150,12 @@ func (s *Store) WriteFile(date time.Time, content []byte, originalName, mimeType
 	if int64(len(content)) > s.maxSize {
 		return StoredFile{}, ErrTooLarge
 	}
+	return s.RestoreFile(date, content, originalName, mimeType)
+}
+
+// RestoreFile is WriteFile without the limit of the file size. It is for the files of a backup, which can be older
+// than the limit.
+func (s *Store) RestoreFile(date time.Time, content []byte, originalName, mimeType string) (StoredFile, error) {
 	if !allowedMimeTypes[mimeType] {
 		return StoredFile{}, ErrMimeNotAllowed
 	}
@@ -214,7 +220,7 @@ func writeNewFile(path string, content []byte) error {
 	return nil
 }
 
-// AddRecord adds the database record of a file that WriteFile wrote, returning the attachment ID.
+// AddRecord adds the database record of a file that WriteFile or RestoreFile wrote, returning the attachment ID.
 // It does not remove the file on an error.
 func (s *Store) AddRecord(ctx context.Context, file StoredFile) (uint, error) {
 	record := dbAttachment{
