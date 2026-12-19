@@ -1311,6 +1311,9 @@ func TestDetectColumns_CodesAreNoDescription(t *testing.T) {
 		{name: "date with a long month name", codes: [2]string{"31. März 2026", "1 February 26"}},
 		{name: "long reference", codes: [2]string{"20260301000012345", "20260302000067890"}},
 		{name: "reference with letters", codes: [2]string{"REF-12345678", "TRX-87654321"}},
+		{name: "reference after a space", codes: [2]string{"REF 12345678", "TRX 87654321"}},
+		{name: "date with the month name first", codes: [2]string{"Jan 31, 2026", "Feb 1, 2026"}},
+		{name: "date with the month name first and a short year", codes: [2]string{"Mar 01 26", "Mar 02 26"}},
 		{name: "punctuation", codes: [2]string{"----------", "**********"}},
 	}
 	for _, tt := range tests {
@@ -1335,6 +1338,7 @@ func TestDetectColumns_UnreadableAmountIsNoDescription(t *testing.T) {
 		{"-5'000.00", "12'345.60"},
 		{"1 234 567,89", "12 345,60"},
 		{"CHF 5.00", "EUR 5'000.00"},
+		{"US$ 5'000.00", "US$ 1'234.00"},
 		{"5'000.00 euro", "1'234.00 Euro"},
 		{"5'000.00 Fr.", "1'234.00 CHF"},
 		{"45.60 DR", "8.00 CR"},
@@ -1376,6 +1380,55 @@ func TestDetectColumns_DescriptionWithDigits(t *testing.T) {
 				t.Errorf("got %+v, want %+v", cols, want)
 			}
 		})
+	}
+}
+
+// A currency column is no description, also when no other column is one.
+func TestDetectColumns_CurrencyIsNoDescription(t *testing.T) {
+	headers := []string{"Booked", "Currency", "Total"}
+	dataRows := [][]string{
+		{"2026-03-01", "CHF", "-3.50"},
+		{"2026-03-02", "EUR", "1500.00"},
+	}
+	cols := DetectColumns(headers, dataRows)
+	want := DetectedColumns{DateColumn: "Booked", AmountMode: "single", AmountColumn: "Total"}
+	if cols == nil || *cols != want {
+		t.Errorf("got %+v, want %+v", cols, want)
+	}
+}
+
+// A short name with a short number is a description, also beside a column of currencies or of booking types.
+func TestDetectColumns_ShortNameWithNumber(t *testing.T) {
+	others := []struct {
+		name   string
+		values [2]string
+	}{
+		{name: "currency", values: [2]string{"CHF", "CHF"}},
+		{name: "booking type", values: [2]string{"Debit", "Credit"}},
+		{name: "empty", values: [2]string{"", ""}},
+	}
+	for _, texts := range [][]string{
+		{"SBB 1234", "H&M 0045", "BP 4521", "Migros"},
+		{"CHK 1021", "CHK 1022"},
+		{"ATM 004512", "ATM 004513"},
+		{"CHK #1021", "CHK #1022"},
+		{"BP 4521 ZH", "BP 4522 ZH"},
+		{"超市 1234", "超市 1235"},
+	} {
+		for _, other := range others {
+			t.Run(texts[0]+" beside "+other.name, func(t *testing.T) {
+				headers := []string{"Booked", "Other", "Text", "Total"}
+				var dataRows [][]string
+				for i, text := range texts {
+					dataRows = append(dataRows, []string{"2026-03-01", other.values[i%2], text, "-3.50"})
+				}
+				cols := DetectColumns(headers, dataRows)
+				want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text", AmountMode: "single", AmountColumn: "Total"}
+				if cols == nil || *cols != want {
+					t.Errorf("got %+v, want %+v", cols, want)
+				}
+			})
+		}
 	}
 }
 

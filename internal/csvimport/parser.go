@@ -328,8 +328,11 @@ var codePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`^[0-9]{1,2}[. /-]{0,2}\p{L}{3,10}\P{L}*$`),
 }
 
-// isText reports whether v reads as text, such as "Migros 1234 Basel". Dates, times, amounts, account numbers and
-// reference numbers are not text: they have no word of 4 letters, and not more letters than digits.
+// shortNamePattern matches a name with a number of up to 6 digits, such as "SBB 1234", "CHK #1021" and "BP 4521 ZH".
+var shortNamePattern = regexp.MustCompile(`^\p{L}\D*[\s#*][0-9]{1,6}(?:\s\D*)?$`)
+
+// isText reports whether v reads as text, such as "Migros 1234 Basel" or "SBB 1234". Currencies, dates, times, amounts,
+// account numbers and reference numbers are not text: most have no word of 4 letters, and not more letters than digits.
 func isText(v string) bool {
 	for _, p := range codePatterns {
 		if p.MatchString(v) {
@@ -338,9 +341,11 @@ func isText(v string) bool {
 	}
 
 	words := wordPattern.FindAllString(v, -1)
-	digits := len(digitPattern.FindAllString(v, -1))
-	if len(words) == 1 && digits > 0 && isCurrencyUnit(words[0]) {
-		return false // an amount that parseAmount may not read, such as "EUR 5,00"
+	if len(words) == 1 && isCurrencyUnit(words[0]) {
+		return false // a currency, or an amount that parseAmount may not read, such as "EUR 5,00"
+	}
+	if shortNamePattern.MatchString(v) {
+		return true
 	}
 
 	letters := 0
@@ -351,7 +356,7 @@ func isText(v string) bool {
 		}
 		letters += n
 	}
-	return letters > digits
+	return letters > len(digitPattern.FindAllString(v, -1))
 }
 
 // detectSplitPair looks for two numeric columns that form a credit/debit split:
