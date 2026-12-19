@@ -91,7 +91,7 @@ func createCategoriesRecursive(baseURL string, categoryType string, categories [
 
 		// Store the id with the category name as key
 		categoryIDs[category.Name] = categoryID
-		slog.Info(fmt.Sprintf("✅ %s category '%s' created with id: %d", categoryType, category.Name, categoryID))
+		slog.Info("✅ Category created", "type", categoryType, "name", category.Name, "id", categoryID)
 
 		// Recursively create children if they exist
 		if len(category.Children) > 0 {
