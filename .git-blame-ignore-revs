@@ -10,3 +10,6 @@ d8fab5cdba8d3a6aca1c029f4cbabecb48d0fe2a
 
 # Format the Go code with gofumpt and gci
 6b221c5048b2b84f93985fbe7aac9487cc91a525
+
+# Apply the automatic fixes of the Go idiom and comment linters
+ce9c6c45b99620124ad779571091f01b3d795ca0
