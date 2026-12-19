@@ -11,6 +11,7 @@ import FileInput from '@/components/common/FileInput.vue'
 import { useBackups } from '@/composables/useBackups'
 import { useBackupTask } from '@/composables/useBackupTask'
 import { useDateFormat } from '@/composables/useDateFormat'
+import { getApiErrorMessage } from '@/utils/apiError'
 
 const { formatDateTime } = useDateFormat()
 
@@ -73,7 +74,7 @@ const handleUploadRestore = async () => {
         uploadRestoreDialogVisible.value = false
         successMessage.value = 'Data restored successfully from uploaded backup!'
     } catch (error) {
-        errorMessage.value = 'Failed to restore data: ' + error.message
+        errorMessage.value = 'Failed to restore data: ' + getApiErrorMessage(error)
     } finally {
         selectedFile.value = null
     }
@@ -120,7 +121,7 @@ const handleRestoreBackup = async () => {
         restoreDialogVisible.value = false
         successMessage.value = `Data restored successfully from "${backupToRestore.value.filename}"!`
     } catch (error) {
-        errorMessage.value = 'Failed to restore backup: ' + error.message
+        errorMessage.value = 'Failed to restore backup: ' + getApiErrorMessage(error)
     }
 }
 
