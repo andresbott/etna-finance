@@ -1,7 +1,10 @@
 <template>
-    <div class="sidebar-wrapper">
+    <div class="sidebar-wrapper" :class="{ narrow: uiStore.isNarrow }">
+        <Transition name="fade">
+            <div v-if="isOverPage" class="sidebar-backdrop" @click="uiStore.collapseSidebar()"></div>
+        </Transition>
         <div class="sidebar-panel" :class="{ collapsed: uiStore.sidebarCollapsed }">
-            <ul class="menu-list">
+            <ul class="menu-list" @click="onMenuClick">
                 <!-- REPORTS SECTION -->
                 <li class="menu-section">
                     <div class="menu-section-label">Reports</div>
@@ -133,7 +136,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useUiStore } from '@/store/uiStore.js'
 import { useAccounts } from '@/composables/useAccounts'
 import { useSettingsStore } from '@/store/settingsStore.js'
@@ -155,6 +158,32 @@ const favoriteAccounts = computed(() => {
 
 // The icon column has no visible labels, so a hover names the entry.
 const entryTooltip = (value) => ({ value, disabled: !uiStore.sidebarCollapsed })
+
+// On narrow screens the expanded sidebar lies over the page. It closes after a click on
+// an entry, a click outside (the backdrop), or Escape.
+const isOverPage = computed(() => uiStore.isNarrow && !uiStore.sidebarCollapsed)
+
+const onMenuClick = (event) => {
+    if (isOverPage.value && event.target.closest('a')) {
+        uiStore.collapseSidebar()
+    }
+}
+
+const onKeydown = (event) => {
+    if (event.key === 'Escape') {
+        uiStore.collapseSidebar()
+    }
+}
+
+watch(
+    isOverPage,
+    (overPage, _, onCleanup) => {
+        if (!overPage) return
+        window.addEventListener('keydown', onKeydown)
+        onCleanup(() => window.removeEventListener('keydown', onKeydown))
+    },
+    { immediate: true }
+)
 </script>
 
 <style scoped>
@@ -163,6 +192,36 @@ const entryTooltip = (value) => ({ value, disabled: !uiStore.sidebarCollapsed })
 /* The pages are 100% wide, so the sidebar must refuse to shrink */
 .sidebar-wrapper {
     flex-shrink: 0;
+}
+
+/* Narrow screens: the page keeps its place beside the icon column, and the expanded
+   panel overflows the wrapper, over the page. The panel stays in the flow, so a short
+   page still grows to the panel's height. */
+.sidebar-wrapper.narrow {
+    width: var(--sidebar-width-collapsed);
+}
+
+/* Below PrimeVue's overlays, which start at 1000 */
+.narrow .sidebar-panel {
+    z-index: 900;
+}
+
+/* Fills .content (App.vue), the nearest positioned parent: the page, not the top bar */
+.sidebar-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 899;
+    background: var(--c-mask-background);
+}
+
+.fade-enter-active,
+.fade-leave-active {
+    transition: opacity var(--sidebar-transition);
+}
+
+.fade-enter-from,
+.fade-leave-to {
+    opacity: 0;
 }
 
 .sidebar-panel {

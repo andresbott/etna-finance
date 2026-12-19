@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import PrimeVue from 'primevue/config'
 import Tooltip from 'primevue/tooltip'
 import { useSettingsStore } from '@/store/settingsStore'
@@ -176,6 +176,109 @@ describe('SidebarMenu', () => {
         it('do not show when expanded', async () => {
             expect(await hoverAll()).toEqual(Array(9).fill(undefined))
         })
+    })
+
+    describe('on a narrow screen', () => {
+        beforeEach(() => {
+            useUiStore().isNarrow = true
+        })
+
+        const pressKey = async (key: string) => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key }))
+            await nextTick()
+        }
+
+        it('lies over the page with a backdrop only while expanded', async () => {
+            const ui = useUiStore()
+            const wrapper = mountMenu()
+            expect(wrapper.get('.sidebar-wrapper').classes()).toContain('narrow')
+            expect(wrapper.find('.sidebar-backdrop').exists()).toBe(false)
+
+            ui.expandSidebar()
+            await nextTick()
+            expect(wrapper.find('.sidebar-backdrop').exists()).toBe(true)
+        })
+
+        it('collapses after a click on any entry', async () => {
+            const ui = useUiStore()
+            const wrapper = mountMenu()
+
+            for (const label of wrapper.findAll('a .menu-label')) {
+                ui.expandSidebar()
+                await nextTick()
+                await label.trigger('click')
+                expect(ui.sidebarCollapsed, label.text()).toBe(true)
+            }
+        })
+
+        it('stays expanded after a click between the entries', async () => {
+            const ui = useUiStore()
+            ui.expandSidebar()
+
+            await mountMenu().get('.menu-section-label').trigger('click')
+
+            expect(ui.sidebarCollapsed).toBe(false)
+        })
+
+        it('collapses after a click on the backdrop', async () => {
+            const ui = useUiStore()
+            ui.expandSidebar()
+            const wrapper = mountMenu()
+
+            await wrapper.get('.sidebar-backdrop').trigger('click')
+
+            expect(ui.sidebarCollapsed).toBe(true)
+            expect(wrapper.find('.sidebar-backdrop').exists()).toBe(false)
+        })
+
+        it('collapses on Escape, and on no other key', async () => {
+            const ui = useUiStore()
+            mountMenu()
+            ui.expandSidebar()
+            await nextTick()
+
+            await pressKey('a')
+            expect(ui.sidebarCollapsed).toBe(false)
+
+            await pressKey('Escape')
+            expect(ui.sidebarCollapsed).toBe(true)
+        })
+
+        it('listens for Escape only while it lies over the page', async () => {
+            const ui = useUiStore()
+            const add = vi.spyOn(window, 'addEventListener')
+            const remove = vi.spyOn(window, 'removeEventListener')
+            const count = (spy: typeof add | typeof remove) =>
+                spy.mock.calls.filter(([type]) => type === 'keydown').length
+            const wrapper = mountMenu()
+            expect(count(add)).toBe(0)
+
+            ui.expandSidebar()
+            await nextTick()
+            expect([count(add), count(remove)]).toEqual([1, 0])
+
+            ui.collapseSidebar()
+            await nextTick()
+            expect([count(add), count(remove)]).toEqual([1, 1])
+
+            ui.expandSidebar()
+            await nextTick()
+            wrapper.unmount()
+            expect([count(add), count(remove)]).toEqual([2, 2])
+            vi.restoreAllMocks()
+        })
+    })
+
+    it('stays expanded on a wide screen after a click on an entry and Escape', async () => {
+        const ui = useUiStore()
+        const wrapper = mountMenu()
+
+        await wrapper.get('a').trigger('click')
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+
+        expect(ui.sidebarCollapsed).toBe(false)
+        expect(wrapper.find('.sidebar-backdrop').exists()).toBe(false)
+        expect(wrapper.get('.sidebar-wrapper').classes()).not.toContain('narrow')
     })
 
     it('uses a different icon for Income/Expense and Stock Market', () => {
