@@ -15,7 +15,7 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 
 | Task | Command |
 | --- | --- |
-| Run backend (debug logging, built-in defaults) | `make run` |
+| Run backend with the dev config `zarf/localdata/config.yaml` (data in `zarf/localdata/data`) | `make run` |
 | Build UI + run backend | `make run-ui` |
 | Frontend dev server | `cd webui && npm run dev` |
 | Fast Go tests | `make test` (`go test ./... -cover`) |
@@ -30,8 +30,6 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 Run a single Go test: `go test ./internal/accounting -run TestName`.
 Run a single frontend test: `cd webui && npx vitest run path/to/file.test.ts`.
 The frontend `npm test` runs `vue-tsc --noEmit` first, so type errors fail the test run.
-
-There is also a `/verify` skill that runs the full suite and fixes issues.
 
 ## Architecture
 

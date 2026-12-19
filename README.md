@@ -80,7 +80,8 @@ go run main.go start
 
 Runs without a config file using built-in defaults (auth method `none`, no login, on `127.0.0.1`). Optional: copy `zarf/pkg/deb-config.yaml` to `config.yaml` and customize.
 
-There is a convenient make target `make run`.
+There is a convenient make target `make run`: it starts the backend with the dev config
+`zarf/localdata/config.yaml` and keeps the DB and other data in `zarf/localdata/data`.
 
 
 ### Starting the frontend
