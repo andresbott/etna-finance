@@ -51,6 +51,7 @@ type MainAppHandler struct {
 	finStore          *accounting.Store
 	marketStore       *marketdata.Store
 	authGuard         mux.MiddlewareFunc // the one guard in front of every /api/v0 route
+	logger            *slog.Logger
 	logLevel          string
 	backupDestination string
 	productionMode    bool
@@ -80,6 +81,7 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 		router:            r,
 		db:                cfg.Db,
 		authGuard:         authGuard,
+		logger:            cfg.Logger,
 		logLevel:          cfg.LogLevel,
 		backupDestination: cfg.BackupDestination,
 		productionMode:    cfg.ProductionMode,

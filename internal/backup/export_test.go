@@ -559,7 +559,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 
 	// Import
-	err = Import(t.Context(), store2, mdStore2, csvStore2, fileStore2, tdStore2, nil, target1)
+	err = Import(t.Context(), Stores{DB: db2, Accounting: store2, MarketData: mdStore2, CSVImport: csvStore2, Files: fileStore2, ToolsData: tdStore2}, target1, nil)
 	if err != nil {
 		t.Fatalf("import failed: %v", err)
 	}

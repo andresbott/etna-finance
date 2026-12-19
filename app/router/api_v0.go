@@ -594,12 +594,14 @@ func (h *MainAppHandler) backupApi(r *mux.Router) {
 
 	backupHndl := backup.Handler{
 		Destination:    h.backupDestination,
+		DB:             h.db,
 		Store:          h.finStore,
 		MdStore:        h.marketStore,
 		CsvStore:       h.csvImportStore,
 		FileStore:      h.attachmentStore,
 		ToolsDataStore: h.toolsDataStore,
 		ScheduleStore:  h.scheduleStore,
+		Logger:         h.logger,
 	}
 	r.Path(backupPath).Methods(http.MethodGet).Handler(backupHndl.List())
 	r.Path(fmt.Sprintf("%s/{id}", backupPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

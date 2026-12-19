@@ -41,9 +41,16 @@ func verifyZipPath(zipFile string) error {
 
 // ExportToFile writes a backup of all stores to zipFile. An *IncompleteError means that the zip exists,
 // but lacks some attachments. After any other error there is no zip. The export reads the database in one
-// transaction, so the backup is not a mix of the states before and after a concurrent change.
+// transaction, so the backup is not a mix of the states before and after a concurrent change. It waits while
+// another backup or a restore runs.
 func ExportToFile(ctx context.Context, stores Stores, zipFile string) error {
-	err := verifyZipPath(zipFile)
+	release, err := acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+
+	err = verifyZipPath(zipFile)
 	if err != nil {
 		return err
 	}
@@ -57,7 +64,7 @@ func export(ctx context.Context, stores Stores, fullPath string) error {
 
 	var missing []MissingAttachment
 	err := writeZipFile(fullPath, func(zw *zipWriter) error {
-		return stores.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return inTransaction(ctx, stores.DB, func(tx *gorm.DB) error {
 			bound, err := stores.withTx(tx)
 			if err != nil {
 				return err

@@ -303,19 +303,6 @@ func detectMimeType(content []byte) string {
 	return http.DetectContentType(content)
 }
 
-// WipeData hard-deletes all attachment records from the database and removes
-// the corresponding files from disk. It is used during backup restore to clear
-// existing data before importing.
-func (s *Store) WipeData(ctx context.Context) error {
-	paths, err := s.WipeRows(ctx)
-	if err != nil {
-		return err
-	}
-	// The rows are gone, so a file that cannot be removed only uses disk space
-	_ = s.RemoveFiles(paths)
-	return nil
-}
-
 // WipeRows hard-deletes all attachment records, soft-deleted ones included, and returns their storage
 // paths. The files stay on disk: pass the paths to RemoveFiles, after the commit when the store is
 // bound to a transaction.

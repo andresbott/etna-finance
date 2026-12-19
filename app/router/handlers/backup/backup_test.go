@@ -1,8 +1,11 @@
 package backup
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +20,7 @@ import (
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/backup"
 	"github.com/andresbott/etna/internal/csvimport"
+	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/glebarez/sqlite"
@@ -377,6 +381,7 @@ func TestHandler_RestoreUpload(t *testing.T) {
 			tempDir := t.TempDir()
 			h := &Handler{
 				Destination:    tempDir,
+				DB:             newTestDB(t),
 				Store:          tc.setupStore(),
 				MdStore:        newTestMdStore(t),
 				CsvStore:       newTestCsvStore(t),
@@ -521,6 +526,7 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 			tempDir := t.TempDir()
 			h := &Handler{
 				Destination:    tempDir,
+				DB:             newTestDB(t),
 				Store:          tc.setupStore(),
 				MdStore:        newTestMdStore(t),
 				CsvStore:       newTestCsvStore(t),
@@ -551,6 +557,46 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A restore that cannot remove an old attachment file succeeds and says so in the log of the app.
+func TestHandler_RestoreLogsOldFileThatStays(t *testing.T) {
+	db := newTestDB(t)
+	files, err := filestore.New(db, t.TempDir(), 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := files.SaveRaw(t.Context(), time.Now(), []byte("%PDF-1.4"), "old.pdf", "application/pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := files.GetFilePath(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A directory with content cannot be removed like a file
+	if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700), os.WriteFile(filepath.Join(path, "x"), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+
+	var logs bytes.Buffer
+	h := &Handler{
+		Destination: t.TempDir(), DB: db, Store: newTestAccountingStore(t), MdStore: newTestMdStore(t),
+		CsvStore: newTestCsvStore(t), ToolsDataStore: newTestToolsDataStore(t), FileStore: files,
+		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
+	}
+	const name = "backup.zip"
+	if err := os.WriteFile(filepath.Join(h.Destination, name), generateTestBackup(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	h.RestoreFromExisting(hashFilename(name)).ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/restore", nil))
+	if recorder.Code != http.StatusOK {
+		t.Errorf("got status %d, want %d: %s", recorder.Code, http.StatusOK, recorder.Body)
+	}
+	if got := logs.String(); !strings.Contains(got, "level=WARN") || !strings.Contains(got, filepath.Base(path)) {
+		t.Errorf("got log %q, want a warning that names %s", got, filepath.Base(path))
 	}
 }
 
@@ -594,13 +640,8 @@ func TestGenerateRandomFilename(t *testing.T) {
 // generateTestBackup creates a valid backup zip using empty stores and returns its content.
 func generateTestBackup(t *testing.T) []byte {
 	t.Helper()
-	// The same in-memory database that the stores open
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{Logger: logger.Discard})
-	if err != nil {
-		t.Fatalf("unable to connect to sqlite: %v", err)
-	}
 	stores := backup.Stores{
-		DB:         db,
+		DB:         newTestDB(t),
 		Accounting: newTestAccountingStore(t),
 		MarketData: newTestMdStore(t),
 		CSVImport:  newTestCsvStore(t),
@@ -617,6 +658,16 @@ func generateTestBackup(t *testing.T) []byte {
 		t.Fatalf("failed to read generated backup: %v", err)
 	}
 	return content
+}
+
+// newTestDB opens the in-memory database that all test stores share.
+func newTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatalf("unable to connect to sqlite: %v", err)
+	}
+	return db
 }
 
 // newTestAccountingStore creates an in-memory accounting.Store for testing.

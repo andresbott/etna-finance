@@ -179,7 +179,7 @@ func (s scheduleTestStores) addMissingAttachmentData(t *testing.T) (uint, string
 func checkIncompleteRestore(t *testing.T, dst scheduleTestStores, zipFile string) {
 	t.Helper()
 	ctx := t.Context()
-	if err := Import(ctx, dst.accounting, dst.marketdata, dst.csvimport, dst.filestore, dst.toolsdata, dst.schedules, zipFile); err != nil {
+	if err := Import(ctx, dst.stores(), zipFile, nil); err != nil {
 		t.Fatalf("the incomplete backup does not restore: %v", err)
 	}
 	txs, _, err := dst.accounting.ListTransactions(ctx, accounting.ListOpts{EndDate: dataFuture()})

@@ -26,7 +26,7 @@ func TestInstrumentNotesRoundTrip(t *testing.T) {
 	}
 
 	dst := newScheduleTestStores(t, "file:notesDest?mode=memory&cache=shared")
-	if err := Import(t.Context(), dst.accounting, dst.marketdata, dst.csvimport, dst.filestore, dst.toolsdata, dst.schedules, target); err != nil {
+	if err := Import(t.Context(), dst.stores(), target, nil); err != nil {
 		t.Fatalf("import failed: %v", err)
 	}
 
@@ -68,7 +68,7 @@ func TestCaseStudyAttachmentRoundTrip(t *testing.T) {
 	}
 
 	dst := newScheduleTestStores(t, "file:csAttDest?mode=memory&cache=shared")
-	if err := Import(t.Context(), dst.accounting, dst.marketdata, dst.csvimport, dst.filestore, dst.toolsdata, dst.schedules, target); err != nil {
+	if err := Import(t.Context(), dst.stores(), target, nil); err != nil {
 		t.Fatalf("import failed: %v", err)
 	}
 

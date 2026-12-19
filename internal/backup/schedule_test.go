@@ -26,9 +26,10 @@ type scheduleTestStores struct {
 	filestore  *filestore.Store
 	toolsdata  *toolsdata.Store
 	schedules  *taskrunner.ScheduleStore
+	fileDir    string // base directory of the file store
 }
 
-// stores returns the stores in the form that the export takes.
+// stores returns the stores in the form that the export and the import take.
 func (s scheduleTestStores) stores() Stores {
 	return Stores{
 		DB: s.db, Accounting: s.accounting, MarketData: s.marketdata, CSVImport: s.csvimport,
@@ -58,7 +59,8 @@ func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
 	if err != nil {
 		t.Fatalf("unable to create toolsdata store: %v", err)
 	}
-	fileStore, err := filestore.New(db, filepath.Join(t.TempDir(), "attachments"), 10*1024*1024)
+	fileDir := filepath.Join(t.TempDir(), "attachments")
+	fileStore, err := filestore.New(db, fileDir, 10*1024*1024)
 	if err != nil {
 		t.Fatalf("unable to create filestore: %v", err)
 	}
@@ -70,6 +72,7 @@ func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
 		db:         db,
 		accounting: store, marketdata: mdStore, csvimport: csvStore,
 		filestore: fileStore, toolsdata: tdStore, schedules: schStore,
+		fileDir: fileDir,
 	}
 }
 
@@ -101,7 +104,7 @@ func TestScheduleRoundTrip(t *testing.T) {
 		t.Fatalf("create stale schedule: %v", err)
 	}
 
-	if err := Import(t.Context(), dst.accounting, dst.marketdata, dst.csvimport, dst.filestore, dst.toolsdata, dst.schedules, target); err != nil {
+	if err := Import(t.Context(), dst.stores(), target, nil); err != nil {
 		t.Fatalf("import failed: %v", err)
 	}
 

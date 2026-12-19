@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,16 +22,32 @@ import (
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
+	"gorm.io/gorm"
 )
 
+// Handler serves the backup files and restores them.
 type Handler struct {
 	Destination    string
+	DB             *gorm.DB // the database of all stores
 	Store          *accounting.Store
 	MdStore        *marketdata.Store
 	CsvStore       *csvimport.Store
 	FileStore      *filestore.Store
 	ToolsDataStore *toolsdata.Store
 	ScheduleStore  *taskrunner.ScheduleStore
+	Logger         *slog.Logger // optional
+}
+
+func (h *Handler) stores() backup.Stores {
+	return backup.Stores{
+		DB:         h.DB,
+		Accounting: h.Store,
+		MarketData: h.MdStore,
+		CSVImport:  h.CsvStore,
+		Files:      h.FileStore,
+		ToolsData:  h.ToolsDataStore,
+		Schedules:  h.ScheduleStore,
+	}
 }
 
 type listPayload struct {
@@ -251,7 +268,7 @@ func (h *Handler) RestoreUpload() http.Handler {
 		}
 
 		// Attempt to restore from the uploaded file
-		if err := backup.Import(r.Context(), h.Store, h.MdStore, h.CsvStore, h.FileStore, h.ToolsDataStore, h.ScheduleStore, dstPath); err != nil {
+		if err := backup.Import(r.Context(), h.stores(), dstPath, h.Logger); err != nil {
 			http.Error(w, fmt.Sprintf("failed to restore backup: %v", err), http.StatusInternalServerError)
 			return
 		}
@@ -289,7 +306,7 @@ func (h *Handler) RestoreFromExisting(id string) http.Handler {
 		}
 
 		// Attempt to restore from the file
-		if err := backup.Import(r.Context(), h.Store, h.MdStore, h.CsvStore, h.FileStore, h.ToolsDataStore, h.ScheduleStore, targetFile); err != nil {
+		if err := backup.Import(r.Context(), h.stores(), targetFile, h.Logger); err != nil {
 			http.Error(w, fmt.Sprintf("failed to restore backup: %v", err), http.StatusInternalServerError)
 			return
 		}

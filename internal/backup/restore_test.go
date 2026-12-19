@@ -1,0 +1,593 @@
+package backup
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/filestore"
+	"github.com/andresbott/etna/internal/taskrunner"
+	"github.com/glebarez/sqlite"
+	"github.com/google/go-cmp/cmp"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+// newRestoreTarget returns stores with data in every table, in a database file as in a running etna. The
+// database has one connection: a query outside the transaction of the restore waits until the timeout of the
+// context, and a transaction that stays open makes the next one fail.
+func newRestoreTarget(t *testing.T) scheduleTestStores {
+	t.Helper()
+	s := newScheduleTestStores(t, "file:"+filepath.Join(t.TempDir(), "etna.db")+"?_pragma=journal_mode(WAL)")
+	sqlDB, err := s.db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	sampleData(t, s.accounting, s.marketdata, s.csvimport, s.filestore, s.toolsdata)
+	if _, err := s.schedules.Create(t.Context(), taskrunner.Schedule{TaskName: "old", CronExpression: "0 1 * * *"}); err != nil {
+		t.Fatal(err)
+	}
+	// A deleted attachment keeps its row, but not its file
+	if err := s.filestore.Delete(t.Context(), s.addAttachment(t, "deleted.jpg")); err != nil {
+		t.Fatal(err)
+	}
+	s.addAttachment(t, "unused.jpg")
+	return s
+}
+
+// tables returns all rows of all tables, and the schema.
+func (s scheduleTestStores) tables(t *testing.T) map[string][]string {
+	t.Helper()
+	var names []string
+	if err := s.db.Raw("SELECT name FROM sqlite_master WHERE type = 'table'").Scan(&names).Error; err != nil {
+		t.Fatal(err)
+	}
+	all := map[string][]string{}
+	for _, name := range names {
+		var rows []map[string]any
+		if err := s.db.Raw("SELECT * FROM `" + name + "`").Scan(&rows).Error; err != nil {
+			t.Fatal(err)
+		}
+		lines := make([]string, len(rows))
+		for i, row := range rows {
+			lines[i] = fmt.Sprint(row) // the keys of a map are sorted
+		}
+		slices.Sort(lines)
+		all[name] = lines
+	}
+	var schema []string
+	if err := s.db.Raw("SELECT name || ' ' || coalesce(sql, '') FROM sqlite_master ORDER BY 1").Scan(&schema).Error; err != nil {
+		t.Fatal(err)
+	}
+	all["schema"] = schema
+	return all
+}
+
+// files returns the content of all attachment files by their path in the file store.
+func (s scheduleTestStores) files(t *testing.T) map[string]string {
+	t.Helper()
+	all := map[string]string{}
+	err := filepath.WalkDir(s.fileDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		content, err := os.ReadFile(path) //nolint:gosec // path in a test directory
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(s.fileDir, path)
+		all[rel] = string(content)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return all
+}
+
+type snapshot struct {
+	Tables map[string][]string
+	Files  map[string]string
+}
+
+func (s scheduleTestStores) snapshot(t *testing.T) snapshot {
+	t.Helper()
+	return snapshot{Tables: s.tables(t), Files: s.files(t)}
+}
+
+// checkUnchanged compares all rows and files with the ones before a restore, and checks that the restore
+// left neither a transaction nor the gate open.
+func (s scheduleTestStores) checkUnchanged(t *testing.T, before snapshot) {
+	t.Helper()
+	s.checkNothingOpen(t)
+	if diff := cmp.Diff(before, s.snapshot(t)); diff != "" {
+		t.Errorf("the failed restore changed the data (-before +after):\n%s", diff)
+	}
+}
+
+func (s scheduleTestStores) checkNothingOpen(t *testing.T) {
+	t.Helper()
+	if len(gate) != 0 {
+		t.Error("the restore left the gate closed")
+	}
+	// The pool has one connection, so this runs on the one of the restore. SQLite has no nested BEGIN.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := s.db.WithContext(ctx).Transaction(func(*gorm.DB) error { return nil }); err != nil {
+		t.Errorf("the restore left a transaction open: %v", err)
+	}
+	// Another connection gets the write lock at once
+	var path string
+	if err := s.db.Raw("SELECT file FROM pragma_database_list WHERE name = 'main'").Scan(&path).Error; err != nil {
+		t.Fatal(err)
+	}
+	other, err := gorm.Open(sqlite.Open("file:"+path+"?_pragma=busy_timeout(0)&_txlock=immediate"), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Transaction(func(*gorm.DB) error { return nil }); err != nil {
+		t.Errorf("the restore left the database locked: %v", err)
+	}
+	otherDB, err := other.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := otherDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// restoreFile runs Import with a timeout, so that a blocked query fails the test.
+func (s scheduleTestStores) restoreFile(t *testing.T, path string) error {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	return Import(ctx, s.stores(), path, nil)
+}
+
+func writeTestZip(t *testing.T, content []byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "backup.zip")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// The comparison of a failed restore proves nothing for an empty table.
+func TestRestoreTargetFillsAllTables(t *testing.T) {
+	for name, rows := range newRestoreTarget(t).tables(t) {
+		if len(rows) == 0 {
+			t.Errorf("table %s has no rows", name)
+		}
+	}
+}
+
+func TestImportDamagedBackup(t *testing.T) {
+	raw, err := os.ReadFile(oldBackup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tcs := append(damagedBackups(t),
+		damagedBackup{name: "zip cut off", content: raw[:len(raw)/2], wantText: "failed to open zip"},
+		damagedBackup{name: "empty zip file", wantText: "failed to open zip"},
+		damagedBackup{
+			name: "attachment of a type that is not allowed",
+			content: editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
+				list[1].MimeType = "text/html"
+				return list
+			}),
+			wantText: filestore.ErrMimeNotAllowed.Error(),
+		},
+		damagedBackup{
+			name: "attachment list with a wrong path",
+			content: editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
+				list[1].ZipPath = "attachments/9.pdf"
+				return list
+			}),
+			wantText: "attachments/9.pdf: " + errNotInZip.Error(),
+		},
+		// Errors that only the import finds, after the wipe
+		damagedBackup{
+			name: "two case studies with the same name",
+			content: editJSON(t, oldBackup, caseStudiesFile, func(list []caseStudyV1) []caseStudyV1 {
+				return append(list, list[0])
+			}),
+			wantText: "failed to create case study: ",
+		},
+		damagedBackup{
+			name: "unknown currency",
+			content: editJSON(t, oldBackup, instrumentsFile, func(list []instrumentV1) []instrumentV1 {
+				list[0].Currency = "??"
+				return list
+			}),
+			wantText: "failed to parse currency",
+		},
+		damagedBackup{
+			name: "unknown account type",
+			content: editJSON(t, oldBackup, accountsFile, func(list []accountV1) []accountV1 {
+				list[0].Type = "Gold"
+				return list
+			}),
+			wantText: "unable to parse account type",
+		},
+		damagedBackup{
+			name: "transaction of an unknown account",
+			content: editJSON(t, oldBackup, transactionsFile, func(list []TransactionV1) []TransactionV1 {
+				list[1].AccountID = 99
+				return list
+			}),
+			wantText: "failed to create transaction 11",
+		},
+	)
+
+	s := newRestoreTarget(t)
+	before := s.snapshot(t)
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			err := s.restoreFile(t, writeTestZip(t, tc.content))
+			if err == nil {
+				t.Fatal("expected an error, got nil")
+			}
+			if !strings.Contains(err.Error(), tc.wantText) {
+				t.Errorf("got error %q, want it to contain %q", err, tc.wantText)
+			}
+			s.checkUnchanged(t, before)
+		})
+	}
+}
+
+// The limit of an attachment is the one of the file store, not the one of a JSON entry.
+func TestImportAttachmentTooLarge(t *testing.T) {
+	s := newRestoreTarget(t)
+	var err error
+	s.filestore, err = filestore.New(s.db, s.fileDir, 30) // the first attachment has 64 bytes
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := s.snapshot(t)
+	if err := s.restoreFile(t, oldBackup); !errors.Is(err, errEntryTooLarge) {
+		t.Errorf("got error %v, want %v", err, errEntryTooLarge)
+	}
+	s.checkUnchanged(t, before)
+}
+
+// Every table that the restore empties or fills fails once. ABORT undoes the failed statement only, as most
+// errors do. ROLLBACK ends the whole transaction inside SQLite, as a full disk can do: any statement after it
+// would be committed at once.
+func TestImportDatabaseError(t *testing.T) {
+	s := newRestoreTarget(t)
+	before := s.snapshot(t)
+	restored := newRestoreTarget(t)
+	if err := restored.restoreFile(t, oldBackup); err != nil {
+		t.Fatal(err)
+	}
+	after := restored.tables(t)
+
+	type failure struct{ op, table string }
+	var failures []failure
+	for _, table := range slices.Sorted(maps.Keys(before.Tables)) {
+		if table == "schema" || strings.HasPrefix(table, "sqlite_") {
+			continue
+		}
+		if len(after[table]) > 0 {
+			failures = append(failures, failure{"INSERT", table})
+		}
+		if !strings.HasPrefix(table, "closure_tree_") { // keeps the rows of the old categories
+			failures = append(failures, failure{"DELETE", table})
+		}
+	}
+	if len(failures) < 35 {
+		t.Errorf("got only %d points of failure: %v", len(failures), failures)
+	}
+
+	for _, f := range failures {
+		for _, action := range []string{"ABORT", "ROLLBACK"} {
+			t.Run(f.op+" "+f.table+" "+action, func(t *testing.T) {
+				s.mustExec(t, fmt.Sprintf("CREATE TRIGGER test_fail BEFORE %s ON `%s` BEGIN SELECT RAISE(%s, 'forced failure'); END", f.op, f.table, action))
+				err := s.restoreFile(t, oldBackup)
+				s.mustExec(t, "DROP TRIGGER test_fail")
+				if err == nil || !strings.Contains(err.Error(), "forced failure") {
+					t.Errorf("got error %v, want the forced failure", err)
+				}
+				s.checkUnchanged(t, before)
+			})
+		}
+	}
+}
+
+// SQLite keeps the transaction open when the commit fails because of a deferred constraint.
+func TestImportCommitError(t *testing.T) {
+	s := newRestoreTarget(t)
+	s.mustExec(t, "CREATE TABLE test_parent (id INTEGER PRIMARY KEY)")
+	s.mustExec(t, "CREATE TABLE test_child (id INTEGER REFERENCES test_parent (id) DEFERRABLE INITIALLY DEFERRED)")
+	s.mustExec(t, "CREATE TRIGGER test_orphan AFTER INSERT ON task_schedules BEGIN INSERT INTO test_child VALUES (1); END")
+	s.mustExec(t, "PRAGMA foreign_keys = ON")
+	// The wipe deletes parents before their children, so defer the other constraints until the commit too
+	err := s.db.Callback().Delete().Before("gorm:delete").Register("test:defer", func(tx *gorm.DB) {
+		if err := tx.Session(&gorm.Session{NewDB: true}).Exec("PRAGMA defer_foreign_keys = ON").Error; err != nil {
+			t.Error(err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := s.snapshot(t)
+
+	err = s.restoreFile(t, oldBackup)
+	if err == nil || !strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
+		t.Errorf("got error %v, want a failed commit", err)
+	}
+	s.checkUnchanged(t, before)
+}
+
+// hookTable calls fn before the first insert of the restore into a table.
+func (s scheduleTestStores) hookTable(t *testing.T, table string, fn func()) {
+	t.Helper()
+	done := false
+	err := s.db.Callback().Create().Before("gorm:create").Register("test:hook", func(tx *gorm.DB) {
+		if !done && tx.Statement.Table == table {
+			done = true
+			fn()
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestImportCancelled(t *testing.T) {
+	s := newRestoreTarget(t)
+	before := s.snapshot(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.hookTable(t, "db_transactions", cancel)
+	if err := Import(ctx, s.stores(), oldBackup, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("got error %v, want %v", err, context.Canceled)
+	}
+	s.checkUnchanged(t, before)
+}
+
+func TestImportPanic(t *testing.T) {
+	s := newRestoreTarget(t)
+	before := s.snapshot(t)
+	s.hookTable(t, "db_transactions", func() { panic("forced panic") })
+	func() {
+		defer func() {
+			if r := recover(); r != "forced panic" {
+				t.Errorf("got panic %v, want the forced one", r)
+			}
+		}()
+		_ = s.restoreFile(t, oldBackup)
+	}()
+	s.checkUnchanged(t, before)
+}
+
+// namedEntries returns the items of all entries of a backup but the meta info, one line per item. Names
+// replace the IDs, and the content replaces an attachment, so that two backups of the same data are equal.
+func namedEntries(t *testing.T, path string) map[string][]string {
+	t.Helper()
+	items := map[string][]map[string]any{}
+	contents := map[string]string{}
+	for _, e := range readZipEntries(t, path) {
+		contents[e.name] = string(e.content)
+		if e.name == metaInfoFile || strings.HasPrefix(e.name, attachmentsDir) {
+			continue
+		}
+		var list []map[string]any
+		if err := json.Unmarshal(e.content, &list); err != nil {
+			t.Fatal(err)
+		}
+		items[e.name] = list
+	}
+	names := func(entries ...string) map[any]any {
+		byID := map[any]any{}
+		for _, entry := range entries {
+			for _, item := range items[entry] {
+				byID[item["id"]] = item["name"]
+			}
+		}
+		return byID
+	}
+	accounts, categories := names(accountsFile), names(incomeCategoriesFile, expenseCategoriesFile)
+	attachments := map[any]any{}
+	for _, item := range items[attachmentsFile] {
+		attachments[item["id"]] = fmt.Sprintf("%v %q", item["originalName"], contents[item["zipPath"].(string)])
+	}
+	refs := map[string]map[any]any{
+		"providerId": names(accountProviderFile), "importProfileId": names(importProfilesFile),
+		"accountId": accounts, "originAccountId": accounts, "targetAccountId": accounts,
+		"investmentAccountId": accounts, "cashAccountId": accounts, "sourceAccountId": accounts,
+		"categoryId": categories, "ParentId": categories,
+		"instrumentId": names(instrumentsFile), "attachmentId": attachments,
+	}
+
+	lines := map[string][]string{}
+	for entry, list := range items {
+		for _, item := range list {
+			for key, byID := range refs {
+				if id, ok := item[key]; ok {
+					item[key] = byID[id]
+				}
+			}
+			if item["attachmentId"] == nil { // also a reference to an attachment that the list lacks
+				delete(item, "attachmentId")
+			}
+			if patterns, ok := item["patterns"].([]any); ok {
+				for _, p := range patterns {
+					delete(p.(map[string]any), "id")
+				}
+			}
+			delete(item, "id")
+			delete(item, "zipPath")
+			lines[entry] = append(lines[entry], fmt.Sprint(item))
+		}
+		slices.Sort(lines[entry])
+	}
+	return lines
+}
+
+// A backup of an older etna restores completely over other data, and the old files are gone.
+func TestImportOldBackup(t *testing.T) {
+	s := newRestoreTarget(t)
+	if err := s.restoreFile(t, oldBackup); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	s.checkNothingOpen(t)
+
+	want := namedEntries(t, oldBackup)
+	if len(want) != 13 || len(want[transactionsFile]) != 12 {
+		t.Fatalf("the test backup is incomplete: %v", want)
+	}
+	again := filepath.Join(t.TempDir(), "again.zip")
+	if err := ExportToFile(t.Context(), s.stores(), again); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(want, namedEntries(t, again)); diff != "" {
+		t.Errorf("the restored data differs from the backup (-backup +restored):\n%s", diff)
+	}
+
+	var wantFiles []string
+	for _, e := range readZipEntries(t, oldBackup) {
+		if strings.HasPrefix(e.name, attachmentsDir) {
+			wantFiles = append(wantFiles, string(e.content))
+		}
+	}
+	slices.Sort(wantFiles)
+	if diff := cmp.Diff(wantFiles, slices.Sorted(maps.Values(s.files(t)))); diff != "" {
+		t.Errorf("unexpected attachment files (-want +got):\n%s", diff)
+	}
+
+	// The stores still work after the restore
+	s.addIncomes(t, "after the restore")
+}
+
+// The import skips a transaction that has lost its account, as the export does.
+func TestImportSkipsTransactionWithoutAccount(t *testing.T) {
+	s := newRestoreTarget(t)
+	lost := []string{"salary", "power bill", "change"}
+	content := editJSON(t, oldBackup, transactionsFile, func(txs []TransactionV1) []TransactionV1 {
+		for i := range txs {
+			if slices.Contains(lost, txs[i].Description) {
+				txs[i].AccountID, txs[i].TargetAccountID = 0, 0
+			}
+		}
+		return txs
+	})
+	if err := s.restoreFile(t, writeTestZip(t, content)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	txs, _, err := s.accounting.ListTransactions(t.Context(), accounting.ListOpts{EndDate: dataFuture()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(txs) != 12-len(lost) {
+		t.Errorf("got %d transactions, want %d", len(txs), 12-len(lost))
+	}
+}
+
+func TestV1ToBasicTxUnknownType(t *testing.T) {
+	if tx, err := v1ToBasicTx(TransactionV1{Id: 7, Type: "loan"}, importMaps{}, nil); err == nil || tx != nil {
+		t.Errorf("got transaction %v and error %v, want only an error", tx, err)
+	}
+}
+
+func TestImportNeedsStores(t *testing.T) {
+	s := newRestoreTarget(t)
+	before := s.snapshot(t)
+	stores := s.stores()
+	stores.DB = nil
+	if err := Import(t.Context(), stores, oldBackup, nil); err == nil {
+		t.Error("expected an error without a database, got nil")
+	}
+	s.checkUnchanged(t, before)
+
+	// The other stores are optional
+	stores = s.stores()
+	stores.Files, stores.ToolsData, stores.Schedules = nil, nil, nil
+	if err := Import(t.Context(), stores, oldBackup, nil); err != nil {
+		t.Errorf("unexpected error without the optional stores: %v", err)
+	}
+}
+
+// The data is restored when the removal of the old files starts, so a failure there is only logged.
+func TestImportLogsOldFileThatStays(t *testing.T) {
+	s := newRestoreTarget(t)
+	stuck := slices.Sorted(maps.Keys(s.files(t)))[0]
+	path := filepath.Join(s.fileDir, stuck)
+	// A directory with content cannot be removed like a file
+	if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700), os.WriteFile(filepath.Join(path, "x"), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+
+	var logs bytes.Buffer
+	if err := Import(t.Context(), s.stores(), oldBackup, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := logs.String(); strings.Count(got, "level=WARN") != 1 || !strings.Contains(got, filepath.Base(stuck)) {
+		t.Errorf("got log %q, want one warning that names %s", got, stuck)
+	}
+	// The other old files are gone: 2 new ones and the one in the directory stay
+	if files := s.files(t); len(files) != 3 {
+		t.Errorf("got files %v, want 3", slices.Collect(maps.Keys(files)))
+	}
+}
+
+// The row of a deleted attachment can have the name of a new file.
+func TestRemoveOldFilesKeepsNewFiles(t *testing.T) {
+	s := newScheduleTestStores(t, "file:removeOldFiles?mode=memory&cache=shared")
+	var paths []string
+	for _, name := range []string{"old.jpg", "new.jpg"} {
+		file, err := s.filestore.WriteFile(getDate("2024-01-01"), testJpeg, name, "image/jpeg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, file.StoragePath)
+	}
+	if err := removeOldFiles(s.filestore, slices.Clone(paths), paths[1:]); err != nil {
+		t.Fatal(err)
+	}
+	if got := slices.Collect(maps.Keys(s.files(t))); len(got) != 1 || got[0] != paths[1] {
+		t.Errorf("got files %v, want only %s", got, paths[1])
+	}
+}
+
+// Another request can commit right before the first write of the restore. When the restore reads before
+// that, SQLite refuses the write, because the data that the restore has read is outdated.
+func TestImportDuringOtherWrite(t *testing.T) {
+	dsn := "file:" + filepath.Join(t.TempDir(), "etna.db") + "?_pragma=journal_mode(WAL)"
+	s, other := newScheduleTestStores(t, dsn), newScheduleTestStores(t, dsn)
+	written := false
+	err := s.db.Callback().Delete().Before("gorm:delete").Register("test:other_write", func(*gorm.DB) {
+		if !written {
+			written = true
+			if _, err := other.accounting.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "other"}); err != nil {
+				t.Errorf("concurrent write: %v", err)
+			}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.restoreFile(t, oldBackup); err != nil {
+		t.Errorf("unexpected error: %v", err)
+	}
+	if !written {
+		t.Error("the test wrote nothing during the restore")
+	}
+}
