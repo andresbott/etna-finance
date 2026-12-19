@@ -443,7 +443,7 @@ check-branch:
 
 .PHONY: check-git-clean
 check-git-clean: # check that git has no staged, unstaged or untracked change
-	@dirty=$$(git status --porcelain) || exit 1; \
+	@dirty=$$(git status --porcelain --untracked-files=normal) || exit 1; \
 	if [ -n "$$dirty" ]; then \
 		echo "❌ the git tree is not clean:"; \
 		printf '%s\n' "$$dirty"; \

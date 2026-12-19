@@ -67,8 +67,9 @@ line to fix a finding in the standard library. Keep `VULN_PLATFORMS` in sync wit
 
 `make tag` pushes the tag that starts `.github/workflows/release.yml`. It first checks the version (`vX.Y.Z` or `vX.Y.Z-pre`),
 the branch and a clean tree, untracked files included. Then it runs `make verify`, `make vuln` and `make ui-audit`. A failed
-check leaves all tags as they were. The tag points to the commit that was `HEAD` at the start. To retry a failed release, run it
-again with the same version: it deletes the tag and pushes it again.
+check leaves all tags as they were. The tag points to the commit that was `HEAD` at the start. Do not edit or commit while it
+runs, because the gates read the working tree. To retry a failed release, run it again with the same version: it deletes the
+tag and pushes it again.
 
 `make fuzz` is not in `make verify`, because fuzzing is random; `.github/workflows/fuzz.yml` runs it daily. `make test`
 runs the seeds. Fuzzing writes a failing input to `testdata/fuzz/` of its package, and the workflow uploads it as an
