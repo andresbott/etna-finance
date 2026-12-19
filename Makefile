@@ -102,6 +102,12 @@ ui-coverage: webui/node_modules/.installed ## run the web UI unit tests and gate
 lint: $(GOLANGCI_LINT) ## run go linter
 	@$(GOLANGCI_LINT) run
 
+# The fix for the formatting issues of `make lint`: it rewrites the files with the formatters of .golangci.yaml. Not part
+# of verify, which only checks.
+.PHONY: fmt
+fmt: $(GOLANGCI_LINT) ## format the Go code in place (gofumpt and gci, the formatters of .golangci.yaml)
+	@$(GOLANGCI_LINT) fmt
+
 # shellcheck (https://github.com/koalaman/shellcheck) is the pinned release binary of bin/, fetched on first use. It
 # checks the shell scripts git tracks, except those of vendor/. The list is read first, so a failing git ls-files fails
 # the target instead of checking nothing.

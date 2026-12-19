@@ -32,6 +32,26 @@ linters:
     nestif:
       min-complexity: 5   # Default: 5
 
+# `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.
+formatters:
+  enable:
+    - gofumpt # a stricter gofmt
+    - gci # import grouping and order
+  settings:
+    gci:
+      # std lib, then third party, then this module's own packages; localmodule reads the module path from go.mod
+      sections:
+        - standard
+        - default
+        - localmodule
+
+issues:
+  # 0 = no limit: list every issue. The defaults (3 same-text issues, 50 per linter) hide the rest, and every
+  # formatter issue has the same text.
+  max-same-issues: 0
+  max-issues-per-linter: 0
+  # false: list every issue of a line. The default (true) keeps one per line.
+  uniq-by-line: false
 
 output:
   sort-order:

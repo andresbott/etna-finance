@@ -23,7 +23,7 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | Frontend lint, format and type checks | `make ui-lint`, `make ui-fmt-check`, `make ui-type-check` (they report only; fix with `npm run lint:fix` and `npm run format` in `webui/`) |
 | Frontend tests with the coverage gate | `make ui-coverage` (the thresholds of `webui/vitest.config.ts`) |
 | Frontend production build into `webui/dist` | `make ui-build` (`make package-ui` also copies it into `app/spa/files/ui`) |
-| Go lint | `make lint` (the pinned `golangci-lint`) |
+| Go lint and format check | `make lint` (the pinned `golangci-lint`; `make fmt` fixes the format) |
 | Shell script check | `make lint-sh` (the pinned `shellcheck`) |
 | Check of the GitHub workflows | `make lint-actions` (the pinned `actionlint` and `zizmor`) |
 | Typo check of docs and code | `make spell` (the pinned `typos`, with `_typos.toml`) |
