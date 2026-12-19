@@ -4,3 +4,6 @@
 
 # Format the web UI with Prettier
 d8fab5cdba8d3a6aca1c029f4cbabecb48d0fe2a
+
+# Apply the fixes of the recommended ESLint rules to the web UI
+388c55291c8227bd35b03f664ad54d47d369a1eb
