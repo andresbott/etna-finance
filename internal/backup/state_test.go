@@ -28,7 +28,12 @@ type book struct {
 
 func newBook(t *testing.T) *book {
 	t.Helper()
-	b := &book{t: t, s: newScheduleTestStores(t, filepath.Join(t.TempDir(), "source.db"))}
+	return newBookIn(t, newScheduleTestStores(t, filepath.Join(t.TempDir(), "source.db")))
+}
+
+func newBookIn(t *testing.T, stores scheduleTestStores) *book {
+	t.Helper()
+	b := &book{t: t, s: stores}
 	b.provider = b.id(b.s.accounting.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "broker"}))
 	b.cash = b.account("cash", accounting.CashAccountType)
 	b.inv = b.account("stocks", accounting.InvestmentAccountType)

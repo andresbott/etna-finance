@@ -55,6 +55,7 @@ func TestExport(t *testing.T) {
 	sampleData(t, store, mdStore, csvStore, fileStore, tdStore)
 
 	// set tx list size to 2 to force pagination
+	defer func(limit int) { entriesLimit = limit }(entriesLimit)
 	entriesLimit = 2
 
 	tmpdir := t.TempDir()

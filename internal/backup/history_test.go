@@ -1,0 +1,267 @@
+package backup
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/google/go-cmp/cmp"
+)
+
+// history makes random stock transactions of one instrument, and edits and deletes some of them. All quantities are
+// quarters and all prices are multiples of 4, so that no amount needs rounding.
+type history struct {
+	*book
+	r       *rand.Rand
+	symbol  string
+	entries []historyEntry
+}
+
+// historyEntry is a transaction with the function that edits its quantity or its notes.
+type historyEntry struct {
+	id   uint
+	tx   accounting.Transaction
+	edit func(quantity *float64, notes *string) accounting.TransactionUpdate
+}
+
+func (h *history) quantity() float64 { return float64(1+h.r.IntN(40)) / 4 }
+func (h *history) price() float64    { return float64(4 * (1 + h.r.IntN(9))) }
+
+// chosenLots selects shares of random lots of an account, and often all shares.
+func (h *history) chosenLots(account uint) (selections []accounting.LotSelection, sum float64) {
+	h.t.Helper()
+	lots, err := h.s.accounting.ListLots(h.t.Context(), accounting.ListLotsOpts{AccountID: account, InstrumentID: h.instrument})
+	h.ok(err)
+	some := h.r.IntN(2) == 0
+	h.r.Shuffle(len(lots), func(i, j int) { lots[i], lots[j] = lots[j], lots[i] })
+	for _, lot := range lots {
+		if some && len(selections) == 2 {
+			break
+		}
+		if some {
+			lot.Quantity = min(lot.Quantity, h.quantity())
+		}
+		if lot.Quantity > 0 {
+			selections = append(selections, accounting.LotSelection{LotID: lot.Id, Quantity: lot.Quantity})
+			sum += lot.Quantity
+		}
+	}
+	return selections, sum
+}
+
+// enter adds a transaction. etna refuses some of them, mostly because there are not enough shares.
+func (h *history) enter(number, kind int) {
+	name, date, quantity := fmt.Sprintf("%s %02d", h.symbol, number), getDate("2024-01-01").AddDate(0, 0, h.r.IntN(365)), h.quantity()
+	entry := historyEntry{}
+	switch kind {
+	case 0, 1:
+		total := quantity * h.price()
+		entry.tx = accounting.StockBuy{
+			Description: name, Date: date, InvestmentAccountID: h.inv, CashAccountID: h.cash, InstrumentID: h.instrument,
+			Quantity: quantity, TotalAmount: total, StockAmount: total,
+		}
+	case 2:
+		entry.tx = accounting.StockGrant{Description: name, Date: date, AccountID: h.rsu, InstrumentID: h.instrument, Quantity: quantity, FairMarketValue: h.price()}
+		entry.edit = func(q *float64, n *string) accounting.TransactionUpdate {
+			return accounting.StockGrantUpdate{Quantity: q, Notes: n}
+		}
+	case 3, 4, 5:
+		accounts := []uint{h.inv, h.inv2, h.rsu}
+		h.r.Shuffle(3, func(i, j int) { accounts[i], accounts[j] = accounts[j], accounts[i] })
+		_, quantity = h.chosenLots(accounts[0])
+		entry.tx = accounting.StockTransfer{Description: name, Date: date, SourceAccountID: accounts[0], TargetAccountID: accounts[1], InstrumentID: h.instrument, Quantity: quantity}
+		entry.edit = func(q *float64, n *string) accounting.TransactionUpdate {
+			return accounting.StockTransferUpdate{Quantity: q, Notes: n}
+		}
+	case 6, 7:
+		sell := accounting.StockSell{Description: name, Date: date, InvestmentAccountID: h.inv, CashAccountID: h.cash, InstrumentID: h.instrument}
+		sell.LotSelections, sell.Quantity = h.chosenLots(h.inv)
+		if h.r.IntN(2) == 0 {
+			sell.LotSelections = nil // the oldest lots
+		}
+		sell.TotalAmount = sell.Quantity * 16
+		entry.tx = sell
+		entry.edit = func(q *float64, n *string) accounting.TransactionUpdate {
+			return accounting.StockSellUpdate{Quantity: q, Notes: n}
+		}
+	case 8:
+		lots, _ := h.chosenLots(h.rsu)
+		entry.tx = accounting.StockForfeit{Description: name, Date: date, AccountID: h.rsu, InstrumentID: h.instrument, LotSelections: lots}
+		entry.edit = func(_ *float64, n *string) accounting.TransactionUpdate {
+			return accounting.StockForfeitUpdate{Notes: n}
+		}
+	default:
+		lots, _ := h.chosenLots(h.rsu)
+		entry.tx = accounting.StockVest{
+			Description: name, Date: date, SourceAccountID: h.rsu, TargetAccountID: h.inv, InstrumentID: h.instrument,
+			VestingPrice: h.price(), CategoryID: h.category, LotSelections: lots,
+		}
+		entry.edit = func(_ *float64, n *string) accounting.TransactionUpdate { return accounting.StockVestUpdate{Notes: n} }
+	}
+	id, err := h.s.accounting.CreateTransaction(h.t.Context(), entry.tx)
+	if err == nil {
+		entry.id = id
+		h.entries = append(h.entries, entry)
+	}
+}
+
+// change edits or deletes a transaction. etna refuses it when later transactions need the shares. Without all, it only
+// takes a sell or a forfeit.
+func (h *history) change(all bool) {
+	entries := slices.DeleteFunc(slices.Clone(h.entries), func(entry historyEntry) bool {
+		switch entry.tx.(type) {
+		case accounting.StockBuy: // can leave too few shares for a restore
+			return true
+		case accounting.StockSell, accounting.StockForfeit:
+			return false
+		default:
+			return !all
+		}
+	})
+	if len(entries) == 0 {
+		return
+	}
+	entry, quantity, notes := entries[h.r.IntN(len(entries))], h.quantity(), fmt.Sprint("note ", h.r.IntN(100))
+	switch h.r.IntN(6) {
+	case 0:
+		_ = h.s.accounting.DeleteTransaction(h.t.Context(), entry.id)
+	case 1, 2:
+		_ = h.s.accounting.UpdateTransaction(h.t.Context(), entry.edit(&quantity, nil), entry.id)
+	default:
+		_ = h.s.accounting.UpdateTransaction(h.t.Context(), entry.edit(nil, &notes), entry.id)
+	}
+}
+
+// readHoldings returns the open lots and the gains of all sells. Equal lots are added up, because it does not matter
+// which one of them a transaction used.
+func (s scheduleTestStores) readHoldings(t *testing.T) map[string]float64 {
+	t.Helper()
+	instruments, err := s.marketdata.ListInstruments(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	symbols := map[uint]string{}
+	for _, i := range instruments {
+		symbols[i.ID] = i.Symbol
+	}
+	accounts, err := s.accounting.ListAccountsMap(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	holdings := map[string]float64{}
+	lots, err := s.accounting.ListLots(t.Context(), accounting.ListLotsOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lot := range lots {
+		if lot.Quantity > 0 {
+			holdings[fmt.Sprintf("%s: %s, %s at %v", symbols[lot.InstrumentID], accounts[lot.AccountID].Name, lot.OpenDate.Format("2006-01-02"), lot.CostPerShare)] += lot.Quantity
+		}
+	}
+	opts := accounting.ListOpts{EndDate: dataFuture(), Types: []accounting.TxType{accounting.StockSellTransaction}, Limit: accounting.MaxSearchResults}
+	sells, total, err := s.accounting.ListTransactions(t.Context(), opts)
+	if err != nil || int(total) != len(sells) {
+		t.Fatalf("got %d of %d sells and error %v", len(sells), total, err)
+	}
+	for _, tx := range sells {
+		sell := tx.(accounting.StockSell)
+		holdings["gain of "+sell.Description] = sell.RealizedGainLoss
+	}
+	return holdings
+}
+
+// checkShares makes sure that the positions have exactly the shares that the transactions leave.
+func (s scheduleTestStores) checkShares(t *testing.T) {
+	t.Helper()
+	trades, err := s.accounting.ListTrades(t.Context(), accounting.ListTradesOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	positions, err := s.accounting.ListAllPositions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	shares := map[uint]float64{}
+	for _, trade := range trades {
+		switch trade.TradeType {
+		case accounting.BuyTrade, accounting.GrantTrade:
+			shares[trade.InstrumentID] += trade.Quantity
+		case accounting.SellTrade, accounting.ForfeitTrade:
+			shares[trade.InstrumentID] -= trade.Quantity
+		}
+	}
+	for _, p := range positions {
+		shares[p.InstrumentID] -= p.Quantity
+	}
+	for instrument, difference := range shares {
+		if difference != 0 {
+			t.Errorf("the positions of instrument %d lack %v shares", instrument, difference)
+		}
+	}
+}
+
+// addHistories adds one history for each seed. Each one has its own instrument, so that one backup has all of them.
+func (b *book) addHistories(changeAll bool, seeds ...uint64) {
+	b.t.Helper()
+	for _, seed := range seeds {
+		h := history{book: b, r: rand.New(rand.NewPCG(seed, 0)), symbol: fmt.Sprintf("SEED%d", seed)} //nolint:gosec // a test needs repeatable numbers
+		b.instrument = b.newInstrument(h.symbol)
+		h.enter(0, 0)
+		h.enter(1, 2)
+		for number := range 14 {
+			if what := h.r.IntN(14); what < 10 {
+				h.enter(number+2, what)
+			} else {
+				h.change(changeAll)
+			}
+		}
+	}
+}
+
+// Random histories find combinations of transactions and edits that nobody thinks of. The seeds are fixed, so a failure
+// repeats. They are the most useful ones of 250, because each history takes 0.3 s with the race detector.
+func TestRestoreRandomHistories(t *testing.T) {
+	// Without waiting for the disk, the test is faster
+	stores := func(t *testing.T, name string) scheduleTestStores {
+		t.Helper()
+		return newScheduleTestStores(t, "file:"+filepath.Join(t.TempDir(), name)+"?_pragma=journal_mode(MEMORY)&_pragma=synchronous(0)")
+	}
+	restore := func(t *testing.T, source, target scheduleTestStores) map[string]float64 {
+		t.Helper()
+		zipFile := filepath.Join(t.TempDir(), "backup.zip")
+		if err := ExportToFile(t.Context(), source.stores(), zipFile); err != nil {
+			t.Fatal(err)
+		}
+		if err := target.restoreFile(t, zipFile); err != nil {
+			t.Fatal(err)
+		}
+		target.checkShares(t)
+		return target.readHoldings(t)
+	}
+
+	// The first two seeds fail with the order by ID, the other two when a buy does not come before a sell that was
+	// edited after it, and all of them without the used lots.
+	t.Run("sells and forfeits changed", func(t *testing.T) {
+		b := newBookIn(t, stores(t, "source.db"))
+		b.addHistories(false, 7, 103, 225, 248)
+		if diff := cmp.Diff(b.s.readHoldings(t), restore(t, b.s, stores(t, "target.db"))); diff != "" {
+			t.Errorf("the restore changed the data (-original +restored):\n%s", diff)
+		}
+	})
+
+	// etna shows wrong lots after these changes, so the restore has to correct them. After that, nothing may change.
+	t.Run("all but buys changed", func(t *testing.T) {
+		b, target := newBookIn(t, stores(t, "source.db")), stores(t, "target.db")
+		b.addHistories(true, 10, 57)
+		first := restore(t, b.s, target)
+		if cmp.Equal(b.s.readHoldings(t), first) {
+			t.Error("the restore corrected nothing, so the seeds test too little")
+		}
+		if diff := cmp.Diff(first, restore(t, target, target)); diff != "" {
+			t.Errorf("the second restore changed the data (-first +second):\n%s", diff)
+		}
+	})
+}
