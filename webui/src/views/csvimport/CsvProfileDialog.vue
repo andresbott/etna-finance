@@ -239,7 +239,7 @@ watch(formDateColumn, async (newVal) => {
             dateColumn: newVal
         })
         if (result.detectedDateFormat) formDateFormat.value = result.detectedDateFormat
-    } catch (_) {
+    } catch {
         // Date format detection is best-effort
     }
 })

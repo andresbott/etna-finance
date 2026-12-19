@@ -34,8 +34,7 @@ vi.mock('./client', () => ({
 
 beforeEach(() => vi.clearAllMocks())
 
-const mockProfile: ImportProfile = {
-    id: 1,
+const profilePayload: Omit<ImportProfile, 'id'> = {
     name: 'Bank CSV',
     csvSeparator: ',',
     skipRows: 1,
@@ -47,20 +46,21 @@ const mockProfile: ImportProfile = {
     creditColumn: '',
     debitColumn: ''
 }
+const mockProfile: ImportProfile = { id: 1, ...profilePayload }
 
-const mockCategoryRuleGroup: CategoryRuleGroup = {
-    id: 1,
+const groupPayload: Omit<CategoryRuleGroup, 'id'> = {
     name: 'Grocery',
     categoryId: 5,
     priority: 0,
     patterns: [{ id: 1, pattern: 'grocery', isRegex: false }]
 }
+const mockCategoryRuleGroup: CategoryRuleGroup = { id: 1, ...groupPayload }
 
-const mockCategoryRulePattern: CategoryRulePattern = {
-    id: 1,
+const patternPayload: Omit<CategoryRulePattern, 'id'> = {
     pattern: 'grocery',
     isRegex: false
 }
+const mockCategoryRulePattern: CategoryRulePattern = { id: 1, ...patternPayload }
 
 const mockParsedRow: ParsedRow = {
     rowNumber: 1,
@@ -110,7 +110,7 @@ describe('getProfiles', () => {
 
 describe('createProfile', () => {
     it('calls POST /import/profiles with payload and returns created profile', async () => {
-        const { id, ...payload } = mockProfile
+        const payload = profilePayload
         ;(apiClient.post as Mock).mockResolvedValue({ data: mockProfile })
 
         const result = await createProfile(payload)
@@ -162,7 +162,7 @@ describe('getCategoryRuleGroups', () => {
 
 describe('createCategoryRuleGroup', () => {
     it('calls POST /import/category-rule-groups with payload and returns created group', async () => {
-        const { id, ...payload } = mockCategoryRuleGroup
+        const payload = groupPayload
         ;(apiClient.post as Mock).mockResolvedValue({ data: mockCategoryRuleGroup })
 
         const result = await createCategoryRuleGroup(payload)
@@ -203,7 +203,7 @@ describe('deleteCategoryRuleGroup', () => {
 
 describe('createCategoryRulePattern', () => {
     it('calls POST /import/category-rule-groups/:groupId/patterns with payload', async () => {
-        const { id, ...payload } = mockCategoryRulePattern
+        const payload = patternPayload
         ;(apiClient.post as Mock).mockResolvedValue({ data: mockCategoryRulePattern })
 
         const result = await createCategoryRulePattern(1, payload)

@@ -13,7 +13,7 @@ import IconSelect from '@/components/common/IconSelect.vue'
 
 const props = defineProps({
     visible: Boolean,
-    categoryData: Object,
+    categoryData: { type: Object, default: undefined },
     expenseTreeData: { type: Array, default: () => [] },
     incomeTreeData: { type: Array, default: () => [] }
 })

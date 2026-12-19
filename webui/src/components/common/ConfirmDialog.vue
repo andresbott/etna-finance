@@ -22,7 +22,7 @@ const props = defineProps({
     }
 })
 
-const visible = defineModel('visible', { default: false })
+const visible = defineModel('visible', { type: Boolean, default: false })
 const emit = defineEmits(['confirm'])
 
 function handleConfirm() {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { h } from 'vue'
 import {
     mount,
     flushPromises,
@@ -31,7 +31,7 @@ vi.mock('@/lib/api/ToolsData', () => ({
 
 enableAutoUnmount(afterEach)
 
-const List = defineComponent({ setup: () => () => h('div', 'list') })
+const List = { setup: () => () => h('div', 'list') }
 
 // The cases the API holds, by id
 let stored: Record<number, CaseStudy> = {}
@@ -87,9 +87,12 @@ async function openCase(toolType: string) {
     })
     router.push(`/financial-simulator/${toolType}/1`)
     await router.isReady()
-    const wrapper = mount(defineComponent({ setup: () => () => h(RouterView) }), {
-        global: { plugins: [router, PrimeVue, ToastService], directives: { tooltip: Tooltip } }
-    })
+    const wrapper = mount(
+        { setup: () => () => h(RouterView) },
+        {
+            global: { plugins: [router, PrimeVue, ToastService], directives: { tooltip: Tooltip } }
+        }
+    )
     await flushPromises()
     return { router, wrapper }
 }

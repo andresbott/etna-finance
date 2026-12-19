@@ -209,8 +209,8 @@ async function saveDataDialog() {
         }
         dataDialogVisible.value = false
         await refetchPriceHistory()
-    } catch (_) {
-        // Error surfaced by mutation / could add toast
+    } catch {
+        // A failed save shows no message; the dialog only stays open
     }
 }
 
@@ -230,8 +230,8 @@ async function confirmDeleteData() {
             deleteTargetRecord.value = null
             deleteDialogVisible.value = false
             await refetchPriceHistory()
-        } catch (_) {
-            // Error surfaced by mutation
+        } catch {
+            // A failed delete shows no message; the dialog only stays open
         }
     }
 }
@@ -309,8 +309,8 @@ async function saveEpsDialog() {
             await updateEpsMutation({ origDate: f.origDate!, payload })
         }
         epsDialogVisible.value = false
-    } catch (_) {
-        // Error surfaced by mutation
+    } catch {
+        // A failed save shows no message; the dialog only stays open
     }
 }
 
@@ -329,8 +329,8 @@ async function confirmDeleteEps() {
             await deleteEpsMutation(rec.date)
             epsDeleteTarget.value = null
             epsDeleteDialogVisible.value = false
-        } catch (_) {
-            // Error surfaced by mutation
+        } catch {
+            // A failed delete shows no message; the dialog only stays open
         }
     }
 }

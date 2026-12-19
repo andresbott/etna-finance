@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { defineComponent, h, ref } from 'vue'
+import { h, ref } from 'vue'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory, RouterView } from 'vue-router'
 import PrimeVue from 'primevue/config'
@@ -9,11 +9,11 @@ enableAutoUnmount(afterEach)
 
 // A page with or without changes, guarded, and another page to go to
 const dirty = ref(false)
-const Editor = defineComponent({
+const Editor = {
     setup: () => () =>
         h('div', [h('span', 'editor'), h(UnsavedChangesGuard, { dirty: dirty.value })])
-})
-const List = defineComponent({ setup: () => () => h('div', 'list') })
+}
+const List = { setup: () => () => h('div', 'list') }
 
 async function openEditor(withChanges: boolean) {
     dirty.value = withChanges

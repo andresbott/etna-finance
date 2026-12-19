@@ -202,7 +202,9 @@ async function saveDataDialog() {
         }
         dataDialogVisible.value = false
         await refetchRateHistory()
-    } catch (_) {}
+    } catch {
+        // A failed save shows no message; the dialog only stays open
+    }
 }
 
 const deleteDialogVisible = ref(false)
@@ -221,7 +223,9 @@ async function confirmDeleteData() {
             deleteTargetRecord.value = null
             deleteDialogVisible.value = false
             await refetchRateHistory()
-        } catch (_) {}
+        } catch {
+            // A failed delete shows no message; the dialog only stays open
+        }
     }
 }
 

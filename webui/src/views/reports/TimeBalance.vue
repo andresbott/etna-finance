@@ -70,7 +70,7 @@ watch(
     { immediate: true }
 )
 
-const stepsForRange = (_range) => 90
+const BALANCE_STEPS = 90
 
 // Gather all accounts from all providers
 const allAccounts = computed(() => {
@@ -319,7 +319,7 @@ watch(
                 const { start } = rangeToStartEnd(selectedRange.value)
                 mutate({
                     accountIds,
-                    steps: stepsForRange(selectedRange.value),
+                    steps: BALANCE_STEPS,
                     startDate: start
                 })
             }

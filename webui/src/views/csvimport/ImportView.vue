@@ -183,7 +183,7 @@ onMounted(() => {
                 checked[row.rowNumber] = !row.isDuplicate && !row.error
             }
             checkedRows.value = checked
-        } catch (_) {
+        } catch {
             // Ignore invalid state
         }
     }

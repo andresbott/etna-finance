@@ -93,7 +93,9 @@ async function saveAddDialog() {
         await createRateMutation({ time, rate })
         addDialogVisible.value = false
         refetch()
-    } catch (_) {}
+    } catch {
+        // A failed save shows no message; the dialog only stays open
+    }
 }
 
 function onRowClick(event) {
