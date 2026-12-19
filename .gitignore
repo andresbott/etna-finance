@@ -45,6 +45,8 @@ config.yaml
 *~
 
 # AI stuff
-.playwright-mcp/
 docs/superpowers
 .superpowers
+
+# galdr CLI config of this checkout
+.galdr.yaml
