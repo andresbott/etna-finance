@@ -19,8 +19,6 @@ const (
 	ExpenseCategoryType = "expense"
 )
 
-// Using validationErr from account.go
-
 // Common category payloads.
 type categoryPayload struct {
 	ID          uint   `json:"id"`
@@ -87,7 +85,7 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 
 		catID, err = h.Store.CreateCategory(r.Context(), data, payload.ParentID)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else {
@@ -145,7 +143,7 @@ func (h *CategoryHandler) updateCategory(id uint, categoryType string) http.Hand
 
 		err = updateCategory(r.Context(), id, categoryType, payload, h.Store)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else if errors.Is(err, accounting.ErrCategoryNotFound) {
@@ -220,7 +218,7 @@ func (h *CategoryHandler) moveCategory(id uint, categoryType string) http.Handle
 
 		err = h.Store.MoveCategory(r.Context(), id, payload.TargetParentID)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else if errors.Is(err, accounting.ErrCategoryNotFound) {

@@ -18,7 +18,7 @@ import (
 //
 // It takes the shares of a stock transaction from the used lots, see ListShareSources. For shares that these lack, it
 // takes the oldest lots, like CreateTransaction. The cost always comes from the stored lots, and it calculates the gain
-// of a sell again. The date of the lots does not matter. It returns an ErrValidation if there are not enough shares.
+// of a sell again. The date of the lots does not matter. It returns a ValidationError if there are not enough shares.
 func (store *Store) RestoreTransaction(ctx context.Context, input Transaction, used []UsedLot) (uint, error) {
 	switch item := input.(type) {
 	case Income:
@@ -51,7 +51,7 @@ func (store *Store) RestoreTransaction(ctx context.Context, input Transaction, u
 func (store *Store) restoreEntries(ctx context.Context, tx dbTransaction) (uint, error) {
 	for _, entry := range tx.Entries {
 		if entry.AccountID == 0 {
-			return 0, ErrValidation("account id is required")
+			return 0, ValidationError("account id is required")
 		}
 	}
 	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
@@ -63,7 +63,7 @@ func (store *Store) restoreEntries(ctx context.Context, tx dbTransaction) (uint,
 // checkRestoredStock refuses what no change of the data can cause.
 func checkRestoredStock(quantity float64, instrumentID uint, accountIDs ...uint) error {
 	if quantity <= 0 {
-		return ErrValidation("quantity must be positive")
+		return ValidationError("quantity must be positive")
 	}
 	return checkRestoredIDs(instrumentID, accountIDs...)
 }
@@ -71,17 +71,17 @@ func checkRestoredStock(quantity float64, instrumentID uint, accountIDs ...uint)
 // checkRestoredRelease is checkRestoredStock for a vest or forfeit: an edit of its lots can leave it with 0 shares.
 func checkRestoredRelease(quantity float64, instrumentID uint, accountIDs ...uint) error {
 	if quantity < 0 {
-		return ErrValidation("quantity must not be negative")
+		return ValidationError("quantity must not be negative")
 	}
 	return checkRestoredIDs(instrumentID, accountIDs...)
 }
 
 func checkRestoredIDs(instrumentID uint, accountIDs ...uint) error {
 	if instrumentID == 0 {
-		return ErrValidation("instrument id is required")
+		return ValidationError("instrument id is required")
 	}
 	if slices.Contains(accountIDs, 0) {
-		return ErrValidation("account id is required")
+		return ValidationError("account id is required")
 	}
 	return nil
 }
@@ -423,7 +423,7 @@ func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint
 		available += lot.Quantity
 	}
 	if !ok {
-		return nil, 0, ErrValidation(fmt.Sprintf("not enough lots: need %g more shares", quantity-available))
+		return nil, 0, ValidationError(fmt.Sprintf("not enough lots: need %g more shares", quantity-available))
 	}
 	return selections, available, nil
 }

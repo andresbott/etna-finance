@@ -26,7 +26,11 @@ type profilePayload struct {
 	DebitColumn       string `json:"debitColumn"`
 }
 
-var validationErr = csvimport.ErrValidation("")
+// isValidationError tells if the store refused the input of the client.
+func isValidationError(err error) bool {
+	var target csvimport.ValidationError
+	return errors.As(err, &target)
+}
 
 func (h *ProfileHandler) ListProfiles() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +96,7 @@ func (h *ProfileHandler) CreateProfile() http.Handler {
 
 		id, err := h.Store.CreateProfile(r.Context(), profile)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -140,7 +144,7 @@ func (h *ProfileHandler) UpdateProfile(id uint) http.Handler {
 
 		err := h.Store.UpdateProfile(r.Context(), id, profile)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}

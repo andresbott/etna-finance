@@ -270,7 +270,7 @@ func (store *Store) CreateTransaction(ctx context.Context, input Transaction) (u
 
 func (store *Store) CreateIncome(ctx context.Context, item Income) (uint, error) {
 	if item.AccountID == 0 {
-		return 0, ErrValidation("account id is required")
+		return 0, ValidationError("account id is required")
 	}
 
 	acc, err := store.GetAccount(ctx, item.AccountID)
@@ -324,7 +324,7 @@ func incomeToDb(item Income) dbTransaction {
 
 func (store *Store) CreateExpense(ctx context.Context, item Expense) (uint, error) {
 	if item.AccountID == 0 {
-		return 0, ErrValidation("account id is required")
+		return 0, ValidationError("account id is required")
 	}
 	acc, err := store.GetAccount(ctx, item.AccountID)
 	if err != nil {
@@ -366,7 +366,7 @@ func expenseToDb(item Expense) dbTransaction {
 
 func (store *Store) CreateBalanceStatus(ctx context.Context, item BalanceStatus) (uint, error) {
 	if item.AccountID == 0 {
-		return 0, ErrValidation("account id is required")
+		return 0, ValidationError("account id is required")
 	}
 
 	acc, err := store.GetAccount(ctx, item.AccountID)
@@ -398,7 +398,7 @@ func balanceStatusToDb(item BalanceStatus) dbTransaction {
 
 func (store *Store) CreateRevaluation(ctx context.Context, item Revaluation) (uint, error) {
 	if item.AccountID == 0 {
-		return 0, ErrValidation("account id is required")
+		return 0, ValidationError("account id is required")
 	}
 
 	acc, err := store.GetAccount(ctx, item.AccountID)
@@ -431,11 +431,11 @@ func revaluationToDb(item Revaluation) dbTransaction {
 
 func (store *Store) CreateTransfer(ctx context.Context, item Transfer) (uint, error) {
 	if item.OriginAccountID == 0 || item.TargetAccountID == 0 {
-		return 0, ErrValidation("origin and target account IDs are required")
+		return 0, ValidationError("origin and target account IDs are required")
 	}
 
 	if item.OriginAccountID == item.TargetAccountID {
-		return 0, ErrValidation("origin and target account must be different")
+		return 0, ValidationError("origin and target account must be different")
 	}
 
 	originAcc, err := store.GetAccount(ctx, item.OriginAccountID)
@@ -592,22 +592,22 @@ func (store *Store) validateStockCurrencyMatch(
 
 func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, error) {
 	if item.InvestmentAccountID == 0 {
-		return 0, ErrValidation("investment account id is required")
+		return 0, ValidationError("investment account id is required")
 	}
 	if item.CashAccountID == 0 {
-		return 0, ErrValidation("cash account id is required")
+		return 0, ValidationError("cash account id is required")
 	}
 	if item.InstrumentID == 0 {
-		return 0, ErrValidation("instrument id is required")
+		return 0, ValidationError("instrument id is required")
 	}
 	if item.Quantity <= 0 {
-		return 0, ErrValidation("quantity must be positive")
+		return 0, ValidationError("quantity must be positive")
 	}
 	if item.TotalAmount <= 0 {
-		return 0, ErrValidation("total amount must be positive")
+		return 0, ValidationError("total amount must be positive")
 	}
 	if item.StockAmount <= 0 {
-		return 0, ErrValidation("stock amount must be positive")
+		return 0, ValidationError("stock amount must be positive")
 	}
 
 	invAcc, err := store.GetAccount(ctx, item.InvestmentAccountID)
@@ -629,7 +629,7 @@ func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, er
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
 		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-			return 0, ErrValidation("instrument not found")
+			return 0, ValidationError("instrument not found")
 		}
 		return 0, fmt.Errorf("error creating stock buy: %w", err)
 	}
@@ -712,23 +712,23 @@ func roundMoney(v float64) float64 {
 // validateStockSell validates all inputs for a stock sell and returns the resolved instrument and computed fees.
 func (store *Store) validateStockSell(ctx context.Context, item StockSell) (marketdata.Instrument, float64, error) {
 	if item.InvestmentAccountID == 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("investment account id is required")
+		return marketdata.Instrument{}, 0, ValidationError("investment account id is required")
 	}
 	if item.CashAccountID == 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("cash account id is required")
+		return marketdata.Instrument{}, 0, ValidationError("cash account id is required")
 	}
 	if item.InstrumentID == 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("instrument id is required")
+		return marketdata.Instrument{}, 0, ValidationError("instrument id is required")
 	}
 	if item.Quantity <= 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("quantity must be positive")
+		return marketdata.Instrument{}, 0, ValidationError("quantity must be positive")
 	}
 	if item.TotalAmount <= 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("total amount must be positive")
+		return marketdata.Instrument{}, 0, ValidationError("total amount must be positive")
 	}
 	fees := roundMoney(item.Fees)
 	if fees < 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("fees cannot be negative")
+		return marketdata.Instrument{}, 0, ValidationError("fees cannot be negative")
 	}
 
 	invAcc, err := store.GetAccount(ctx, item.InvestmentAccountID)
@@ -750,7 +750,7 @@ func (store *Store) validateStockSell(ctx context.Context, item StockSell) (mark
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
 		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-			return marketdata.Instrument{}, 0, ErrValidation("instrument not found")
+			return marketdata.Instrument{}, 0, ValidationError("instrument not found")
 		}
 		return marketdata.Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
 	}
@@ -892,13 +892,13 @@ func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrume
 
 func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint, error) {
 	if item.AccountID == 0 {
-		return 0, ErrValidation("account id is required")
+		return 0, ValidationError("account id is required")
 	}
 	if item.InstrumentID == 0 {
-		return 0, ErrValidation("instrument id is required")
+		return 0, ValidationError("instrument id is required")
 	}
 	if item.Quantity <= 0 {
-		return 0, ErrValidation("quantity must be positive")
+		return 0, ValidationError("quantity must be positive")
 	}
 
 	acc, err := store.GetAccount(ctx, item.AccountID)
@@ -912,7 +912,7 @@ func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
 		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-			return 0, ErrValidation("instrument not found")
+			return 0, ValidationError("instrument not found")
 		}
 		return 0, fmt.Errorf("error creating stock grant: %w", err)
 	}
@@ -924,7 +924,7 @@ func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint
 	}
 
 	if item.FairMarketValue < 0 {
-		return 0, ErrValidation("fair market value cannot be negative")
+		return 0, ValidationError("fair market value cannot be negative")
 	}
 	if item.Description == "" {
 		return 0, NewValidationErr("description cannot be empty")
@@ -975,16 +975,16 @@ func (store *Store) writeStockGrant(ctx context.Context, item StockGrant, instru
 // validateStockTransfer validates all inputs for a stock transfer.
 func (store *Store) validateStockTransfer(ctx context.Context, item StockTransfer) error {
 	if item.SourceAccountID == 0 || item.TargetAccountID == 0 {
-		return ErrValidation("source and target account ids are required")
+		return ValidationError("source and target account ids are required")
 	}
 	if item.SourceAccountID == item.TargetAccountID {
-		return ErrValidation("source and target accounts must be different")
+		return ValidationError("source and target accounts must be different")
 	}
 	if item.InstrumentID == 0 {
-		return ErrValidation("instrument id is required")
+		return ValidationError("instrument id is required")
 	}
 	if item.Quantity <= 0 {
-		return ErrValidation("quantity must be positive")
+		return ValidationError("quantity must be positive")
 	}
 	if item.Description == "" {
 		return NewValidationErr("description cannot be empty")
@@ -1012,7 +1012,7 @@ func (store *Store) validateStockTransfer(ctx context.Context, item StockTransfe
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
 		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-			return ErrValidation("instrument not found")
+			return ValidationError("instrument not found")
 		}
 		return fmt.Errorf("error creating stock transfer: %w", err)
 	}
@@ -1033,25 +1033,25 @@ func (store *Store) validateStockTransfer(ctx context.Context, item StockTransfe
 // validateStockVest validates all inputs for a stock vest transaction.
 func (store *Store) validateStockVest(ctx context.Context, item StockVest) error {
 	if item.SourceAccountID == 0 {
-		return ErrValidation("source account is required")
+		return ValidationError("source account is required")
 	}
 	if item.TargetAccountID == 0 {
-		return ErrValidation("target account is required")
+		return ValidationError("target account is required")
 	}
 	if item.SourceAccountID == item.TargetAccountID {
-		return ErrValidation("source and target must be different accounts")
+		return ValidationError("source and target must be different accounts")
 	}
 	if item.InstrumentID == 0 {
-		return ErrValidation("instrument is required")
+		return ValidationError("instrument is required")
 	}
 	if len(item.LotSelections) == 0 {
-		return ErrValidation("lot selections are required")
+		return ValidationError("lot selections are required")
 	}
 	if item.VestingPrice <= 0 {
-		return ErrValidation("vesting price must be greater than 0")
+		return ValidationError("vesting price must be greater than 0")
 	}
 	if item.CategoryID == 0 {
-		return ErrValidation("category is required")
+		return ValidationError("category is required")
 	}
 
 	cat, err := store.GetCategory(ctx, item.CategoryID)
@@ -1059,7 +1059,7 @@ func (store *Store) validateStockVest(ctx context.Context, item StockVest) error
 		return fmt.Errorf("error validating stock vest: %w", err)
 	}
 	if cat.Type != IncomeCategory {
-		return ErrValidation("category must be an income category for stock vest")
+		return ValidationError("category must be an income category for stock vest")
 	}
 
 	sourceAccount, err := store.GetAccount(ctx, item.SourceAccountID)
@@ -1067,7 +1067,7 @@ func (store *Store) validateStockVest(ctx context.Context, item StockVest) error
 		return err
 	}
 	if sourceAccount.Type != RestrictedStockAccountType {
-		return ErrValidation("source account must be a restricted stock account")
+		return ValidationError("source account must be a restricted stock account")
 	}
 
 	targetAccount, err := store.GetAccount(ctx, item.TargetAccountID)
@@ -1075,7 +1075,7 @@ func (store *Store) validateStockVest(ctx context.Context, item StockVest) error
 		return err
 	}
 	if targetAccount.Type != InvestmentAccountType {
-		return ErrValidation("target account must be an investment account")
+		return ValidationError("target account must be an investment account")
 	}
 
 	return nil
@@ -1085,22 +1085,22 @@ func (store *Store) validateStockVest(ctx context.Context, item StockVest) error
 // Used by UpdateStockVest where lot selections are reconstructed later if not provided.
 func (store *Store) validateStockVestFields(ctx context.Context, item StockVest) error {
 	if item.SourceAccountID == 0 {
-		return ErrValidation("source account is required")
+		return ValidationError("source account is required")
 	}
 	if item.TargetAccountID == 0 {
-		return ErrValidation("target account is required")
+		return ValidationError("target account is required")
 	}
 	if item.SourceAccountID == item.TargetAccountID {
-		return ErrValidation("source and target must be different accounts")
+		return ValidationError("source and target must be different accounts")
 	}
 	if item.InstrumentID == 0 {
-		return ErrValidation("instrument is required")
+		return ValidationError("instrument is required")
 	}
 	if item.VestingPrice <= 0 {
-		return ErrValidation("vesting price must be greater than 0")
+		return ValidationError("vesting price must be greater than 0")
 	}
 	if item.CategoryID == 0 {
-		return ErrValidation("category is required")
+		return ValidationError("category is required")
 	}
 
 	cat, err := store.GetCategory(ctx, item.CategoryID)
@@ -1108,7 +1108,7 @@ func (store *Store) validateStockVestFields(ctx context.Context, item StockVest)
 		return fmt.Errorf("error validating stock vest: %w", err)
 	}
 	if cat.Type != IncomeCategory {
-		return ErrValidation("category must be an income category for stock vest")
+		return ValidationError("category must be an income category for stock vest")
 	}
 
 	sourceAccount, err := store.GetAccount(ctx, item.SourceAccountID)
@@ -1116,7 +1116,7 @@ func (store *Store) validateStockVestFields(ctx context.Context, item StockVest)
 		return err
 	}
 	if sourceAccount.Type != RestrictedStockAccountType {
-		return ErrValidation("source account must be a restricted stock account")
+		return ValidationError("source account must be a restricted stock account")
 	}
 
 	targetAccount, err := store.GetAccount(ctx, item.TargetAccountID)
@@ -1124,7 +1124,7 @@ func (store *Store) validateStockVestFields(ctx context.Context, item StockVest)
 		return err
 	}
 	if targetAccount.Type != InvestmentAccountType {
-		return ErrValidation("target account must be an investment account")
+		return ValidationError("target account must be an investment account")
 	}
 
 	return nil
@@ -1207,7 +1207,7 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 	}
 
 	if totalQuantity <= 0 {
-		return 0, ErrValidation("total vesting quantity must be greater than 0")
+		return 0, ValidationError("total vesting quantity must be greater than 0")
 	}
 	item.Quantity = totalQuantity
 	return store.writeStockVest(ctx, item, LotQtyEpsilon)
@@ -1676,7 +1676,7 @@ func (store *Store) guardGrantHasDownstream(ctx context.Context, tx *gorm.DB, tr
 		}
 		for _, lot := range lots {
 			if lot.Quantity < lot.OriginalQty-0.0001 {
-				return ErrValidation("cannot delete grant: some shares have been used by downstream transactions (vests, transfers, or sells)")
+				return ValidationError("cannot delete grant: some shares have been used by downstream transactions (vests, transfers, or sells)")
 			}
 		}
 	}
@@ -1721,12 +1721,12 @@ func (store *Store) guardVestHasDownstream(ctx context.Context, tx *gorm.DB, tra
 			return err
 		}
 		if disposalCount > 0 {
-			return ErrValidation("cannot modify vest: some vested shares have been sold")
+			return ValidationError("cannot modify vest: some vested shares have been sold")
 		}
 		// Check for transfers or other consumption (Quantity < OriginalQty)
 		for _, tl := range targetLots {
 			if tl.Quantity < tl.OriginalQty-0.0001 {
-				return ErrValidation("cannot modify vest: some vested shares have been used by downstream transactions (transfers or sells)")
+				return ValidationError("cannot modify vest: some vested shares have been used by downstream transactions (transfers or sells)")
 			}
 		}
 	}
@@ -1751,7 +1751,7 @@ func (store *Store) guardTransferHasDownstream(ctx context.Context, tx *gorm.DB,
 		}
 		for _, tl := range targetLots {
 			if tl.Quantity < tl.OriginalQty-0.0001 {
-				return ErrValidation("cannot modify transfer: some transferred shares have been used by downstream transactions")
+				return ValidationError("cannot modify transfer: some transferred shares have been used by downstream transactions")
 			}
 		}
 		if len(targetLots) == 0 {
@@ -1773,7 +1773,7 @@ func (store *Store) guardTransferHasDownstream(ctx context.Context, tx *gorm.DB,
 			return err
 		}
 		if disposalCount > 0 {
-			return ErrValidation("cannot modify transfer: some transferred shares have been sold")
+			return ValidationError("cannot modify transfer: some transferred shares have been sold")
 		}
 	}
 	return nil
@@ -2599,7 +2599,7 @@ func (store *Store) mergeStockBuyFields(ctx context.Context, buy *StockBuy, inpu
 		}
 		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
 			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-				return ErrValidation("instrument not found")
+				return ValidationError("instrument not found")
 			}
 			return fmt.Errorf("error updating stock buy: %w", err)
 		}
@@ -2768,7 +2768,7 @@ func (store *Store) mergeStockSellFields(ctx context.Context, sell *StockSell, i
 		}
 		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
 			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-				return ErrValidation("instrument not found")
+				return ValidationError("instrument not found")
 			}
 			return fmt.Errorf("error updating stock sell: %w", err)
 		}
@@ -2939,7 +2939,7 @@ func (store *Store) mergeStockGrantFields(ctx context.Context, grant *StockGrant
 		}
 		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
 			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-				return ErrValidation("instrument not found")
+				return ValidationError("instrument not found")
 			}
 			return fmt.Errorf("error updating stock grant: %w", err)
 		}
@@ -3059,7 +3059,7 @@ func (store *Store) mergeStockTransferFields(ctx context.Context, transfer *Stoc
 		}
 		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
 			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-				return ErrValidation("instrument not found")
+				return ValidationError("instrument not found")
 			}
 			return fmt.Errorf("error updating stock transfer: %w", err)
 		}
@@ -3335,13 +3335,13 @@ func (store *Store) updateTransferPositions(ctx context.Context, dbTx *gorm.DB,
 // validateStockForfeit validates all inputs for a stock forfeit transaction.
 func (store *Store) validateStockForfeit(ctx context.Context, item StockForfeit) error {
 	if item.AccountID == 0 {
-		return ErrValidation("account is required")
+		return ValidationError("account is required")
 	}
 	if item.InstrumentID == 0 {
-		return ErrValidation("instrument is required")
+		return ValidationError("instrument is required")
 	}
 	if len(item.LotSelections) == 0 {
-		return ErrValidation("lot selections are required")
+		return ValidationError("lot selections are required")
 	}
 	if item.Description == "" {
 		return NewValidationErr("description cannot be empty")
@@ -3355,7 +3355,7 @@ func (store *Store) validateStockForfeit(ctx context.Context, item StockForfeit)
 		return fmt.Errorf("error validating stock forfeit: %w", err)
 	}
 	if acc.Type != RestrictedStockAccountType {
-		return ErrValidation("account must be a restricted stock account")
+		return ValidationError("account must be a restricted stock account")
 	}
 
 	return nil
@@ -3365,10 +3365,10 @@ func (store *Store) validateStockForfeit(ctx context.Context, item StockForfeit)
 // Used by UpdateStockForfeit where lot selections are reconstructed later if not provided.
 func (store *Store) validateStockForfeitFields(ctx context.Context, item StockForfeit) error {
 	if item.AccountID == 0 {
-		return ErrValidation("account is required")
+		return ValidationError("account is required")
 	}
 	if item.InstrumentID == 0 {
-		return ErrValidation("instrument is required")
+		return ValidationError("instrument is required")
 	}
 	if item.Description == "" {
 		return NewValidationErr("description cannot be empty")
@@ -3382,7 +3382,7 @@ func (store *Store) validateStockForfeitFields(ctx context.Context, item StockFo
 		return fmt.Errorf("error validating stock forfeit: %w", err)
 	}
 	if acc.Type != RestrictedStockAccountType {
-		return ErrValidation("account must be a restricted stock account")
+		return ValidationError("account must be a restricted stock account")
 	}
 
 	return nil
@@ -3399,7 +3399,7 @@ func (store *Store) CreateStockForfeit(ctx context.Context, item StockForfeit) (
 	}
 
 	if totalQuantity <= 0 {
-		return 0, ErrValidation("total forfeit quantity must be greater than 0")
+		return 0, ValidationError("total forfeit quantity must be greater than 0")
 	}
 	item.Quantity = totalQuantity
 	return store.writeStockForfeit(ctx, item, LotQtyEpsilon)

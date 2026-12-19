@@ -77,9 +77,9 @@ func TestCreate(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 
@@ -90,9 +90,9 @@ func TestCreate(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 
@@ -228,9 +228,9 @@ func TestUpdate(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 }
@@ -384,8 +384,8 @@ func TestGet_EmptyParamsDefaultsToObject(t *testing.T) {
 	}
 }
 
-func TestErrValidation_Error(t *testing.T) {
-	err := ErrValidation("bad input")
+func TestValidationError_Error(t *testing.T) {
+	err := ValidationError("bad input")
 	if err.Error() != "bad input" {
 		t.Errorf("expected %q, got %q", "bad input", err.Error())
 	}

@@ -47,9 +47,9 @@ func TestRestoreInstrumentWithoutCurrency(t *testing.T) {
 				t.Fatal(err)
 			}
 			item := Instrument{Symbol: "AAA", Name: "AAA"}
-			var invalid ErrValidation
+			var invalid ValidationError
 			if _, err := store.CreateInstrument(ctx, item); !errors.As(err, &invalid) {
-				t.Errorf("got error %v for a new instrument, want an ErrValidation", err)
+				t.Errorf("got error %v for a new instrument, want a ValidationError", err)
 			}
 			id, err := store.RestoreInstrument(ctx, item)
 			if err != nil {
@@ -60,7 +60,7 @@ func TestRestoreInstrumentWithoutCurrency(t *testing.T) {
 				t.Errorf("got %+v and error %v, want AAA without a currency", got, err)
 			}
 			if _, err := store.RestoreInstrument(ctx, Instrument{Name: "no symbol"}); !errors.As(err, &invalid) {
-				t.Errorf("got error %v without a symbol, want an ErrValidation", err)
+				t.Errorf("got error %v without a symbol, want a ValidationError", err)
 			}
 		})
 	}

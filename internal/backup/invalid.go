@@ -36,10 +36,10 @@ const sqliteUniqueConstraint = 2067
 // backup. An error that it does not know counts as an error of the server.
 func contentError(err error) error {
 	var (
-		accountingErr accounting.ErrValidation
-		marketDataErr marketdata.ErrValidation
-		csvImportErr  csvimport.ErrValidation
-		toolsDataErr  toolsdata.ErrValidation
+		accountingErr accounting.ValidationError
+		marketDataErr marketdata.ValidationError
+		csvImportErr  csvimport.ValidationError
+		toolsDataErr  toolsdata.ValidationError
 		sqliteErr     interface{ Code() int }
 	)
 	switch {

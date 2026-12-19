@@ -275,9 +275,9 @@ func TestRestoreTransactionErrors(t *testing.T) {
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
 					_, err := f.store.RestoreTransaction(t.Context(), tc.tx, nil)
-					var invalid ErrValidation
+					var invalid ValidationError
 					if !errors.As(err, &invalid) || !strings.Contains(err.Error(), tc.want) {
-						t.Errorf("got error %v, want an ErrValidation with %q", err, tc.want)
+						t.Errorf("got error %v, want a ValidationError with %q", err, tc.want)
 					}
 				})
 			}

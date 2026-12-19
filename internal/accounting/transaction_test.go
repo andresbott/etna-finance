@@ -3405,9 +3405,9 @@ func TestUpdateStockVest_BlockedWhenSharesSold(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected error when updating vest with sold shares, got nil")
 			}
-			var validationErr ErrValidation
+			var validationErr ValidationError
 			if !errors.As(err, &validationErr) {
-				t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+				t.Fatalf("expected ValidationError, got %T: %v", err, err)
 			}
 			if !strings.Contains(string(validationErr), "some vested shares have been sold") {
 				t.Errorf("unexpected error message: %q", validationErr)
@@ -3502,9 +3502,9 @@ func TestUpdateStockVest_RejectsInvalidMerge(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected validation error for VestingPrice=0, got nil")
 			}
-			var validationErr ErrValidation
+			var validationErr ValidationError
 			if !errors.As(err, &validationErr) {
-				t.Fatalf("expected ErrValidation for VestingPrice=0, got %T: %v", err, err)
+				t.Fatalf("expected ValidationError for VestingPrice=0, got %T: %v", err, err)
 			}
 			if !strings.Contains(string(validationErr), "vesting price") {
 				t.Errorf("unexpected error message for VestingPrice=0: %q", validationErr)
@@ -3518,7 +3518,7 @@ func TestUpdateStockVest_RejectsInvalidMerge(t *testing.T) {
 				t.Fatal("expected validation error for same source/target, got nil")
 			}
 			if !errors.As(err, &validationErr) {
-				t.Fatalf("expected ErrValidation for same source/target, got %T: %v", err, err)
+				t.Fatalf("expected ValidationError for same source/target, got %T: %v", err, err)
 			}
 			if !strings.Contains(string(validationErr), "source and target must be different") {
 				t.Errorf("unexpected error message for same source/target: %q", validationErr)
@@ -3577,9 +3577,9 @@ func TestCreateStockVest_RejectsZeroQuantity(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected validation error for zero quantity, got nil")
 			}
-			var validationErr ErrValidation
+			var validationErr ValidationError
 			if !errors.As(err, &validationErr) {
-				t.Fatalf("expected ErrValidation for zero quantity, got %T: %v", err, err)
+				t.Fatalf("expected ValidationError for zero quantity, got %T: %v", err, err)
 			}
 			if !strings.Contains(string(validationErr), "total vesting quantity must be greater than 0") {
 				t.Errorf("unexpected error message: %q", validationErr)

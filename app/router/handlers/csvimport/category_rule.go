@@ -91,7 +91,7 @@ func (h *CategoryRuleGroupHandler) CreateCategoryRuleGroup() http.Handler {
 
 		id, err := h.Store.CreateCategoryRuleGroup(r.Context(), group)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -152,7 +152,7 @@ func (h *CategoryRuleGroupHandler) UpdateCategoryRuleGroup(id uint) http.Handler
 
 		err := h.Store.UpdateCategoryRuleGroup(r.Context(), id, group)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -202,7 +202,7 @@ func (h *CategoryRuleGroupHandler) CreateCategoryRulePattern(groupID uint) http.
 
 		id, err := h.Store.CreateCategoryRulePattern(r.Context(), groupID, pattern)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -246,7 +246,7 @@ func (h *CategoryRuleGroupHandler) UpdateCategoryRulePattern(groupID, patternID 
 
 		err := h.Store.UpdateCategoryRulePattern(r.Context(), groupID, patternID, pattern)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}

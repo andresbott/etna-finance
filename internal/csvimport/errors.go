@@ -1,7 +1,7 @@
 package csvimport
 
-type ErrValidation string
+type ValidationError string
 
-func (v ErrValidation) Error() string {
+func (v ValidationError) Error() string {
 	return string(v)
 }

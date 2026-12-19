@@ -217,7 +217,7 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 			}
 
 			if _, err := h.FinStore.CreateTransaction(r.Context(), tx); err != nil {
-				var valErr accounting.ErrValidation
+				var valErr accounting.ValidationError
 				if errors.As(err, &valErr) {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return

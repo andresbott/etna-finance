@@ -362,7 +362,7 @@ func (store *Store) allocateLotsForSell(ctx context.Context, tx *gorm.DB, accoun
 		totalAvailableQty += lot.Quantity
 	}
 	if totalAvailableQty < sellQty {
-		return nil, 0, ErrValidation("insufficient quantity for sell")
+		return nil, 0, ValidationError("insufficient quantity for sell")
 	}
 
 	for i := range lots {
@@ -437,7 +437,7 @@ func checkLotTotal(selections []LotSelection, sellQty float64) error {
 		totalAllocated += sel.Quantity
 	}
 	if math.Abs(totalAllocated-sellQty) > LotQtyEpsilon {
-		return ErrValidation(fmt.Sprintf(
+		return ValidationError(fmt.Sprintf(
 			"manual lot allocation total (%.4f) does not equal sell quantity (%.4f)",
 			totalAllocated, sellQty))
 	}
@@ -461,16 +461,16 @@ func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
 		var lot dbLot
 		if err := tx.WithContext(ctx).Where("id = ?", sel.LotID).First(&lot).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, 0, ErrValidation(fmt.Sprintf("lot %d not found", sel.LotID))
+				return nil, 0, ValidationError(fmt.Sprintf("lot %d not found", sel.LotID))
 			}
 			return nil, 0, fmt.Errorf("failed to load lot %d: %w", sel.LotID, err)
 		}
 
 		if lot.Status == LotClosed {
-			return nil, 0, ErrValidation(fmt.Sprintf("lot %d is already closed", sel.LotID))
+			return nil, 0, ValidationError(fmt.Sprintf("lot %d is already closed", sel.LotID))
 		}
 		if sel.Quantity > lot.Quantity+tolerance {
-			return nil, 0, ErrValidation(fmt.Sprintf(
+			return nil, 0, ValidationError(fmt.Sprintf(
 				"lot %d has only %.4f shares available, requested %.4f",
 				sel.LotID, lot.Quantity, sel.Quantity))
 		}
@@ -535,7 +535,7 @@ func (store *Store) transferLots(ctx context.Context, tx *gorm.DB, sourceAccount
 		totalAvailableQty += lot.Quantity
 	}
 	if totalAvailableQty < qty {
-		return ErrValidation("insufficient quantity for transfer")
+		return ValidationError("insufficient quantity for transfer")
 	}
 
 	if len(selections) == 0 {
@@ -550,7 +550,7 @@ func (store *Store) transferLots(ctx context.Context, tx *gorm.DB, sourceAccount
 
 		i := slices.IndexFunc(lots, func(lot dbLot) bool { return lot.ID == sel.LotID })
 		if i < 0 {
-			return ErrValidation(fmt.Sprintf("lot %d is not an open lot of the source account", sel.LotID))
+			return ValidationError(fmt.Sprintf("lot %d is not an open lot of the source account", sel.LotID))
 		}
 		lot := &lots[i]
 		moveQty := min(lot.Quantity, sel.Quantity, remaining)
@@ -609,24 +609,24 @@ func (store *Store) vestLots(ctx context.Context, tx *gorm.DB,
 		var lot dbLot
 		if err := tx.WithContext(ctx).Where("id = ?", sel.LotID).First(&lot).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrValidation(fmt.Sprintf("lot %d not found", sel.LotID))
+				return ValidationError(fmt.Sprintf("lot %d not found", sel.LotID))
 			}
 			return fmt.Errorf("failed to load lot %d: %w", sel.LotID, err)
 		}
 
 		if lot.AccountID != sourceAccountID {
-			return ErrValidation(fmt.Sprintf("lot %d does not belong to the source account", sel.LotID))
+			return ValidationError(fmt.Sprintf("lot %d does not belong to the source account", sel.LotID))
 		}
 
 		if lot.InstrumentID != instrumentID {
-			return ErrValidation(fmt.Sprintf("lot %d instrument does not match the vest instrument", sel.LotID))
+			return ValidationError(fmt.Sprintf("lot %d instrument does not match the vest instrument", sel.LotID))
 		}
 
 		if lot.Status == LotClosed {
-			return ErrValidation(fmt.Sprintf("lot %d is already closed", lot.ID))
+			return ValidationError(fmt.Sprintf("lot %d is already closed", lot.ID))
 		}
 		if sel.Quantity > lot.Quantity+tolerance {
-			return ErrValidation(fmt.Sprintf(
+			return ValidationError(fmt.Sprintf(
 				"lot %d has only %.4f shares available, requested %.4f",
 				lot.ID, lot.Quantity, sel.Quantity))
 		}
@@ -693,24 +693,24 @@ func (store *Store) forfeitLots(ctx context.Context, tx *gorm.DB,
 		var lot dbLot
 		if err := tx.WithContext(ctx).Where("id = ?", sel.LotID).First(&lot).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrValidation(fmt.Sprintf("lot %d not found", sel.LotID))
+				return ValidationError(fmt.Sprintf("lot %d not found", sel.LotID))
 			}
 			return fmt.Errorf("failed to load lot %d: %w", sel.LotID, err)
 		}
 
 		if lot.AccountID != sourceAccountID {
-			return ErrValidation(fmt.Sprintf("lot %d does not belong to the source account", sel.LotID))
+			return ValidationError(fmt.Sprintf("lot %d does not belong to the source account", sel.LotID))
 		}
 
 		if lot.InstrumentID != instrumentID {
-			return ErrValidation(fmt.Sprintf("lot %d instrument does not match the forfeit instrument", sel.LotID))
+			return ValidationError(fmt.Sprintf("lot %d instrument does not match the forfeit instrument", sel.LotID))
 		}
 
 		if lot.Status == LotClosed {
-			return ErrValidation(fmt.Sprintf("lot %d is already closed", lot.ID))
+			return ValidationError(fmt.Sprintf("lot %d is already closed", lot.ID))
 		}
 		if sel.Quantity > lot.Quantity+tolerance {
-			return ErrValidation(fmt.Sprintf(
+			return ValidationError(fmt.Sprintf(
 				"lot %d has only %.4f shares available, requested %.4f",
 				lot.ID, lot.Quantity, sel.Quantity))
 		}

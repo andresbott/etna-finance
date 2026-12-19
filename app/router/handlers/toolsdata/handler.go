@@ -108,7 +108,7 @@ func (h *Handler) CreateCase(toolType string) http.Handler {
 
 		created, err := h.Store.Create(r.Context(), cs)
 		if err != nil {
-			var target toolsdata.ErrValidation
+			var target toolsdata.ValidationError
 			if errors.As(err, &target) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
@@ -149,7 +149,7 @@ func (h *Handler) UpdateCase(toolType string, id uint) http.Handler {
 
 		updated, err := h.Store.Update(r.Context(), toolType, id, cs)
 		if err != nil {
-			var target toolsdata.ErrValidation
+			var target toolsdata.ValidationError
 			if errors.As(err, &target) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return

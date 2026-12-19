@@ -47,7 +47,11 @@ func instrumentToPayload(s marketdata.Instrument) instrumentPayload {
 	}
 }
 
-var instrumentValidationErr = marketdata.ErrValidation("")
+// isInstrumentValidationError tells if the store refused the instrument of the client.
+func isInstrumentValidationError(err error) bool {
+	var target marketdata.ValidationError
+	return errors.As(err, &target)
+}
 
 // checkBody writes 400 if r.Body is nil and returns false; otherwise returns true.
 func checkBody(w http.ResponseWriter, r *http.Request) bool {
@@ -129,7 +133,7 @@ func (h *Handler) CreateInstrument() http.Handler {
 
 		id, err := h.InstrumentStore.CreateInstrument(r.Context(), item)
 		if err != nil {
-			if errors.As(err, &instrumentValidationErr) {
+			if isInstrumentValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -219,7 +223,7 @@ func (h *Handler) UpdateInstrument(id uint) http.Handler {
 		}
 		err := h.InstrumentStore.UpdateInstrument(r.Context(), id, item)
 		if err != nil {
-			if errors.As(err, &instrumentValidationErr) {
+			if isInstrumentValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}

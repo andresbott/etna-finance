@@ -232,7 +232,7 @@ func (h *ImportHandler) CategoryRulesSubmit() http.Handler {
 			}
 
 			if err := h.FinStore.UpdateTransaction(ctx, update, item.TransactionID); err != nil {
-				var valErr accounting.ErrValidation
+				var valErr accounting.ValidationError
 				if errors.As(err, &valErr) {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return

@@ -29,7 +29,11 @@ type accountProviderPayload struct {
 	Accounts    []accountPayload `json:"accounts"`
 }
 
-var validationErr = accounting.ErrValidation("")
+// isValidationError tells if the store refused the input of the client.
+func isValidationError(err error) bool {
+	var target accounting.ValidationError
+	return errors.As(err, &target)
+}
 
 func (h *Handler) CreateAccountProvider() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -53,7 +57,7 @@ func (h *Handler) CreateAccountProvider() http.Handler {
 
 		accID, err := h.Store.CreateAccountProvider(r.Context(), account)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else {
@@ -102,7 +106,7 @@ func (h *Handler) UpdateAccountProvider(id uint) http.Handler {
 
 		err = h.Store.UpdateAccountProvider(item, id)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 			} else if errors.Is(err, accounting.ErrAccountProviderNotFound) {
 				http.Error(w, "unable to update account provider in DB: "+err.Error(), http.StatusNotFound)
@@ -254,7 +258,7 @@ func (h *Handler) CreateAccount() http.Handler {
 
 		accID, err := h.Store.CreateAccount(r.Context(), account)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else {
@@ -373,7 +377,7 @@ func (h *Handler) UpdateAccount(id uint) http.Handler {
 
 		err = h.Store.UpdateAccount(r.Context(), account, id)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 			} else if errors.Is(err, accounting.ErrAccountNotFound) {
 				http.Error(w, "unable to update account in DB: "+err.Error(), http.StatusNotFound)

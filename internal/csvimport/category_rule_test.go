@@ -59,9 +59,9 @@ func TestCreateCategoryRuleGroup(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 		if err.Error() != "name cannot be empty" {
 			t.Errorf("expected error %q, got %q", "name cannot be empty", err.Error())
@@ -75,9 +75,9 @@ func TestCreateCategoryRuleGroup(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 		if err.Error() != "category_id cannot be zero" {
 			t.Errorf("expected error %q, got %q", "category_id cannot be zero", err.Error())
@@ -93,9 +93,9 @@ func TestCreateCategoryRuleGroup(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 }
@@ -284,9 +284,9 @@ func TestUpdateCategoryRuleGroup(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 
@@ -303,9 +303,9 @@ func TestUpdateCategoryRuleGroup(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 
@@ -429,9 +429,9 @@ func TestCreateCategoryRulePattern(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 
@@ -447,9 +447,9 @@ func TestCreateCategoryRulePattern(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 
@@ -551,9 +551,9 @@ func TestUpdateCategoryRulePattern(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 
@@ -575,9 +575,9 @@ func TestUpdateCategoryRulePattern(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 }

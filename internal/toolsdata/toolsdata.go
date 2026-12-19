@@ -10,10 +10,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// ErrValidation represents a validation error for case study data.
-type ErrValidation string
+// ValidationError represents a validation error for case study data.
+type ValidationError string
 
-func (v ErrValidation) Error() string {
+func (v ValidationError) Error() string {
 	return string(v)
 }
 
@@ -87,10 +87,10 @@ func (s *Store) WithTx(tx *gorm.DB) *Store {
 
 func (s *Store) Create(ctx context.Context, cs CaseStudy) (CaseStudy, error) {
 	if cs.ToolType == "" {
-		return CaseStudy{}, ErrValidation("tool_type cannot be empty")
+		return CaseStudy{}, ValidationError("tool_type cannot be empty")
 	}
 	if cs.Name == "" {
-		return CaseStudy{}, ErrValidation("name cannot be empty")
+		return CaseStudy{}, ValidationError("name cannot be empty")
 	}
 
 	row := dbToolsData{
@@ -134,7 +134,7 @@ func (s *Store) List(ctx context.Context, toolType string) ([]CaseStudy, error) 
 
 func (s *Store) Update(ctx context.Context, toolType string, id uint, cs CaseStudy) (CaseStudy, error) {
 	if cs.Name == "" {
-		return CaseStudy{}, ErrValidation("name cannot be empty")
+		return CaseStudy{}, ValidationError("name cannot be empty")
 	}
 
 	d := s.db.WithContext(ctx).Model(&dbToolsData{}).Where("id = ? AND tool_type = ?", id, toolType).

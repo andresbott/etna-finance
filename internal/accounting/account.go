@@ -38,7 +38,7 @@ type dbAccountProvider struct {
 
 func (store *Store) CreateAccountProvider(ctx context.Context, item AccountProvider) (uint, error) {
 	if item.Name == "" {
-		return 0, ErrValidation("name cannot be empty")
+		return 0, ValidationError("name cannot be empty")
 	}
 	return store.RestoreAccountProvider(ctx, item)
 }
@@ -296,17 +296,17 @@ func dbToAccount(in dbAccount) Account {
 
 func (store *Store) CreateAccount(ctx context.Context, item Account) (uint, error) {
 	if item.Name == "" {
-		return 0, ErrValidation("name cannot be empty")
+		return 0, ValidationError("name cannot be empty")
 	}
 	if item.Type.RequiresCurrency() && item.Currency == (currency.Unit{}) {
-		return 0, ErrValidation("currency cannot be empty")
+		return 0, ValidationError("currency cannot be empty")
 	}
 	if item.AccountProviderID == 0 {
-		return 0, ErrValidation("account provider id cannot be empty")
+		return 0, ValidationError("account provider id cannot be empty")
 	}
 	_, err := store.GetAccountProvider(ctx, item.AccountProviderID)
 	if err != nil && errors.Is(err, ErrAccountProviderNotFound) {
-		return 0, ErrValidation("account provider id not found")
+		return 0, ValidationError("account provider id not found")
 	}
 	return store.RestoreAccount(ctx, item)
 }

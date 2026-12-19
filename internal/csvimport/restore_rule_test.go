@@ -31,9 +31,9 @@ func TestRestoreCategoryRuleGroup(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			bad := g
 			edit(&bad)
-			var invalid ErrValidation
+			var invalid ValidationError
 			if _, err := store.RestoreCategoryRuleGroup(t.Context(), bad); !errors.As(err, &invalid) {
-				t.Errorf("got error %v, want an ErrValidation", err)
+				t.Errorf("got error %v, want a ValidationError", err)
 			}
 		})
 	}

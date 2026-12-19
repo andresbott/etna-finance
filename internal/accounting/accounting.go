@@ -110,13 +110,13 @@ func (s *Store) GetInstrument(ctx context.Context, id uint) (marketdata.Instrume
 	return s.marketStore.GetInstrument(ctx, id)
 }
 
-func NewValidationErr(in string) ErrValidation {
-	return ErrValidation(in)
+func NewValidationErr(in string) ValidationError {
+	return ValidationError(in)
 }
 
-type ErrValidation string
+type ValidationError string
 
-func (v ErrValidation) Error() string {
+func (v ValidationError) Error() string {
 	return string(v)
 }
 
