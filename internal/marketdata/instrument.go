@@ -2,6 +2,7 @@ package marketdata
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"time"
 
@@ -77,6 +78,15 @@ func (s *Store) CreateInstrument(ctx context.Context, item Instrument) (uint, er
 	if item.Currency == (currency.Unit{}) {
 		return 0, ErrValidation("currency cannot be empty")
 	}
+	return s.RestoreInstrument(ctx, item)
+}
+
+// RestoreInstrument stores an instrument of a backup as it was. It can have no currency ("XXX"), as an update
+// allows that.
+func (s *Store) RestoreInstrument(ctx context.Context, item Instrument) (uint, error) {
+	if item.Symbol == "" {
+		return 0, ErrValidation("symbol cannot be empty")
+	}
 	// Check including soft-deleted rows: duplicate symbol would violate UNIQUE
 	var existing dbInstrument
 	err := s.db.WithContext(ctx).Unscoped().
@@ -107,6 +117,22 @@ func (s *Store) CreateInstrument(ctx context.Context, item Instrument) (uint, er
 	// Define the series now (price always; EPS for stocks) so ingest paths never need to
 	// auto-register on the write path.
 	if err := s.defineInstrumentSeries(ctx, payload.Symbol, payload.Type); err != nil {
+		return 0, err
+	}
+	return payload.ID, nil
+}
+
+// CreateDeletedInstrument stores an instrument that is deleted from the start, and returns its ID. A restore needs
+// it for the transactions of a deleted instrument, because a backup does not contain the instrument itself. The
+// symbol is random, so a new instrument never revives the row and takes over its transactions.
+func (s *Store) CreateDeletedInstrument(ctx context.Context) (uint, error) {
+	payload := dbInstrument{
+		Symbol:    "deleted-" + rand.Text(),
+		Name:      "deleted instrument",
+		Currency:  currency.Unit{}.String(),
+		DeletedAt: gorm.DeletedAt{Time: time.Now(), Valid: true},
+	}
+	if err := s.db.WithContext(ctx).Create(&payload).Error; err != nil {
 		return 0, err
 	}
 	return payload.ID, nil

@@ -74,6 +74,15 @@ func (s *Store) CreateCategoryRuleGroup(ctx context.Context, g CategoryRuleGroup
 	if g.CategoryID == 0 {
 		return 0, ErrValidation("category_id cannot be zero")
 	}
+	return s.RestoreCategoryRuleGroup(ctx, g)
+}
+
+// RestoreCategoryRuleGroup stores a rule group of a backup as it was. The category can be 0, because the deletion
+// of a category keeps its rules.
+func (s *Store) RestoreCategoryRuleGroup(ctx context.Context, g CategoryRuleGroup) (uint, error) {
+	if g.Name == "" {
+		return 0, ErrValidation("name cannot be empty")
+	}
 
 	row := dbCategoryRuleGroup{
 		Name:       g.Name,
