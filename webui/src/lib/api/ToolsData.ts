@@ -29,6 +29,9 @@ export interface RealEstateSimulatorParams {
     marketValue: number
     squareMeters: number
     monthlyRent: number
+    // false when the owner lives in it, and monthlyRent is the rent it saves; older cases lack it
+    // and are rentals
+    isRental?: boolean
     propertyTax: number
     insurance: number
     maintenancePct?: number
@@ -50,9 +53,23 @@ export interface RealEstateSimulatorParams {
         interestRate: number
         termYears: number
         amortize: boolean
+        // How an amortizing mortgage is paid back; older cases lack it and are annuities
+        amortizationType?: 'annuity' | 'linear'
     }>
     grossAnnualIncome: number
     housingPriceIncreasePct?: number
+    // Yearly growth of the rent (and of the imputed rental value) and of the recurring costs, %
+    rentIncreasePct?: number
+    costInflationPct?: number
+    // Marginal income tax rate and the tax on the gain when the property is sold, %
+    incomeTaxPct?: number
+    gainsTaxPct?: number
+    // Own use: the yearly imputed rental value taxed as income (the Swiss Eigenmietwert)
+    imputedRentalValue?: number
+    // The years the case is held before it's sold, and the selling costs (agent, notary), % of the
+    // sale price: the saved ROI is the return of buying, holding and selling
+    holdingYears?: number
+    sellingCostPct?: number
 }
 
 export interface BuyVsRentSimulatorParams {

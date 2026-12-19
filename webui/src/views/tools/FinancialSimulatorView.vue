@@ -17,8 +17,12 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import { listCases, createCase, deleteCase, getCaseAttachmentUrl } from '@/lib/api/ToolsData'
-import type { CaseStudy, RealEstateSimulatorParams } from '@/lib/api/ToolsData'
-import { computeRealEstateAnnualYield } from '@/lib/simulators/realEstate'
+import type { CaseStudy, PortfolioSimulatorParams } from '@/lib/api/ToolsData'
+import { computePortfolioExpectedReturn, normalizePortfolioParams } from '@/lib/simulators/portfolio'
+import { computeRealEstateProjection, computeRealEstateReturn, normalizeRealEstateParams } from '@/lib/simulators/realEstate'
+import type { StoredRealEstateParams } from '@/lib/simulators/realEstate'
+import { computeBondsExpectedReturn, monthsToMaturity, normalizeBondsParams, parseMaturityDate } from '@/lib/simulators/bonds'
+import type { StoredBondsParams } from '@/lib/simulators/bonds'
 import DeleteDialog from '@/components/common/ConfirmDialog.vue'
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent])
@@ -38,6 +42,32 @@ const allCases = computed(() => {
 })
 
 const chartCases = computed(() => allCases.value.filter(cs => cs.toolType !== 'buy-vs-rent-simulator'))
+
+// The yearly return each case shows and the chart compounds, computed from the case's inputs so it
+// can't go stale or read 0 before the first save. A bond's YTM runs from today to its maturity, as
+// on its page. Null when there is none.
+function caseReturn(cs: CaseStudy): number | null {
+    if (cs.toolType === 'real-estate-simulator') {
+        return computeRealEstateReturn(normalizeRealEstateParams(cs.params as unknown as StoredRealEstateParams)).irr
+    }
+    if (cs.toolType === 'portfolio-simulator') {
+        return computePortfolioExpectedReturn(normalizePortfolioParams(cs.params as unknown as Partial<PortfolioSimulatorParams>))
+    }
+    if (cs.toolType === 'bonds-simulator') {
+        const today = new Date()
+        const params = normalizeBondsParams(cs.params as unknown as StoredBondsParams, today)
+        return computeBondsExpectedReturn(params, monthsToMaturity(parseMaturityDate(params.maturityDate), today) / 12)
+    }
+    return cs.expectedAnnualReturn
+}
+
+const caseReturns = computed(() => new Map(allCases.value.map(cs => [cs, caseReturn(cs)])))
+
+function formatReturn(cs: CaseStudy): string {
+    if (cs.toolType === 'buy-vs-rent-simulator') return '—'
+    const value = caseReturns.value.get(cs) ?? null
+    return value === null ? '—' : value.toFixed(2) + '%'
+}
 
 // --- Add Dialog ---
 const showAddDialog = ref(false)
@@ -187,21 +217,22 @@ function applyChartSettings() {
 }
 
 function computeCumulativeGrowth(cs: CaseStudy, years: number, inflation: number): number[] {
-    let annualYields: number[]
+    // Cumulative growth %, adjusted for inflation
+    const inflationFactor = 1 + inflation / 100
+    const real = (growthPct: number, year: number) => ((1 + growthPct / 100) / Math.pow(inflationFactor, year) - 1) * 100
     if (cs.toolType === 'real-estate-simulator') {
-        annualYields = computeRealEstateAnnualYield(cs.params as unknown as RealEstateSimulatorParams, years)
-    } else {
-        // Portfolio: flat annual return
-        annualYields = Array(years).fill(cs.expectedAnnualReturn)
+        // Read stored cases the way the simulator page does, so old cases chart the same
+        const params = normalizeRealEstateParams(cs.params as unknown as StoredRealEstateParams)
+        // What owning the property has made so far, against the cash put in
+        return computeRealEstateProjection(params, years).map(y => real(y.growthPct, y.year))
     }
-    // Compound into cumulative growth %, adjusted for inflation
+    // Portfolio and bonds: the yearly return, compounded
+    const annualReturn = caseReturns.value.get(cs) ?? 0
     const result: number[] = []
     let cumulative = 1
-    const inflationFactor = 1 + inflation / 100
     for (let i = 0; i < years; i++) {
-        cumulative *= 1 + (annualYields[i] ?? 0) / 100
-        const realValue = cumulative / Math.pow(inflationFactor, i + 1)
-        result.push((realValue - 1) * 100)
+        cumulative *= 1 + annualReturn / 100
+        result.push(real((cumulative - 1) * 100, i + 1))
     }
     return result
 }
@@ -339,7 +370,7 @@ function typeIcon(toolType: string): string {
                             </Column>
                             <Column header="ROI">
                                 <template #body="{ data }">
-                                    {{ data.toolType === 'buy-vs-rent-simulator' ? '-' : data.expectedAnnualReturn.toFixed(2) + '%' }}
+                                    {{ formatReturn(data) }}
                                 </template>
                             </Column>
                             <Column header="Attachment" style="width: 6rem">

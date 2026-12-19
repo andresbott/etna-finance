@@ -1,9 +1,70 @@
 import type { BondsSimulatorParams } from '@/lib/api/ToolsData'
+import { irrPct } from './irr'
+import type { CashFlow } from './irr'
 
 const DEFAULT_YEARS = 10
 const MAX_YEARS = 50
 const MIN_YEARS = 1 / 12 // one month
 const EPS = 1e-9
+const DEFAULT_MATURITY_MONTHS = 120
+
+// A case as stored. Legacy cases keep a whole-year duration instead of the maturity date.
+export type StoredBondsParams = Partial<BondsSimulatorParams> & { yearsToMaturity?: number }
+
+// ── Maturity dates ───────────────────────────────────────────────────
+// A maturity is a month: the page picks one, and its duration counts whole months from this one
+
+// The first of the month, that many months after d
+export function addMonths(d: Date, months: number): Date {
+    return new Date(d.getFullYear(), d.getMonth() + months, 1)
+}
+
+// The maturity month as stored, e.g. "2036-02-01", and back
+export function formatMaturityDate(d: Date): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
+}
+
+export function parseMaturityDate(stored: string): Date {
+    const [year, month] = stored.split('-').map(Number)
+    return new Date(year, (month || 1) - 1, 1)
+}
+
+// Whole months from this month to the maturity month; at least one, the shortest maturity the
+// page offers
+export function monthsToMaturity(maturity: Date, today: Date): number {
+    return Math.max(1, (maturity.getFullYear() - today.getFullYear()) * 12 + maturity.getMonth() - today.getMonth())
+}
+
+// ── Defaults and stored cases ────────────────────────────────────────
+
+// A new case starts from these values, maturing in 10 years, and stored cases fall back to them
+export function defaultBondsParams(today: Date): BondsSimulatorParams {
+    return {
+        faceValue: 1000,
+        purchasePrice: 950,
+        couponRatePct: 4,
+        couponFrequency: 2,
+        maturityDate: formatMaturityDate(addMonths(today, DEFAULT_MATURITY_MONTHS)),
+        taxesPct: 25,
+    }
+}
+
+// Fills in what a stored case lacks and converts a legacy duration. The page and the list of
+// simulations both read stored cases through it, so a case shows the same YTM in both, saved or not.
+export function normalizeBondsParams(stored: StoredBondsParams, today: Date): BondsSimulatorParams {
+    const d = defaultBondsParams(today)
+    const legacyMaturity = stored.yearsToMaturity
+        ? formatMaturityDate(addMonths(today, Math.round(stored.yearsToMaturity) * 12))
+        : null
+    return {
+        faceValue: stored.faceValue ?? d.faceValue,
+        purchasePrice: stored.purchasePrice ?? d.purchasePrice,
+        couponRatePct: stored.couponRatePct ?? d.couponRatePct,
+        couponFrequency: stored.couponFrequency ?? d.couponFrequency,
+        maturityDate: stored.maturityDate || legacyMaturity || d.maturityDate,
+        taxesPct: stored.taxesPct ?? d.taxesPct,
+    }
+}
 
 export interface BondsProjectionSeries {
     invested: number[]
@@ -24,51 +85,11 @@ export interface BondsProjection {
     series: BondsProjectionSeries
 }
 
-interface CashFlow {
-    t: number      // time in years from purchase
-    amount: number
-}
-
 // IRR of the after-tax cash flows, expressed as an effective annual %.
 // price is paid at t=0; each cash flow is discounted by its time in years.
 function computeNetYTM(price: number, cashFlows: CashFlow[]): number {
     if (price <= 0 || cashFlows.length === 0) return 0
-
-    const npv = (y: number): number => {
-        let sum = -price
-        for (const cf of cashFlows) {
-            sum += cf.amount / Math.pow(1 + y, cf.t)
-        }
-        return sum
-    }
-
-    let lo = -0.9999
-    let hi = 1
-    let fLo = npv(lo)
-    let fHi = npv(hi)
-    let guard = 0
-    while (fLo * fHi > 0 && hi < 1000 && guard < 100) {
-        hi *= 2
-        fHi = npv(hi)
-        guard++
-    }
-    if (fLo * fHi > 0) return 0
-
-    let mid = 0
-    for (let k = 0; k < 200; k++) {
-        mid = (lo + hi) / 2
-        const fMid = npv(mid)
-        if (Math.abs(fMid) < EPS) break
-        if (fLo * fMid < 0) {
-            hi = mid
-            fHi = fMid
-        } else {
-            lo = mid
-            fLo = fMid
-        }
-    }
-
-    return mid * 100
+    return irrPct([{ t: 0, amount: -price }, ...cashFlows]) ?? 0
 }
 
 export function computeBondsProjection(params: BondsSimulatorParams, durationYears?: number): BondsProjection {

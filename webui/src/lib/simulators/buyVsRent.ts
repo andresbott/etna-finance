@@ -1,4 +1,11 @@
 import type { BuyVsRentSimulatorParams } from '@/lib/api/ToolsData'
+import {
+    calcMonthlyPayment,
+    calcMortgageNeeded,
+    calcMortgagePrincipal,
+    calcRecurringCosts,
+    calcTotalEquity,
+} from './property'
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -8,57 +15,80 @@ export interface BuyVsRentProjection {
     rentNetWorth: number[]
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────
-
-function calcMonthlyMortgagePayment(
-    principal: number,
-    annualRate: number,
-    termYears: number,
-    amortize: boolean
-): number {
-    if (principal <= 0 || annualRate < 0 || termYears <= 0) return 0
-    if (!amortize) return principal * (annualRate / 100) / 12
-    const monthlyRate = annualRate / 100 / 12
-    if (monthlyRate === 0) return principal / (termYears * 12)
-    const months = termYears * 12
-    const factor = Math.pow(1 + monthlyRate, months)
-    return principal * (monthlyRate * factor) / (factor - 1)
+// What buying costs today. The page shows it and the projection starts from it.
+export interface BuyVsRentSummary {
+    totalEquity: number
+    totalMortgageNeeded: number
+    // What the mortgages leave unfinanced (negative when they borrow more than needed)
+    financingGap: number
+    totalSplitPct: number
+    mortgages: Array<{ principal: number; monthlyPayment: number }>
+    incidentalCost: number
+    maintenanceCost: number
+    vacancyCost: number
+    managementCost: number
+    totalRecurringCosts: number
+    totalMonthlyMortgagePayments: number
+    totalMonthlyBuyCost: number
+    monthlyCostDifference: number
 }
 
 // ── Main computation ─────────────────────────────────────────────────
 
+export function computeBuyVsRentSummary(params: BuyVsRentSimulatorParams): BuyVsRentSummary {
+    const purchasePrice = params.purchasePrice ?? 0
+    const currentRent = params.currentMonthlyRent ?? 0
+    const totalEquity = calcTotalEquity(params.cashEquity, params.additionalEquity)
+    const totalMortgageNeeded = calcMortgageNeeded(purchasePrice, totalEquity)
+    const mortgageInputs = params.mortgages ?? []
+    const mortgages = mortgageInputs.map(m => {
+        const principal = calcMortgagePrincipal(totalMortgageNeeded, m.splitPct)
+        return { principal, monthlyPayment: calcMonthlyPayment(principal, m.interestRate, m.termYears, m.amortize) }
+    })
+    // Maintenance is a share of the price, vacancy and management a share of the rent paid today
+    const costs = calcRecurringCosts(params, {
+        purchasePrice,
+        maintenanceBase: purchasePrice,
+        annualRent: currentRent * 12,
+    })
+    const totalMonthlyMortgagePayments = mortgages.reduce((sum, m) => sum + m.monthlyPayment, 0)
+    const totalMonthlyBuyCost = totalMonthlyMortgagePayments + costs.total / 12
+    return {
+        totalEquity,
+        totalMortgageNeeded,
+        financingGap: totalMortgageNeeded - mortgages.reduce((sum, m) => sum + m.principal, 0),
+        totalSplitPct: mortgageInputs.reduce((sum, m) => sum + (m.splitPct ?? 0), 0),
+        mortgages,
+        incidentalCost: costs.incidental,
+        maintenanceCost: costs.maintenance,
+        vacancyCost: costs.vacancy,
+        managementCost: costs.management,
+        totalRecurringCosts: costs.total,
+        totalMonthlyMortgagePayments,
+        totalMonthlyBuyCost,
+        monthlyCostDifference: totalMonthlyBuyCost - currentRent,
+    }
+}
+
 export function computeBuyVsRentProjection(params: BuyVsRentSimulatorParams): BuyVsRentProjection {
     const years = 20
+    const summary = computeBuyVsRentSummary(params)
     const purchasePrice = params.purchasePrice ?? 0
-    const cashEquity = params.cashEquity ?? 0
-    const additionalEquityTotal = (params.additionalEquity ?? []).reduce((s, e) => s + (e.amount ?? 0), 0)
-    const totalEquity = cashEquity + additionalEquityTotal
-    const totalMortgageNeeded = Math.max(0, purchasePrice - totalEquity)
+    const totalEquity = summary.totalEquity
     const appreciation = (params.housingPriceIncreasePct ?? 0) / 100
     const currentRent = params.currentMonthlyRent ?? 0
     const rentIncrease = (params.rentIncreasePct ?? 0) / 100
     const etfReturn = (params.etfReturnPct ?? 0) / 100
-
-    // Property recurring costs (annual)
-    const incidentalCost = purchasePrice * (params.incidentalPct ?? 0) / 100
-    const maintenanceCost = purchasePrice * (params.maintenancePct ?? 0) / 100
-    const annualRent = currentRent * 12
-    const vacancyCost = annualRent * (params.vacancyPct ?? 0) / 100
-    const managementCost = annualRent * (params.managementPct ?? 0) / 100
-
-    const detailedCosts = (params.propertyTax ?? 0) + (params.insurance ?? 0)
-        + maintenanceCost + (params.renovationFund ?? 0)
-        + vacancyCost + managementCost
-    const simpleCosts = incidentalCost + (params.otherCosts ?? 0)
-    const annualRecurringCosts = (params.useSimpleCosts ?? true) ? simpleCosts : detailedCosts
+    const annualRecurringCosts = summary.totalRecurringCosts
 
     // Mortgage details
-    const mortgages = params.mortgages ?? []
-    const mortgageInfos = mortgages.map(m => {
-        const principal = totalMortgageNeeded * (m.splitPct ?? 0) / 100
-        const monthly = calcMonthlyMortgagePayment(principal, m.interestRate, m.termYears, m.amortize)
-        return { principal, monthly, rate: m.interestRate / 100 / 12, amortize: m.amortize, termYears: m.termYears }
-    })
+    const mortgageInfos = (params.mortgages ?? []).map((m, i) => ({
+        principal: summary.mortgages[i].principal,
+        monthly: summary.mortgages[i].monthlyPayment,
+        rate: m.interestRate / 100 / 12,
+        amortize: m.amortize,
+        termYears: m.termYears,
+    }))
 
     const yearLabels: number[] = [0]
     const buyNetWorth: number[] = [totalEquity]
@@ -122,9 +152,4 @@ export function computeBuyVsRentProjection(params: BuyVsRentSimulatorParams): Bu
     }
 
     return { yearLabels, buyNetWorth, rentNetWorth }
-}
-
-export function computeBuyVsRentNetWorth20Y(params: BuyVsRentSimulatorParams): number[] {
-    const projection = computeBuyVsRentProjection(params)
-    return projection.buyNetWorth
 }

@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { computePortfolioProjection, computePortfolioExpectedReturn, computePortfolioNetWorth20Y } from './portfolio'
+import {
+    computePortfolioExpectedReturn,
+    computePortfolioProjection,
+    defaultPortfolioParams,
+    normalizePortfolioParams,
+} from './portfolio'
 import type { PortfolioSimulatorParams } from '@/lib/api/ToolsData'
 
 const BASE_PARAMS: PortfolioSimulatorParams = {
@@ -158,29 +163,49 @@ describe('computePortfolioProjection — custom duration', () => {
 })
 
 describe('computePortfolioExpectedReturn', () => {
-    it('computes exit tax expected return', () => {
-        const result = computePortfolioExpectedReturn(BASE_PARAMS)
-        // effectiveReturn = 7 - 0.2 = 6.8
-        // estimatedTaxDrag = (19/100) * 6.8 / 20 = 0.0646
-        // expected = 6.8 - 0.0646 = 6.7354
-        expect(result).toBeCloseTo(6.7354, 2)
+    it('takes the exit tax off the whole gain at the end', () => {
+        // 6.8% a year after the fee for 20 years, then 19% of the gain: (1.068²⁰ × 81% + 19%)^(1/20) − 1.
+        // The old estimate took 19% of 6.8% / 20 years off each year: 6.7354%.
+        const exact = (Math.pow(Math.pow(1.068, 20) * 0.81 + 0.19, 1 / 20) - 1) * 100
+        expect(computePortfolioExpectedReturn(BASE_PARAMS)).toBeCloseTo(exact, 6)
     })
 
-    it('computes annual tax expected return', () => {
-        const params = { ...BASE_PARAMS, taxModel: 'annual' as const }
-        const result = computePortfolioExpectedReturn(params)
-        // estimatedTaxDrag = (19/100) * 6.8 = 1.292
-        // expected = 6.8 - 1.292 = 5.508
-        expect(result).toBeCloseTo(5.508, 2)
+    it('takes the annual tax off each year\'s gain', () => {
+        // 6.8% less 19% of it
+        expect(computePortfolioExpectedReturn({ ...BASE_PARAMS, taxModel: 'annual' })).toBeCloseTo(5.508, 6)
+    })
+
+    it('is the growth after the fee without tax', () => {
+        expect(computePortfolioExpectedReturn({ ...BASE_PARAMS, capitalGainTaxPct: 0 })).toBeCloseTo(6.8, 6)
+    })
+
+    it('counts each monthly contribution from the month it is made', () => {
+        // Every contribution grows 6.8% a year for as long as it is invested
+        const params = { ...BASE_PARAMS, initialContribution: 0, monthlyContribution: 1000, durationYears: 10, capitalGainTaxPct: 0 }
+        expect(computePortfolioExpectedReturn(params)).toBeCloseTo(6.8, 6)
+    })
+
+    it('has none when nothing is invested', () => {
+        expect(computePortfolioExpectedReturn({ ...BASE_PARAMS, initialContribution: 0, monthlyContribution: 0 })).toBeNull()
     })
 })
 
-describe('computePortfolioNetWorth20Y', () => {
-    it('returns 21 net worth values', () => {
-        const values = computePortfolioNetWorth20Y(BASE_PARAMS)
-        expect(values).toHaveLength(21)
-        expect(values[0]).toBe(BASE_PARAMS.initialContribution)
-        expect(values[20]).toBeGreaterThan(0)
+describe('normalizePortfolioParams', () => {
+    it('gives a new case, stored without params, the defaults', () => {
+        expect(normalizePortfolioParams({})).toEqual(defaultPortfolioParams())
+    })
+
+    it('keeps every value of a complete case, falsy ones included', () => {
+        const stored: PortfolioSimulatorParams = {
+            ...BASE_PARAMS, monthlyContribution: 0, expenseRatioPct: 0, capitalGainTaxPct: 0, taxModel: 'annual',
+        }
+        expect(normalizePortfolioParams(stored)).toEqual(stored)
+    })
+
+    it('fills in what an older case lacks, as the page always has', () => {
+        // How the S&P 500 sample case is stored
+        expect(normalizePortfolioParams({ initialContribution: 1000, growthRatePct: 10.4, expenseRatioPct: 0.03, capitalGainTaxPct: 0, taxModel: 'exit' }))
+            .toEqual({ initialContribution: 1000, monthlyContribution: 0, durationYears: 20, growthRatePct: 10.4, expenseRatioPct: 0.03, capitalGainTaxPct: 0, taxModel: 'exit' })
     })
 })
 

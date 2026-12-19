@@ -12,8 +12,15 @@ import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import Dialog from 'primevue/dialog'
 import { getCase, createCase, updateCase, uploadCaseAttachment, getCaseAttachmentUrl, deleteCaseAttachment } from '@/lib/api/ToolsData'
-import { computePortfolioProjection, computePortfolioExpectedReturn } from '@/lib/simulators/portfolio'
+import {
+    computePortfolioExpectedReturn,
+    computePortfolioProjection,
+    defaultPortfolioParams,
+    normalizePortfolioParams,
+} from '@/lib/simulators/portfolio'
 import FileInput from '@/components/common/FileInput.vue'
+import UnsavedChangesGuard from '@/components/common/UnsavedChangesGuard.vue'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { useToast } from 'primevue/usetoast'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -28,13 +35,14 @@ const router = useRouter()
 const leftSidebarCollapsed = ref(true)
 
 // Form inputs (defaults)
-const initialContribution = ref(10000)
-const monthlyContribution = ref(0)
-const durationYears = ref(20)
-const growthRatePct = ref(7)
-const expenseRatioPct = ref(0.2)
-const capitalGainTaxPct = ref(19)
-const taxModel = ref('exit')
+const defaults = defaultPortfolioParams()
+const initialContribution = ref(defaults.initialContribution)
+const monthlyContribution = ref(defaults.monthlyContribution)
+const durationYears = ref(defaults.durationYears)
+const growthRatePct = ref(defaults.growthRatePct)
+const expenseRatioPct = ref(defaults.expenseRatioPct)
+const capitalGainTaxPct = ref(defaults.capitalGainTaxPct)
+const taxModel = ref(defaults.taxModel)
 
 const TOOL_TYPE = 'portfolio-simulator'
 
@@ -55,6 +63,13 @@ function getCurrentParams() {
         taxModel: taxModel.value,
     }
 }
+
+// What Save stores; leaving with changes to it asks first
+const { isDirty, markSaved } = useUnsavedChanges(() => ({
+    name: activeCaseName.value,
+    description: activeCaseDescription.value,
+    params: getCurrentParams(),
+}))
 
 const showSaveDialog = ref(false)
 const saveName = ref('')
@@ -80,14 +95,17 @@ async function handleSaveAs() {
         })
         showSaveDialog.value = false
         toast.add({ severity: 'success', summary: 'Created', detail: `"${created.name}" saved`, life: 3000 })
+        // The changes went into the new case, which opens next
+        markSaved()
         router.push(`/financial-simulator/${TOOL_TYPE}/${created.id}`)
     } catch (e) {
         console.error('Failed to save scenario:', e)
     }
 }
 
+// The list computes its own; 0 when nothing is invested
 function computeExpectedAnnualReturn() {
-    return computePortfolioExpectedReturn(getCurrentParams())
+    return expectedReturn.value ?? 0
 }
 
 async function handleSave() {
@@ -101,6 +119,7 @@ async function handleSave() {
             name: activeCaseName.value,
             description: activeCaseDescription.value,
         })
+        markSaved()
         toast.add({ severity: 'success', summary: 'Saved', detail: `"${activeCaseName.value}" updated`, life: 3000 })
     } catch (e) {
         console.error('Failed to save scenario:', e)
@@ -108,15 +127,15 @@ async function handleSave() {
 }
 
 function loadCaseData(cs) {
-    const p = cs.params
-    if (p) {
-        initialContribution.value = p.initialContribution ?? initialContribution.value
-        monthlyContribution.value = p.monthlyContribution ?? 0
-        durationYears.value = p.durationYears ?? 20
-        growthRatePct.value = p.growthRatePct ?? growthRatePct.value
-        expenseRatioPct.value = p.expenseRatioPct ?? 0
-        capitalGainTaxPct.value = p.capitalGainTaxPct ?? capitalGainTaxPct.value
-        taxModel.value = p.taxModel ?? 'exit'
+    if (cs.params) {
+        const p = normalizePortfolioParams(cs.params)
+        initialContribution.value = p.initialContribution
+        monthlyContribution.value = p.monthlyContribution
+        durationYears.value = p.durationYears
+        growthRatePct.value = p.growthRatePct
+        expenseRatioPct.value = p.expenseRatioPct
+        capitalGainTaxPct.value = p.capitalGainTaxPct
+        taxModel.value = p.taxModel
     }
     activeCaseName.value = cs.name
     activeCaseDescription.value = cs.description ?? ''
@@ -127,6 +146,7 @@ onMounted(async () => {
     try {
         const cs = await getCase(TOOL_TYPE, props.caseId)
         loadCaseData(cs)
+        markSaved()
     } catch (e) {
         console.error('Failed to load case:', e)
     }
@@ -164,6 +184,8 @@ function viewAttachment() {
 }
 
 const projection = computed(() => computePortfolioProjection(getCurrentParams()))
+// The after-tax IRR, the saved ROI; null when nothing is invested
+const expectedReturn = computed(() => computePortfolioExpectedReturn(getCurrentParams()))
 
 const chartColors = {
     totalInvested: '#64748b',
@@ -393,6 +415,10 @@ function formatCurrencyShort(value) {
                                         <span class="result-label">Tax Impact</span>
                                         <span class="result-value">−{{ formatCurrency(projection.taxPaid) }}</span>
                                     </div>
+                                    <div class="result-row">
+                                        <span class="result-label">Annual Return after Tax (IRR)</span>
+                                        <span class="result-value font-bold">{{ expectedReturn === null ? '—' : expectedReturn.toFixed(2) + '%' }}</span>
+                                    </div>
                                 </div>
                             </template>
                         </Card>
@@ -453,6 +479,8 @@ function formatCurrencyShort(value) {
                         <Button label="Close" text @click="showEditDialog = false" />
                     </template>
                 </Dialog>
+
+                <UnsavedChangesGuard :dirty="isDirty" />
             </div>
         </template>
     </ResponsiveHorizontal>

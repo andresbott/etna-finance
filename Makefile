@@ -16,10 +16,6 @@ it-test: ## run db IT tests
 	@cd internal/accounting && go test -v --alldbs
 	@cd internal/backup && go test -v --alldbs
 
-
-e2e-test: ## run e2e tests (starts app automatically, requires package-ui)
-	@E2E=true HEADLESS=false go test -v ./zarf/e2e
-
 lint: ## run go linter
 	# depends on https://github.com/golangci/golangci-lint
 	@golangci-lint run

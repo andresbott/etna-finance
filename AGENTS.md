@@ -15,13 +15,12 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 
 | Task | Command |
 | --- | --- |
-| Run backend (debug logging, built-in defaults) | `make run` |
+| Run backend with the dev config `zarf/localdata/config.yaml` (data in `zarf/localdata/data`) | `make run` |
 | Build UI + run backend | `make run-ui` |
 | Frontend dev server | `cd webui && npm run dev` |
 | Fast Go tests | `make test` (`go test ./... -cover`) |
 | Frontend unit tests | `make ui-test` (`cd webui && npm test`) |
 | DB integration tests (all DB backends) | `make it-test` (uses `--alldbs` flag) |
-| e2e tests (starts app + browser) | `make e2e-test` (`E2E=true HEADLESS=false go test -v ./zarf/e2e`) |
 | Go lint | `make lint` (`golangci-lint run`) |
 | Coverage gate (70% on internal/ + libs/) | `make coverage` |
 | Full verification suite | `make verify` (test, ui-test, license-check, lint, benchmark, coverage) |
@@ -30,8 +29,6 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 Run a single Go test: `go test ./internal/accounting -run TestName`.
 Run a single frontend test: `cd webui && npx vitest run path/to/file.test.ts`.
 The frontend `npm test` runs `vue-tsc --noEmit` first, so type errors fail the test run.
-
-There is also a `/verify` skill that runs the full suite and fixes issues.
 
 ## Architecture
 

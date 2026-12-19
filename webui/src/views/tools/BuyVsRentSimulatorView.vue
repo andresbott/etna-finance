@@ -21,8 +21,18 @@ import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import { getCase, createCase, updateCase, listCases, uploadCaseAttachment, getCaseAttachmentUrl, deleteCaseAttachment } from '@/lib/api/ToolsData'
 import type { BuyVsRentSimulatorParams, RealEstateSimulatorParams, CaseStudy } from '@/lib/api/ToolsData'
-import { computeBuyVsRentProjection } from '@/lib/simulators/buyVsRent'
+import { computeBuyVsRentProjection, computeBuyVsRentSummary } from '@/lib/simulators/buyVsRent'
+import { normalizeRealEstateParams } from '@/lib/simulators/realEstate'
+import {
+    financingGapWarning,
+    splitsAfterAdd,
+    splitsAfterChange,
+    splitsAfterPrincipalChange,
+    splitsAfterRemove,
+} from '@/lib/simulators/property'
 import FileInput from '@/components/common/FileInput.vue'
+import UnsavedChangesGuard from '@/components/common/UnsavedChangesGuard.vue'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { useToast } from 'primevue/usetoast'
 
 const props = defineProps<{ caseId: number }>()
@@ -103,27 +113,22 @@ function handleImportConfirm() {
 }
 
 function importFromRealEstate(cs: CaseStudy<RealEstateSimulatorParams>) {
-    const p = cs.params as RealEstateSimulatorParams
-    purchasePrice.value = p.purchasePrice ?? purchasePrice.value
-    cashEquity.value = p.cashEquity ?? cashEquity.value
-    additionalEquity.value = (p.additionalEquity ?? []).map(e => ({ ...e }))
-    mortgages.value = (p.mortgages ?? []).map(m => ({
-        name: m.name,
-        splitPct: m.splitPct ?? 100,
-        interestRate: m.interestRate,
-        termYears: m.termYears,
-        amortize: m.amortize,
-    }))
-    propertyTax.value = p.propertyTax ?? propertyTax.value
-    insurance.value = p.insurance ?? insurance.value
-    maintenancePct.value = p.maintenancePct ?? 0.7
-    otherCosts.value = p.otherCosts ?? otherCosts.value
-    useSimpleCosts.value = p.useSimpleCosts ?? true
-    vacancyPct.value = p.vacancyPct ?? 3
-    managementPct.value = p.managementPct ?? 5
-    renovationFund.value = p.renovationFund ?? 2500
-    incidentalPct.value = p.incidentalPct ?? 1
-    housingPriceIncreasePct.value = p.housingPriceIncreasePct ?? 2
+    const p = normalizeRealEstateParams(cs.params)
+    purchasePrice.value = p.purchasePrice
+    cashEquity.value = p.cashEquity
+    additionalEquity.value = p.additionalEquity
+    mortgages.value = p.mortgages
+    propertyTax.value = p.propertyTax
+    insurance.value = p.insurance
+    maintenancePct.value = p.maintenancePct
+    otherCosts.value = p.otherCosts
+    useSimpleCosts.value = p.useSimpleCosts
+    vacancyPct.value = p.vacancyPct
+    managementPct.value = p.managementPct
+    renovationFund.value = p.renovationFund
+    incidentalPct.value = p.incidentalPct
+    housingPriceIncreasePct.value = p.housingPriceIncreasePct
+    // The rent a rental earns, or the rent a home you live in saves: what living there costs a tenant
     if (p.monthlyRent) currentMonthlyRent.value = p.monthlyRent
     showImportDialog.value = false
     toast.add({ severity: 'success', summary: `Imported from "${cs.name}"`, life: 2000 })
@@ -144,13 +149,20 @@ function removeEquitySource(index: number) {
     additionalEquity.value.splice(index, 1)
 }
 
+function currentSplits(): number[] {
+    return mortgages.value.map(m => m.splitPct)
+}
+
+function applySplits(splits: number[]) {
+    mortgages.value.forEach((m, i) => { m.splitPct = splits[i] })
+}
+
 function addMortgage() {
-    const count = mortgages.value.length + 1
-    const evenPct = Math.round(100 / count)
-    mortgages.value.forEach(m => { m.splitPct = evenPct })
+    const splits = splitsAfterAdd(currentSplits())
+    applySplits(splits)
     mortgages.value.push({
-        name: `Mortgage ${count}`,
-        splitPct: 100 - evenPct * (count - 1),
+        name: `Mortgage ${splits.length}`,
+        splitPct: splits[splits.length - 1],
         interestRate: 1.5,
         termYears: 25,
         amortize: true
@@ -158,80 +170,25 @@ function addMortgage() {
 }
 
 function removeMortgage(index: number) {
+    const splits = splitsAfterRemove(currentSplits(), index)
     mortgages.value.splice(index, 1)
-    if (mortgages.value.length === 1) {
-        mortgages.value[0].splitPct = 100
-    }
+    applySplits(splits)
 }
 
 function updateSplitPct(index: number, value: number) {
-    mortgages.value[index].splitPct = value
-    if (mortgages.value.length === 2) {
-        const other = index === 0 ? 1 : 0
-        mortgages.value[other].splitPct = Math.max(0, 100 - value)
-    }
+    applySplits(splitsAfterChange(currentSplits(), index, value))
 }
 
 function updatePrincipal(index: number, value: number) {
-    const needed = totalMortgageNeeded.value
-    if (needed <= 0) return
-    const pct = Math.min(100, Math.max(0, (value / needed) * 100))
-    updateSplitPct(index, pct)
+    applySplits(splitsAfterPrincipalChange(currentSplits(), index, value, summary.value.totalMortgageNeeded))
 }
 
-// ── Derived values ──────────────────────────────────────────────────
-const totalEquity = computed(() => {
-    const additional = additionalEquity.value.reduce((sum, e) => sum + (e.amount ?? 0), 0)
-    return (cashEquity.value ?? 0) + additional
-})
+// ── Derived values (computed in lib/simulators/buyVsRent.ts) ────────
+const summary = computed(() => computeBuyVsRentSummary(getCurrentParams()))
 
-const totalMortgageNeeded = computed(() => Math.max(0, (purchasePrice.value ?? 0) - totalEquity.value))
-
-function mortgagePrincipal(m: { splitPct: number }): number {
-    return totalMortgageNeeded.value * (m.splitPct ?? 0) / 100
-}
-
-const totalSplitPct = computed(() => mortgages.value.reduce((sum, m) => sum + (m.splitPct ?? 0), 0))
-
-const maintenanceCost = computed(() => (purchasePrice.value ?? 0) * (maintenancePct.value ?? 0) / 100)
-const incidentalCost = computed(() => (purchasePrice.value ?? 0) * (incidentalPct.value ?? 0) / 100)
-const vacancyCost = computed(() => (currentMonthlyRent.value ?? 0) * 12 * (vacancyPct.value ?? 0) / 100)
-const managementCost = computed(() => (currentMonthlyRent.value ?? 0) * 12 * (managementPct.value ?? 0) / 100)
-
-const detailedRecurringCosts = computed(() => {
-    return (propertyTax.value ?? 0) + (insurance.value ?? 0) + maintenanceCost.value + (renovationFund.value ?? 0) + vacancyCost.value + managementCost.value
-})
-
-const simpleRecurringCosts = computed(() => {
-    return incidentalCost.value + (otherCosts.value ?? 0)
-})
-
-const totalRecurringCosts = computed(() => {
-    return useSimpleCosts.value ? simpleRecurringCosts.value : detailedRecurringCosts.value
-})
-
-const totalMonthlyMortgagePayments = computed(() => {
-    return mortgages.value.reduce((sum, m) => {
-        const principal = mortgagePrincipal(m)
-        const annualRate = m.interestRate
-        const termYears = m.termYears
-        if (principal <= 0 || annualRate < 0 || termYears <= 0) return sum
-        if (!m.amortize) return sum + principal * (annualRate / 100) / 12
-        const monthlyRate = annualRate / 100 / 12
-        if (monthlyRate === 0) return sum + principal / (termYears * 12)
-        const months = termYears * 12
-        const factor = Math.pow(1 + monthlyRate, months)
-        return sum + principal * (monthlyRate * factor) / (factor - 1)
-    }, 0)
-})
-
-const totalMonthlyBuyCost = computed(() => {
-    return totalMonthlyMortgagePayments.value + totalRecurringCosts.value / 12
-})
-
-const monthlyCostDifference = computed(() => {
-    return totalMonthlyBuyCost.value - (currentMonthlyRent.value ?? 0)
-})
+// Warns when the mortgages don't finance exactly the price minus the equity
+const financingWarning = computed(() => financingGapWarning(
+    summary.value.financingGap, summary.value.totalSplitPct, mortgages.value.length, formatCurrency))
 
 // ── Params helper ───────────────────────────────────────────────────
 function getCurrentParams(): BuyVsRentSimulatorParams {
@@ -337,6 +294,13 @@ function formatCurrencyShort(value: number): string {
 // ── Save / Load ─────────────────────────────────────────────────────
 const TOOL_TYPE = 'buy-vs-rent-simulator'
 
+// The parameters save themselves; the name and description wait for Save, and leaving with
+// changes to them asks first
+const { isDirty, markSaved } = useUnsavedChanges(() => ({
+    name: activeCaseName.value,
+    description: activeCaseDescription.value,
+}))
+
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
 
 watch(
@@ -371,6 +335,8 @@ async function handleSaveAs() {
             params: getCurrentParams(),
         })
         showSaveDialog.value = false
+        // The new case opens next
+        markSaved()
         router.push(`/financial-simulator/${TOOL_TYPE}/${cs.id}`)
     } catch (e) {
         console.error('Save failed:', e)
@@ -392,6 +358,7 @@ async function handleSave() {
             expectedAnnualReturn: 0,
             params: getCurrentParams(),
         })
+        markSaved()
         toast.add({ severity: 'success', summary: 'Saved', life: 2000 })
     } catch (e) {
         console.error('Save failed:', e)
@@ -407,13 +374,18 @@ onMounted(async () => {
                 purchasePrice.value = p.purchasePrice ?? purchasePrice.value
                 cashEquity.value = p.cashEquity ?? cashEquity.value
                 additionalEquity.value = (p.additionalEquity ?? []).map(e => ({ ...e }))
-                mortgages.value = (p.mortgages ?? []).map((m: any) => ({
-                    name: m.name,
-                    splitPct: m.splitPct ?? 100,
-                    interestRate: m.interestRate,
-                    termYears: m.termYears,
-                    amortize: m.amortize,
-                }))
+                // A new case is stored without mortgages and keeps the default ones
+                const stored = p.mortgages
+                if (stored) {
+                    mortgages.value = stored.map((m: any) => ({
+                        name: m.name,
+                        // The page hides the split of a single mortgage, so it always finances everything
+                        splitPct: stored.length === 1 ? 100 : m.splitPct ?? 100,
+                        interestRate: m.interestRate,
+                        termYears: m.termYears,
+                        amortize: m.amortize,
+                    }))
+                }
                 propertyTax.value = p.propertyTax ?? propertyTax.value
                 insurance.value = p.insurance ?? insurance.value
                 maintenancePct.value = p.maintenancePct ?? 0.7
@@ -431,6 +403,7 @@ onMounted(async () => {
             activeCaseName.value = cs.name
             activeCaseDescription.value = cs.description ?? ''
             activeCaseAttachmentId.value = cs.attachmentId ?? null
+            markSaved()
         } catch (e) {
             console.error('Failed to load case:', e)
         }
@@ -529,7 +502,7 @@ function viewAttachment() {
                                                         <InputNumber v-model="incidentalPct" :min="0" :max="5" :step="0.1" :minFractionDigits="1" :maxFractionDigits="1" suffix="%" class="field-input" />
                                                         <Slider v-model="incidentalPct" :min="0" :max="5" :step="0.1" class="field-slider" />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(incidentalCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(summary.incidentalCost) }} / yr</span>
                                                 </div>
                                                 <div class="field">
                                                     <label>Other Costs</label>
@@ -562,7 +535,7 @@ function viewAttachment() {
                                                         <InputNumber v-model="maintenancePct" :min="0" :max="5" :step="0.01" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
                                                         <Slider v-model="maintenancePct" :min="0" :max="3" :step="0.1" class="field-slider" />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(maintenanceCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(summary.maintenanceCost) }} / yr</span>
                                                 </div>
                                                 <div class="field">
                                                     <label>Renovation Fund</label>
@@ -577,7 +550,7 @@ function viewAttachment() {
                                                         <InputNumber v-model="vacancyPct" :min="0" :max="100" :step="0.1" :minFractionDigits="1" :maxFractionDigits="1" suffix="%" class="field-input" />
                                                         <Slider v-model="vacancyPct" :min="0" :max="25" :step="0.1" class="field-slider" />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(vacancyCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(summary.vacancyCost) }} / yr</span>
                                                 </div>
                                                 <div class="field">
                                                     <label>Property Management (%)</label>
@@ -585,7 +558,7 @@ function viewAttachment() {
                                                         <InputNumber v-model="managementPct" :min="0" :max="30" :step="0.1" :minFractionDigits="1" :maxFractionDigits="1" suffix="%" class="field-input" />
                                                         <Slider v-model="managementPct" :min="0" :max="15" :step="0.1" class="field-slider" />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(managementCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(summary.managementCost) }} / yr</span>
                                                 </div>
                                             </template>
                                         </div>
@@ -616,26 +589,26 @@ function viewAttachment() {
                                             </div>
                                             <Button label="Add Equity Source" icon="ti ti-plus" size="small" text @click="addEquitySource" />
                                             <div class="field-summary">
-                                                Total Equity: <strong>{{ formatCurrency(totalEquity) }}</strong>
+                                                Total Equity: <strong>{{ formatCurrency(summary.totalEquity) }}</strong>
                                             </div>
 
                                             <Divider />
                                             <div class="section-header">Mortgages</div>
-                                            <div v-if="mortgages.length > 1 && Math.abs(totalSplitPct - 100) > 0.5" class="financing-warning">
-                                                Split total: {{ totalSplitPct.toFixed(0) }}% (should be 100%)
+                                            <div v-if="financingWarning" class="financing-warning">
+                                                {{ financingWarning }}
                                             </div>
                                             <div class="field-summary" v-if="mortgages.length > 0">
-                                                Total to finance: <strong>{{ formatCurrency(totalMortgageNeeded) }}</strong>
+                                                Total to finance: <strong>{{ formatCurrency(summary.totalMortgageNeeded) }}</strong>
                                             </div>
                                             <div v-for="(m, idx) in mortgages" :key="'m-' + idx" class="mortgage-block">
                                                 <div class="flex justify-content-between align-items-center mb-2">
                                                     <InputText v-model="m.name" class="mortgage-name" />
-                                                    <Button icon="ti ti-trash" severity="danger" text size="small" @click="removeMortgage(idx)" />
+                                                    <Button v-if="mortgages.length > 1" icon="ti ti-trash" severity="danger" text size="small" @click="removeMortgage(idx)" />
                                                 </div>
                                                 <div class="field" v-if="mortgages.length > 1">
                                                     <label>Principal</label>
                                                     <div class="field-controls">
-                                                        <InputNumber :modelValue="Math.round(mortgagePrincipal(m))" @update:modelValue="v => updatePrincipal(idx, v ?? 0)" :min="0" :max="10000000" :step="10000" mode="decimal" :maxFractionDigits="0" class="field-input" />
+                                                        <InputNumber :modelValue="Math.round(summary.mortgages[idx].principal)" @update:modelValue="v => updatePrincipal(idx, v ?? 0)" :min="0" :max="10000000" :step="10000" mode="decimal" :maxFractionDigits="0" class="field-input" />
                                                     </div>
                                                 </div>
                                                 <div class="field" v-if="mortgages.length > 1">
@@ -646,7 +619,7 @@ function viewAttachment() {
                                                     </div>
                                                 </div>
                                                 <div class="field-summary" v-if="mortgages.length === 1">
-                                                    Principal: <strong>{{ formatCurrency(mortgagePrincipal(m)) }}</strong>
+                                                    Principal: <strong>{{ formatCurrency(summary.mortgages[idx].principal) }}</strong>
                                                 </div>
                                                 <div class="field">
                                                     <label>Interest Rate (%)</label>
@@ -736,7 +709,7 @@ function viewAttachment() {
                                     <h4>Monthly Costs</h4>
                                     <div class="result-row">
                                         <span class="result-label">Buying (mortgage + costs)</span>
-                                        <span class="result-value">{{ formatCurrency(totalMonthlyBuyCost) }} / mo</span>
+                                        <span class="result-value">{{ formatCurrency(summary.totalMonthlyBuyCost) }} / mo</span>
                                     </div>
                                     <div class="result-row">
                                         <span class="result-label">Renting</span>
@@ -748,8 +721,8 @@ function viewAttachment() {
                                             <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                @click="openHelp('Monthly Difference', '<p>The difference between your monthly cost of buying vs renting.</p><p>If <strong>positive</strong>, buying costs more — the extra amount is what you could invest in an ETF if you rent instead.</p><p>If <strong>negative</strong>, buying is cheaper monthly than renting.</p>')" />
                                         </span>
-                                        <span class="result-value" :style="{ color: monthlyCostDifference > 0 ? 'var(--c-red-500)' : 'var(--c-green-500)' }">
-                                            {{ monthlyCostDifference > 0 ? '+' : '' }}{{ formatCurrency(monthlyCostDifference) }} / mo
+                                        <span class="result-value" :style="{ color: summary.monthlyCostDifference > 0 ? 'var(--c-red-500)' : 'var(--c-green-500)' }">
+                                            {{ summary.monthlyCostDifference > 0 ? '+' : '' }}{{ formatCurrency(summary.monthlyCostDifference) }} / mo
                                         </span>
                                     </div>
 
@@ -858,6 +831,7 @@ function viewAttachment() {
                     </template>
                 </Dialog>
 
+                <UnsavedChangesGuard :dirty="isDirty" />
             </div>
         </template>
     </ResponsiveHorizontal>
