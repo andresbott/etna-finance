@@ -62,6 +62,13 @@ func runBackupTask(t *testing.T, destination string, stores backup.Stores) (stri
 	}
 }
 
+func emptyAttachment(t *testing.T, _ *gorm.DB, attachment string) {
+	t.Helper()
+	if err := os.Truncate(attachment, 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBackupTask(t *testing.T) {
 	tcs := []struct {
 		name       string
@@ -89,6 +96,17 @@ func TestBackupTask(t *testing.T) {
 			wantLog: []string{
 				"ERROR the backup is incomplete: ",
 				`ERROR attachment 1 "plan.pdf" of case study 1 (buy_vs_rent, "house"): open ATTACHMENT: `,
+				"ERROR " + backup.MissingAttachmentHint,
+			},
+		},
+		{
+			name:       "emptied attachment",
+			damage:     emptyAttachment,
+			wantStatus: "failed",
+			wantZip:    true,
+			wantLog: []string{
+				"ERROR the backup is incomplete: ",
+				`ERROR attachment 1 "plan.pdf" of case study 1 (buy_vs_rent, "house"): the file has 0 bytes instead of `,
 				"ERROR " + backup.MissingAttachmentHint,
 			},
 		},

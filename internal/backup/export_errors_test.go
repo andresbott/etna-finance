@@ -1,14 +1,20 @@
 package backup
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/toolsdata"
+	"github.com/google/go-cmp/cmp"
 	"golang.org/x/text/currency"
 )
 
@@ -143,6 +149,71 @@ func TestExportMissingAttachment(t *testing.T) {
 			}
 			dst := newScheduleTestStores(t, "file:missingDst_"+dsn+"?mode=memory&cache=shared")
 			checkIncompleteRestore(t, dst, target)
+		})
+	}
+}
+
+// A file of another size is reported, but the backup keeps it: the user may have replaced it on purpose.
+func TestExportAttachmentWithWrongSize(t *testing.T) {
+	tcs := []struct {
+		name    string
+		content []byte
+	}{
+		{name: "empty", content: []byte{}},
+		{name: "shorter", content: testJpeg[:20]},
+		{name: "longer", content: append(bytes.Clone(testJpeg), "more"...)},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			src := newScheduleTestStores(t, "file:wrongSizeSrc_"+tc.name+"?mode=memory&cache=shared")
+			id, path := src.addMissingAttachmentData(t)
+			if err := os.WriteFile(path, tc.content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			target := filepath.Join(t.TempDir(), "backup.zip")
+			err := ExportToFile(ctx, src.stores(), target)
+			var incomplete *IncompleteError
+			if !errors.As(err, &incomplete) {
+				t.Fatalf("got error %v, want an IncompleteError", err)
+			}
+			if len(incomplete.Missing) != 2 {
+				t.Errorf("got %d reported attachments, want one for each of the 2 incomes: %v", len(incomplete.Missing), incomplete.Missing)
+			}
+			reason := fmt.Sprintf(`(2024-02-03, "bonus"): the file has %d bytes instead of %d`, len(tc.content), len(testJpeg))
+			if !strings.Contains(err.Error(), reason) {
+				t.Errorf("the error does not contain %q: %v", reason, err)
+			}
+
+			dst := newScheduleTestStores(t, "file:wrongSizeDst_"+tc.name+"?mode=memory&cache=shared")
+			var logs bytes.Buffer
+			if err := Import(ctx, dst.stores(), target, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+				t.Fatalf("the backup does not restore: %v", err)
+			}
+			wantLog := fmt.Sprintf("id=%d name=lost.jpg bytes=%d expected_bytes=%d", id, len(tc.content), len(testJpeg))
+			if got := logs.String(); strings.Count(got, "level=WARN") != 1 || !strings.Contains(got, wantLog) {
+				t.Errorf("got log %q, want one warning with %q", got, wantLog)
+			}
+
+			wantFiles := []string{string(tc.content), string(testJpeg)}
+			slices.Sort(wantFiles)
+			if diff := cmp.Diff(wantFiles, slices.Sorted(maps.Values(dst.files(t)))); diff != "" {
+				t.Errorf("unexpected attachment files (-want +got):\n%s", diff)
+			}
+			txs, _, err := dst.accounting.ListTransactions(ctx, accounting.ListOpts{EndDate: dataFuture()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, tx := range txs {
+				if income, ok := tx.(accounting.Income); !ok || income.AttachmentID == nil {
+					t.Errorf("got %+v, want an income with its attachment", tx)
+				}
+			}
+			// The restore stores the size of the file, so the next backup is complete
+			if err := ExportToFile(ctx, dst.stores(), filepath.Join(t.TempDir(), "next.zip")); err != nil {
+				t.Errorf("unexpected error of the next backup: %v", err)
+			}
 		})
 	}
 }

@@ -29,8 +29,8 @@ import (
 //
 // The error is ErrInvalidBackup when the backup file is the cause, and not the server.
 //
-// An old attachment file that cannot be removed is only logged, because the data is restored by then.
-// The logger is optional.
+// An old attachment file that cannot be removed is only logged, because the data is restored by then. An
+// attachment in the backup that does not have its original size is restored and logged. The logger is optional.
 func Import(ctx context.Context, stores Stores, file string, logger *slog.Logger) error {
 	if err := stores.validate(); err != nil {
 		return err
@@ -75,7 +75,7 @@ func restore(ctx context.Context, stores Stores, files []*zip.File, data backupD
 	}()
 
 	// This reads every attachment of the backup before the first change of the data
-	staged, err = stageAttachments(stores.Files, files, data.attachments)
+	staged, err = stageAttachments(stores.Files, files, data.attachments, logger)
 	if err != nil {
 		return err
 	}
@@ -712,8 +712,9 @@ func stagedPaths(staged []stagedAttachment) []string {
 }
 
 // stageAttachments writes the attachments of the backup as new files. It also returns the files written
-// before an error, so that the caller can remove them. Without a file store there are no attachments.
-func stageAttachments(fileStore *filestore.Store, files []*zip.File, attachments []attachmentV1) ([]stagedAttachment, error) {
+// before an error, so that the caller can remove them. Without a file store there are no attachments. A file
+// of another size than in the list is only logged: the export has already reported it.
+func stageAttachments(fileStore *filestore.Store, files []*zip.File, attachments []attachmentV1, logger *slog.Logger) ([]stagedAttachment, error) {
 	if fileStore == nil {
 		return nil, nil
 	}
@@ -723,6 +724,15 @@ func stageAttachments(fileStore *filestore.Store, files []*zip.File, attachments
 		content, err := readEntry(files, att.ZipPath, fileStore.MaxSize())
 		if err != nil {
 			return staged, readError(fmt.Errorf("failed to read attachment %d from zip: %w", att.ID, err))
+		}
+		if size := int64(len(content)); size != att.FileSize {
+			logger.Warn("an attachment in the backup does not have its original size",
+				slog.String("component", "backup"),
+				slog.Uint64("id", uint64(att.ID)),
+				slog.String("name", att.OriginalName),
+				slog.Int64("bytes", size),
+				slog.Int64("expected_bytes", att.FileSize),
+			)
 		}
 		file, err := fileStore.WriteFile(now, content, att.OriginalName, att.MimeType)
 		if err != nil {

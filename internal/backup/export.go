@@ -40,9 +40,9 @@ func verifyZipPath(zipFile string) error {
 }
 
 // ExportToFile writes a backup of all stores to zipFile. An *IncompleteError means that the zip exists,
-// but lacks some attachments. After any other error there is no zip. The export reads the database in one
-// transaction, so the backup is not a mix of the states before and after a concurrent change. It waits while
-// another backup or a restore runs.
+// but some attachments are missing or damaged. After any other error there is no zip. The export reads the
+// database in one transaction, so the backup is not a mix of the states before and after a concurrent change.
+// It waits while another backup or a restore runs.
 func ExportToFile(ctx context.Context, stores Stores, zipFile string) error {
 	release, err := acquire(ctx)
 	if err != nil {
@@ -82,7 +82,7 @@ func export(ctx context.Context, stores Stores, fullPath string) error {
 	return nil
 }
 
-// writeBackup writes all entries of the backup into the zip and returns the attachments it could not read.
+// writeBackup writes all entries of the backup into the zip and returns the missing or damaged attachments.
 func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) ([]MissingAttachment, error) {
 	err := writeMeta(zw, time.Now())
 	if err != nil {
@@ -581,23 +581,23 @@ type attachmentRef struct {
 	entry string // names the transaction or case study in messages
 }
 
-// writeAttachments writes the files of the attachments and their list. It leaves out an attachment that
-// it cannot read and returns it, once for each entry that has it.
+// writeAttachments writes the files of the attachments and their list. It returns the attachments that are
+// missing or have the wrong size, once for each entry that has them.
 func writeAttachments(ctx context.Context, zw *zipWriter, fileStore *filestore.Store, refs []attachmentRef) ([]MissingAttachment, error) {
 	manifest := []attachmentV1{}
 	var missing []MissingAttachment
-	results := map[uint]*MissingAttachment{} // nil for a written attachment
+	results := map[uint]*MissingAttachment{} // nil for a complete attachment
 	for _, ref := range refs {
 		lost, done := results[ref.id]
 		if !done {
-			var item attachmentV1
+			var item *attachmentV1
 			var err error
 			item, lost, err = writeAttachment(ctx, zw, fileStore, ref.id)
 			if err != nil {
 				return nil, fmt.Errorf("failed to write attachment %d: %w", ref.id, err)
 			}
-			if lost == nil {
-				manifest = append(manifest, item)
+			if item != nil {
+				manifest = append(manifest, *item)
 			}
 			results[ref.id] = lost
 		}
@@ -610,43 +610,51 @@ func writeAttachments(ctx context.Context, zw *zipWriter, fileStore *filestore.S
 	return missing, zw.writeJsonFile(attachmentsFile, manifest)
 }
 
-// writeAttachment writes the file of one attachment. It returns a MissingAttachment without an Entry
-// when the record or the file cannot be read, and an error when the database or the zip fails.
-func writeAttachment(ctx context.Context, zw *zipWriter, fileStore *filestore.Store, id uint) (attachmentV1, *MissingAttachment, error) {
+// writeAttachment writes the file of one attachment and returns its list item, or nil when the record or the
+// file cannot be read. In that case, and for a file that does not have the stored size, it also returns a
+// MissingAttachment without an Entry. It returns an error when the database or the zip fails.
+func writeAttachment(ctx context.Context, zw *zipWriter, fileStore *filestore.Store, id uint) (*attachmentV1, *MissingAttachment, error) {
 	if fileStore == nil {
-		return attachmentV1{}, &MissingAttachment{ID: id, Reason: errors.New("attachments are not configured")}, nil
+		return nil, &MissingAttachment{ID: id, Reason: errors.New("attachments are not configured")}, nil
 	}
 	att, err := fileStore.Get(ctx, id)
 	if errors.Is(err, filestore.ErrNotFound) {
-		return attachmentV1{}, &MissingAttachment{ID: id, Reason: err}, nil
+		return nil, &MissingAttachment{ID: id, Reason: err}, nil
 	}
 	if err != nil {
-		return attachmentV1{}, nil, err
+		return nil, nil, err
 	}
 
 	filePath, err := fileStore.GetFilePath(ctx, id)
 	if errors.Is(err, filestore.ErrPathTraversal) {
-		return attachmentV1{}, &MissingAttachment{ID: id, OriginalName: att.OriginalName, Reason: err}, nil
+		return nil, &MissingAttachment{ID: id, OriginalName: att.OriginalName, Reason: err}, nil
 	}
 	if err != nil {
-		return attachmentV1{}, nil, err
+		return nil, nil, err
 	}
 	content, err := os.ReadFile(filePath) //nolint:gosec // path from trusted filestore
 	if err != nil {
-		return attachmentV1{}, &MissingAttachment{ID: id, OriginalName: att.OriginalName, Reason: err}, nil
+		return nil, &MissingAttachment{ID: id, OriginalName: att.OriginalName, Reason: err}, nil
 	}
 
 	zipPath := fmt.Sprintf("%s%d%s", attachmentsDir, att.Id, attachmentMimeToExt(att.MimeType))
 	if err := zw.writeBinaryFile(zipPath, content); err != nil {
-		return attachmentV1{}, nil, err
+		return nil, nil, err
 	}
-	return attachmentV1{
+	var damaged *MissingAttachment
+	if size := int64(len(content)); size != att.FileSize {
+		damaged = &MissingAttachment{
+			ID: id, OriginalName: att.OriginalName,
+			Reason: fmt.Errorf("the file has %d bytes instead of %d, and the backup contains it like this", size, att.FileSize),
+		}
+	}
+	return &attachmentV1{
 		ID:           att.Id,
 		OriginalName: att.OriginalName,
 		MimeType:     att.MimeType,
 		FileSize:     att.FileSize,
 		ZipPath:      zipPath,
-	}, nil, nil
+	}, damaged, nil
 }
 
 func attachmentMimeToExt(mime string) string {

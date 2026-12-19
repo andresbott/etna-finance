@@ -86,14 +86,14 @@ func NewBackupTaskFn(stores backup.Stores, destination string, l *slog.Logger) f
 	}
 }
 
-// logBackupError writes the error of a backup to the task log, with one line for each missing attachment.
+// logBackupError writes the error of a backup to the task log, with one line for each missing or damaged attachment.
 func logBackupError(ctx context.Context, err error) {
 	var incomplete *backup.IncompleteError
 	if !errors.As(err, &incomplete) {
 		tempo.Error(ctx, fmt.Sprintf("backup failed: %v", err))
 		return
 	}
-	tempo.Error(ctx, fmt.Sprintf("the backup is incomplete: %s was written, but without these attachments:", incomplete.ZipFile))
+	tempo.Error(ctx, fmt.Sprintf("the backup is incomplete: %s was written, but these attachments are missing or damaged:", incomplete.ZipFile))
 	for _, m := range incomplete.Missing {
 		tempo.Error(ctx, m.String())
 	}
