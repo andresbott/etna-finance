@@ -38,6 +38,8 @@ func verifyZipPath(zipFile string) error {
 	return nil
 }
 
+// ExportToFile writes a backup of all stores to zipFile. An *IncompleteError means that the zip exists,
+// but lacks some attachments. After any other error there is no zip.
 func ExportToFile(ctx context.Context, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore, zipFile string) error {
 	err := verifyZipPath(zipFile)
 	if err != nil {
@@ -51,80 +53,89 @@ func export(ctx context.Context, store *accounting.Store, mdStore *marketdata.St
 		return errors.New("finance store was not initialized")
 	}
 
-	return writeZipFile(fullPath, func(zw *zipWriter) error {
-		return writeBackup(ctx, zw, store, mdStore, csvStore, fileStore, tdStore, schStore)
+	var missing []MissingAttachment
+	err := writeZipFile(fullPath, func(zw *zipWriter) (err error) {
+		missing, err = writeBackup(ctx, zw, store, mdStore, csvStore, fileStore, tdStore, schStore)
+		return err
 	})
-}
-
-// writeBackup writes all entries of the backup into the zip.
-func writeBackup(ctx context.Context, zw *zipWriter, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore) error {
-	err := writeMeta(zw, time.Now())
 	if err != nil {
 		return err
+	}
+	if len(missing) > 0 {
+		return &IncompleteError{ZipFile: fullPath, Missing: missing}
+	}
+	return nil
+}
+
+// writeBackup writes all entries of the backup into the zip and returns the attachments it could not read.
+func writeBackup(ctx context.Context, zw *zipWriter, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore) ([]MissingAttachment, error) {
+	err := writeMeta(zw, time.Now())
+	if err != nil {
+		return nil, err
 	}
 
 	err = writeAccountProviders(ctx, zw, store)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	err = writeAccounts(ctx, zw, store)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	err = writeCategories(ctx, zw, store)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	attachmentIDs, err := writeTransactions(ctx, zw, store)
+	attachments, err := writeTransactions(ctx, zw, store)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	caseStudyAttIDs, err := writeCaseStudies(ctx, zw, tdStore)
+	caseStudyAttachments, err := writeCaseStudies(ctx, zw, tdStore)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	attachmentIDs = append(attachmentIDs, caseStudyAttIDs...)
+	attachments = append(attachments, caseStudyAttachments...)
 
-	err = writeAttachments(ctx, zw, fileStore, attachmentIDs)
+	missing, err := writeAttachments(ctx, zw, fileStore, attachments)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	err = writeInstruments(ctx, zw, mdStore)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	err = writePriceHistory(ctx, zw, mdStore)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	err = writeFXRates(ctx, zw, mdStore)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	err = writeImportProfiles(ctx, zw, csvStore)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	err = writeCategoryRules(ctx, zw, csvStore)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	err = writeSchedules(ctx, zw, schStore)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	return nil
+	return missing, nil
 }
 
 func writeSchedules(ctx context.Context, zw *zipWriter, schStore *taskrunner.ScheduleStore) error {
@@ -241,36 +252,44 @@ func dataFuture() time.Time {
 
 var entriesLimit = 100
 
-func txToV1(tx accounting.Transaction) (TransactionV1, bool) {
+// lacksAccount reports whether a transaction has lost an account it needs. The export skips such a
+// transaction, because a restore cannot create it.
+func lacksAccount(tx accounting.Transaction) bool {
 	switch item := tx.(type) {
 	case accounting.Transfer:
-		if item.OriginAccountID == 0 || item.TargetAccountID == 0 {
-			return TransactionV1{}, false
-		}
+		return item.OriginAccountID == 0 || item.TargetAccountID == 0
+	case accounting.Income:
+		return item.AccountID == 0
+	case accounting.Expense:
+		return item.AccountID == 0
+	default:
+		return false
+	}
+}
+
+// txToV1 returns the backup format of a transaction. An unknown type is an error: to leave the
+// transaction out would lose it without a message.
+func txToV1(tx accounting.Transaction) (TransactionV1, error) {
+	switch item := tx.(type) {
+	case accounting.Transfer:
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
 			OriginAmount: item.OriginAmount, OriginAccountID: item.OriginAccountID,
 			TargetAmount: item.TargetAmount, TargetAccountID: item.TargetAccountID,
 			Date: item.Date, Type: txTypeTransfer, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
 	case accounting.Income:
-		if item.AccountID == 0 {
-			return TransactionV1{}, false
-		}
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
 			Amount: item.Amount, AccountID: item.AccountID, CategoryID: item.CategoryID,
 			Date: item.Date, Type: txTypeIncome, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
 	case accounting.Expense:
-		if item.AccountID == 0 {
-			return TransactionV1{}, false
-		}
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
 			Amount: item.Amount, AccountID: item.AccountID, CategoryID: item.CategoryID,
 			Date: item.Date, Type: txTypeExpense, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
 	case accounting.StockBuy:
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
@@ -278,7 +297,7 @@ func txToV1(tx accounting.Transaction) (TransactionV1, bool) {
 			TotalAmount: item.TotalAmount, StockAmount: item.StockAmount,
 			InvestmentAccountID: item.InvestmentAccountID, CashAccountID: item.CashAccountID,
 			Date: item.Date, Type: txTypeStockBuy, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
 	case accounting.StockSell:
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
@@ -286,21 +305,21 @@ func txToV1(tx accounting.Transaction) (TransactionV1, bool) {
 			PricePerShare: item.PricePerShare, TotalAmount: item.TotalAmount, Fees: item.Fees,
 			InvestmentAccountID: item.InvestmentAccountID, CashAccountID: item.CashAccountID,
 			Date: item.Date, Type: txTypeStockSell, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
 	case accounting.StockGrant:
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
 			AccountID: item.AccountID, InstrumentID: item.InstrumentID,
 			Quantity: item.Quantity, FairMarketValue: item.FairMarketValue,
 			Date: item.Date, Type: txTypeStockGrant, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
 	case accounting.StockTransfer:
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
 			SourceAccountID: item.SourceAccountID, TargetAccountID: item.TargetAccountID,
 			InstrumentID: item.InstrumentID, Quantity: item.Quantity,
 			Date: item.Date, Type: txTypeStockTransfer, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
 	case accounting.StockVest:
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
@@ -308,49 +327,39 @@ func txToV1(tx accounting.Transaction) (TransactionV1, bool) {
 			InstrumentID: item.InstrumentID, Quantity: item.Quantity,
 			VestingPrice: item.VestingPrice, CategoryID: item.CategoryID,
 			Date: item.Date, Type: txTypeStockVest, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
 	case accounting.StockForfeit:
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
 			AccountID: item.AccountID, InstrumentID: item.InstrumentID, Quantity: item.Quantity,
 			Date: item.Date, Type: txTypeStockForfeit, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
 	case accounting.BalanceStatus:
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
 			Amount: item.Amount, AccountID: item.AccountID,
 			Date: item.Date, Type: txTypeBalanceStatus, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
 	case accounting.Revaluation:
 		return TransactionV1{
 			Id: item.Id, Description: item.Description, Notes: item.Notes,
 			Amount: item.Amount, Balance: item.Balance, AccountID: item.AccountID,
 			Date: item.Date, Type: txTypeRevaluation, AttachmentID: item.AttachmentID,
-		}, true
+		}, nil
+	case accounting.EmptyTransaction:
+		return TransactionV1{}, fmt.Errorf("transaction %d has the unknown type %d", item.Id, item.Type)
 	default:
-		return TransactionV1{}, false
+		return TransactionV1{}, fmt.Errorf("unknown transaction type %T", tx)
 	}
 }
 
-func writeTransactions(ctx context.Context, zw *zipWriter, store *accounting.Store) ([]uint, error) {
+func writeTransactions(ctx context.Context, zw *zipWriter, store *accounting.Store) ([]attachmentRef, error) {
 	jsonData := []TransactionV1{}
+	// No filter on the types: it would hide a transaction of an unknown type
 	opts := accounting.ListOpts{
 		EndDate: dataFuture(),
-		Types: []accounting.TxType{
-			accounting.ExpenseTransaction,
-			accounting.IncomeTransaction,
-			accounting.TransferTransaction,
-			accounting.StockBuyTransaction,
-			accounting.StockSellTransaction,
-			accounting.StockGrantTransaction,
-			accounting.StockTransferTransaction,
-			accounting.StockVestTransaction,
-			accounting.StockForfeitTransaction,
-			accounting.BalanceStatusTransaction,
-			accounting.RevaluationTransaction,
-		},
-		Limit: entriesLimit,
-		Page:  1,
+		Limit:   entriesLimit,
+		Page:    1,
 	}
 
 	for {
@@ -364,9 +373,14 @@ func writeTransactions(ctx context.Context, zw *zipWriter, store *accounting.Sto
 		}
 
 		for _, tx := range transactions {
-			if v1, ok := txToV1(tx); ok {
-				jsonData = append(jsonData, v1)
+			if lacksAccount(tx) {
+				continue
 			}
+			v1, err := txToV1(tx)
+			if err != nil {
+				return nil, err
+			}
+			jsonData = append(jsonData, v1)
 		}
 		opts.Page++
 
@@ -374,19 +388,20 @@ func writeTransactions(ctx context.Context, zw *zipWriter, store *accounting.Sto
 			break
 		}
 	}
-	seen := map[uint]bool{}
-	var attachmentIDs []uint
+	var attachments []attachmentRef
 	for _, tx := range jsonData {
-		if tx.AttachmentID != nil && !seen[*tx.AttachmentID] {
-			seen[*tx.AttachmentID] = true
-			attachmentIDs = append(attachmentIDs, *tx.AttachmentID)
+		if tx.AttachmentID != nil {
+			attachments = append(attachments, attachmentRef{
+				id:    *tx.AttachmentID,
+				entry: fmt.Sprintf("transaction %d (%s, %q)", tx.Id, tx.Date.Format(time.DateOnly), tx.Description),
+			})
 		}
 	}
 
 	if err := zw.writeJsonFile(transactionsFile, jsonData); err != nil {
 		return nil, err
 	}
-	return attachmentIDs, nil
+	return attachments, nil
 }
 
 func writeInstruments(ctx context.Context, zw *zipWriter, mdStore *marketdata.Store) error {
@@ -513,9 +528,9 @@ func writeCategoryRules(ctx context.Context, zw *zipWriter, csvStore *csvimport.
 	return zw.writeJsonFile(categoryRulesFile, jsonData)
 }
 
-// writeCaseStudies writes the case studies file and returns the IDs of any
-// attachments referenced by case studies so their binaries get exported too.
-func writeCaseStudies(ctx context.Context, zw *zipWriter, tdStore *toolsdata.Store) ([]uint, error) {
+// writeCaseStudies writes the case studies file and returns the attachments of
+// the case studies so their binaries get exported too.
+func writeCaseStudies(ctx context.Context, zw *zipWriter, tdStore *toolsdata.Store) ([]attachmentRef, error) {
 	if tdStore == nil {
 		return nil, zw.writeJsonFile(caseStudiesFile, []caseStudyV1{})
 	}
@@ -524,7 +539,7 @@ func writeCaseStudies(ctx context.Context, zw *zipWriter, tdStore *toolsdata.Sto
 		return nil, err
 	}
 	jsonData := make([]caseStudyV1, len(studies))
-	var attachmentIDs []uint
+	var attachments []attachmentRef
 	for i, cs := range studies {
 		jsonData[i] = caseStudyV1{
 			ID:                   cs.ID,
@@ -536,54 +551,87 @@ func writeCaseStudies(ctx context.Context, zw *zipWriter, tdStore *toolsdata.Sto
 			AttachmentID:         cs.AttachmentID,
 		}
 		if cs.AttachmentID != nil {
-			attachmentIDs = append(attachmentIDs, *cs.AttachmentID)
+			attachments = append(attachments, attachmentRef{
+				id:    *cs.AttachmentID,
+				entry: fmt.Sprintf("case study %d (%s, %q)", cs.ID, cs.ToolType, cs.Name),
+			})
 		}
 	}
-	return attachmentIDs, zw.writeJsonFile(caseStudiesFile, jsonData)
+	return attachments, zw.writeJsonFile(caseStudiesFile, jsonData)
 }
 
-func writeAttachments(ctx context.Context, zw *zipWriter, fileStore *filestore.Store, attachmentIDs []uint) error {
-	if fileStore == nil || len(attachmentIDs) == 0 {
-		return zw.writeJsonFile(attachmentsFile, []attachmentV1{})
+// attachmentRef is an attachment to export and the entry it belongs to.
+type attachmentRef struct {
+	id    uint
+	entry string // names the transaction or case study in messages
+}
+
+// writeAttachments writes the files of the attachments and their list. It leaves out an attachment that
+// it cannot read and returns it, once for each entry that has it.
+func writeAttachments(ctx context.Context, zw *zipWriter, fileStore *filestore.Store, refs []attachmentRef) ([]MissingAttachment, error) {
+	manifest := []attachmentV1{}
+	var missing []MissingAttachment
+	results := map[uint]*MissingAttachment{} // nil for a written attachment
+	for _, ref := range refs {
+		lost, done := results[ref.id]
+		if !done {
+			var item attachmentV1
+			var err error
+			item, lost, err = writeAttachment(ctx, zw, fileStore, ref.id)
+			if err != nil {
+				return nil, fmt.Errorf("failed to write attachment %d: %w", ref.id, err)
+			}
+			if lost == nil {
+				manifest = append(manifest, item)
+			}
+			results[ref.id] = lost
+		}
+		if lost != nil {
+			m := *lost
+			m.Entry = ref.entry
+			missing = append(missing, m)
+		}
+	}
+	return missing, zw.writeJsonFile(attachmentsFile, manifest)
+}
+
+// writeAttachment writes the file of one attachment. It returns a MissingAttachment without an Entry
+// when the record or the file cannot be read, and an error when the database or the zip fails.
+func writeAttachment(ctx context.Context, zw *zipWriter, fileStore *filestore.Store, id uint) (attachmentV1, *MissingAttachment, error) {
+	if fileStore == nil {
+		return attachmentV1{}, &MissingAttachment{ID: id, Reason: errors.New("attachments are not configured")}, nil
+	}
+	att, err := fileStore.Get(ctx, id)
+	if errors.Is(err, filestore.ErrNotFound) {
+		return attachmentV1{}, &MissingAttachment{ID: id, Reason: err}, nil
+	}
+	if err != nil {
+		return attachmentV1{}, nil, err
 	}
 
-	var manifest []attachmentV1
-	for _, id := range attachmentIDs {
-		att, err := fileStore.Get(ctx, id)
-		if err != nil {
-			continue // skip missing attachments
-		}
-
-		filePath, err := fileStore.GetFilePath(ctx, id)
-		if err != nil {
-			continue
-		}
-
-		content, err := os.ReadFile(filePath) //nolint:gosec // path from trusted filestore
-		if err != nil {
-			continue
-		}
-
-		ext := attachmentMimeToExt(att.MimeType)
-		zipPath := fmt.Sprintf("%s%d%s", attachmentsDir, att.Id, ext)
-
-		if err := zw.writeBinaryFile(zipPath, content); err != nil {
-			return fmt.Errorf("failed to write attachment %d: %w", id, err)
-		}
-
-		manifest = append(manifest, attachmentV1{
-			ID:           att.Id,
-			OriginalName: att.OriginalName,
-			MimeType:     att.MimeType,
-			FileSize:     att.FileSize,
-			ZipPath:      zipPath,
-		})
+	filePath, err := fileStore.GetFilePath(ctx, id)
+	if errors.Is(err, filestore.ErrPathTraversal) {
+		return attachmentV1{}, &MissingAttachment{ID: id, OriginalName: att.OriginalName, Reason: err}, nil
+	}
+	if err != nil {
+		return attachmentV1{}, nil, err
+	}
+	content, err := os.ReadFile(filePath) //nolint:gosec // path from trusted filestore
+	if err != nil {
+		return attachmentV1{}, &MissingAttachment{ID: id, OriginalName: att.OriginalName, Reason: err}, nil
 	}
 
-	if manifest == nil {
-		manifest = []attachmentV1{}
+	zipPath := fmt.Sprintf("%s%d%s", attachmentsDir, att.Id, attachmentMimeToExt(att.MimeType))
+	if err := zw.writeBinaryFile(zipPath, content); err != nil {
+		return attachmentV1{}, nil, err
 	}
-	return zw.writeJsonFile(attachmentsFile, manifest)
+	return attachmentV1{
+		ID:           att.Id,
+		OriginalName: att.OriginalName,
+		MimeType:     att.MimeType,
+		FileSize:     att.FileSize,
+		ZipPath:      zipPath,
+	}, nil, nil
 }
 
 func attachmentMimeToExt(mime string) string {

@@ -19,6 +19,7 @@ import (
 
 // scheduleTestStores bundles the stores needed for a backup round-trip including schedules.
 type scheduleTestStores struct {
+	db         *gorm.DB
 	accounting *accounting.Store
 	marketdata *marketdata.Store
 	csvimport  *csvimport.Store
@@ -58,6 +59,7 @@ func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
 		t.Fatalf("unable to create schedule store: %v", err)
 	}
 	return scheduleTestStores{
+		db:         db,
 		accounting: store, marketdata: mdStore, csvimport: csvStore,
 		filestore: fileStore, toolsdata: tdStore, schedules: schStore,
 	}

@@ -53,7 +53,11 @@ type baseTx struct{}
 
 func (t baseTx) isTransaction() {}
 
+// EmptyTransaction stands for a stored transaction whose type has no Go type of its own.
 type EmptyTransaction struct {
+	Id   uint
+	Type TxType
+
 	baseTx
 }
 
@@ -3879,7 +3883,7 @@ func intermediateToTransaction(item intermediate) Transaction {
 			AccountID: item.AccountId, AttachmentID: item.AttachmentID,
 		}
 	default:
-		return EmptyTransaction{}
+		return EmptyTransaction{Id: item.TransactionId, Type: item.Type}
 	}
 }
 

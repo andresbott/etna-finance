@@ -22,6 +22,7 @@ var (
 	ErrNotFound       = errors.New("attachment not found")
 	ErrMimeNotAllowed = errors.New("mime type not allowed")
 	ErrTooLarge       = errors.New("file too large")
+	ErrPathTraversal  = errors.New("path traversal detected")
 )
 
 var allowedMimeTypes = map[string]bool{
@@ -259,7 +260,7 @@ func (s *Store) GetFilePath(ctx context.Context, id uint) (string, error) {
 	return s.resolvePath(att.StoragePath)
 }
 
-// resolvePath returns the absolute path of a storage path. A path outside baseDir is an error.
+// resolvePath returns the absolute path of a storage path, or ErrPathTraversal if it is outside baseDir.
 func (s *Store) resolvePath(storagePath string) (string, error) {
 	absPath, err := filepath.Abs(filepath.Join(s.baseDir, storagePath))
 	if err != nil {
@@ -272,7 +273,7 @@ func (s *Store) resolvePath(storagePath string) (string, error) {
 		return "", fmt.Errorf("resolving base: %w", err)
 	}
 	if !strings.HasPrefix(absPath, absBase+string(filepath.Separator)) {
-		return "", fmt.Errorf("path traversal detected")
+		return "", ErrPathTraversal
 	}
 
 	return absPath, nil

@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -77,7 +78,7 @@ func newBackupFunc(store *accounting.Store, mdStore *marketdata.Store, csvStore 
 				slog.String("component", "tasks"),
 				slog.String("error", err.Error()),
 			)
-			tempo.Error(ctx, fmt.Sprintf("backup failed: %v", err))
+			logBackupError(ctx, err)
 			return fmt.Errorf("backup export failed: %w", err)
 		}
 
@@ -88,4 +89,18 @@ func newBackupFunc(store *accounting.Store, mdStore *marketdata.Store, csvStore 
 		tempo.Info(ctx, fmt.Sprintf("backup completed: %s", zipFile))
 		return nil
 	}
+}
+
+// logBackupError writes the error of a backup to the task log, with one line for each missing attachment.
+func logBackupError(ctx context.Context, err error) {
+	var incomplete *backup.IncompleteError
+	if !errors.As(err, &incomplete) {
+		tempo.Error(ctx, fmt.Sprintf("backup failed: %v", err))
+		return
+	}
+	tempo.Error(ctx, fmt.Sprintf("the backup is incomplete: %s was written, but without these attachments:", incomplete.ZipFile))
+	for _, m := range incomplete.Missing {
+		tempo.Error(ctx, m.String())
+	}
+	tempo.Error(ctx, backup.MissingAttachmentHint)
 }
