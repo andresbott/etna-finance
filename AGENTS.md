@@ -21,10 +21,16 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | Fast Go tests | `make test` (`go test ./... -cover`) |
 | Frontend unit tests | `make ui-test` (`cd webui && npm test`) |
 | DB integration tests (all DB backends) | `make it-test` (uses `--alldbs` flag) |
-| Go lint | `make lint` (`golangci-lint run`) |
+| Go lint | `make lint` (the pinned `golangci-lint`) |
+| License check of the Go modules | `make license-check` (the pinned `go-licence-detector`) |
 | Coverage gate (70% on internal/ + libs/) | `make coverage` |
-| Full verification suite | `make verify` (test, ui-test, license-check, lint, benchmark, coverage) |
+| Full verification suite | `make verify` (every gate of `VERIFY_TARGETS`: test, ui-test, license-check, lint, coverage) |
+| Download the pinned tools into `bin/` | `make tools` (optional: each target fetches the tool it needs) |
 | Seed sample data into a running instance | `make sampledata` |
+
+`make verify` runs every gate and names the failed ones at the end. To add a gate, write a make target and add it to
+`VERIFY_TARGETS`. Never call a check tool from `PATH`: pin a release binary with a `*_VERSION` variable in the
+`Makefile`, and a Go tool in `tools/go.mod` (`go -C tools get -tool <module>@<version>`).
 
 Run a single Go test: `go test ./internal/accounting -run TestName`.
 Run a single frontend test: `cd webui && npx vitest run path/to/file.test.ts`.

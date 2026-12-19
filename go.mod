@@ -2,6 +2,8 @@ module github.com/andresbott/etna
 
 go 1.25.4
 
+toolchain go1.26.12
+
 require (
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
 	github.com/glebarez/sqlite v1.11.0

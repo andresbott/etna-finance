@@ -23,6 +23,8 @@ coverage.out
 dist/
 # local builds
 ./etna
+# pinned tools downloaded by `make tools`
+/bin/
 # application data
 /data
 
