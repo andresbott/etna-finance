@@ -12,7 +12,7 @@ import Dialog from 'primevue/dialog'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import VChart from 'vue-echarts'
-import { use } from 'echarts/core'
+import { format, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
@@ -280,7 +280,7 @@ const chartOption = computed(() => {
                         ? val.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })
                         : (Math.abs(val) >= 100 ? Math.round(val) + '%' : val.toFixed(2) + '%')
                     lines.push(
-                        `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p.color};margin-right:4px"></span>${p.seriesName}: ${formatted}`
+                        `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p.color};margin-right:4px"></span>${format.encodeHTML(p.seriesName)}: ${formatted}`
                     )
                 }
                 return lines.join('<br/>')

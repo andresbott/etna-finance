@@ -105,6 +105,18 @@ describe('FinancialSimulatorView comparison chart', () => {
         const portfolio = { initialContribution: 1000, growthRatePct: 10, expenseRatioPct: 0, capitalGainTaxPct: 0 }
         expect((await chartedGrowth(storedCase('portfolio-simulator', portfolio, 3)))[1]).toBeCloseTo(10, 6)
     })
+
+    it('escapes the case name in the tooltip, which ECharts shows as HTML', async () => {
+        const name = '<img src=x onerror=alert(1)>'
+        const wrapper = await mountWith([{ ...storedCase('portfolio-simulator', {}, 0), name }])
+        const option = wrapper.findComponent({ name: 'VChart' }).props('option') as {
+            series: Array<{ name: string }>
+            tooltip: { formatter: (params: unknown[]) => string }
+        }
+        const html = option.tooltip.formatter([{ seriesName: option.series[0].name, data: [1, 7], color: '#000' }])
+        expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;: 7.00%')
+        expect(html).not.toContain('<img')
+    })
 })
 
 describe('FinancialSimulatorView ROI column', () => {

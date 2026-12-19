@@ -133,6 +133,14 @@ function printedValue(wrapper: VueWrapper, label: string): string {
     return row?.findAll('td')[1].text() ?? `no row "${label}"`
 }
 
+// Clicks the help icon of the Income Tax row and returns the dialog, which opens in the body
+async function openTaxHelp(wrapper: VueWrapper): Promise<Element> {
+    const row = wrapper.findAll('.result-row').find(r => r.find('.result-label').exists() && r.find('.result-label').text() === 'Income Tax')
+    await row!.find('.ti-help-circle').trigger('click')
+    await flushPromises()
+    return document.body.querySelector('[role="dialog"]')!
+}
+
 // Clicks Save and returns what was sent
 async function save(wrapper: VueWrapper) {
     await wrapper.findAll('button').filter(button => button.text() === 'Save')[0].trigger('click')
@@ -236,5 +244,17 @@ describe('RealEstateSimulatorView', () => {
         expect(wrapper.text()).toContain('Interest (1.69%)')
         expect(shownValue(wrapper, 'Affordability')).toBe('12.76%')
         expect(printedValue(wrapper, 'Affordability')).toBe('12.76%')
+    })
+
+    it('shows the income tax rate in the tax help', async () => {
+        const wrapper = await mountWithCase(CASE)
+        expect((await openTaxHelp(wrapper)).textContent).toContain('at your marginal rate (32%)')
+    })
+
+    it('keeps HTML saved as the income tax rate out of the tax help', async () => {
+        const incomeTaxPct = '<img src=x onerror=alert(1)>' as unknown as number
+        const help = await openTaxHelp(await mountWithCase({ ...CASE, incomeTaxPct }))
+        expect(help.textContent).toContain('at your marginal rate (NaN%)')
+        expect(help.querySelector('img')).toBeNull()
     })
 })

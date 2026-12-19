@@ -74,4 +74,12 @@ describe('buildCompareChartOption', () => {
         const header = opt.tooltip.formatter([{ axisValue: '2026-01-01', seriesName: 'AAA', value: 100, marker: '' }])
         expect(header).toContain('01/01/2026')
     })
+
+    it('escapes the symbol in the tooltip, which ECharts shows as HTML', () => {
+        const symbol = '<img src=x onerror=alert(1)>'
+        const opt: any = buildCompareChartOption([makeSeries(symbol, datesA, ramp(5))], 'price', 50, '')
+        const html = opt.tooltip.formatter([{ axisValue: '2026-01-01', seriesName: symbol, value: 100, marker: '' }])
+        expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;: <strong>100.00</strong> USD')
+        expect(html).not.toContain('<img')
+    })
 })

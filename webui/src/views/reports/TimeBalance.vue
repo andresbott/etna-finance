@@ -5,7 +5,7 @@ import SelectButton from 'primevue/selectbutton'
 import MultiSelect from 'primevue/multiselect'
 import Tag from 'primevue/tag'
 import VChart from 'vue-echarts'
-import { use } from 'echarts/core'
+import { format, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import {
@@ -245,7 +245,7 @@ const chartOption = computed(() => {
                 let result = `<strong>${params[0].axisValueLabel}</strong><br/>`
                 for (const p of params) {
                     const formatted = formatAmount(p.value)
-                    result += `${p.marker} ${p.seriesName}: ${formatted} ${mainCurrency.value}<br/>`
+                    result += `${p.marker} ${format.encodeHTML(p.seriesName)}: ${formatted} ${mainCurrency.value}<br/>`
                 }
                 return result
             }

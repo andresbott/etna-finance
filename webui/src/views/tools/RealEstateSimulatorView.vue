@@ -192,7 +192,7 @@ const taxHelp = computed(() => {
     const base = isRental.value
         ? 'the rent net of the recurring costs and the year-1 mortgage interest'
         : 'the imputed rental value net of the year-1 mortgage interest and the recurring costs (nothing without an imputed rental value)'
-    return `<p>The year-1 income tax at your marginal rate (${incomeTaxPct.value ?? 0}%) on ${base}: <strong>${formatCurrency(snapshot.value.taxableIncome)}</strong> taxable.</p>`
+    return `<p>The year-1 income tax at your marginal rate (${Number(incomeTaxPct.value ?? 0)}%) on ${base}: <strong>${formatCurrency(snapshot.value.taxableIncome)}</strong> taxable.</p>`
         + '<p>A negative tax is a loss that lowers the tax on your other income.</p>'
 })
 

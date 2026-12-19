@@ -1,5 +1,6 @@
 // webui/src/composables/useCompareChart.ts
 import { computed, type Ref } from 'vue'
+import { format } from 'echarts/core'
 import { computeSMA, computeEMA, computeRSI } from '@/composables/useIndicators'
 import { useDateFormat } from '@/composables/useDateFormat'
 
@@ -105,7 +106,7 @@ export function buildCompareChartOption(
                             maximumFractionDigits: 2
                         })
                         const suffix = view === 'price' ? ` ${cur}` : ''
-                        return `${p.marker}${p.seriesName}: <strong>${v}</strong>${suffix}`
+                        return `${p.marker}${format.encodeHTML(p.seriesName)}: <strong>${v}</strong>${suffix}`
                     })
                 return [header, ...lines].join('<br/>')
             }

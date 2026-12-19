@@ -15,7 +15,7 @@ import Dialog from 'primevue/dialog'
 import DatePicker from 'primevue/datepicker'
 import InputNumber from 'primevue/inputnumber'
 import VChart from 'vue-echarts'
-import { use } from 'echarts/core'
+import { format, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import {
@@ -135,7 +135,7 @@ const chartOption = computed(() => {
             trigger: 'axis',
             formatter: (params: any) => {
                 const x = params[0]
-                return `<strong>${formatDate(x.axisValue ?? x.name ?? '')}</strong><br/>${pairLabel.value}: <strong>${Number(x.value).toFixed(4)}</strong>`
+                return `<strong>${formatDate(x.axisValue ?? x.name ?? '')}</strong><br/>${format.encodeHTML(pairLabel.value)}: <strong>${Number(x.value).toFixed(4)}</strong>`
             }
         },
         xAxis: {
