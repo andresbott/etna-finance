@@ -96,6 +96,16 @@ func TestCreateTransactionStaysStrict(t *testing.T) {
 				t.Fatalf("got lots %v of grant %d and error %v, want one lot", lots, grant, err)
 			}
 			selection := []LotSelection{{LotID: lots[0].Id, Quantity: 10}}
+			bought, err := f.store.ListLots(t.Context(), ListLotsOpts{AccountID: f.inv})
+			if err != nil || len(bought) != 1 {
+				t.Fatalf("got lots %v and error %v, want the one of the buy", bought, err)
+			}
+			sellOf := func(quantity, chosen float64) StockSell {
+				sell := f.sell(quantity, 120, 0)
+				sell.LotSelections = []LotSelection{{LotID: bought[0].Id, Quantity: chosen}}
+				return sell
+			}
+			tooMany := []LotSelection{{LotID: lots[0].Id, Quantity: 10.0002}}
 			noShares := []LotSelection{{LotID: lots[0].Id, Quantity: 0}}
 			earlyMove := f.move(f.inv, f.pension, 1)
 			earlyMove.Date = f.day.AddDate(0, -1, 0)
@@ -111,6 +121,11 @@ func TestCreateTransactionStaysStrict(t *testing.T) {
 				{"buy in a restricted stock account", f.buy(f.rsu, 1, 10)},
 				{"buy with cash of another currency", StockBuy{Description: "buy", Date: f.day, InvestmentAccountID: f.inv, CashAccountID: f.eur, InstrumentID: f.instrument, Quantity: 1, TotalAmount: 10, StockAmount: 10}},
 				{"sell of more than the position", f.sell(10.00005, 120, 0)},
+				{"sell of more than the chosen shares", sellOf(5.0002, 5)},
+				{"sell of less than the chosen shares", sellOf(5, 5.0002)},
+				{"sell of more than the chosen lot has", sellOf(10.0002, 10.0002)},
+				{"vest of more than the chosen lot has", StockVest{Description: "vest", Date: f.day, SourceAccountID: f.rsu, TargetAccountID: f.inv, InstrumentID: f.instrument, VestingPrice: 7, CategoryID: f.category, LotSelections: tooMany}},
+				{"forfeit of more than the chosen lot has", StockForfeit{Description: "forfeit", Date: f.day, AccountID: f.rsu, InstrumentID: f.instrument, LotSelections: tooMany}},
 				{"sell with fees equal to the total", f.sell(1, 12, 12)},
 				{"grant to a deleted account", f.grant(f.deletedAccount)},
 				{"transfer to the same account", f.move(f.inv, f.inv, 1)},
@@ -349,6 +364,92 @@ func TestRestoreSellTakesUsedLotsExactly(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestTakeShares(t *testing.T) {
+	day := time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC)
+	// Lots with the same cost are equal
+	lot := func(cost, quantity float64) UsedLot {
+		return UsedLot{OpenDate: day, CostPerShare: cost, Quantity: quantity}
+	}
+	list := func(lots ...UsedLot) []UsedLot { return lots }
+	tcs := []struct {
+		name     string
+		lots     []UsedLot
+		quantity float64
+		used     []UsedLot
+		isSell   bool
+		want     []LotShares
+		wantOK   bool
+	}{
+		{"the oldest lots", list(lot(1, 5), lot(2, 5)), 7, nil, false, []LotShares{{0, 5}, {1, 2}}, true},
+		{"a sell leaves small lots", list(lot(1, 0.0001), lot(2, 5), lot(3, 0.0001)), 5.0002, nil, true, []LotShares{{1, 5}}, true},
+		{"a sell of the tolerance takes nothing", list(lot(1, 5)), 0.0001, nil, true, nil, true},
+		{"other transactions take small lots", list(lot(1, 0.0001), lot(2, 5)), 5.0001, nil, false, []LotShares{{0, 0.0001}, {1, 5}}, true},
+		{"the equal lot with exactly the used shares", list(lot(1, 5), lot(1, 2)), 2, list(lot(1, 2)), true, []LotShares{{1, 2}}, true},
+		{"the equal lot with enough shares", list(lot(1, 1), lot(1, 5)), 2, list(lot(1, 2)), true, []LotShares{{1, 2}}, true},
+		{"the equal lot with a little less", list(lot(1, 1), lot(1, 1.9999)), 2, list(lot(1, 2)), true, []LotShares{{1, 2}}, true},
+		{"several equal lots", list(lot(1, 1), lot(2, 9), lot(1, 1)), 2, list(lot(1, 2)), true, []LotShares{{0, 1}, {2, 1}}, true},
+		{"the tolerance from a used lot without shares", list(lot(1, 0), lot(2, 5)), 0.0001, list(lot(1, 0.0001)), true, []LotShares{{0, 0.0001}}, true},
+		{"nothing more from a lot that it has emptied", list(lot(1, 5), lot(2, 5)), 10.0001, list(lot(1, 5), lot(1, 0.0001), lot(2, 5)), false, []LotShares{{0, 5}, {1, 5}}, true},
+		{"the tolerance from an equal lot without shares", list(lot(1, 5), lot(1, 0)), 5.0001, list(lot(1, 5), lot(1, 0.0001)), false, []LotShares{{0, 5}, {1, 0.0001}}, true},
+		{"the tolerance without a used lot and without shares", list(lot(1, 0)), 0.0001, nil, true, nil, false},
+		{"more than the tolerance from a used lot without shares", list(lot(1, 0)), 0.0002, list(lot(1, 0.0002)), true, nil, false},
+		{"too many shares", list(lot(1, 5)), 5.0002, nil, true, nil, false},
+		{"too many shares of a used lot", list(lot(1, 5)), 5.0002, list(lot(1, 5.0002)), true, nil, false},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			before := slices.Clone(tc.lots)
+			got, ok := TakeShares(tc.lots, tc.quantity, tc.used, tc.isSell)
+			if ok != tc.wantOK {
+				t.Fatalf("got %v and the shares %v, want %v", ok, got, tc.wantOK)
+			}
+			if diff := cmp.Diff(tc.want, got, cmpopts.EquateApprox(0, 1e-12)); ok && diff != "" {
+				t.Errorf("unexpected shares (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(before, tc.lots); diff != "" {
+				t.Errorf("the lots of the caller changed (-before +after):\n%s", diff)
+			}
+		})
+	}
+}
+
+// The store closes a lot when it has no shares left, so a transaction cannot take the last 0.0001 from it again.
+func TestRestoreTakesFromAnEmptiedLotOnce(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "TestRestoreTakesFromAnEmptiedLotOnce")
+			tcs := []struct {
+				name string
+				tx   Transaction
+			}{
+				{"sell", f.sell(10.0001, 200, 0)},
+				{"transfer", f.move(f.inv, f.pension, 10.0001)},
+				{"vest", StockVest{Date: f.day, SourceAccountID: f.inv, TargetAccountID: f.pension, InstrumentID: f.instrument, Quantity: 10.0001, VestingPrice: 30, CategoryID: f.category}},
+				{"forfeit", StockForfeit{Date: f.day, AccountID: f.inv, InstrumentID: f.instrument, Quantity: 10.0001}},
+			}
+			for _, tc := range tcs {
+				t.Run(tc.name, func(t *testing.T) {
+					f.add(t, f.buy(f.inv, 5, 50))
+					f.add(t, f.buy(f.inv, 5, 100))
+					used := []UsedLot{{f.day, 10, 5}, {f.day, 10, 0.0001}, {f.day, 20, 5}}
+					if _, err := f.store.RestoreTransaction(t.Context(), tc.tx, used); err != nil {
+						t.Fatal(err)
+					}
+					lots, err := f.store.ListLots(t.Context(), ListLotsOpts{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, lot := range lots {
+						if lot.Status != LotClosed && (lot.AccountID == f.inv || lot.Quantity <= 0) {
+							t.Errorf("got the open lot %+v, want none without shares and none in the source account", lot)
+						}
+					}
+				})
+			}
+		})
 	}
 }
 

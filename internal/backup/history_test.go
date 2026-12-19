@@ -20,6 +20,7 @@ type history struct {
 	*book
 	r       *rand.Rand
 	parts   float64 // 4 for quantities in quarters, 10 for tenths
+	small   bool    // some quantities are 0.0001 to 0.0004, or 0.0001 more
 	symbol  string
 	entries []historyEntry
 }
@@ -31,8 +32,22 @@ type historyEntry struct {
 	edit func(quantity *float64, notes *string) accounting.TransactionUpdate
 }
 
-func (h *history) quantity() float64 { return float64(1+h.r.IntN(40)) / h.parts }
-func (h *history) price() float64    { return float64(4 * (1 + h.r.IntN(9))) }
+func (h *history) quantity() float64 {
+	quantity := float64(1+h.r.IntN(40)) / h.parts
+	if !h.small {
+		return quantity
+	}
+	switch h.r.IntN(3) {
+	case 0:
+		return float64(1+h.r.IntN(4)) / 10000
+	case 1:
+		return quantity + 0.0001
+	default:
+		return quantity
+	}
+}
+
+func (h *history) price() float64 { return float64(4 * (1 + h.r.IntN(9))) }
 
 // chosenLots selects shares of random lots of an account, and often all shares.
 func (h *history) chosenLots(account uint) (selections []accounting.LotSelection, sum float64) {
@@ -243,10 +258,10 @@ func (s scheduleTestStores) checkShares(t *testing.T, tolerance float64) {
 }
 
 // addHistories adds one history for each seed. Each one has its own instrument, so that one backup has all of them.
-func (b *book) addHistories(parts float64, changeAll bool, seeds ...uint64) {
+func (b *book) addHistories(parts float64, small, changeAll bool, seeds ...uint64) {
 	b.t.Helper()
 	for _, seed := range seeds {
-		h := history{book: b, r: rand.New(rand.NewPCG(seed, 0)), parts: parts, symbol: fmt.Sprintf("SEED%d", seed)} //nolint:gosec // a test needs repeatable numbers
+		h := history{book: b, r: rand.New(rand.NewPCG(seed, 0)), parts: parts, small: small, symbol: fmt.Sprintf("SEED%d", seed)} //nolint:gosec // a test needs repeatable numbers
 		b.instrument = b.newInstrument(h.symbol)
 		h.enter(0, 0)
 		h.enter(1, 2)
@@ -285,7 +300,7 @@ func TestRestoreRandomHistories(t *testing.T) {
 	// edited after it, and all of them without the used lots.
 	t.Run("sells and forfeits changed", func(t *testing.T) {
 		b := newBookIn(t, stores(t, "source.db"))
-		b.addHistories(4, false, 7, 103, 225, 248)
+		b.addHistories(4, false, false, 7, 103, 225, 248)
 		if diff := cmp.Diff(b.s.readHoldings(t), restore(t, b.s, stores(t, "target.db"), 0)); diff != "" {
 			t.Errorf("the restore changed the data (-original +restored):\n%s", diff)
 		}
@@ -295,7 +310,7 @@ func TestRestoreRandomHistories(t *testing.T) {
 	// itself leaves such lots.
 	t.Run("quantities in tenths", func(t *testing.T) {
 		b := newBookIn(t, stores(t, "source.db"))
-		b.addHistories(10, false, 12, 222)
+		b.addHistories(10, false, false, 12, 222)
 		if b.s.emptyLots(t) == 0 {
 			t.Error("etna left no rounding errors in its lots, so the seeds test too little")
 		}
@@ -307,10 +322,24 @@ func TestRestoreRandomHistories(t *testing.T) {
 		}
 	})
 
+	// etna accepts differences of 0.0001 shares, and a sell leaves small lots. When the backup and the restore compare more
+	// strictly than etna, the backup of the second seed reports missing shares, and the restore of the others fails.
+	t.Run("quantities of 0.0001", func(t *testing.T) {
+		b := newBookIn(t, stores(t, "source.db"))
+		b.addHistories(4, true, false, 86, 261, 328)
+		// The small differences add up, so the positions do not match the trades exactly
+		got := restore(t, b.s, stores(t, "target.db"), 0.001)
+		isEmpty := func(_ string, shares float64) bool { return math.Abs(shares) < roundingError }
+		diff := cmp.Diff(b.s.readHoldings(t), got, cmpopts.EquateApprox(0, roundingError), cmpopts.IgnoreMapEntries(isEmpty))
+		if diff != "" {
+			t.Errorf("the restore changed the data (-original +restored):\n%s", diff)
+		}
+	})
+
 	// etna shows wrong lots after these changes, so the restore has to correct them. After that, nothing may change.
 	t.Run("all but buys changed", func(t *testing.T) {
 		b, target := newBookIn(t, stores(t, "source.db")), stores(t, "target.db")
-		b.addHistories(4, true, 10, 57)
+		b.addHistories(4, false, true, 10, 57)
 		first := restore(t, b.s, target, 0)
 		if cmp.Equal(b.s.readHoldings(t), first) {
 			t.Error("the restore corrected nothing, so the seeds test too little")

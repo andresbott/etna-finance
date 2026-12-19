@@ -774,12 +774,18 @@ func (store *Store) CreateStockSell(ctx context.Context, item StockSell) (uint, 
 		return 0, err
 	}
 	item.Fees = fees
-	return store.writeStockSell(ctx, item, instrument.Currency.String(), validateTransaction)
+	if len(item.LotSelections) > 0 {
+		if err := checkLotTotal(item.LotSelections, item.Quantity); err != nil {
+			return 0, err
+		}
+	}
+	return store.writeStockSell(ctx, item, instrument.Currency.String(), LotQtyEpsilon, validateTransaction)
 }
 
 // writeStockSell stores a sell. The only checks are the one on the finished row, and that there are enough
-// shares. Without lot selections, it takes the shares from the oldest lots.
-func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrumentCurrency string, check func(dbTransaction) error) (uint, error) {
+// shares. A lot selection can have up to tolerance more than its lot. Without lot selections, it takes the shares from
+// the oldest lots.
+func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrumentCurrency string, tolerance float64, check func(dbTransaction) error) (uint, error) {
 	fees := item.Fees
 	var txID uint
 	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
@@ -807,7 +813,7 @@ func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrume
 		var costBasis float64
 		var lotErr error
 		if len(item.LotSelections) > 0 {
-			allocations, costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, item.LotSelections, item.TotalAmount, item.Quantity, item.Date, trade.Id)
+			allocations, costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, item.LotSelections, tolerance, item.TotalAmount, item.Quantity, item.Date, trade.Id)
 		} else {
 			allocations, costBasis, lotErr = store.allocateLotsForSell(ctx, dbTx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, item.TotalAmount, item.Date, trade.Id, FIFO)
 		}
@@ -1204,11 +1210,11 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 		return 0, ErrValidation("total vesting quantity must be greater than 0")
 	}
 	item.Quantity = totalQuantity
-	return store.writeStockVest(ctx, item)
+	return store.writeStockVest(ctx, item, LotQtyEpsilon)
 }
 
-// writeStockVest stores a vest. The only checks are those of the lot selections.
-func (store *Store) writeStockVest(ctx context.Context, item StockVest) (uint, error) {
+// writeStockVest stores a vest. The only checks are those of the lot selections, see vestLots.
+func (store *Store) writeStockVest(ctx context.Context, item StockVest, tolerance float64) (uint, error) {
 	tx := dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
@@ -1262,7 +1268,7 @@ func (store *Store) writeStockVest(ctx context.Context, item StockVest) (uint, e
 		}
 
 		// Vest lots: close/reduce source, create new with vesting price
-		if err := store.vestLots(ctx, dbTx, item.LotSelections, item.VestingPrice, item.Date, inTrade.Id, item.SourceAccountID, item.TargetAccountID, item.InstrumentID); err != nil {
+		if err := store.vestLots(ctx, dbTx, item.LotSelections, tolerance, item.VestingPrice, item.Date, inTrade.Id, item.SourceAccountID, item.TargetAccountID, item.InstrumentID); err != nil {
 			return err
 		}
 
@@ -2859,7 +2865,10 @@ func (store *Store) recreateStockSell(ctx context.Context, id uint, sell StockSe
 		var costBasis float64
 		var lotErr error
 		if len(sell.LotSelections) > 0 {
-			_, costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, sell.LotSelections, sell.TotalAmount, sell.Quantity, sell.Date, trade.Id)
+			if err := checkLotTotal(sell.LotSelections, sell.Quantity); err != nil {
+				return err
+			}
+			_, costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, sell.LotSelections, LotQtyEpsilon, sell.TotalAmount, sell.Quantity, sell.Date, trade.Id)
 		} else {
 			_, costBasis, lotErr = store.allocateLotsForSell(ctx, dbTx, sell.InvestmentAccountID, sell.InstrumentID, sell.Quantity, sell.TotalAmount, sell.Date, trade.Id, FIFO)
 		}
@@ -3288,7 +3297,7 @@ func (store *Store) UpdateStockVest(ctx context.Context, input StockVestUpdate, 
 			return err
 		}
 
-		if err := store.vestLots(ctx, dbTx, vest.LotSelections, vest.VestingPrice, vest.Date, inTrade.Id, vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID); err != nil {
+		if err := store.vestLots(ctx, dbTx, vest.LotSelections, LotQtyEpsilon, vest.VestingPrice, vest.Date, inTrade.Id, vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID); err != nil {
 			return err
 		}
 
@@ -3393,11 +3402,11 @@ func (store *Store) CreateStockForfeit(ctx context.Context, item StockForfeit) (
 		return 0, ErrValidation("total forfeit quantity must be greater than 0")
 	}
 	item.Quantity = totalQuantity
-	return store.writeStockForfeit(ctx, item)
+	return store.writeStockForfeit(ctx, item, LotQtyEpsilon)
 }
 
-// writeStockForfeit stores a forfeit. The only checks are those of the lot selections.
-func (store *Store) writeStockForfeit(ctx context.Context, item StockForfeit) (uint, error) {
+// writeStockForfeit stores a forfeit. The only checks are those of the lot selections, see forfeitLots.
+func (store *Store) writeStockForfeit(ctx context.Context, item StockForfeit, tolerance float64) (uint, error) {
 	tx := dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
@@ -3426,7 +3435,7 @@ func (store *Store) writeStockForfeit(ctx context.Context, item StockForfeit) (u
 		}
 
 		// Forfeit lots: close/reduce source lots
-		if err := store.forfeitLots(ctx, dbTx, item.LotSelections, item.Date, trade.Id, item.AccountID, item.InstrumentID); err != nil {
+		if err := store.forfeitLots(ctx, dbTx, item.LotSelections, tolerance, item.Date, trade.Id, item.AccountID, item.InstrumentID); err != nil {
 			return err
 		}
 
@@ -3561,7 +3570,7 @@ func (store *Store) UpdateStockForfeit(ctx context.Context, input StockForfeitUp
 			return err
 		}
 
-		if err := store.forfeitLots(ctx, dbTx, forfeit.LotSelections, forfeit.Date, trade.Id, forfeit.AccountID, forfeit.InstrumentID); err != nil {
+		if err := store.forfeitLots(ctx, dbTx, forfeit.LotSelections, LotQtyEpsilon, forfeit.Date, trade.Id, forfeit.AccountID, forfeit.InstrumentID); err != nil {
 			return err
 		}
 

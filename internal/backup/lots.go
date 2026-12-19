@@ -62,20 +62,28 @@ type lotOrigins map[uint][]accounting.UsedLot
 func newLotOrigins(txs []TransactionV1) lotOrigins {
 	origins := lotOrigins{}
 	for _, tx := range txs {
-		lot := accounting.UsedLot{OpenDate: tx.Date}
-		switch tx.Type {
-		case txTypeStockBuy:
-			lot.CostPerShare = tx.StockAmount / tx.Quantity
-		case txTypeStockGrant:
-			lot.CostPerShare = tx.FairMarketValue
-		case txTypeStockVest:
-			lot.CostPerShare = tx.VestingPrice
-		default:
-			continue
+		if lot, ok := createdLot(tx); ok {
+			origins[tx.InstrumentID] = append(origins[tx.InstrumentID], lot)
 		}
-		origins[tx.InstrumentID] = append(origins[tx.InstrumentID], lot)
 	}
 	return origins
+}
+
+// createdLot returns the lot that a buy, grant or vest creates. A vest creates one for each lot that it takes shares
+// from, all with the same date and cost.
+func createdLot(tx TransactionV1) (lot accounting.UsedLot, ok bool) {
+	lot = accounting.UsedLot{OpenDate: tx.Date, Quantity: tx.Quantity}
+	switch tx.Type {
+	case txTypeStockBuy:
+		lot.CostPerShare = tx.StockAmount / tx.Quantity
+	case txTypeStockGrant:
+		lot.CostPerShare = tx.FairMarketValue
+	case txTypeStockVest:
+		lot.CostPerShare = tx.VestingPrice
+	default:
+		return accounting.UsedLot{}, false
+	}
+	return lot, true
 }
 
 func (o lotOrigins) has(instrumentID uint, lot accounting.UsedLot) bool {
@@ -101,7 +109,7 @@ func (o lotOrigins) check(tx TransactionV1) error {
 		}
 		sum += lot.Quantity
 	}
-	if sum-tx.Quantity > accounting.LotQtyEpsilon {
+	if sum-tx.Quantity > accounting.LotTolerance {
 		return fmt.Errorf("they have %g shares, but the transaction takes only %g", sum, tx.Quantity)
 	}
 	return nil

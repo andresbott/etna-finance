@@ -31,7 +31,7 @@ func TestOrderTransactions(t *testing.T) {
 	dated := func(v1 TransactionV1, date string) TransactionV1 { v1.Date = getDate(date); return v1 }
 	from := func(v1 TransactionV1, quantities ...float64) TransactionV1 {
 		for _, quantity := range quantities {
-			v1.Lots = append(v1.Lots, usedLotV1{Quantity: quantity})
+			v1.Lots = append(v1.Lots, usedLotV1{OpenDate: getDate("2024-01-01"), Quantity: quantity}) // of a buy
 		}
 		return v1
 	}
@@ -90,6 +90,18 @@ func TestOrderTransactions(t *testing.T) {
 			txs:         []TransactionV1{buy(1, 0.00005), buy(2, 1), from(sell(3, 1.00005), 0.00005, 1), sell(4, 0.00005)},
 			want:        []uint{1, 2, 3},
 			wantMissing: map[uint]float64{4: 0},
+		},
+		{
+			name:        "a lot without shares can have a rounding error, but only once",
+			txs:         []TransactionV1{buy(1, 10), from(sell(2, 10), 10), from(sell(3, 0.0001), 0.0001), from(sell(4, 0.0001), 0.0001)},
+			want:        []uint{1, 2, 3},
+			wantMissing: map[uint]float64{4: 0},
+		},
+		{
+			name:        "more than the rounding from a used lot",
+			txs:         []TransactionV1{buy(1, 10), from(sell(2, 10.0002), 10.0002)},
+			want:        []uint{1},
+			wantMissing: map[uint]float64{2: 10},
 		},
 		{
 			name:        "a sell that lost a lot takes others",

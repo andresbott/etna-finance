@@ -2,9 +2,7 @@ package backup
 
 import (
 	"cmp"
-	"math"
 	"slices"
-	"time"
 
 	"github.com/andresbott/etna/internal/accounting"
 )
@@ -15,6 +13,9 @@ import (
 //
 // If shares are missing in the order of orderByShares, it tries once by date. That was the order of older versions of
 // etna, so each backup that they could restore can still be restored. If that fails too, it returns the first result.
+//
+// The returned stock transactions have the lots that they take their shares from, also when the backup lacks them. The
+// restore can then repeat what this function found, and does not have to look for the shares again.
 //
 // It leaves out the transactions that have lost their account, like the export does.
 func orderTransactions(txs []TransactionV1) (ordered []TransactionV1, missing []MissingShares) {
@@ -75,14 +76,14 @@ func replay(txs []TransactionV1) (ordered []TransactionV1, missing []MissingShar
 	held := shareLots{}
 	var waiting []TransactionV1
 	for _, tx := range txs {
-		if !held.apply(tx) {
+		if !held.apply(&tx) {
 			waiting = append(waiting, tx)
 			continue
 		}
 		ordered = append(ordered, tx)
 		// Start again after each success, because it can bring the shares for an earlier one
 		for i := 0; i < len(waiting); i++ {
-			if held.apply(waiting[i]) {
+			if held.apply(&waiting[i]) {
 				ordered = append(ordered, waiting[i])
 				waiting = slices.Delete(waiting, i, i+1)
 				i = -1
@@ -117,87 +118,67 @@ func shareAccounts(tx TransactionV1) (from, to uint) {
 
 type position struct{ accountID, instrumentID uint }
 
-type shareLot struct {
-	opened   time.Time
-	quantity float64
-}
+// shareLots holds the lots of each position, the oldest first. It follows the rules of the accounting store, so that the
+// export knows whether the restore will find the shares.
+type shareLots map[position][]accounting.UsedLot
 
-// shareLots holds the lots of each position, the oldest first. It follows the rules of the accounting store for
-// the quantities, so that the export knows whether the restore will find the shares.
-type shareLots map[position][]shareLot
-
-// apply moves the shares of a transaction. It changes nothing and returns false if there are not enough.
-func (s shareLots) apply(tx TransactionV1) bool {
-	from, to := shareAccounts(tx)
-	lots := []shareLot{{opened: tx.Date, quantity: tx.Quantity}}
+// apply moves the shares of a transaction, and sets its lots to the ones that it took them from. It changes nothing and
+// returns false if there are not enough.
+func (s shareLots) apply(tx *TransactionV1) bool {
+	from, to := shareAccounts(*tx)
+	created, isNew := createdLot(*tx)
+	lots := []accounting.UsedLot{created}
 	if from != 0 {
-		taken, ok := s.take(position{from, tx.InstrumentID}, tx)
-		if !ok {
+		var ok bool
+		if lots, ok = s.take(position{from, tx.InstrumentID}, tx); !ok {
 			return false
 		}
-		if tx.Type == txTypeStockTransfer { // keeps the dates of the lots
-			lots = taken
+	}
+	if to == 0 {
+		return true
+	}
+	if from != 0 && isNew { // a vest: a transfer keeps the dates and the cost of the lots
+		for i, lot := range tx.Lots {
+			lots[i] = created
+			lots[i].Quantity = lot.Quantity
 		}
 	}
-	if to != 0 {
-		target := position{to, tx.InstrumentID}
-		s[target] = append(s[target], lots...)
-		slices.SortStableFunc(s[target], func(a, b shareLot) int { return a.opened.Compare(b.opened) })
-	}
+	target := position{to, tx.InstrumentID}
+	s[target] = append(s[target], lots...)
+	slices.SortStableFunc(s[target], func(a, b accounting.UsedLot) int { return a.OpenDate.Compare(b.OpenDate) })
 	return true
 }
 
 func (s shareLots) available(p position) float64 {
 	sum := 0.0
 	for _, lot := range s[p] {
-		sum += lot.quantity
+		sum += lot.Quantity
 	}
 	return sum
 }
 
-// take removes the shares of a transaction from the oldest lots and returns them.
-func (s shareLots) take(p position, tx TransactionV1) (taken []shareLot, ok bool) {
-	lots, available := s[p], s.available(p)
-	if !accounting.EnoughShares(tx.Quantity, available) {
+// take removes the shares of a transaction from the lots of a position, and sets the lots of the transaction. It returns
+// the removed shares, which can be a little less than the transaction takes.
+func (s shareLots) take(p position, tx *TransactionV1) (removed []accounting.UsedLot, ok bool) {
+	lots := s[p]
+	taken, ok := accounting.TakeShares(lots, tx.Quantity, usedLots(*tx), tx.Type == txTypeStockSell)
+	if !ok {
 		return nil, false
 	}
-	shares := takenShares(tx)
-	if shares > available {
-		delete(s, p)
-		return lots, true
+	tx.Lots = nil
+	for _, shares := range taken {
+		lot := &lots[shares.Lot]
+		moved := *lot
+		moved.Quantity = max(0, min(lot.Quantity, shares.Quantity))
+		removed = append(removed, moved)
+		tx.Lots = append(tx.Lots, usedLotV1{lot.OpenDate, lot.CostPerShare, shares.Quantity})
+		lot.Quantity -= shares.Quantity
 	}
-	dust := 0.0 // a sell leaves what is not larger in its lot
-	if tx.Type == txTypeStockSell && len(tx.Lots) == 0 {
-		dust = accounting.LotQtyEpsilon
+	// A lot of 0 shares stays, because in etna it can have a rounding error, and a later sell can take that and up to
+	// LotQtyEpsilon more. After that, the lot is closed.
+	s[p] = slices.DeleteFunc(lots, func(lot accounting.UsedLot) bool { return lot.Quantity < -accounting.FloatError })
+	for i := range s[p] {
+		s[p][i].Quantity = max(0, s[p][i].Quantity)
 	}
-	remaining := shares
-	for i := range lots {
-		if remaining <= dust {
-			break
-		}
-		quantity := math.Min(lots[i].quantity, remaining)
-		remaining -= quantity
-		if quantity > dust {
-			lots[i].quantity -= quantity
-			taken = append(taken, shareLot{opened: lots[i].opened, quantity: quantity})
-		}
-	}
-	s[p] = slices.DeleteFunc(lots, func(lot shareLot) bool { return lot.quantity <= 0 })
-	return taken, true
-}
-
-// takenShares returns how many shares a transaction takes from its lots. A sell can take up to LotQtyEpsilon more or
-// less than its quantity, for example to close a lot, and only its used lots tell that.
-func takenShares(tx TransactionV1) float64 {
-	if len(tx.Lots) == 0 {
-		return tx.Quantity
-	}
-	sum := 0.0
-	for _, lot := range tx.Lots {
-		sum += lot.Quantity
-	}
-	if math.Abs(sum-tx.Quantity) <= accounting.LotQtyEpsilon {
-		return sum
-	}
-	return tx.Quantity // the restore takes the shares of the missing lots from others
+	return removed, true
 }

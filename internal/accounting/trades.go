@@ -430,23 +430,26 @@ type LotSelection struct {
 	Quantity float64
 }
 
-// allocateLotsManual allocates sell quantity against explicitly specified lots.
-// Returns allocations, total cost basis, and error.
-func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
-	selections []LotSelection, proceeds float64, sellQty float64,
-	sellDate time.Time, sellTradeID uint,
-) ([]LotAllocation, float64, error) {
-	// Validate total allocated quantity equals sellQty
+// checkLotTotal makes sure that the selected lots have the shares of a new or edited sell.
+func checkLotTotal(selections []LotSelection, sellQty float64) error {
 	totalAllocated := 0.0
 	for _, sel := range selections {
 		totalAllocated += sel.Quantity
 	}
-	if math.Abs(totalAllocated-sellQty) > 0.0001 {
-		return nil, 0, ErrValidation(fmt.Sprintf(
+	if math.Abs(totalAllocated-sellQty) > LotQtyEpsilon {
+		return ErrValidation(fmt.Sprintf(
 			"manual lot allocation total (%.4f) does not equal sell quantity (%.4f)",
 			totalAllocated, sellQty))
 	}
+	return nil
+}
 
+// allocateLotsManual allocates sell quantity against explicitly specified lots. A selection can have up to tolerance
+// more shares than its lot. Returns allocations, total cost basis, and error.
+func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
+	selections []LotSelection, tolerance float64, proceeds float64, sellQty float64,
+	sellDate time.Time, sellTradeID uint,
+) ([]LotAllocation, float64, error) {
 	var totalCostBasis float64
 	var allocations []LotAllocation
 
@@ -466,7 +469,7 @@ func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
 		if lot.Status == LotClosed {
 			return nil, 0, ErrValidation(fmt.Sprintf("lot %d is already closed", sel.LotID))
 		}
-		if sel.Quantity > lot.Quantity+0.0001 {
+		if sel.Quantity > lot.Quantity+tolerance {
 			return nil, 0, ErrValidation(fmt.Sprintf(
 				"lot %d has only %.4f shares available, requested %.4f",
 				sel.LotID, lot.Quantity, sel.Quantity))
@@ -593,8 +596,9 @@ func (store *Store) transferLots(ctx context.Context, tx *gorm.DB, sourceAccount
 // vestLots moves shares from source lots to a target account, overriding cost basis
 // with the vesting price. Unlike transferLots which preserves cost basis, this function
 // sets the new lot's CostPerShare to vestingPrice and OpenDate to vestDate.
+// A selection can have up to tolerance more shares than its lot.
 func (store *Store) vestLots(ctx context.Context, tx *gorm.DB,
-	selections []LotSelection, vestingPrice float64, vestDate time.Time,
+	selections []LotSelection, tolerance float64, vestingPrice float64, vestDate time.Time,
 	tradeID, sourceAccountID, targetAccountID, instrumentID uint,
 ) error {
 	for _, sel := range selections {
@@ -621,7 +625,7 @@ func (store *Store) vestLots(ctx context.Context, tx *gorm.DB,
 		if lot.Status == LotClosed {
 			return ErrValidation(fmt.Sprintf("lot %d is already closed", lot.Id))
 		}
-		if sel.Quantity > lot.Quantity+0.0001 {
+		if sel.Quantity > lot.Quantity+tolerance {
 			return ErrValidation(fmt.Sprintf(
 				"lot %d has only %.4f shares available, requested %.4f",
 				lot.Id, lot.Quantity, sel.Quantity))
@@ -676,8 +680,9 @@ func (store *Store) vestLots(ctx context.Context, tx *gorm.DB,
 // forfeitLots closes/reduces source lots for a stock forfeit. Unlike vestLots,
 // no new lots are created (the shares simply disappear). dbLotDisposal records
 // are created so that the operation can be reversed on delete.
+// A selection can have up to tolerance more shares than its lot.
 func (store *Store) forfeitLots(ctx context.Context, tx *gorm.DB,
-	selections []LotSelection, forfeitDate time.Time,
+	selections []LotSelection, tolerance float64, forfeitDate time.Time,
 	tradeID, sourceAccountID, instrumentID uint,
 ) error {
 	for _, sel := range selections {
@@ -704,7 +709,7 @@ func (store *Store) forfeitLots(ctx context.Context, tx *gorm.DB,
 		if lot.Status == LotClosed {
 			return ErrValidation(fmt.Sprintf("lot %d is already closed", lot.Id))
 		}
-		if sel.Quantity > lot.Quantity+0.0001 {
+		if sel.Quantity > lot.Quantity+tolerance {
 			return ErrValidation(fmt.Sprintf(
 				"lot %d has only %.4f shares available, requested %.4f",
 				lot.Id, lot.Quantity, sel.Quantity))

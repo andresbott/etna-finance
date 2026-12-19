@@ -973,7 +973,7 @@ func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore
 		}
 		return store.vestLots(ctx, dbTx, []LotSelection{
 			{LotID: sourceLotID, Quantity: 60},
-		}, vestingPrice, vestDate, trade.Id, unvestedID, investID, instID)
+		}, LotQtyEpsilon, vestingPrice, vestDate, trade.Id, unvestedID, investID, instID)
 	})
 	if err != nil {
 		t.Fatalf("vestLots transaction: %v", err)
@@ -1130,7 +1130,7 @@ func TestForfeitLots(t *testing.T) {
 				// Call forfeitLots: forfeit 40 of the 100 shares.
 				return store.forfeitLots(ctx, dbTx, []LotSelection{
 					{LotID: sourceLotID, Quantity: 40},
-				}, forfeitDate, trade.Id, unvestedID, instID)
+				}, LotQtyEpsilon, forfeitDate, trade.Id, unvestedID, instID)
 			})
 			if err != nil {
 				t.Fatalf("forfeitLots transaction: %v", err)
@@ -1265,7 +1265,7 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 				// Pass unvestedB as sourceAccountID, but lotFromA belongs to unvestedA.
 				return store.vestLots(ctx, dbTx, []LotSelection{
 					{LotID: lotFromA, Quantity: 50},
-				}, vestingPrice, vestDate, trade.Id, unvestedB, investID, instID)
+				}, LotQtyEpsilon, vestingPrice, vestDate, trade.Id, unvestedB, investID, instID)
 			})
 
 			if err == nil {

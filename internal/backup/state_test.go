@@ -869,6 +869,129 @@ func TestRestoreCalculatesPositionsAgain(t *testing.T) {
 	}
 }
 
+// withoutShareSources returns a copy of a backup in the format of an older etna.
+func withoutShareSources(t *testing.T, zipFile string) string {
+	t.Helper()
+	return writeTestZip(t, editJSON(t, zipFile, transactionsFile, func(txs []TransactionV1) []TransactionV1 {
+		for i := range txs {
+			txs[i].StockOrder, txs[i].Lots = 0, nil
+		}
+		return txs
+	}))
+}
+
+// etna accepts a difference of 0.0001 shares for each chosen lot and for the sum of a sell, and leaves a lot of 0.0001
+// shares when it takes the oldest lots. The restore must accept all of that.
+func TestRestoreAcceptsTheTolerance(t *testing.T) {
+	part := func(lot accounting.LotSelection, quantity float64) accounting.LotSelection {
+		lot.Quantity = quantity
+		return lot
+	}
+	sellWithSmallLot := func(quantity float64) func(b *book) {
+		return func(b *book) {
+			b.buy("buy", "2024-01-01", quantity, 100)
+			b.buy("buy 2", "2024-01-02", 0.0001, 1)
+			b.sell("sell", "2024-02-01", quantity+0.0001, 120)
+		}
+	}
+	vestLots := func(b *book, name string, lots ...accounting.LotSelection) {
+		b.add(accounting.StockVest{
+			Description: name, Date: getDate("2024-03-01"), SourceAccountID: b.rsu, TargetAccountID: b.inv, InstrumentID: b.instrument,
+			VestingPrice: 7, CategoryID: b.category, LotSelections: lots,
+		})
+	}
+	threeGrants := func(b *book) []accounting.LotSelection {
+		for i := range 3 {
+			b.grant(fmt.Sprint("grant ", i), fmt.Sprintf("2024-01-0%d", i+1), 5)
+		}
+		lots := b.openLots(b.rsu)
+		for i := range lots {
+			lots[i].Quantity = 5.0001
+		}
+		return lots
+	}
+	tcs := []struct {
+		name  string
+		setup func(b *book)
+		// An older backup lacks the chosen lots, so it cannot tell these sells from sells of too many shares, or of other lots
+		needsLots bool
+	}{
+		{name: "sell of 2 shares and a lot of the tolerance", setup: sellWithSmallLot(2)},
+		{name: "sell of 3.5 shares and a lot of the tolerance", setup: sellWithSmallLot(3.5)},
+		{name: "sell of 100 shares and a lot of the tolerance", setup: sellWithSmallLot(100)},
+		{name: "sell of the tolerance from a float remainder", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 0.8, 80)
+			b.sell("sell", "2024-02-01", 0.7, 90)
+			b.sell("sell 2", "2024-02-02", 0.1, 20)
+			b.sellOf(b.instrument, "sell 3", "2024-02-03", 0.0001, 1, part(b.openLots(b.inv)[0], 0.0001))
+		}},
+		{name: "vest of the tolerance from a float remainder", setup: func(b *book) {
+			b.grant("grant", "2024-01-01", 0.8)
+			for i, quantity := range []float64{0.7, 0.1, 0.0001} {
+				vestLots(b, fmt.Sprint("vest ", i), part(b.openLots(b.rsu)[0], quantity))
+			}
+		}},
+		{name: "sell of the tolerance from a remainder that only etna has", needsLots: true, setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 0.9, 90)
+			b.deleteTx(b.sell("undone", "2024-01-02", 0.3, 35)) // gives back a little more than 0.3 shares
+			b.sell("sell", "2024-02-01", 0.9, 100)
+			b.sellOf(b.instrument, "sell 2", "2024-02-02", 0.0001, 1, part(b.openLots(b.inv)[0], 0.0001))
+		}},
+		{name: "sell that leaves several small lots, and sells of them", needsLots: true, setup: func(b *book) {
+			for i := range 3 {
+				b.buy(fmt.Sprint("small ", i), fmt.Sprintf("2024-01-0%d", i+1), 0.0001, 1)
+			}
+			b.buy("buy", "2024-01-04", 5, 100)
+			b.sell("sell", "2024-02-01", 5.0003, 120)
+			for i, lot := range b.openLots(b.inv) {
+				b.sellOf(b.instrument, fmt.Sprint("sell ", i), "2024-02-02", lot.Quantity, 2, lot)
+			}
+		}},
+		{name: "sells of the tolerance more than their lots, and then of the others", needsLots: true, setup: func(b *book) {
+			for i := range 4 {
+				b.buy(fmt.Sprint("buy ", i), fmt.Sprintf("2024-01-0%d", i+1), 5, 100)
+			}
+			for i := range 3 {
+				b.sellOf(b.instrument, fmt.Sprint("sell ", i), "2024-02-01", 5.0001, 120, part(b.openLots(b.inv)[0], 5.0001))
+			}
+			b.sell("sell the others", "2024-02-02", 5, 120)
+		}},
+		{name: "sell of more than the chosen lots, which are more than the lot has", needsLots: true, setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.sellOf(b.instrument, "sell", "2024-02-01", 10.00018, 120, part(b.openLots(b.inv)[0], 10.00009))
+		}},
+		{name: "vest of the tolerance more than each lot", needsLots: true, setup: func(b *book) { vestLots(b, "vest", threeGrants(b)...) }},
+		{name: "forfeit of the tolerance more than each lot", needsLots: true, setup: func(b *book) {
+			b.add(accounting.StockForfeit{
+				Description: "forfeit", Date: getDate("2024-03-01"), AccountID: b.rsu, InstrumentID: b.instrument, LotSelections: threeGrants(b),
+			})
+		}},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBook(t)
+			tc.setup(b)
+			t.Run("with lots", func(t *testing.T) { checkRestores(t, b.s) })
+			if tc.needsLots {
+				return
+			}
+			t.Run("without lots", func(t *testing.T) {
+				zipFile := filepath.Join(t.TempDir(), "backup.zip")
+				if err := ExportToFile(t.Context(), b.s.stores(), zipFile); err != nil {
+					t.Fatal(err)
+				}
+				target := newRestoreTarget(t)
+				if err := target.restoreFile(t, withoutShareSources(t, zipFile)); err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff(b.s.readState(t), target.readState(t)); diff != "" {
+					t.Errorf("the restore changed the data (-original +restored):\n%s", diff)
+				}
+			})
+		})
+	}
+}
+
 // A backup of an older etna does not tell how the transactions got their shares. When the order by ID gets stuck, the
 // order by date, which that etna used, can still work.
 func TestRestoreWithoutShareSources(t *testing.T) {
@@ -877,14 +1000,8 @@ func TestRestoreWithoutShareSources(t *testing.T) {
 	want := b.s.readState(t)
 	zipFile := filepath.Join(t.TempDir(), "backup.zip")
 	b.ok(ExportToFile(t.Context(), b.s.stores(), zipFile))
-	old := editJSON(t, zipFile, transactionsFile, func(txs []TransactionV1) []TransactionV1 {
-		for i := range txs {
-			txs[i].StockOrder, txs[i].Lots = 0, nil
-		}
-		return txs
-	})
 	target := newRestoreTarget(t)
-	b.ok(target.restoreFile(t, writeTestZip(t, old)))
+	b.ok(target.restoreFile(t, withoutShareSources(t, zipFile)))
 	if diff := cmp.Diff(want, target.readState(t)); diff != "" {
 		t.Errorf("the restore changed the data (-original +restored):\n%s", diff)
 	}

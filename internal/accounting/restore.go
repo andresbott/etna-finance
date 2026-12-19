@@ -103,22 +103,20 @@ func (store *Store) restoreStockSell(ctx context.Context, item StockSell, used [
 	if err := checkRestoredStock(item.Quantity, item.InstrumentID, item.InvestmentAccountID, item.CashAccountID); err != nil {
 		return 0, err
 	}
-	lots, available, err := store.selectLots(ctx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, used)
+	lots, _, err := store.selectLots(ctx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, used, true)
 	if err != nil {
 		return 0, err
 	}
-	if len(used) > 0 || item.Quantity > available {
-		item.LotSelections = lots // only a manual selection can take more than a lot has
-		if len(lots) == 0 {
-			item.LotSelections = []LotSelection{{}} // takes no shares, while no selection would look for some
-		}
+	item.LotSelections = lots
+	if len(lots) == 0 {
+		item.LotSelections = []LotSelection{{}} // takes no shares, while no selection would look for some
 	}
 	currency, err := store.tradeCurrency(ctx, item.InstrumentID)
 	if err != nil {
 		return 0, err
 	}
 	noCheck := func(dbTransaction) error { return nil }
-	id, err := store.writeStockSell(ctx, item, currency, noCheck)
+	id, err := store.writeStockSell(ctx, item, currency, LotTolerance, noCheck)
 	if err != nil {
 		return 0, err
 	}
@@ -140,7 +138,7 @@ func (store *Store) restoreStockTransfer(ctx context.Context, item StockTransfer
 	if err := checkRestoredStock(item.Quantity, item.InstrumentID, item.SourceAccountID, item.TargetAccountID); err != nil {
 		return 0, err
 	}
-	lots, available, err := store.selectLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity, used)
+	lots, available, err := store.selectLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity, used, false)
 	if err != nil {
 		return 0, err
 	}
@@ -156,11 +154,11 @@ func (store *Store) restoreStockVest(ctx context.Context, item StockVest, used [
 		return 0, err
 	}
 	var err error
-	item.LotSelections, _, err = store.selectLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity, used)
+	item.LotSelections, _, err = store.selectLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity, used, false)
 	if err != nil {
 		return 0, err
 	}
-	id, err := store.writeStockVest(ctx, item)
+	id, err := store.writeStockVest(ctx, item, LotTolerance)
 	if err != nil {
 		return 0, err
 	}
@@ -172,11 +170,11 @@ func (store *Store) restoreStockForfeit(ctx context.Context, item StockForfeit, 
 		return 0, err
 	}
 	var err error
-	item.LotSelections, _, err = store.selectLots(ctx, item.AccountID, item.InstrumentID, item.Quantity, used)
+	item.LotSelections, _, err = store.selectLots(ctx, item.AccountID, item.InstrumentID, item.Quantity, used, false)
 	if err != nil {
 		return 0, err
 	}
-	id, err := store.writeStockForfeit(ctx, item)
+	id, err := store.writeStockForfeit(ctx, item, LotTolerance)
 	if err != nil {
 		return 0, err
 	}
@@ -193,7 +191,7 @@ type UsedLot struct {
 
 // IsFrom reports whether a lot with this date and cost is the used one.
 func (u UsedLot) IsFrom(openDate time.Time, costPerShare float64) bool {
-	return u.OpenDate.Equal(openDate) && math.Abs(u.CostPerShare-costPerShare) <= floatError*math.Abs(costPerShare)
+	return u.OpenDate.Equal(openDate) && math.Abs(u.CostPerShare-costPerShare) <= FloatError*math.Abs(costPerShare)
 }
 
 // ShareSource tells how a stock transaction got its shares, so that a restore can repeat it.
@@ -252,17 +250,120 @@ func (store *Store) ListShareSources(ctx context.Context) (map[uint]ShareSource,
 	return sources, nil
 }
 
-// floatError is larger than any error of adding up share quantities, and smaller than any real quantity.
-const floatError = 1e-9
+// FloatError is larger than any error of adding up share quantities, and smaller than any real quantity.
+const FloatError = 1e-9
 
-// lotTolerance accepts a difference of exactly LotQtyEpsilon too, whatever the rounding errors are.
-const lotTolerance = LotQtyEpsilon + floatError
+// LotTolerance is how far the quantities of a restored transaction and its lots can be apart. etna accepts LotQtyEpsilon
+// for a new entry, and the restore accepts the rounding errors of a difference of exactly that too.
+const LotTolerance = LotQtyEpsilon + FloatError
 
-// EnoughShares reports whether a restored transaction finds its shares in a position. A quantity that is larger by at
-// most LotQtyEpsilon is accepted, as for a manual selection of lots. A rounding error instead of a quantity needs no
-// shares at all: etna stores it when a transaction takes the rest of a lot that is empty but for that error.
-func EnoughShares(quantity, available float64) bool {
-	return quantity <= floatError || available > 0 && quantity <= available+lotTolerance
+// LotShares are the shares that a transaction takes from a lot. They can be up to LotTolerance more than the lot has.
+type LotShares struct {
+	Lot      int // the index of the lot
+	Quantity float64
+}
+
+// TakeShares selects the shares of a transaction of a backup from the lots of a position, the oldest one first. It takes
+// them from the used lots, and the shares that these lack from the oldest lots, like CreateTransaction. It returns false
+// if there are not enough shares.
+//
+// The backup and the restore both use it, so they agree on what can be restored. It accepts all that etna accepts: each
+// used lot can have up to LotQtyEpsilon less than the transaction took from it, and the sum of the lots of a sell can
+// differ from its quantity by as much. A quantity that is only a rounding error needs no shares: etna stores it when a
+// transaction takes the rest of a lot that is empty but for that error.
+func TakeShares(lots []UsedLot, quantity float64, used []UsedLot, isSell bool) ([]LotShares, bool) {
+	s := shareSelection{lots: slices.Clone(lots), remaining: quantity}
+	for _, u := range used {
+		s.takeUsed(u)
+	}
+	if len(s.taken) > 0 && s.remaining <= LotTolerance {
+		return s.taken, true
+	}
+	ok := s.takeOldest(isSell)
+	return s.taken, ok
+}
+
+type shareSelection struct {
+	lots      []UsedLot // with the shares that are left
+	remaining float64   // the shares that the transaction still needs
+	taken     []LotShares
+}
+
+func (s *shareSelection) take(lot int, quantity float64) {
+	s.taken = append(s.taken, LotShares{lot, quantity})
+	s.lots[lot].Quantity = max(0, s.lots[lot].Quantity-quantity)
+	s.remaining -= quantity
+}
+
+// emptied reports whether this transaction took all shares of a lot. The store closes such a lot at once, so the
+// transaction can take nothing more from it.
+func (s *shareSelection) emptied(lot int) bool {
+	return s.lots[lot].Quantity <= 0 && slices.ContainsFunc(s.taken, func(t LotShares) bool { return t.Lot == lot })
+}
+
+// takeUsed takes the shares of a used lot, as far as its equal lots have them. It prefers one lot for all of them: first
+// a lot that has exactly these shares, then one that has more, and then one that has a little less.
+func (s *shareSelection) takeUsed(u UsedLot) {
+	// The used lots of a sell can have a little more than its quantity, for example when it closed a lot
+	left := min(u.Quantity, s.remaining+LotTolerance)
+	if left <= 0 {
+		return
+	}
+	for _, spare := range []struct{ from, to float64 }{{-FloatError, FloatError}, {0, math.Inf(1)}, {-LotTolerance, 0}} {
+		i := slices.IndexFunc(s.lots, func(lot UsedLot) bool {
+			rest := lot.Quantity - left
+			return lot.Quantity > 0 && rest >= spare.from && rest <= spare.to && u.IsFrom(lot.OpenDate, lot.CostPerShare)
+		})
+		if i >= 0 {
+			s.take(i, left)
+			return
+		}
+	}
+	for i, lot := range s.lots {
+		if !u.IsFrom(lot.OpenDate, lot.CostPerShare) || s.emptied(i) {
+			continue
+		}
+		// In etna, a lot of 0 shares can still have had a rounding error
+		if left <= lot.Quantity+LotTolerance {
+			s.take(i, left)
+			return
+		}
+		if lot.Quantity > 0 {
+			left -= lot.Quantity
+			s.take(i, lot.Quantity)
+		}
+	}
+}
+
+// takeOldest takes the remaining shares from the oldest lots. It returns false if there are not enough.
+func (s *shareSelection) takeOldest(isSell bool) bool {
+	available := 0.0
+	for _, lot := range s.lots {
+		available += lot.Quantity
+	}
+	excess := s.remaining - available
+	if s.remaining > FloatError && (available <= 0 || excess > LotTolerance) {
+		return false
+	}
+	small := 0.0 // a sell does not take the shares of a lot that has no more, see allocateLotsForSell
+	if isSell && excess <= FloatError {
+		small = LotQtyEpsilon
+	}
+	for i, lot := range s.lots {
+		if s.remaining <= small {
+			return true
+		}
+		quantity := min(lot.Quantity, s.remaining)
+		if quantity <= small {
+			s.remaining -= max(0, quantity)
+			continue
+		}
+		s.take(i, quantity)
+	}
+	if excess > 0 && len(s.taken) > 0 {
+		s.taken[len(s.taken)-1].Quantity += excess
+	}
+	return true
 }
 
 // closeEmptyLots closes the lots of an instrument that have a rounding error instead of shares. The restored lots can
@@ -270,7 +371,7 @@ func EnoughShares(quantity, available float64) bool {
 func (store *Store) closeEmptyLots(ctx context.Context, instrumentID uint, date time.Time, accountIDs ...uint) error {
 	for _, accountID := range accountIDs {
 		result := store.db.WithContext(ctx).Model(&dbLot{}).
-			Where("account_id = ? AND instrument_id = ? AND quantity > 0 AND quantity <= ?", accountID, instrumentID, floatError).
+			Where("account_id = ? AND instrument_id = ? AND quantity > 0 AND quantity <= ?", accountID, instrumentID, FloatError).
 			Updates(map[string]any{"quantity": 0, "cost_basis": 0, "status": LotClosed, "closed_date": date})
 		if result.Error != nil {
 			return fmt.Errorf("failed to close the empty lots: %w", result.Error)
@@ -285,91 +386,46 @@ func (store *Store) closeEmptyLots(ctx context.Context, instrumentID uint, date 
 	return nil
 }
 
-// reopenEmptyLots undoes closeEmptyLots for the lots that a transaction takes a rounding error from. etna never takes
-// shares from a closed lot, so there the lot still had the remainder. A sell can take up to LotQtyEpsilon more than that.
-// The transaction then closes the lot again.
-func (store *Store) reopenEmptyLots(ctx context.Context, lots []Lot, used []UsedLot) error {
-	for _, u := range used {
-		isUsed := func(lot Lot) bool { return u.IsFrom(lot.OpenDate, lot.CostPerShare) }
-		hasShares := func(lot Lot) bool { return isUsed(lot) && lot.Status != LotClosed }
-		i := slices.IndexFunc(lots, isUsed)
-		if i < 0 || u.Quantity > lotTolerance || slices.ContainsFunc(lots, hasShares) {
-			continue
-		}
-		closed := &lots[i]
-		closed.Quantity, closed.Status = min(u.Quantity, floatError), LotPartial
-		err := store.db.WithContext(ctx).Model(&dbLot{}).Where("id = ?", closed.Id).
-			Updates(map[string]any{"quantity": closed.Quantity, "status": closed.Status, "closed_date": nil}).Error
-		if err != nil {
-			return fmt.Errorf("failed to reopen lot %d: %w", closed.Id, err)
-		}
+// reopenLot undoes closeEmptyLots for a lot that a transaction takes a rounding error from, or up to LotQtyEpsilon more.
+// etna never takes shares from a closed lot, so there the lot still had the error. The transaction then closes it again.
+func (store *Store) reopenLot(ctx context.Context, id uint, quantity float64) error {
+	err := store.db.WithContext(ctx).Model(&dbLot{}).Where("id = ?", id).
+		Updates(map[string]any{"quantity": quantity, "status": LotPartial, "closed_date": nil}).Error
+	if err != nil {
+		return fmt.Errorf("failed to reopen lot %d: %w", id, err)
 	}
 	return nil
 }
 
-// selectLots selects the shares of a transaction from the lots of a position: first from the used lots, and then from
-// the oldest lots for the shares that the used ones do not have. It also returns how many shares the position has.
-// If the quantity or a used lot is a little larger, see EnoughShares, a lot gives more than it has.
-func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint, quantity float64, used []UsedLot) ([]LotSelection, float64, error) {
+// selectLots selects the shares of a transaction from the lots of a position, see TakeShares. It also returns how many
+// shares the position has.
+func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint, quantity float64, used []UsedLot, isSell bool) ([]LotSelection, float64, error) {
 	lots, err := store.ListLots(ctx, ListLotsOpts{AccountID: accountID, InstrumentID: instrumentID})
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := store.reopenEmptyLots(ctx, lots, used); err != nil {
-		return nil, 0, err
+	held := make([]UsedLot, len(lots))
+	for i, lot := range lots {
+		held[i] = UsedLot{lot.OpenDate, lot.CostPerShare, lot.Quantity} // 0 shares for a closed lot
+	}
+	taken, ok := TakeShares(held, quantity, used, isSell)
+	var selections []LotSelection
+	for _, shares := range taken {
+		lot := lots[shares.Lot]
+		if ok && lot.Status == LotClosed {
+			held[shares.Lot].Quantity = min(shares.Quantity, FloatError)
+			if err := store.reopenLot(ctx, lot.Id, held[shares.Lot].Quantity); err != nil {
+				return nil, 0, err
+			}
+		}
+		selections = append(selections, LotSelection{LotID: lot.Id, Quantity: shares.Quantity})
 	}
 	available := 0.0
-	for _, lot := range lots {
-		available += lot.Quantity // 0 for a closed lot
+	for _, lot := range held {
+		available += lot.Quantity
 	}
-	if !EnoughShares(quantity, available) {
+	if !ok {
 		return nil, 0, ErrValidation(fmt.Sprintf("not enough lots: need %g more shares", quantity-available))
-	}
-
-	var selections []LotSelection
-	remaining := quantity
-	take := func(lot *Lot, limit float64) (taken float64) {
-		taken = min(lot.Quantity, limit)
-		if taken <= 0 {
-			return 0
-		}
-		selections = append(selections, LotSelection{LotID: lot.Id, Quantity: taken})
-		lot.Quantity -= taken
-		remaining -= taken
-		return taken
-	}
-	for _, u := range used {
-		// The used lots of a sell can have a little more than its quantity, for example when it closed a lot
-		left := min(u.Quantity, remaining+lotTolerance)
-		for i := range lots {
-			lot := &lots[i]
-			if !u.IsFrom(lot.OpenDate, lot.CostPerShare) {
-				continue
-			}
-			wanted := left
-			left -= take(lot, left)
-			if left < wanted && left <= lotTolerance {
-				selections[len(selections)-1].Quantity = wanted // also the little that the sell took more than the lot had
-				remaining -= left
-				break
-			}
-		}
-	}
-	// A sell leaves a remainder of at most LotQtyEpsilon in its lot, so the used lots can have a little less
-	if len(selections) == 0 || remaining > lotTolerance {
-		for i := range lots {
-			if remaining <= 0 {
-				break
-			}
-			limit := remaining
-			if lots[i].Quantity-remaining < floatError {
-				limit = lots[i].Quantity // close the lot, as the original selection of the whole lot did
-			}
-			take(&lots[i], limit)
-		}
-	}
-	if len(used) == 0 && quantity > available && len(selections) > 0 {
-		selections[len(selections)-1].Quantity += quantity - available
 	}
 	return selections, available, nil
 }
