@@ -43,8 +43,9 @@ func guardedApi(t *testing.T, cfg AuthCfg) http.Handler {
 }
 
 // request calls the handler as the given peer and returns the status and the trimmed body.
-func request(h http.Handler, method, path, remoteAddr string, headers map[string]string) (int, string) {
-	req := httptest.NewRequest(method, path, nil)
+func request(t *testing.T, h http.Handler, method, path, remoteAddr string, headers map[string]string) (int, string) {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
 	req.RemoteAddr = remoteAddr
 	for k, v := range headers {
 		req.Header.Set(k, v)
@@ -62,7 +63,7 @@ func TestAuthNone(t *testing.T) {
 		"the client sends a header": {userHeader: "mallory"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			status, body := request(api, http.MethodGet, "/api/v0/me", "192.168.1.50:41000", headers)
+			status, body := request(t, api, http.MethodGet, "/api/v0/me", "192.168.1.50:41000", headers)
 			if status != http.StatusOK || body != `{"subject":"admin"}` {
 				t.Errorf("got %d %s, want 200 with the subject admin", status, body)
 			}
@@ -70,7 +71,7 @@ func TestAuthNone(t *testing.T) {
 	}
 
 	t.Run("an unknown path reaches the fallback", func(t *testing.T) {
-		status, body := request(api, http.MethodGet, "/api/v0/nope", "192.168.1.50:41000", nil)
+		status, body := request(t, api, http.MethodGet, "/api/v0/nope", "192.168.1.50:41000", nil)
 		if status != http.StatusBadRequest || body != "wrong api call" {
 			t.Errorf("got %d %s, want 400 wrong api call", status, body)
 		}
@@ -123,7 +124,7 @@ func TestAuthProxy(t *testing.T) {
 			if tc.wantUser != "" {
 				wantStatus, wantBody = http.StatusOK, `{"subject":"`+tc.wantUser+`"}`
 			}
-			status, body := request(api, http.MethodGet, path, tc.remoteAddr, tc.headers)
+			status, body := request(t, api, http.MethodGet, path, tc.remoteAddr, tc.headers)
 			if status != wantStatus || body != wantBody {
 				t.Errorf("got %d %s, want %d %s", status, body, wantStatus, wantBody)
 			}
@@ -178,10 +179,10 @@ func TestFullRouter(t *testing.T) {
 				}
 				continue
 			}
-			if status, _ := request(app, r.method, r.path, untrusted, alice); status != http.StatusUnauthorized {
+			if status, _ := request(t, app, r.method, r.path, untrusted, alice); status != http.StatusUnauthorized {
 				t.Errorf("%s %s from an untrusted peer: got status %d, want 401", r.method, r.path, status)
 			}
-			if status, _ := request(app, r.method, r.path, trusted, nil); status != http.StatusUnauthorized {
+			if status, _ := request(t, app, r.method, r.path, trusted, nil); status != http.StatusUnauthorized {
 				t.Errorf("%s %s without a user: got status %d, want 401", r.method, r.path, status)
 			}
 		}
@@ -189,14 +190,14 @@ func TestFullRouter(t *testing.T) {
 
 	t.Run("login and logout are gone", func(t *testing.T) {
 		for _, path := range []string{"/auth/login", "/auth/logout"} {
-			if status, _ := request(app, http.MethodPost, path, trusted, alice); status != http.StatusMethodNotAllowed {
+			if status, _ := request(t, app, http.MethodPost, path, trusted, alice); status != http.StatusMethodNotAllowed {
 				t.Errorf("POST %s: got status %d, want 405", path, status)
 			}
 		}
 	})
 
 	t.Run("me", func(t *testing.T) {
-		status, body := request(app, http.MethodGet, "/api/v0/me", trusted, alice)
+		status, body := request(t, app, http.MethodGet, "/api/v0/me", trusted, alice)
 		if status != http.StatusOK || body != `{"subject":"alice"}` {
 			t.Errorf("got %d %s, want 200 with the subject alice", status, body)
 		}

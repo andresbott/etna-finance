@@ -78,7 +78,7 @@ func TestLoadExistingTransactions_PaginatesAll(t *testing.T) {
 	}
 
 	h := &ImportHandler{FinStore: store}
-	req, _ := http.NewRequest("GET", "/", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	existing, err := h.loadExistingTransactions(req, accID)
 	if err != nil {
 		t.Fatalf("loadExistingTransactions: %v", err)

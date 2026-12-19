@@ -97,7 +97,7 @@ func TestCreateCategory(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("POST", "/api/category", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), "POST", "/api/category", tc.payload)
 			handler := h.createCategory(tc.categoryType)
 			handler.ServeHTTP(recorder, req)
 
@@ -209,7 +209,7 @@ func TestUpdateCategory(t *testing.T) {
 			h, end := SampleCategoryHandler(t)
 			defer end()
 
-			req, _ := http.NewRequest("PATCH", "/api/category/"+strconv.FormatUint(uint64(tc.categoryId), 10), tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), "PATCH", "/api/category/"+strconv.FormatUint(uint64(tc.categoryId), 10), tc.payload)
 			recorder := httptest.NewRecorder()
 			handler := h.updateCategory(tc.categoryId, tc.categoryType)
 			handler.ServeHTTP(recorder, req)
@@ -293,7 +293,7 @@ func TestMoveCategory(t *testing.T) {
 			// Use a pre-existing category or create one
 			var categoryId uint = 1
 
-			req, _ := http.NewRequest("PATCH", "/api/category/"+strconv.FormatUint(uint64(categoryId), 10)+"/move", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), "PATCH", "/api/category/"+strconv.FormatUint(uint64(categoryId), 10)+"/move", tc.payload)
 			recorder := httptest.NewRecorder()
 			handler := h.moveCategory(categoryId, tc.categoryType)
 			handler.ServeHTTP(recorder, req)
@@ -355,7 +355,7 @@ func TestDeleteRecurseCategory(t *testing.T) {
 
 			var categoryId uint = 1
 
-			req, _ := http.NewRequest("DELETE", "/api/category/"+strconv.FormatUint(uint64(categoryId), 10), nil)
+			req, _ := http.NewRequestWithContext(t.Context(), "DELETE", "/api/category/"+strconv.FormatUint(uint64(categoryId), 10), nil)
 			recorder := httptest.NewRecorder()
 			handler := h.deleteRecurseCategory(categoryId, tc.categoryType)
 			handler.ServeHTTP(recorder, req)
@@ -430,7 +430,7 @@ func TestListCategory(t *testing.T) {
 			h, end := SampleCategoryHandler(t)
 			defer end()
 
-			req, _ := http.NewRequest("GET", "/api/category/", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), "GET", "/api/category/", nil)
 			recorder := httptest.NewRecorder()
 			handler := h.listCategory(tc.parentId, tc.categoryType)
 			handler.ServeHTTP(recorder, req)

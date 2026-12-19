@@ -89,7 +89,7 @@ func TestHandler_List(t *testing.T) {
 			h := &Handler{Destination: tc.destination}
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("GET", "/files", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), "GET", "/files", nil)
 			handler := h.List()
 			handler.ServeHTTP(recorder, req)
 
@@ -136,7 +136,7 @@ func TestHandler_List_SortedByDate(t *testing.T) {
 
 	h := &Handler{Destination: tempDir}
 	rec := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/files", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", "/files", nil)
 	h.List().ServeHTTP(rec, req)
 
 	var got listResponse
@@ -209,7 +209,7 @@ func TestHandler_Delete(t *testing.T) {
 			h := &Handler{Destination: tc.destination}
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("DELETE", "/files/"+tc.id, nil)
+			req, _ := http.NewRequestWithContext(t.Context(), "DELETE", "/files/"+tc.id, nil)
 			handler := h.Delete(tc.id)
 			handler.ServeHTTP(recorder, req)
 
@@ -271,7 +271,7 @@ func TestHandler_Download(t *testing.T) {
 			h := &Handler{Destination: tempDir}
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("GET", "/download/"+fileID, nil)
+			req, _ := http.NewRequestWithContext(t.Context(), "GET", "/download/"+fileID, nil)
 
 			handler := h.Download(fileID)
 			handler.ServeHTTP(recorder, req)
@@ -398,7 +398,7 @@ func TestHandler_RestoreUpload(t *testing.T) {
 			contentType := writer.FormDataContentType()
 
 			recorder := httptest.NewRecorder()
-			req := httptest.NewRequest("POST", "/restore", strings.NewReader(body.String()))
+			req := httptest.NewRequestWithContext(t.Context(), "POST", "/restore", strings.NewReader(body.String()))
 			req.Header.Set("Content-Type", contentType)
 
 			handler := h.RestoreUpload()
@@ -538,7 +538,7 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 			_, id := tc.setupFile(t, tempDir)
 
 			recorder := httptest.NewRecorder()
-			req := httptest.NewRequest("POST", "/restore/"+id, nil)
+			req := httptest.NewRequestWithContext(t.Context(), "POST", "/restore/"+id, nil)
 
 			handler := h.RestoreFromExisting(id)
 			handler.ServeHTTP(recorder, req)
@@ -713,7 +713,7 @@ func TestHandler_RestoreLogsOldFileThatStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	recorder := httptest.NewRecorder()
-	h.RestoreFromExisting(hashFilename(name)).ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/restore", nil))
+	h.RestoreFromExisting(hashFilename(name)).ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/restore", nil))
 	if recorder.Code != http.StatusOK {
 		t.Errorf("got status %d, want %d: %s", recorder.Code, http.StatusOK, recorder.Body)
 	}

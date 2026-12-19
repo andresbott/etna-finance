@@ -51,7 +51,7 @@ func TestFinanceHandler_CreateTx(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("POST", "/api/entries", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), "POST", "/api/entries", tc.payload)
 			handler := h.CreateTx()
 			handler.ServeHTTP(recorder, req)
 
@@ -131,7 +131,7 @@ func TestFinanceHandler_UpdateTx(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("PUT", "/api/entries/"+strconv.FormatUint(uint64(tc.entryId), 10), tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), "PUT", "/api/entries/"+strconv.FormatUint(uint64(tc.entryId), 10), tc.payload)
 			handler := h.UpdateTx(tc.entryId)
 			handler.ServeHTTP(recorder, req)
 
@@ -180,7 +180,7 @@ func TestFinanceHandler_DeleteTx(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("DELETE", "/api/entries/"+strconv.FormatUint(uint64(tc.entryId), 10), nil)
+			req, _ := http.NewRequestWithContext(t.Context(), "DELETE", "/api/entries/"+strconv.FormatUint(uint64(tc.entryId), 10), nil)
 			handler := h.DeleteTx(tc.entryId)
 			handler.ServeHTTP(recorder, req)
 
@@ -322,7 +322,7 @@ func TestFinanceHandler_ListTx(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("GET", "/api/entries"+tc.query, nil)
+			req, _ := http.NewRequestWithContext(t.Context(), "GET", "/api/entries"+tc.query, nil)
 			handler := h.ListTx()
 			handler.ServeHTTP(recorder, req)
 

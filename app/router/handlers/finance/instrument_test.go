@@ -41,7 +41,7 @@ func TestHandler_ListInstruments(t *testing.T) {
 			defer end()
 
 			rec := httptest.NewRecorder()
-			req, _ := http.NewRequest(http.MethodGet, "/fin/instrument", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument", nil)
 			h.ListInstruments().ServeHTTP(rec, req)
 
 			if tc.expectErr != "" {
@@ -127,7 +127,7 @@ func TestHandler_CreateInstrument(t *testing.T) {
 			defer end()
 
 			rec := httptest.NewRecorder()
-			req, _ := http.NewRequest(http.MethodPost, "/fin/instrument", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", tc.payload)
 			h.CreateInstrument().ServeHTTP(rec, req)
 
 			if tc.expectErr != "" {
@@ -162,14 +162,14 @@ func TestHandler_CreateInstrument_duplicateSymbol(t *testing.T) {
 	defer end()
 
 	rec1 := httptest.NewRecorder()
-	req1, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DUP","name":"First","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)))
+	req1, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DUP","name":"First","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)))
 	h.CreateInstrument().ServeHTTP(rec1, req1)
 	if rec1.Code != http.StatusOK {
 		t.Fatalf("first create: %d %s", rec1.Code, rec1.Body.String())
 	}
 
 	rec2 := httptest.NewRecorder()
-	req2, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DUP","name":"Second","currency":"EUR","type":"Stock","exchange":"NASDAQ"}`)))
+	req2, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DUP","name":"Second","currency":"EUR","type":"Stock","exchange":"NASDAQ"}`)))
 	h.CreateInstrument().ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusConflict {
 		t.Errorf("duplicate create: got status %d want 409", rec2.Code)
@@ -186,7 +186,7 @@ func TestHandler_GetInstrument(t *testing.T) {
 
 	// Create an instrument first
 	createRec := httptest.NewRecorder()
-	createReq, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"GET","name":"Get Test","currency":"EUR","type":"Stock","exchange":"NASDAQ"}`)))
+	createReq, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"GET","name":"Get Test","currency":"EUR","type":"Stock","exchange":"NASDAQ"}`)))
 	h.CreateInstrument().ServeHTTP(createRec, createReq)
 	if createRec.Code != http.StatusOK {
 		t.Fatalf("create failed: %d %s", createRec.Code, createRec.Body.String())
@@ -221,7 +221,7 @@ func TestHandler_GetInstrument(t *testing.T) {
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/1", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/1", nil)
 			h.GetInstrument(tc.id).ServeHTTP(rec, req)
 
 			if tc.expectErr != "" {
@@ -253,7 +253,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 	defer end()
 
 	createRec := httptest.NewRecorder()
-	createReq, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"UPD","name":"Update Me","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)))
+	createReq, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"UPD","name":"Update Me","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)))
 	h.CreateInstrument().ServeHTTP(createRec, createReq)
 	if createRec.Code != http.StatusOK {
 		t.Fatalf("create failed: %d %s", createRec.Code, createRec.Body.String())
@@ -263,7 +263,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec2 := httptest.NewRecorder()
-	req2, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"TAKEN","name":"Other","currency":"EUR","type":"ETF","exchange":"NYSE"}`)))
+	req2, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"TAKEN","name":"Other","currency":"EUR","type":"ETF","exchange":"NYSE"}`)))
 	h.CreateInstrument().ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("second create: %d %s", rec2.Code, rec2.Body.String())
@@ -313,7 +313,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			req, _ := http.NewRequest(http.MethodPut, "/fin/instrument/1", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPut, "/fin/instrument/1", tc.payload)
 			h.UpdateInstrument(tc.id).ServeHTTP(rec, req)
 
 			if tc.expectErr != "" {
@@ -339,7 +339,7 @@ func TestHandler_InstrumentNotes(t *testing.T) {
 
 	// Create with notes
 	createRec := httptest.NewRecorder()
-	createReq, _ := http.NewRequest(http.MethodPost, "/fin/instrument",
+	createReq, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument",
 		bytes.NewBuffer([]byte(`{"symbol":"NOTE","name":"With Notes","currency":"USD","notes":"initial details","type":"Stock","exchange":"NASDAQ"}`)))
 	h.CreateInstrument().ServeHTTP(createRec, createReq)
 	if createRec.Code != http.StatusOK {
@@ -355,7 +355,7 @@ func TestHandler_InstrumentNotes(t *testing.T) {
 
 	// Get returns the notes
 	getRec := httptest.NewRecorder()
-	getReq, _ := http.NewRequest(http.MethodGet, "/fin/instrument/1", nil)
+	getReq, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/1", nil)
 	h.GetInstrument(created.ID).ServeHTTP(getRec, getReq)
 	if getRec.Code != http.StatusOK {
 		t.Fatalf("get failed: %d %s", getRec.Code, getRec.Body.String())
@@ -370,7 +370,7 @@ func TestHandler_InstrumentNotes(t *testing.T) {
 
 	// Update notes
 	updRec := httptest.NewRecorder()
-	updReq, _ := http.NewRequest(http.MethodPut, "/fin/instrument/1",
+	updReq, _ := http.NewRequestWithContext(t.Context(), http.MethodPut, "/fin/instrument/1",
 		bytes.NewBuffer([]byte(`{"notes":"updated details"}`)))
 	h.UpdateInstrument(created.ID).ServeHTTP(updRec, updReq)
 	if updRec.Code != http.StatusOK {
@@ -379,7 +379,7 @@ func TestHandler_InstrumentNotes(t *testing.T) {
 
 	// Get reflects the updated notes
 	getRec2 := httptest.NewRecorder()
-	getReq2, _ := http.NewRequest(http.MethodGet, "/fin/instrument/1", nil)
+	getReq2, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/1", nil)
 	h.GetInstrument(created.ID).ServeHTTP(getRec2, getReq2)
 	var got2 instrumentPayload
 	if err := json.NewDecoder(getRec2.Body).Decode(&got2); err != nil {
@@ -395,7 +395,7 @@ func TestHandler_DeleteInstrument(t *testing.T) {
 	defer end()
 
 	createRec := httptest.NewRecorder()
-	createReq, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DEL","name":"Delete Me","currency":"CHF","type":"Stock","exchange":"SIX"}`)))
+	createReq, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DEL","name":"Delete Me","currency":"CHF","type":"Stock","exchange":"SIX"}`)))
 	h.CreateInstrument().ServeHTTP(createRec, createReq)
 	if createRec.Code != http.StatusOK {
 		t.Fatalf("create failed: %d %s", createRec.Code, createRec.Body.String())
@@ -430,7 +430,7 @@ func TestHandler_DeleteInstrument(t *testing.T) {
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			req, _ := http.NewRequest(http.MethodDelete, "/fin/instrument/1", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/fin/instrument/1", nil)
 			h.DeleteInstrument(tc.id).ServeHTTP(rec, req)
 
 			if tc.expectErr != "" {
@@ -498,7 +498,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		h, end := SampleHandler(t)
 		defer end()
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusNoContent {
 			t.Errorf("status: got %d want %d", rec.Code, http.StatusNoContent)
@@ -510,7 +510,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		defer end()
 		h.Reference = &fakeReference{details: importer.TickerDetails{Found: true, Name: "x"}}
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("status: got %d want %d", rec.Code, http.StatusBadRequest)
@@ -522,7 +522,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		defer end()
 		h.Reference = &fakeReference{details: importer.TickerDetails{Found: false}}
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup?symbol=NOPE", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup?symbol=NOPE", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusNoContent {
 			t.Errorf("status: got %d want %d", rec.Code, http.StatusNoContent)
@@ -534,7 +534,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		defer end()
 		h.Reference = &fakeReference{err: errors.New("upstream down")}
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusNoContent {
 			t.Errorf("status: got %d want %d", rec.Code, http.StatusNoContent)
@@ -546,7 +546,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		defer end()
 		h.Reference = &fakeReference{err: errors.New("429 Too Many Requests: retry after 30")}
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusTooManyRequests {
 			t.Errorf("status: got %d want %d", rec.Code, http.StatusTooManyRequests)
@@ -564,7 +564,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		}}
 		h.Reference = ref
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status: got %d want %d", rec.Code, http.StatusOK)

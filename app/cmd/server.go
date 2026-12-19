@@ -361,7 +361,7 @@ func reconcileFeatureSettings(cfg *AppCfg, finStore *accounting.Store, l *slog.L
 
 // serveHTTP binds the listener, serves until ctx is cancelled, then shuts down gracefully.
 func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, component string) error {
-	ln, err := net.Listen("tcp", srv.Addr)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", srv.Addr)
 	if err != nil {
 		return fmt.Errorf("%s listen: %w", component, err)
 	}

@@ -52,7 +52,7 @@ func TestEditEndpoints_DateChangeReturns400(t *testing.T) {
 			}
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
-					req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(tc.body))
+					req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/", strings.NewReader(tc.body))
 					recorder := httptest.NewRecorder()
 					tc.handler.ServeHTTP(recorder, req)
 					if recorder.Code != http.StatusBadRequest {
@@ -94,7 +94,7 @@ func TestDeleteEndpoints_MissingRecordReturns404(t *testing.T) {
 			}
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
-					req := httptest.NewRequest(http.MethodDelete, "/", nil)
+					req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/", nil)
 					recorder := httptest.NewRecorder()
 					tc.handler.ServeHTTP(recorder, req)
 					if recorder.Code != http.StatusNotFound {
@@ -133,7 +133,7 @@ func TestCreateEPS_FirstPointRegistersSeries(t *testing.T) {
 			}
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
-					req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+					req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(tc.body))
 					recorder := httptest.NewRecorder()
 					tc.handler.ServeHTTP(recorder, req)
 					if recorder.Code != http.StatusCreated {

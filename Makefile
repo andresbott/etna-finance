@@ -321,7 +321,7 @@ run: ## start the GO service with the dev config (zarf/localdata/config.yaml)
 run-ui: package-ui run## build the UI and start the GO service
 
 sampledata: ## create sample data on a running instance
-	@go run zarf/sampleData/*.go
+	@go run ./zarf/sampleData
 
 #==========================================================================================
 ##@ Building

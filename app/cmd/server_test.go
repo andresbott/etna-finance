@@ -2,11 +2,15 @@ package cmd
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andresbott/etna/app/router"
 )
@@ -84,6 +88,28 @@ func TestInitDataDirLeavesSessionsAlone(t *testing.T) {
 		got, err := os.ReadFile(session) //nolint:gosec // G304: the path is inside the test's temporary directory
 		if err != nil || string(got) != "old" {
 			t.Errorf("session file = %q, %v, want it unchanged", got, err)
+		}
+	})
+}
+
+func TestServeHTTPStopDuringStart(t *testing.T) {
+	serve := func(t *testing.T, addr string) error {
+		t.Helper()
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		srv := &http.Server{Addr: addr, ReadHeaderTimeout: time.Second}
+		return serveHTTP(ctx, srv, slog.New(slog.DiscardHandler), "test")
+	}
+
+	t.Run("an address needs no lookup, so the server stops cleanly", func(t *testing.T) {
+		if err := serve(t, "127.0.0.1:0"); err != nil {
+			t.Errorf("got error %v, want none", err)
+		}
+	})
+
+	t.Run("the lookup of a host name is cancelled", func(t *testing.T) {
+		if err := serve(t, "etna.invalid:0"); !errors.Is(err, context.Canceled) {
+			t.Errorf("got error %v, want %v", err, context.Canceled)
 		}
 	})
 }

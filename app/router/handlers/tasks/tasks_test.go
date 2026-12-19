@@ -37,7 +37,7 @@ func TestTriggerTask_ResponseNotWrappedByMiddleware(t *testing.T) {
 	mid := middleware.New(middleware.Cfg{JsonErrors: true, Logger: slog.New(slog.DiscardHandler)})
 	handler := mid.Middleware(h.TriggerTask())
 
-	req := httptest.NewRequest(http.MethodPost, "/tasks/backup/trigger", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/tasks/backup/trigger", nil)
 	req = mux.SetURLVars(req, map[string]string{"name": "backup"})
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)

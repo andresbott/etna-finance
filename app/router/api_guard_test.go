@@ -101,7 +101,7 @@ func TestApiGuardCoversEveryRoute(t *testing.T) {
 	for _, req := range requests {
 		t.Run(req.method+" "+req.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			root.ServeHTTP(rec, httptest.NewRequest(req.method, req.path, nil))
+			root.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), req.method, req.path, nil))
 			if rec.Code != http.StatusUnauthorized {
 				t.Errorf("got status %d, want %d", rec.Code, http.StatusUnauthorized)
 			}
