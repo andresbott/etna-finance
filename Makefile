@@ -8,9 +8,9 @@ PWD_DIR := ${CURDIR}
 # checks their sha256. Bump a version here and the next run fetches it.
 GOLANGCI_LINT_VERSION := v2.13.2
 GORELEASER_VERSION := v2.20.5
-# shellcheck and typos publish no checksums file, so the sha256 of each platform is pinned here. Update it with the
-# version: hash a download of your own and compare it with the digest GitHub lists for the release asset
-# (gh release view --repo koalaman/shellcheck <version> --json assets, or --repo crate-ci/typos).
+# shellcheck, typos and zizmor publish no checksums file, so the sha256 of each platform is pinned here. Update it with
+# the version: hash a download of your own and compare it with the digest GitHub lists for the release asset
+# (gh release view --repo koalaman/shellcheck <version> --json assets, or --repo crate-ci/typos or zizmorcore/zizmor).
 SHELLCHECK_VERSION := v0.12.0
 SHELLCHECK_SHA256_linux_amd64 := 11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e
 SHELLCHECK_SHA256_linux_arm64 := 67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed
@@ -21,6 +21,11 @@ TYPOS_SHA256_linux_amd64 := e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace6
 TYPOS_SHA256_linux_arm64 := 836dc050ba38f728ec8ed35ecb6d47d2959a8a6a9f22003c2dac0e08e605f7e6
 TYPOS_SHA256_darwin_amd64 := 5324d78ad8e0ee0579e515fdfb473c5730b5c76ebbc3da99832f5c48bd08e3b2
 TYPOS_SHA256_darwin_arm64 := a4877e9ec7062dcd4115a65184c31452dbdc59f06e42c81e13a2230710d92717
+ZIZMOR_VERSION := v1.33.1
+ZIZMOR_SHA256_linux_amd64 := 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+ZIZMOR_SHA256_linux_arm64 := aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35
+ZIZMOR_SHA256_darwin_amd64 := 8b609d38243c6dd6ddd29bf93d02d886eb507383fe4735b1cde73e66e4de4f29
+ZIZMOR_SHA256_darwin_arm64 := 68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011
 
 # Where and for which platform `make tools` downloads. To fetch for another platform, set another TOOLS_BIN as well:
 # make tools TOOLS_OS=darwin TOOLS_ARCH=arm64 TOOLS_BIN=/tmp/darwin-tools
@@ -39,6 +44,9 @@ TYPOS := $(TOOLS_BIN)/typos-$(TYPOS_VERSION)
 # shellcheck and typos name the architectures x86_64 and aarch64; typos names its archives after Rust targets.
 UNAME_ARCH = $(patsubst arm64,aarch64,$(patsubst amd64,x86_64,$(TOOLS_ARCH)))
 TYPOS_TARGET = $(UNAME_ARCH)-$(patsubst darwin,apple-darwin,$(patsubst linux,unknown-linux-musl,$(TOOLS_OS)))
+ZIZMOR := $(TOOLS_BIN)/zizmor-$(ZIZMOR_VERSION)
+# zizmor uses Rust targets too, with no version in the archive name, and publishes only glibc builds for linux.
+ZIZMOR_TARGET = $(UNAME_ARCH)-$(patsubst darwin,apple-darwin,$(patsubst linux,unknown-linux-gnu,$(TOOLS_OS)))
 
 # Go tools are pinned in tools/go.mod, a separate module, so the main go.mod gets no tool dependencies. This command
 # builds the tool NAME if needed and prints the path of its binary: tool=$$($(GO_TOOL_PATH) NAME) || exit 1. Run that
@@ -104,6 +112,21 @@ lint-sh: $(SHELLCHECK) ## run shellcheck on every committed shell script outside
 	printf '%s\n' "$$list" | tr '\n' '\0' | xargs -0 $(SHELLCHECK)
 	@echo "✅ shellcheck found no issues"
 
+# The GitHub workflows of .github/workflows. actionlint (https://github.com/rhysd/actionlint), pinned in tools/go.mod,
+# checks their syntax and expressions, and the shell of the run: blocks with the pinned shellcheck. -pyflakes= turns off
+# the Python check, so nothing on PATH changes the result. zizmor (https://github.com/zizmorcore/zizmor), the pinned
+# release binary of bin/, checks their security: actions pinned to a commit SHA, checkout credentials, permissions, caches
+# in a release. --offline makes no GitHub API call, so the result depends on the files alone. Both run, then the target
+# fails if either failed.
+.PHONY: lint-actions
+lint-actions: $(SHELLCHECK) $(ZIZMOR) ## check the GitHub workflows with actionlint and zizmor
+	@actionlint=$$($(GO_TOOL_PATH) actionlint) || exit 1; \
+	failed=; \
+	"$$actionlint" -shellcheck=$(SHELLCHECK) -pyflakes= || { echo "❌ actionlint found issues"; failed=1; }; \
+	$(ZIZMOR) --offline .github/workflows || { echo "❌ zizmor found issues"; failed=1; }; \
+	if [ -n "$$failed" ]; then exit 1; fi; \
+	echo "✅ actionlint and zizmor found no issues"
+
 # typos (https://github.com/crate-ci/typos) is the pinned release binary of bin/, fetched on first use. It checks every
 # file git does not ignore; _typos.toml holds the exclusions (vendor/ is one) and the allowed words. The brief format prints
 # only the flagged word: the default prints its whole line, which can hold a secret.
@@ -125,6 +148,7 @@ secrets: ## scan the working tree, untracked files included, for secrets (.gitle
 # (git 2.36+) shows what a merge commit changed against the automatic merge, so a secret added in a conflict resolution is
 # found too. It uses the strict .gitleaks.toml: a gitignored file that git add -f forced into a commit is scanned. A BASE
 # that is not a local commit fails, since gitleaks would scan nothing. Not part of verify: it needs BASE and the history.
+# ci.yml runs it on the commits of a pull request.
 .PHONY: secrets-range
 secrets-range: ## scan the commits BASE..HEAD for secrets (BASE=<commit>, .gitleaks.toml)
 	@if [ -z "$(BASE)" ]; then echo "❌ BASE is not set: run make secrets-range BASE=<commit>"; exit 1; fi
@@ -255,7 +279,7 @@ ui-audit: ## find high and critical advisories in the production npm packages (n
 # The gates of `make verify`. To add a gate, write a target that exits non-zero on failure and add its name here.
 # coverage reads the cover profile of test, so it comes after it. ui-coverage runs the web UI tests itself, so there is no
 # ui-test.
-VERIFY_TARGETS := tidy-check mod-verify vendor-check test license-check lint lint-sh spell secrets coverage ui-lint ui-fmt-check ui-type-check ui-coverage ui-build
+VERIFY_TARGETS := tidy-check mod-verify vendor-check test license-check lint lint-sh lint-actions spell secrets coverage ui-lint ui-fmt-check ui-type-check ui-coverage ui-build
 
 # run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
 # 2 names the run in the result line. The + runs the loop under make -n too, so make -n lists the commands of every gate.
@@ -362,9 +386,17 @@ $(SHELLCHECK):
 $(TYPOS):
 	$(call fetch-release,https://github.com/crate-ci/typos/releases/download/$(TYPOS_VERSION),typos-$(TYPOS_VERSION)-$(TYPOS_TARGET).tar.gz,sha256:$(TYPOS_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),./typos,$@)
 
+$(ZIZMOR):
+	$(call fetch-release,https://github.com/zizmorcore/zizmor/releases/download/$(ZIZMOR_VERSION),zizmor-$(ZIZMOR_TARGET).tar.gz,sha256:$(ZIZMOR_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),zizmor,$@)
+
 .PHONY: tools
-tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) $(TYPOS) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
+tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) $(TYPOS) $(ZIZMOR) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
 	@go -C tools mod download
+
+# Prints a make variable, so release.yml finds the pinned goreleaser: make -s print-GORELEASER. An unknown name fails.
+print-%:
+	@if [ "$(origin $*)" = undefined ]; then echo "❌ make variable $* is not defined" >&2; exit 1; fi
+	@printf '%s\n' '$($*)'
 
 #==========================================================================================
 ##@ Docker
@@ -410,8 +442,14 @@ check-branch:
 	fi
 
 .PHONY: check-git-clean
-check-git-clean: # check if git repo is clean
-	@git diff --quiet
+check-git-clean: # check that git has no staged, unstaged or untracked change
+	@dirty=$$(git status --porcelain) || exit 1; \
+	if [ -n "$$dirty" ]; then \
+		echo "❌ the git tree is not clean:"; \
+		printf '%s\n' "$$dirty"; \
+		exit 1; \
+	fi; \
+	echo "✅ the git tree is clean"
 
 tag: check-git-clean check-branch ## create a git tag to publish a new release
 	@[ "${version}" ] || ( echo ">> version is not set, usage: make release version=\"v1.2.3\" "; exit 1 )

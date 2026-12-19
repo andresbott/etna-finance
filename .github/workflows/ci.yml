@@ -1,0 +1,59 @@
+# The check of every pull request: one job that runs `make verify`, the same target as a local run, so a gate added to
+# VERIFY_TARGETS runs here too. It shows on a pull request as `ci / verify`; the rules of main list it by its job name,
+# `verify`. Only on pull requests, because main takes changes only through them. The tool versions come from the Makefile,
+# tools/go.mod, go.mod and .nvmrc.
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The whole history: make secrets-range reads the commits of the pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # make test runs with -race, which needs cgo and a C compiler: ubuntu-latest has gcc.
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Download the pinned tools
+        run: make tools
+
+      - name: Install NPM dependencies
+        run: make install-ui
+
+      - name: Verify
+        run: make verify
+
+      # GoReleaser refuses a dirty tree, so a build or check that changes a tracked file or leaves a new one fails here
+      # and not at tag time. This step and the next also run after a failed verify, so one run reports every problem.
+      - name: Ensure that verify left the git tree clean
+        if: ${{ !cancelled() }}
+        run: make check-git-clean
+
+      # make verify scans only the files. This scans each commit, so it also finds a secret that a later commit removes.
+      # HEAD is the merge commit of the pull request, and HEAD^1 is the tip of main.
+      - name: Scan the commits of the pull request for secrets
+        if: ${{ !cancelled() }}
+        run: make secrets-range BASE=HEAD^1

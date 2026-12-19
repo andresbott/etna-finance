@@ -25,13 +25,14 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | Frontend production build into `webui/dist` | `make ui-build` (`make package-ui` also copies it into `app/spa/files/ui`) |
 | Go lint | `make lint` (the pinned `golangci-lint`) |
 | Shell script check | `make lint-sh` (the pinned `shellcheck`) |
+| Check of the GitHub workflows | `make lint-actions` (the pinned `actionlint` and `zizmor`) |
 | Typo check of docs and code | `make spell` (the pinned `typos`, with `_typos.toml`) |
 | Secret scan of the working tree, or of the commits of a branch | `make secrets`, `make secrets-range BASE=<commit>` (the pinned `gitleaks`) |
 | Tidy check of `go.mod` and `tools/go.mod` | `make tidy-check` |
 | Check of the Go modules against `go.sum`, and of `vendor/` against `go mod vendor` | `make mod-verify`, `make vendor-check` |
 | License check of the Go modules and the production npm packages | `make license-check` (the policy is `allowedLicenses.json`) |
 | Coverage gate (70% per package and 75% in total, on `internal/` + `libs/`) | `make coverage` (reads the `coverage.out` of `make test`, so run that first) |
-| Full verification suite | `make verify` (every gate of `VERIFY_TARGETS`: tidy-check, mod-verify, vendor-check, test, license-check, lint, lint-sh, spell, secrets, coverage, ui-lint, ui-fmt-check, ui-type-check, ui-coverage, ui-build) |
+| Full verification suite | `make verify` (every gate of `VERIFY_TARGETS`: tidy-check, mod-verify, vendor-check, test, license-check, lint, lint-sh, lint-actions, spell, secrets, coverage, ui-lint, ui-fmt-check, ui-type-check, ui-coverage, ui-build) |
 | Known vulnerabilities that the Go code reaches, per release platform | `make vuln` (the pinned `govulncheck`) |
 | High and critical advisories of the production npm packages | `make ui-audit` (`npm audit`) |
 | Fuzz the parsers of untrusted input | `make fuzz` (10 seconds per target, `FUZZTIME=5m` for more) |
@@ -52,7 +53,12 @@ version, so check the license again when the package is updated. Never allow a n
 For a word that `make spell` flags wrongly, add an entry with a comment to `_typos.toml`. For a line that is no secret, add a
 `gitleaks:allow` comment; make test keys at runtime. `.gitleaks.toml` holds the rules of both scans, and
 `.gitleaks-worktree.toml` adds the gitignored paths that `make secrets` skips. All three checks leave out `vendor/`.
-`make secrets-range` is not in `make verify`, because it needs a `BASE`.
+`make secrets-range` is not in `make verify`, because it needs a `BASE`. CI runs it on the commits of a pull request.
+
+`.github/workflows/ci.yml` is the check of every pull request, shown as `ci / verify`. It runs `make verify`,
+`make check-git-clean` and `make secrets-range`, so a new gate in `VERIFY_TARGETS` needs no workflow change. Run every
+check of a workflow through a make target. Pin each action to a commit SHA, with its version in a comment
+(`uses: actions/checkout@<sha> # v7.0.1`), and take the SHA from the repository of the action. The release uses no caches.
 
 `make vuln` and `make ui-audit` are not in `make verify`, because their databases change over time;
 `.github/workflows/vuln.yml` runs both daily. `make vuln` scans the Go of the `toolchain` line of `go.mod`: raise that
