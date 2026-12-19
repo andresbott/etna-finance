@@ -405,6 +405,9 @@ func writeTransactions(ctx context.Context, zw *zipWriter, store *accounting.Sto
 			break
 		}
 	}
+	if err := addShareSources(ctx, store, jsonData); err != nil {
+		return nil, err
+	}
 	return jsonData, zw.writeJsonFile(transactionsFile, jsonData)
 }
 

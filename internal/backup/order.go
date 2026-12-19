@@ -9,20 +9,72 @@ import (
 	"github.com/andresbott/etna/internal/accounting"
 )
 
-// orderTransactions returns the order in which a restore creates the transactions: by ID, which is the order in
-// which the user entered them. An order by date gives other gains when an older purchase was entered after a sell,
-// because the sell took its shares from the lots that existed then. A transaction without enough shares waits for
-// the later ones that bring them. It also returns the transactions that never find enough shares. The export calls
-// it too, to report a backup that cannot be restored.
+// orderTransactions returns the order in which a restore creates the transactions, so that each stock transaction finds
+// the shares that it took. It also returns the transactions that never find enough shares. The export calls it too, to
+// report a backup that cannot be restored.
+//
+// If shares are missing in the order of orderByShares, it tries once by date. That was the order of older versions of
+// etna, so each backup that they could restore can still be restored. If that fails too, it returns the first result.
 //
 // It leaves out the transactions that have lost their account, like the export does.
 func orderTransactions(txs []TransactionV1) (ordered []TransactionV1, missing []MissingShares) {
-	byID := slices.DeleteFunc(slices.Clone(txs), v1LacksAccount)
-	slices.SortStableFunc(byID, func(a, b TransactionV1) int { return cmp.Compare(a.Id, b.Id) })
+	sorted := slices.DeleteFunc(slices.Clone(txs), v1LacksAccount)
+	slices.SortStableFunc(sorted, func(a, b TransactionV1) int { return cmp.Compare(a.Id, b.Id) })
+	ordered, missing = replay(orderByShares(sorted))
+	if len(missing) == 0 {
+		return ordered, nil
+	}
+	slices.SortStableFunc(sorted, func(a, b TransactionV1) int { return a.Date.Compare(b.Date) })
+	if byDate, stillMissing := replay(sorted); len(stillMissing) == 0 {
+		return byDate, nil
+	}
+	return ordered, missing
+}
 
+// orderByShares puts the transactions that take shares in the order in which etna applied them. This is not the order
+// by ID, the order of entry, because an edit gives the shares back and takes shares again. A buy or grant comes before
+// each of them that was entered or applied after it: an edited buy must stay before the sells of its shares. All other
+// transactions keep their place. A backup of an older version has no StockOrder, so it keeps the order by ID.
+func orderByShares(byID []TransactionV1) []TransactionV1 {
+	var taking, bringing []TransactionV1
+	for _, tx := range byID {
+		switch from, to := shareAccounts(tx); {
+		case from != 0:
+			taking = append(taking, tx)
+		case to != 0:
+			bringing = append(bringing, tx)
+		}
+	}
+	slices.SortStableFunc(taking, func(a, b TransactionV1) int { return cmp.Compare(a.StockOrder, b.StockOrder) })
+
+	var stock []TransactionV1
+	for _, tx := range taking {
+		bringing = slices.DeleteFunc(bringing, func(b TransactionV1) bool {
+			before := b.Id < tx.Id || b.StockOrder < tx.StockOrder
+			if before {
+				stock = append(stock, b)
+			}
+			return before
+		})
+		stock = append(stock, tx)
+	}
+	stock = append(stock, bringing...)
+
+	ordered := slices.Clone(byID)
+	for i, tx := range ordered {
+		if from, to := shareAccounts(tx); from != 0 || to != 0 {
+			ordered[i], stock = stock[0], stock[1:]
+		}
+	}
+	return ordered
+}
+
+// replay moves the shares of the transactions in the given order. A transaction without enough shares waits for the
+// later ones that bring them. It returns the resulting order, and the transactions that never find enough shares.
+func replay(txs []TransactionV1) (ordered []TransactionV1, missing []MissingShares) {
 	held := shareLots{}
 	var waiting []TransactionV1
-	for _, tx := range byID {
+	for _, tx := range txs {
 		if !held.apply(tx) {
 			waiting = append(waiting, tx)
 			continue

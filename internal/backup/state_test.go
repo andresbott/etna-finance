@@ -127,8 +127,13 @@ func (b *book) sell(name, date string, quantity, total float64) uint {
 
 func (b *book) move(date string, quantity float64) uint {
 	b.t.Helper()
+	return b.moveBetween(b.inv, b.inv2, "move", date, quantity)
+}
+
+func (b *book) moveBetween(source, target uint, name, date string, quantity float64) uint {
+	b.t.Helper()
 	return b.add(accounting.StockTransfer{
-		Description: "move", Date: getDate(date), SourceAccountID: b.inv, TargetAccountID: b.inv2,
+		Description: name, Date: getDate(date), SourceAccountID: source, TargetAccountID: target,
 		InstrumentID: b.instrument, Quantity: quantity,
 	})
 }
@@ -138,6 +143,17 @@ func (b *book) grant(name, date string, quantity float64) uint {
 	return b.add(accounting.StockGrant{
 		Description: name, Date: getDate(date), AccountID: b.rsu, InstrumentID: b.instrument, Quantity: quantity, FairMarketValue: 5,
 	})
+}
+
+// sellAroundRoundTrip moves the shares that a sell leaves to another account and back, and then sells them too, with
+// an edit of the sell. Right after the buy, the sell would take the shares that the transfers need.
+func (b *book) sellAroundRoundTrip(date string) {
+	b.t.Helper()
+	b.buy("buy", "2024-01-01", 10, 100)
+	sell := b.sell("sell", date, 1, 12)
+	b.moveBetween(b.inv, b.inv2, "there", "2024-03-01", 9)
+	b.moveBetween(b.inv2, b.inv, "back", "2024-04-01", 9)
+	b.update(sell, accounting.StockSellUpdate{Quantity: ptr(10.0), TotalAmount: ptr(120.0)})
 }
 
 // openLots selects all shares of an account.
@@ -472,6 +488,49 @@ func TestRestoreKeepsStoredState(t *testing.T) {
 			b.sell("sell", "2024-04-01", 10, 120)
 			b.buy("older buy", "2024-01-01", 10, 50)
 		}},
+		{name: "sell dated before a round trip, and edited after it", setup: func(b *book) { b.sellAroundRoundTrip("2024-02-01") }},
+		{name: "sell dated after a round trip, and edited after it", setup: func(b *book) { b.sellAroundRoundTrip("2024-06-01") }},
+		{name: "note of a sell edited after an older buy", setup: func(b *book) {
+			b.buy("buy", "2024-03-01", 10, 100)
+			sell := b.sell("sell", "2024-04-01", 10, 120)
+			b.buy("older buy", "2024-01-01", 10, 50)
+			b.update(sell, accounting.StockSellUpdate{Notes: ptr("typo")})
+		}},
+		{name: "note of the first of two sells edited", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.buy("buy 2", "2024-02-01", 10, 200)
+			sell := b.sell("sell", "2024-03-01", 10, 150)
+			b.sell("sell 2", "2024-04-01", 10, 300)
+			b.update(sell, accounting.StockSellUpdate{Notes: ptr("typo")})
+		}},
+		{name: "transfer edited in a round trip", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			move := b.move("2024-03-01", 1)
+			b.moveBetween(b.inv, b.rsu, "there", "2024-03-02", 9)
+			b.moveBetween(b.rsu, b.inv, "back", "2024-03-03", 9)
+			b.update(move, accounting.StockTransferUpdate{Quantity: ptr(10.0)})
+		}},
+		{name: "lots chosen by hand", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.buy("buy 2", "2024-02-01", 10, 200)
+			b.sellOf(b.instrument, "sell", "2024-03-01", 10, 300, b.openLots(b.inv)[1])
+			b.grant("grant", "2024-01-01", 5)
+			b.grant("grant 2", "2024-02-01", 5)
+			b.grant("grant 3", "2024-03-01", 5)
+			b.add(accounting.StockForfeit{
+				Description: "forfeit", Date: getDate("2024-04-01"), AccountID: b.rsu, InstrumentID: b.instrument, LotSelections: b.openLots(b.rsu)[2:],
+			})
+			b.add(accounting.StockVest{
+				Description: "vest", Date: getDate("2024-04-01"), SourceAccountID: b.rsu, TargetAccountID: b.inv2, InstrumentID: b.instrument,
+				VestingPrice: 7, CategoryID: b.category, LotSelections: b.openLots(b.rsu)[1:],
+			})
+		}},
+		{name: "vested shares chosen by hand", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			b.grant("grant", "2024-01-01", 10)
+			b.vest("2024-02-01")
+			b.sellOf(b.instrument, "sell", "2024-03-01", 10, 300, b.openLots(b.inv)[1])
+		}},
 		{name: "vest of 0.1 and 0.2 shares", setup: func(b *book) {
 			b.grant("grant", "2024-01-01", 0.1)
 			b.grant("grant 2", "2024-01-01", 0.2)
@@ -527,6 +586,152 @@ func TestRestoreKeepsStoredState(t *testing.T) {
 			tc.setup(b)
 			checkRestores(t, b.s, tc.wantCategories...)
 		})
+	}
+}
+
+// etna's own edit or deletion of a buy, and its edit of a transfer, leave positions that do not match the transactions.
+// The restore calculates them again from the transactions.
+func TestRestoreCalculatesPositionsAgain(t *testing.T) {
+	type result struct {
+		Positions []string
+		Gain      float64 // of the only sell
+	}
+	tcs := []struct {
+		name        string
+		setup       func(b *book)
+		source, got result
+	}{
+		{
+			name: "first buy deleted after the sell",
+			setup: func(b *book) {
+				buy := b.buy("buy", "2024-01-01", 10, 100)
+				b.buy("buy 2", "2024-02-01", 10, 80)
+				b.sell("sell", "2024-03-01", 10, 150)
+				b.deleteTx(buy)
+			},
+			source: result{[]string{"account:stocks AAA: 10.000000 shares, cost 80.000000, average 8.000000"}, 50},
+			got:    result{nil, 70},
+		},
+		{
+			name: "note of the first buy edited after the sell",
+			setup: func(b *book) {
+				buy := b.buy("buy", "2024-01-01", 10, 100)
+				b.buy("buy 2", "2024-02-01", 10, 80)
+				b.sell("sell", "2024-03-01", 10, 150)
+				b.update(buy, accounting.StockBuyUpdate{Notes: ptr("typo")})
+			},
+			source: result{[]string{"account:stocks AAA: 20.000000 shares, cost 180.000000, average 9.000000"}, 50},
+			got:    result{[]string{"account:stocks AAA: 10.000000 shares, cost 80.000000, average 8.000000"}, 50},
+		},
+		{
+			name: "note of a transfer edited",
+			setup: func(b *book) {
+				b.buy("buy", "2024-01-01", 10, 100)
+				b.buy("buy 2", "2024-02-01", 10, 200)
+				b.sell("sell", "2024-03-01", 10, 150)
+				b.update(b.move("2024-04-01", 10), accounting.StockTransferUpdate{Notes: ptr("typo")})
+			},
+			source: result{[]string{"account:stocks 2 AAA: 10.000000 shares, cost 100.000000, average 10.000000"}, 50},
+			got:    result{[]string{"account:stocks 2 AAA: 10.000000 shares, cost 200.000000, average 20.000000"}, 50},
+		},
+		{
+			// The moved shares keep the date and cost of the buy that does not exist any more
+			name: "buy deleted after the transfer of its shares",
+			setup: func(b *book) {
+				buy := b.buy("buy", "2024-01-01", 10, 100)
+				b.move("2024-02-01", 10)
+				b.deleteTx(buy)
+				b.buy("buy 2", "2024-03-01", 10, 80)
+				b.add(accounting.StockSell{
+					Description: "sell", Date: getDate("2024-04-01"), InvestmentAccountID: b.inv2, CashAccountID: b.cash,
+					InstrumentID: b.instrument, Quantity: 10, TotalAmount: 150,
+				})
+			},
+			source: result{[]string{"account:stocks AAA: 10.000000 shares, cost 80.000000, average 8.000000"}, 50},
+			got:    result{nil, 70},
+		},
+		{
+			// The sell takes 2 shares of the deleted buy and 5 of the third one. The third one stays as chosen.
+			name: "buy deleted after a sell of chosen shares in another account",
+			setup: func(b *book) {
+				buy := b.buy("buy", "2024-01-01", 10, 100)
+				b.buy("buy 2", "2024-02-01", 10, 200)
+				b.buy("buy 3", "2024-03-01", 10, 300)
+				b.move("2024-04-01", 30)
+				lots := b.openLots(b.inv2)
+				lots[0].Quantity, lots[2].Quantity = 2, 5
+				b.add(accounting.StockSell{
+					Description: "sell", Date: getDate("2024-05-01"), InvestmentAccountID: b.inv2, CashAccountID: b.cash, InstrumentID: b.instrument,
+					Quantity: 7, TotalAmount: 500, LotSelections: []accounting.LotSelection{lots[0], lots[2]},
+				})
+				b.deleteTx(buy)
+				b.buy("buy 4", "2024-06-01", 10, 400)
+			},
+			source: result{[]string{
+				"account:stocks 2 AAA: 23.000000 shares, cost 430.000000, average 18.700000",
+				"account:stocks AAA: 10.000000 shares, cost 400.000000, average 40.000000",
+			}, 330},
+			got: result{[]string{"account:stocks 2 AAA: 23.000000 shares, cost 710.000000, average 30.870000"}, 310},
+		},
+		{
+			// etna accepts this selection, and takes 15 shares for a sell of 10
+			name: "negative quantity in a selection of lots",
+			setup: func(b *book) {
+				b.buy("buy", "2024-01-01", 20, 200)
+				lot := b.openLots(b.inv)[0].LotID
+				b.sellOf(b.instrument, "sell", "2024-02-01", 10, 150, accounting.LotSelection{LotID: lot, Quantity: 15}, accounting.LotSelection{LotID: lot, Quantity: -5})
+			},
+			source: result{[]string{"account:stocks AAA: 5.000000 shares, cost 50.000000, average 10.000000"}, 0},
+			got:    result{[]string{"account:stocks AAA: 10.000000 shares, cost 100.000000, average 10.000000"}, 50},
+		},
+	}
+	read := func(t *testing.T, s scheduleTestStores) result {
+		t.Helper()
+		state := result{Positions: s.readState(t).Positions}
+		txs, _, err := s.accounting.ListTransactions(t.Context(), accounting.ListOpts{EndDate: dataFuture(), Types: []accounting.TxType{accounting.StockSellTransaction}})
+		if err != nil || len(txs) != 1 {
+			t.Fatalf("got the sells %v and error %v, want one", txs, err)
+		}
+		state.Gain = txs[0].(accounting.StockSell).RealizedGainLoss
+		return state
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBook(t)
+			tc.setup(b)
+			if diff := cmp.Diff(tc.source, read(t, b.s)); diff != "" {
+				t.Errorf("unexpected state before the backup (-want +got):\n%s", diff)
+			}
+			zipFile := filepath.Join(t.TempDir(), "backup.zip")
+			b.ok(ExportToFile(t.Context(), b.s.stores(), zipFile))
+			target := newRestoreTarget(t)
+			b.ok(target.restoreFile(t, zipFile))
+			if diff := cmp.Diff(tc.got, read(t, target)); diff != "" {
+				t.Errorf("unexpected state after the restore (-want +got):\n%s", diff)
+			}
+			checkRestores(t, target) // from here on nothing changes any more
+		})
+	}
+}
+
+// A backup of an older etna does not tell how the transactions got their shares. When the order by ID gets stuck, the
+// order by date, which that etna used, can still work.
+func TestRestoreWithoutShareSources(t *testing.T) {
+	b := newBook(t)
+	b.sellAroundRoundTrip("2024-06-01")
+	want := b.s.readState(t)
+	zipFile := filepath.Join(t.TempDir(), "backup.zip")
+	b.ok(ExportToFile(t.Context(), b.s.stores(), zipFile))
+	old := editJSON(t, zipFile, transactionsFile, func(txs []TransactionV1) []TransactionV1 {
+		for i := range txs {
+			txs[i].StockOrder, txs[i].Lots = 0, nil
+		}
+		return txs
+	})
+	target := newRestoreTarget(t)
+	b.ok(target.restoreFile(t, writeTestZip(t, old)))
+	if diff := cmp.Diff(want, target.readState(t)); diff != "" {
+		t.Errorf("the restore changed the data (-original +restored):\n%s", diff)
 	}
 }
 

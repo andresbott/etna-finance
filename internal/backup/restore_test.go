@@ -475,7 +475,8 @@ func TestImportPanic(t *testing.T) {
 }
 
 // namedEntries returns the items of all entries of a backup but the meta info, one line per item. Names
-// replace the IDs, and the content replaces an attachment, so that two backups of the same data are equal.
+// replace the IDs, and the content replaces an attachment, so that two backups of the same data are equal. It leaves
+// out how the stock transactions got their shares, because older backups do not tell.
 func namedEntries(t *testing.T, path string) map[string][]string {
 	t.Helper()
 	items := map[string][]map[string]any{}
@@ -531,6 +532,8 @@ func namedEntries(t *testing.T, path string) map[string][]string {
 			}
 			delete(item, "id")
 			delete(item, "zipPath")
+			delete(item, "stockOrder")
+			delete(item, "lots")
 			lines[entry] = append(lines[entry], fmt.Sprint(item))
 		}
 		slices.Sort(lines[entry])

@@ -104,8 +104,19 @@ type TransactionV1 struct {
 
 	AttachmentID *uint `json:"attachmentId,omitempty"`
 
+	// How a stock transaction got its shares, see accounting.ShareSource. Backups of older versions lack both.
+	StockOrder uint        `json:"stockOrder,omitempty"`
+	Lots       []usedLotV1 `json:"lots,omitempty"`
+
 	Date time.Time `json:"date"`
 	Type string    `json:"type"`
+}
+
+// usedLotV1 is a part of a lot that a transaction took its shares from.
+type usedLotV1 struct {
+	OpenDate     time.Time `json:"openDate"`
+	CostPerShare float64   `json:"costPerShare"`
+	Quantity     float64   `json:"quantity"`
 }
 
 const instrumentsFile = "instruments.json"

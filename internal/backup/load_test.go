@@ -195,6 +195,34 @@ func damagedBackups(t *testing.T) []damagedBackup {
 		})
 	}
 
+	// The only lot of the old backup is the one of the buy
+	for _, lots := range []struct {
+		name     string
+		txType   string
+		lots     []usedLotV1
+		wantText string
+	}{
+		{"of a buy", txTypeStockBuy, []usedLotV1{{getDate("2024-01-16"), 185, 10}}, `transaction 5 are invalid: a transaction of the type "stockbuy" takes no shares`},
+		{"with a wrong date", txTypeStockSell, []usedLotV1{{getDate("2024-01-15"), 185, 4}}, "transaction 6 are invalid: no transaction created a lot on 2024-01-15 for 185 per share"},
+		{"with a wrong cost", txTypeStockSell, []usedLotV1{{getDate("2024-01-16"), 18.5, 4}}, "transaction 6 are invalid: no transaction created a lot on 2024-01-16 for 18.5 per share"},
+		{"with too many shares", txTypeStockTransfer, []usedLotV1{{getDate("2024-01-16"), 185, 1}, {getDate("2024-01-16"), 185, 2}}, "transaction 7 are invalid: they have 3 shares, but the transaction takes only 2"},
+		{"with no shares", txTypeStockSell, []usedLotV1{{getDate("2024-01-16"), 185, 4}, {getDate("2024-01-16"), 185, 0}}, "transaction 6 are invalid: a lot has the quantity 0"},
+		{"with negative shares", txTypeStockSell, []usedLotV1{{getDate("2024-01-16"), 185, 5}, {getDate("2024-01-16"), 185, -1}}, "transaction 6 are invalid: a lot has the quantity -1"},
+	} {
+		all = append(all, damagedBackup{
+			name: "lots " + lots.name,
+			content: editJSON(t, oldBackup, transactionsFile, func(txs []TransactionV1) []TransactionV1 {
+				for i := range txs {
+					if txs[i].Type == lots.txType {
+						txs[i].Lots = lots.lots
+					}
+				}
+				return txs
+			}),
+			wantText: lots.wantText,
+		})
+	}
+
 	return append(all,
 		damagedBackup{
 			name: "unknown schema version",

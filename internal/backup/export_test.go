@@ -101,9 +101,9 @@ func TestExport(t *testing.T) {
 			{Id: 2, Description: "e1", Amount: 22.6, AccountID: 1, CategoryID: 3, Date: getDate("2022-01-19"), Type: txTypeExpense},
 			{Id: 3, Description: "tr1", OriginAmount: 36.6, OriginAccountID: 1, TargetAmount: 1.5, TargetAccountID: 2, Date: getDate("2022-01-18"), Type: txTypeTransfer},
 			{Id: 4, Description: "i1", Amount: 10.5, AccountID: 4, CategoryID: 0, Date: getDate("2022-01-17"), Type: txTypeIncome},
-			{Id: 7, Description: "forfeit1", AccountID: 6, InstrumentID: 1, Quantity: 10, Date: getDate("2022-01-12"), Type: txTypeStockForfeit},
-			{Id: 6, Description: "vest1", SourceAccountID: 6, TargetAccountID: 5, InstrumentID: 1, Quantity: 60, VestingPrice: 180.0, CategoryID: 1, Date: getDate("2022-01-11"), Type: txTypeStockVest},
-			{Id: 5, Description: "grant1", AccountID: 6, InstrumentID: 1, Quantity: 100, FairMarketValue: 150.0, Date: getDate("2022-01-10"), Type: txTypeStockGrant},
+			{Id: 7, Description: "forfeit1", AccountID: 6, InstrumentID: 1, Quantity: 10, Date: getDate("2022-01-12"), Type: txTypeStockForfeit, StockOrder: 4, Lots: []usedLotV1{{OpenDate: getDate("2022-01-10"), CostPerShare: 150, Quantity: 10}}},
+			{Id: 6, Description: "vest1", SourceAccountID: 6, TargetAccountID: 5, InstrumentID: 1, Quantity: 60, VestingPrice: 180.0, CategoryID: 1, Date: getDate("2022-01-11"), Type: txTypeStockVest, StockOrder: 3, Lots: []usedLotV1{{OpenDate: getDate("2022-01-10"), CostPerShare: 150, Quantity: 60}}},
+			{Id: 5, Description: "grant1", AccountID: 6, InstrumentID: 1, Quantity: 100, FairMarketValue: 150.0, Date: getDate("2022-01-10"), Type: txTypeStockGrant, StockOrder: 1},
 			{Id: 8, Description: "bs1", Amount: 500.0, AccountID: 1, Date: getDate("2022-01-09"), Type: txTypeBalanceStatus},
 		},
 		Instruments: []instrumentV1{

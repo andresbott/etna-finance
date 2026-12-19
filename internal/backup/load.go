@@ -98,6 +98,9 @@ func loadBackup(files []*zip.File) (backupData, error) {
 	if err := checkTxTypes(data.transactions); err != nil {
 		return backupData{}, err
 	}
+	if err := checkLots(data.transactions); err != nil {
+		return backupData{}, err
+	}
 	if _, missing := orderTransactions(data.transactions); len(missing) > 0 {
 		return backupData{}, fmt.Errorf("not enough lots: %s", joinStrings(missing))
 	}

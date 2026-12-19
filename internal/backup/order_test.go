@@ -27,6 +27,8 @@ func TestOrderTransactions(t *testing.T) {
 		v1.SourceAccountID, v1.TargetAccountID = other, account
 		return v1
 	}
+	order := func(v1 TransactionV1, order uint) TransactionV1 { v1.StockOrder = order; return v1 }
+	dated := func(v1 TransactionV1, date string) TransactionV1 { v1.Date = getDate(date); return v1 }
 	otherInstrument := func(v1 TransactionV1) TransactionV1 { v1.InstrumentID++; return v1 }
 
 	tcs := []struct {
@@ -78,6 +80,40 @@ func TestOrderTransactions(t *testing.T) {
 			txs:         []TransactionV1{buy(1, 10), tx(2, txTypeStockTransfer, "2024-01-01", 8), sell(3, 5)},
 			want:        []uint{1, 2},
 			wantMissing: map[uint]float64{3: 2},
+		},
+		{
+			name: "by stock order, not by ID",
+			txs:  []TransactionV1{order(buy(1, 9), 1), order(sell(2, 1), 5), order(tx(3, txTypeStockTransfer, "2024-01-02", 1), 4), order(tx(4, txTypeStockForfeit, "2024-01-02", 1), 2)},
+			want: []uint{1, 4, 3, 2},
+		},
+		{
+			name: "an edited buy stays before the sells that were entered after it",
+			txs:  []TransactionV1{order(buy(1, 1), 9), order(buy(2, 1), 2), order(sell(3, 1), 3), order(buy(4, 1), 4)},
+			want: []uint{1, 2, 3, 4},
+		},
+		{
+			name: "a buy comes before a sell that was edited after it",
+			txs:  []TransactionV1{order(buy(1, 1), 1), order(sell(2, 1), 4), order(buy(3, 1), 3), order(buy(4, 1), 5)},
+			want: []uint{1, 3, 2, 4},
+		},
+		{
+			name: "other transactions keep their place",
+			txs: []TransactionV1{
+				order(buy(1, 2), 1), {Id: 2, Type: txTypeIncome, AccountID: account}, order(sell(3, 1), 5),
+				{Id: 4, Type: txTypeRevaluation, AccountID: account}, order(sell(5, 1), 3),
+			},
+			want: []uint{1, 2, 5, 4, 3},
+		},
+		{
+			name: "by date when the order by ID gets stuck",
+			txs:  []TransactionV1{buy(1, 10), dated(sell(2, 10), "2024-06-01"), dated(back(3, 9), "2024-03-01"), tx(4, txTypeStockTransfer, "2024-02-01", 9)},
+			want: []uint{1, 4, 3, 2},
+		},
+		{
+			name:        "the order by ID when the one by date gets stuck too",
+			txs:         []TransactionV1{buy(1, 10), dated(sell(2, 10), "2024-06-01"), dated(back(3, 9), "2024-03-01"), tx(4, txTypeStockTransfer, "2024-02-01", 9), dated(sell(5, 1), "2024-07-01")},
+			want:        []uint{1, 2},
+			wantMissing: map[uint]float64{3: 0, 4: 0, 5: 0},
 		},
 		{
 			name: "transactions without an account are left out",
