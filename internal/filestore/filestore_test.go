@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -323,7 +324,7 @@ func TestSaveWebP(t *testing.T) {
 			header := []byte("RIFF")
 			header = append(header, 0x00, 0x00, 0x00, 0x00) // file size placeholder
 			header = append(header, []byte("WEBP")...)
-			content := append(header, bytes.Repeat([]byte{0x00}, 100)...)
+			content := slices.Concat(header, bytes.Repeat([]byte{0x00}, 100))
 			f, fh := fakeFileHeader(t, "image.webp", content)
 			defer func() { _ = f.Close() }()
 

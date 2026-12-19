@@ -234,10 +234,9 @@ func (h *Handler) CreateTx() http.Handler {
 			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
-			} else {
-				http.Error(w, "unable to Store entry in DB: "+err.Error(), http.StatusInternalServerError)
-				return
 			}
+			http.Error(w, "unable to Store entry in DB: "+err.Error(), http.StatusInternalServerError)
+			return
 		}
 
 		payload.ID = entryID
@@ -496,11 +495,12 @@ func (h *Handler) DeleteTx(id uint) http.Handler {
 
 		err = h.Store.DeleteTransaction(r.Context(), id)
 		if err != nil {
-			if errors.Is(err, accounting.ErrEntryNotFound) || errors.Is(err, accounting.ErrTransactionNotFound) {
+			switch {
+			case errors.Is(err, accounting.ErrEntryNotFound) || errors.Is(err, accounting.ErrTransactionNotFound):
 				http.Error(w, "entry not found", http.StatusNotFound)
-			} else if isValidationError(err) {
+			case isValidationError(err):
 				http.Error(w, err.Error(), http.StatusBadRequest)
-			} else {
+			default:
 				http.Error(w, "unable to delete entry: "+err.Error(), http.StatusInternalServerError)
 			}
 			return

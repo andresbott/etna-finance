@@ -26,7 +26,6 @@ func TestGate(t *testing.T) {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-		defer cancel()
 		if err := actions[name](ctx); !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("%s: got error %v, want %v", name, err, context.DeadlineExceeded)
 		}
@@ -35,6 +34,7 @@ func TestGate(t *testing.T) {
 		if err := actions[name](ctx); !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("%s with an ended context: got error %v, want %v", name, err, context.DeadlineExceeded)
 		}
+		cancel()
 	}
 	if got := dirEntries(t, dir); len(got) != 0 {
 		t.Errorf("the backup wrote files without the gate: %v", got)

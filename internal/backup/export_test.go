@@ -65,7 +65,7 @@ func TestExport(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// copyFile(target) // left here as we use it to update sample data
+	// To update the sample data, copy the target file with copyFile here.
 
 	// read back data written into the zip
 	got, err := readFromZip(target)

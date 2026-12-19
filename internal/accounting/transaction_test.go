@@ -941,19 +941,18 @@ func TestStore_UpdateTransfer(t *testing.T) {
 							t.Errorf("expected error %s but got %s", tc.wantErr, err.Error())
 						}
 						return
-					} else {
-						if err != nil {
-							t.Fatalf("unexpected error: %v", err)
-						}
+					}
+					if err != nil {
+						t.Fatalf("unexpected error: %v", err)
+					}
 
-						got, err := store.GetTransaction(t.Context(), id)
-						if err != nil {
-							t.Fatalf("expected baseTx but got error: %v", err)
-						}
+					got, err := store.GetTransaction(t.Context(), id)
+					if err != nil {
+						t.Fatalf("expected baseTx but got error: %v", err)
+					}
 
-						if diff := cmp.Diff(got, tc.want, ignoreUnexportedTxFields...); diff != "" {
-							t.Errorf("unexpected result (-want +got):\n%s", diff)
-						}
+					if diff := cmp.Diff(got, tc.want, ignoreUnexportedTxFields...); diff != "" {
+						t.Errorf("unexpected result (-want +got):\n%s", diff)
 					}
 				})
 			}
@@ -1185,13 +1184,12 @@ func TestStore_ListTransactions(t *testing.T) {
 							t.Errorf("expected error %s but got %s", tc.wantErr, err.Error())
 						}
 						return
-					} else {
-						if err != nil {
-							t.Fatalf("unexpected error: %v", err)
-						}
-						if diff := cmp.Diff(got, tc.want, ignoreUnexportedAndIDs...); diff != "" {
-							t.Errorf("unexpected result (-got +want):\n%s", diff)
-						}
+					}
+					if err != nil {
+						t.Fatalf("unexpected error: %v", err)
+					}
+					if diff := cmp.Diff(got, tc.want, ignoreUnexportedAndIDs...); diff != "" {
+						t.Errorf("unexpected result (-got +want):\n%s", diff)
 					}
 				})
 			}

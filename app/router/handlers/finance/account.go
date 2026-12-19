@@ -60,10 +60,9 @@ func (h *Handler) CreateAccountProvider() http.Handler {
 			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
-			} else {
-				http.Error(w, "unable to Store account in DB: "+err.Error(), http.StatusInternalServerError)
-				return
 			}
+			http.Error(w, "unable to Store account in DB: "+err.Error(), http.StatusInternalServerError)
+			return
 		}
 
 		account.ID = accID
@@ -106,15 +105,17 @@ func (h *Handler) UpdateAccountProvider(id uint) http.Handler {
 
 		err = h.Store.UpdateAccountProvider(item, id)
 		if err != nil {
-			if isValidationError(err) {
+			switch {
+			case isValidationError(err):
 				http.Error(w, err.Error(), http.StatusBadRequest)
-			} else if errors.Is(err, accounting.ErrAccountProviderNotFound) {
+				return
+			case errors.Is(err, accounting.ErrAccountProviderNotFound):
 				http.Error(w, "unable to update account provider in DB: "+err.Error(), http.StatusNotFound)
 				return
-			} else if errors.Is(err, accounting.ErrNoChanges) {
+			case errors.Is(err, accounting.ErrNoChanges):
 				http.Error(w, "no changes applied", http.StatusBadRequest)
 				return
-			} else {
+			default:
 				http.Error(w, "unable to update account provider in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -127,13 +128,14 @@ func (h *Handler) DeleteAccountProvider(id uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := h.Store.DeleteAccountProvider(r.Context(), id)
 		if err != nil {
-			if errors.Is(err, accounting.ErrAccountProviderNotFound) {
+			switch {
+			case errors.Is(err, accounting.ErrAccountProviderNotFound):
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
-			} else if errors.Is(err, accounting.ErrAccountConstraintViolation) {
+			case errors.Is(err, accounting.ErrAccountConstraintViolation):
 				http.Error(w, "unable to delete account provider: "+err.Error(), http.StatusConflict)
 				return
-			} else {
+			default:
 				http.Error(w, "unable to delete account provider: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -261,10 +263,9 @@ func (h *Handler) CreateAccount() http.Handler {
 			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
-			} else {
-				http.Error(w, "unable to Store account in DB: "+err.Error(), http.StatusInternalServerError)
-				return
 			}
+			http.Error(w, "unable to Store account in DB: "+err.Error(), http.StatusInternalServerError)
+			return
 		}
 
 		currencyStr := ""
@@ -377,12 +378,14 @@ func (h *Handler) UpdateAccount(id uint) http.Handler {
 
 		err = h.Store.UpdateAccount(r.Context(), account, id)
 		if err != nil {
-			if isValidationError(err) {
+			switch {
+			case isValidationError(err):
 				http.Error(w, err.Error(), http.StatusBadRequest)
-			} else if errors.Is(err, accounting.ErrAccountNotFound) {
+				return
+			case errors.Is(err, accounting.ErrAccountNotFound):
 				http.Error(w, "unable to update account in DB: "+err.Error(), http.StatusNotFound)
 				return
-			} else {
+			default:
 				http.Error(w, "unable to update account in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -395,11 +398,12 @@ func (h *Handler) DeleteAccount(id uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := h.Store.DeleteAccount(r.Context(), id)
 		if err != nil {
-			if errors.Is(err, accounting.ErrAccountNotFound) {
+			switch {
+			case errors.Is(err, accounting.ErrAccountNotFound):
 				http.Error(w, err.Error(), http.StatusNotFound)
-			} else if errors.Is(err, accounting.ErrAccountContainsEntries) {
+			case errors.Is(err, accounting.ErrAccountContainsEntries):
 				http.Error(w, err.Error(), http.StatusBadRequest)
-			} else {
+			default:
 				http.Error(w, "unable to delete account: "+err.Error(), http.StatusInternalServerError)
 			}
 			return

@@ -226,6 +226,26 @@ func (h *Handler) restore(w http.ResponseWriter, r *http.Request, file string) {
 	w.WriteHeader(http.StatusOK)
 }
 
+// saveUpload copies an uploaded file to dstPath, and removes the part that it wrote when the copy fails.
+func saveUpload(dstPath string, src io.Reader) error {
+	dst, err := os.Create(dstPath) //nolint:gosec // variable value is controlled
+	if err != nil {
+		return fmt.Errorf("failed to create file: %w", err)
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+		if remErr := os.Remove(dstPath); remErr != nil {
+			return fmt.Errorf("failed to save file because of: %w and failed to cleanup afterwards: %w", err, remErr)
+		}
+		return fmt.Errorf("failed to save file: %w", err)
+	}
+	// Close the file before a restore reads it
+	if err := dst.Close(); err != nil {
+		return fmt.Errorf("failed to close uploaded file: %w", err)
+	}
+	return nil
+}
+
 // RestoreUpload handles uploading a backup file and restoring from it.
 func (h *Handler) RestoreUpload() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -243,11 +263,8 @@ func (h *Handler) RestoreUpload() http.Handler {
 			http.Error(w, fmt.Sprintf("failed to get file: %v", err), http.StatusBadRequest)
 			return
 		}
-		defer func() {
-			if err := file.Close(); err != nil {
-				http.Error(w, fmt.Sprintf("failed to close file: %v", err), http.StatusInternalServerError)
-			}
-		}()
+		// The file was only read, and the response may be out already, so an error here has no use for the client
+		defer func() { _ = file.Close() }()
 
 		// Only allow .zip files
 		if !strings.HasSuffix(strings.ToLower(handler.Filename), ".zip") {
@@ -269,26 +286,8 @@ func (h *Handler) RestoreUpload() http.Handler {
 		}
 
 		dstPath := filepath.Join(absPath, randomFilename)
-		dstFile, err := os.Create(dstPath) //nolint:gosec // variable value is controlled
-		if err != nil {
-			http.Error(w, fmt.Sprintf("failed to create file: %v", err), http.StatusInternalServerError)
-			return
-		}
-
-		// Copy uploaded file to destination
-		if _, err := io.Copy(dstFile, file); err != nil {
-			_ = dstFile.Close()
-			remErr := os.Remove(dstPath) // Clean up on error
-			if remErr != nil {
-				http.Error(w, fmt.Sprintf("failed to save file because of: %v and failed to cleanup afterwards: %v", err, remErr), http.StatusInternalServerError)
-			}
-			http.Error(w, fmt.Sprintf("failed to save file: %v", err), http.StatusInternalServerError)
-			return
-		}
-
-		// Close the file before attempting to restore from it
-		if err := dstFile.Close(); err != nil {
-			http.Error(w, fmt.Sprintf("failed to close uploaded file: %v", err), http.StatusInternalServerError)
+		if err := saveUpload(dstPath, file); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 

@@ -85,14 +85,12 @@ func (store *Store) sumEntries(ctx context.Context, opts sumEntriesOpts) (sumRes
 		db = db.Where("db_entries.category_id IN (?)", opts.categoryIDs)
 	}
 
-	// target := []map[string]any{} // left for debugging
 	var target sumResult
 
 	q := db.Scan(&target)
 	if q.Error != nil {
 		return sumResult{}, q.Error
 	}
-	// spew.Dump(target)
 	return target, nil
 }
 

@@ -1316,9 +1316,8 @@ func (store *Store) GetTransaction(ctx context.Context, id uint) (Transaction, e
 	if q.Error != nil {
 		if errors.Is(q.Error, gorm.ErrRecordNotFound) {
 			return nil, ErrTransactionNotFound
-		} else {
-			return nil, q.Error
 		}
+		return nil, q.Error
 	}
 	tr, err := publicTransactions(payload)
 	if err != nil {
@@ -3773,16 +3772,12 @@ func (store *Store) ListTransactions(ctx context.Context, opts ListOpts) ([]Tran
 
 	var target []intermediate
 	q := db.Scan(&target)
-	// q := db.Scan(&debugtarget)
 	if q.Error != nil {
 		if errors.Is(q.Error, gorm.ErrRecordNotFound) {
 			return nil, 0, ErrTransactionNotFound
-		} else {
-			return nil, 0, q.Error
 		}
+		return nil, 0, q.Error
 	}
-	// spew.Dump(debugtarget)
-	// return nil, nil
 
 	var txs []Transaction
 	for _, item := range target {

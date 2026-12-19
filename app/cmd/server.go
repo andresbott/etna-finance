@@ -515,39 +515,42 @@ func initDataDir(path string) error {
 	}
 
 	info, err := os.Stat(absPath)
-	if os.IsNotExist(err) {
+	switch {
+	case os.IsNotExist(err):
 		// Create the directory (and any missing parents)
 		if err := os.MkdirAll(absPath, 0o750); err != nil {
 			return fmt.Errorf("failed to create directory: %w", err)
 		}
-	} else if err != nil {
+	case err != nil:
 		return fmt.Errorf("failed to stat path: %w", err)
-	} else if !info.IsDir() {
+	case !info.IsDir():
 		return fmt.Errorf("path is not a directory: %s", absPath)
 	}
 
 	// create backup dir
 	backupInfo, err := os.Stat(filepath.Join(absPath, backupsDir))
-	if os.IsNotExist(err) {
+	switch {
+	case os.IsNotExist(err):
 		// Create the directory (and any missing parents)
 		if err := os.MkdirAll(filepath.Join(absPath, backupsDir), 0o750); err != nil {
 			return fmt.Errorf("failed to create directory: %w", err)
 		}
-	} else if err != nil {
+	case err != nil:
 		return fmt.Errorf("failed to stat path: %w", err)
-	} else if !backupInfo.IsDir() {
+	case !backupInfo.IsDir():
 		return fmt.Errorf("backup path is not a directory: %s", absPath)
 	}
 
 	// create attachments dir
 	attachmentsDirInfo, err := os.Stat(filepath.Join(absPath, attachmentsDir))
-	if os.IsNotExist(err) {
+	switch {
+	case os.IsNotExist(err):
 		if err := os.MkdirAll(filepath.Join(absPath, attachmentsDir), 0o750); err != nil {
 			return fmt.Errorf("failed to create directory: %w", err)
 		}
-	} else if err != nil {
+	case err != nil:
 		return fmt.Errorf("failed to stat path: %w", err)
-	} else if !attachmentsDirInfo.IsDir() {
+	case !attachmentsDirInfo.IsDir():
 		return fmt.Errorf("attachments path is not a directory: %s", absPath)
 	}
 

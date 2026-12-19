@@ -3,6 +3,7 @@ package backup
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/glebarez/sqlite"
@@ -225,12 +227,10 @@ func TestHandler_Delete(t *testing.T) {
 				if !strings.Contains(string(body), tc.expectErr) {
 					t.Errorf("unexpected error message: got %q want substring %q", string(body), tc.expectErr)
 				}
-			} else {
+			} else if tc.name == "successful deletion" {
 				// Ensure the file was actually deleted on successful deletion
-				if tc.name == "successful deletion" {
-					if _, err := os.Stat(zipFile); !os.IsNotExist(err) {
-						t.Errorf("expected file to be deleted, but it still exists")
-					}
+				if _, err := os.Stat(zipFile); !os.IsNotExist(err) {
+					t.Errorf("expected file to be deleted, but it still exists")
 				}
 			}
 		})
@@ -884,4 +884,90 @@ func TestListPayloadJSONNames(t *testing.T) {
 	if want := `{"id":"abc","filename":"a.zip","size":3,"modified":"0001-01-01T00:00:00Z"}`; string(got) != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
+}
+
+// A full disk breaks the copy, and a folder without write permission keeps the part of the file. The client gets one
+// answer that tells both.
+func TestHandler_RestoreUploadAnswersOnce(t *testing.T) {
+	const fullDisk = "/dev/full"
+	if _, err := os.Stat(fullDisk); err != nil || os.Geteuid() == 0 {
+		t.Skip("needs " + fullDisk + ", and a user that cannot write into a read-only folder")
+	}
+	dir, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	var body bytes.Buffer
+	contentType := createMultipartForm(t, &body, "backup.zip", []byte("content")).FormDataContentType()
+
+	// With a fixed clock and fixed random bytes, the handler picks the same file name as the test: 8 bytes each
+	realRandom := rand.Reader
+	defer func() { rand.Reader = realRandom }()
+	rand.Reader = bytes.NewReader(make([]byte, 16))
+
+	synctest.Test(t, func(t *testing.T) {
+		name, err := generateRandomFilename()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := dir.Symlink(fullDisk, name); err != nil {
+			t.Fatal(err)
+		}
+		if err := dir.Chmod(".", 0o500); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = dir.Chmod(".", 0o700) }()
+
+		h := &Handler{Destination: dir.Name()}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/restore", &body)
+		req.Header.Set("Content-Type", contentType)
+		recorder := httptest.NewRecorder()
+		h.RestoreUpload().ServeHTTP(recorder, req)
+
+		if recorder.Code != http.StatusInternalServerError {
+			t.Errorf("got status %d, want %d", recorder.Code, http.StatusInternalServerError)
+		}
+		got := recorder.Body.String()
+		if strings.Count(got, "failed to save file") != 1 || !strings.Contains(got, "failed to cleanup afterwards") {
+			t.Errorf("got answer %q, want one text with both errors", got)
+		}
+	})
+}
+
+// failingReader returns an error after the first bytes. onRead runs before, so a test can change the files on disk.
+type failingReader struct{ onRead func() }
+
+func (r failingReader) Read([]byte) (int, error) {
+	r.onRead()
+	return 0, errors.New("upload broke")
+}
+
+func TestSaveUpload(t *testing.T) {
+	t.Run("saves the file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "up.zip")
+		if err := saveUpload(path, strings.NewReader("content")); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(filepath.Clean(path)); err != nil || string(got) != "content" {
+			t.Errorf("got %q, %v", got, err)
+		}
+	})
+	t.Run("removes the part of a broken upload", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "up.zip")
+		err := saveUpload(path, failingReader{onRead: func() {}})
+		if err == nil || err.Error() != "failed to save file: upload broke" {
+			t.Errorf("got error %v", err)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("the file is still there: %v", err)
+		}
+	})
+	t.Run("tells both errors when the part cannot be removed", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "up.zip")
+		err := saveUpload(path, failingReader{onRead: func() { _ = os.Remove(path) }})
+		if err == nil || !strings.Contains(err.Error(), "upload broke") || !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("got error %v, want both errors", err)
+		}
+	})
 }

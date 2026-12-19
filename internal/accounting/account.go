@@ -64,9 +64,8 @@ func (store *Store) GetAccountProvider(ctx context.Context, id uint) (AccountPro
 	if d.Error != nil {
 		if errors.Is(d.Error, gorm.ErrRecordNotFound) {
 			return AccountProvider{}, ErrAccountProviderNotFound
-		} else {
-			return AccountProvider{}, d.Error
 		}
+		return AccountProvider{}, d.Error
 	}
 	return dbToAccountProvider(payload), nil
 }
@@ -356,9 +355,8 @@ func (store *Store) GetAccount(ctx context.Context, id uint) (Account, error) {
 	if d.Error != nil {
 		if errors.Is(d.Error, gorm.ErrRecordNotFound) {
 			return Account{}, ErrAccountNotFound
-		} else {
-			return Account{}, d.Error
 		}
+		return Account{}, d.Error
 	}
 	return dbToAccount(payload), nil
 }

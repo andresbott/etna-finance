@@ -88,10 +88,9 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
-			} else {
-				http.Error(w, "unable to store data in DB: "+err.Error(), http.StatusInternalServerError)
-				return
 			}
+			http.Error(w, "unable to store data in DB: "+err.Error(), http.StatusInternalServerError)
+			return
 		}
 		category := categoryPayload{
 			ID:          catID,
@@ -143,13 +142,14 @@ func (h *CategoryHandler) updateCategory(id uint, categoryType string) http.Hand
 
 		err = updateCategory(r.Context(), id, categoryType, payload, h.Store)
 		if err != nil {
-			if isValidationError(err) {
+			switch {
+			case isValidationError(err):
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
-			} else if errors.Is(err, accounting.ErrCategoryNotFound) {
+			case errors.Is(err, accounting.ErrCategoryNotFound):
 				http.Error(w, "unable to update category in DB: "+err.Error(), http.StatusNotFound)
 				return
-			} else {
+			default:
 				http.Error(w, "unable to update category in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -218,13 +218,14 @@ func (h *CategoryHandler) moveCategory(id uint, categoryType string) http.Handle
 
 		err = h.Store.MoveCategory(r.Context(), id, payload.TargetParentID)
 		if err != nil {
-			if isValidationError(err) {
+			switch {
+			case isValidationError(err):
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
-			} else if errors.Is(err, accounting.ErrCategoryNotFound) {
+			case errors.Is(err, accounting.ErrCategoryNotFound):
 				http.Error(w, "unable to move category in DB: "+err.Error(), http.StatusNotFound)
 				return
-			} else {
+			default:
 				http.Error(w, "unable to move category in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -250,13 +251,14 @@ func (h *CategoryHandler) deleteRecurseCategory(id uint, categoryType string) ht
 
 		err := h.Store.DeleteCategoryRecursive(r.Context(), id)
 		if err != nil {
-			if errors.Is(err, accounting.ErrCategoryNotFound) {
+			switch {
+			case errors.Is(err, accounting.ErrCategoryNotFound):
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
-			} else if errors.Is(err, accounting.ErrCategoryConstraintViolation) {
+			case errors.Is(err, accounting.ErrCategoryConstraintViolation):
 				http.Error(w, "unable to delete category: "+err.Error(), http.StatusConflict)
 				return
-			} else {
+			default:
 				http.Error(w, "unable to delete category: "+err.Error(), http.StatusInternalServerError)
 				return
 			}

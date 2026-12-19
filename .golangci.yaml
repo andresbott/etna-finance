@@ -19,6 +19,7 @@ linters:
     - forcetypeassert # a type assertion without the ok result
     - exhaustive # a switch over an enum that misses a value
     # idiom and modern go
+    - gocritic # bug-prone and non-idiomatic code: the default checks plus the diagnostic tag (see settings)
     - revive # golint's successor: its default rules without exported (see settings)
     - modernize # code a newer go release writes shorter: min/max, slices, maps, range over int, new(expr)
     - intrange # a counting for loop that can range over an int
@@ -71,8 +72,6 @@ linters:
         - name: blank-imports
           disabled: true
         - name: context-as-argument
-          disabled: true
-        - name: indent-error-flow
           disabled: true
         - name: package-comments
           disabled: true

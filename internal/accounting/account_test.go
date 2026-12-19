@@ -1,6 +1,7 @@
 package accounting
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -683,7 +684,7 @@ func TestUpdateAccount(t *testing.T) {
 func TestListAccounts(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-			allAccounts := append(sampleAccounts, sampleAccounts2...)
+			allAccounts := slices.Concat(sampleAccounts, sampleAccounts2)
 			tcs := []struct {
 				name string
 
@@ -797,7 +798,7 @@ func TestListAccountsMap(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 
-			allAccounts := append(sampleAccounts, sampleAccounts2...)
+			allAccounts := slices.Concat(sampleAccounts, sampleAccounts2)
 			if len(got) != len(allAccounts) {
 				t.Fatalf("expected %d accounts in map, got %d", len(allAccounts), len(got))
 			}

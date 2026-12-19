@@ -187,10 +187,9 @@ func (h *Handler) AccountBalance() http.Handler {
 				if errors.Is(err, accounting.ErrAccountNotFound) {
 					http.Error(w, fmt.Sprintf("account id not found: %d", id), http.StatusBadRequest)
 					return
-				} else {
-					http.Error(w, "unable to get account balance: "+err.Error(), http.StatusInternalServerError)
-					return
 				}
+				http.Error(w, "unable to get account balance: "+err.Error(), http.StatusInternalServerError)
+				return
 			}
 			response.Accounts[uint(id)] = transformAccountBalance(data)
 		}

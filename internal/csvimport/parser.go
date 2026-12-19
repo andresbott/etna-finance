@@ -980,10 +980,8 @@ func MatchCategory(description string, groups []CategoryRuleGroup) uint {
 				if err == nil && matched {
 					return group.CategoryID
 				}
-			} else {
-				if strings.Contains(descLower, strings.ToLower(pattern.Pattern)) {
-					return group.CategoryID
-				}
+			} else if strings.Contains(descLower, strings.ToLower(pattern.Pattern)) {
+				return group.CategoryID
 			}
 		}
 	}
