@@ -46,6 +46,14 @@ onUnmounted(() => {
 </template>
 
 <style lang="css">
+/* Shared by the sidebar and the block above it in the top bar, so both keep the same
+   width. On small screens the 64px leave room for the profile button. */
+:root {
+    --sidebar-width-expanded: min(300px, 100vw - 64px);
+    --sidebar-width-collapsed: 60px;
+    --sidebar-transition: 0.3s ease;
+}
+
 .content {
     position: relative;
     display: flex;

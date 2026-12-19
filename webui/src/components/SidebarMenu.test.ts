@@ -9,7 +9,18 @@ import { useUiStore } from '@/store/uiStore'
 import SidebarMenu from './SidebarMenu.vue'
 
 vi.mock('@/composables/useAccounts', () => ({
-    useAccounts: () => ({ accounts: ref([]) })
+    useAccounts: () => ({
+        accounts: ref([
+            {
+                id: 1,
+                name: 'Bank',
+                accounts: [
+                    { id: 7, name: 'Savings', favorite: true },
+                    { id: 8, name: 'Old account', favorite: false }
+                ]
+            }
+        ])
+    })
 }))
 
 describe('SidebarMenu', () => {
@@ -65,5 +76,62 @@ describe('SidebarMenu', () => {
         settings.version = '1.2.3'
         await wrapper.vm.$nextTick()
         expect(wrapper.find('.sidebar-footer').exists()).toBe(true)
+    })
+
+    it.each([false, true])('has no footer when collapsed (narrow screen: %s)', async (narrow) => {
+        useSettingsStore().version = '1.2.3'
+        const ui = useUiStore()
+        ui.isNarrow = narrow
+        ui.expandSidebar()
+        const wrapper = mountMenu()
+        expect(wrapper.find('.sidebar-footer').exists()).toBe(true)
+
+        ui.collapseSidebar()
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('.sidebar-footer').exists()).toBe(false)
+    })
+
+    it('keeps every link, label and section name when collapsed', async () => {
+        useSettingsStore().investmentInstruments = true
+        useSettingsStore().financialSimulator = true
+        const wrapper = mountMenu()
+        const content = () => ({
+            links: wrapper.findAll('a').map((a) => [a.attributes('href'), a.text()]),
+            icons: wrapper.findAll('a .menu-icon').length,
+            sections: wrapper.findAll('.menu-section-label').map((s) => s.text())
+        })
+        const expanded = content()
+        expect(expanded.links).toContainEqual(['/entries/7', 'Savings'])
+        expect(wrapper.get('.sidebar-panel').classes()).not.toContain('collapsed')
+
+        useUiStore().collapseSidebar()
+        await wrapper.vm.$nextTick()
+
+        expect(wrapper.get('.sidebar-panel').classes()).toContain('collapsed')
+        expect(content()).toEqual(expanded)
+        expect(expanded.icons).toBe(expanded.links.length)
+    })
+
+    it('has a separator line before each section but the first when collapsed', () => {
+        useSettingsStore().financialSimulator = true
+        useUiStore().collapseSidebar()
+
+        const items = mountMenu().findAll('.menu-list > li')
+        const isSection = (i: number) => items[i].classes().includes('menu-section')
+        const sections = items.map((_, i) => i).filter(isSection)
+
+        expect(sections[0]).toBe(0)
+        for (const i of sections.slice(1)) {
+            expect(items[i - 1].classes()).toContain('menu-spacer')
+        }
+    })
+
+    it('uses a different icon for Income/Expense and Stock Market', () => {
+        useSettingsStore().investmentInstruments = true
+        const wrapper = mountMenu()
+
+        const icon = (path: string) => wrapper.get(`a[href="${path}"] .menu-icon`).classes()
+        expect(icon('/reports/income-expense')).toContain('ti-arrows-down-up')
+        expect(icon('/market-data/stock-market')).toContain('ti-chart-line')
     })
 })

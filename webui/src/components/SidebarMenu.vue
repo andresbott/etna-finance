@@ -1,99 +1,98 @@
 <template>
-    <div class="relative-sidebar-wrapper">
-        <Transition name="slide-left">
-            <div v-if="!uiStore.sidebarCollapsed" class="sidebar-panel">
-                <ul class="menu-list">
-                    <!-- REPORTS SECTION -->
-                    <li class="menu-section">
-                        <div class="menu-section-label">Reports</div>
-                    </li>
-                    <li>
-                        <router-link to="/reports/overview" class="menu-item">
-                            <i class="ti ti-home menu-icon"></i>
-                            <span class="menu-label">Overview</span>
-                        </router-link>
-                    </li>
-                    <li>
-                        <router-link to="/reports/income-expense" class="menu-item">
-                            <i class="ti ti-chart-line menu-icon"></i>
-                            <span class="menu-label">Income/Expense</span>
-                        </router-link>
-                    </li>
-                    <li v-if="settings.investmentInstruments">
-                        <router-link to="/reports/investment" class="menu-item">
-                            <i class="ti ti-chart-pie menu-icon"></i>
-                            <span class="menu-label">Investment Portfolio</span>
-                        </router-link>
-                    </li>
+    <div class="sidebar-wrapper">
+        <div class="sidebar-panel" :class="{ collapsed: uiStore.sidebarCollapsed }">
+            <ul class="menu-list">
+                <!-- REPORTS SECTION -->
+                <li class="menu-section">
+                    <div class="menu-section-label">Reports</div>
+                </li>
+                <li>
+                    <router-link to="/reports/overview" class="menu-item">
+                        <i class="ti ti-home menu-icon"></i>
+                        <span class="menu-label">Overview</span>
+                    </router-link>
+                </li>
+                <li>
+                    <router-link to="/reports/income-expense" class="menu-item">
+                        <i class="ti ti-arrows-down-up menu-icon"></i>
+                        <span class="menu-label">Income/Expense</span>
+                    </router-link>
+                </li>
+                <li v-if="settings.investmentInstruments">
+                    <router-link to="/reports/investment" class="menu-item">
+                        <i class="ti ti-chart-pie menu-icon"></i>
+                        <span class="menu-label">Investment Portfolio</span>
+                    </router-link>
+                </li>
+                <li class="menu-spacer"></li>
+
+                <!-- ACCOUNTS SECTION -->
+                <li class="menu-section">
+                    <div class="menu-section-label">Accounts</div>
+                </li>
+                <li>
+                    <router-link to="/nav/accounts" class="menu-item">
+                        <i class="ti ti-building-bank menu-icon"></i>
+                        <span class="menu-label">Overview</span>
+                    </router-link>
+                </li>
+                <li class="menu-spacer only-collapsed"></li>
+
+                <!-- TRANSACTIONS SECTION -->
+                <li class="menu-section">
+                    <div class="menu-section-label">Transactions</div>
+                </li>
+                <li>
+                    <router-link to="/entries" class="menu-item">
+                        <i class="ti ti-layout-grid menu-icon"></i>
+                        <span class="menu-label">All Accounts</span>
+                    </router-link>
+                </li>
+                <li v-for="fav in favoriteAccounts" :key="'fav-' + fav.id">
+                    <router-link :to="`/entries/${fav.id}`" class="menu-item favorite-item">
+                        <i :class="['ti', `ti-${fav.icon || 'wallet'}`, 'menu-icon']"></i>
+                        <span class="menu-label">{{ fav.name }}</span>
+                    </router-link>
+                </li>
+
+                <li class="menu-spacer"></li>
+
+                <!-- MARKET DATA SECTION -->
+                <li class="menu-section">
+                    <div class="menu-section-label">Market Data</div>
+                </li>
+                <li>
+                    <router-link to="/market-data/currency-exchange" class="menu-item">
+                        <i class="ti ti-currency-dollar menu-icon"></i>
+                        <span class="menu-label">Currency Exchange</span>
+                    </router-link>
+                </li>
+                <li v-if="settings.investmentInstruments">
+                    <router-link to="/market-data/stock-market" class="menu-item">
+                        <i class="ti ti-chart-line menu-icon"></i>
+                        <span class="menu-label">Stock Market</span>
+                    </router-link>
+                </li>
+
+                <template v-if="settings.financialSimulator">
                     <li class="menu-spacer"></li>
 
-                    <!-- ACCOUNTS SECTION -->
+                    <!-- TOOLS SECTION -->
                     <li class="menu-section">
-                        <div class="menu-section-label">Accounts</div>
+                        <div class="menu-section-label">Tools</div>
                     </li>
                     <li>
-                        <router-link to="/nav/accounts" class="menu-item">
-                            <i class="ti ti-building-bank menu-icon"></i>
-                            <span class="menu-label">Overview</span>
+                        <router-link to="/financial-simulator" class="menu-item">
+                            <i class="ti ti-calculator menu-icon"></i>
+                            <span class="menu-label">Financial Simulator</span>
                         </router-link>
                     </li>
-
-                    <!-- TRANSACTIONS SECTION -->
-                    <li class="menu-section">
-                        <div class="menu-section-label">Transactions</div>
-                    </li>
-                    <li>
-                        <router-link to="/entries" class="menu-item">
-                            <i class="ti ti-layout-grid menu-icon"></i>
-                            <span class="menu-label">All Accounts</span>
-                        </router-link>
-                    </li>
-                    <li v-for="fav in favoriteAccounts" :key="'fav-' + fav.id">
-                        <router-link :to="`/entries/${fav.id}`" class="menu-item favorite-item">
-                            <i :class="['ti', `ti-${fav.icon || 'wallet'}`, 'menu-icon']"></i>
-                            <span class="menu-label">{{ fav.name }}</span>
-                        </router-link>
-                    </li>
-
-                    <li class="menu-spacer"></li>
-
-                    <!-- MARKET DATA SECTION -->
-                    <li class="menu-section">
-                        <div class="menu-section-label">Market Data</div>
-                    </li>
-                    <li>
-                        <router-link to="/market-data/currency-exchange" class="menu-item">
-                            <i class="ti ti-currency-dollar menu-icon"></i>
-                            <span class="menu-label">Currency Exchange</span>
-                        </router-link>
-                    </li>
-                    <li v-if="settings.investmentInstruments">
-                        <router-link to="/market-data/stock-market" class="menu-item">
-                            <i class="ti ti-chart-line menu-icon"></i>
-                            <span class="menu-label">Stock Market</span>
-                        </router-link>
-                    </li>
-
-                    <template v-if="settings.financialSimulator">
-                        <li class="menu-spacer"></li>
-
-                        <!-- TOOLS SECTION -->
-                        <li class="menu-section">
-                            <div class="menu-section-label">Tools</div>
-                        </li>
-                        <li>
-                            <router-link to="/financial-simulator" class="menu-item">
-                                <i class="ti ti-calculator menu-icon"></i>
-                                <span class="menu-label">Financial Simulator</span>
-                            </router-link>
-                        </li>
-                    </template>
-                </ul>
-                <div v-if="settings.version" class="sidebar-footer">
-                    Version {{ settings.version }}
-                </div>
+                </template>
+            </ul>
+            <div v-if="settings.version && !uiStore.sidebarCollapsed" class="sidebar-footer">
+                Version {{ settings.version }}
             </div>
-        </Transition>
+        </div>
     </div>
 </template>
 
@@ -120,20 +119,31 @@ const favoriteAccounts = computed(() => {
 </script>
 
 <style scoped>
+/* The --sidebar-* variables are defined in App.vue; the top bar uses them too. */
+
+/* The pages are 100% wide, so the sidebar must refuse to shrink */
+.sidebar-wrapper {
+    flex-shrink: 0;
+}
+
 .sidebar-panel {
     position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
-    width: 300px;
+    width: var(--sidebar-width-expanded);
     background: var(--c-primary-500);
     border-right: 1px solid var(--c-primary-600);
-    transition: transform 0.3s;
+    transition: width var(--sidebar-transition);
     /* The page scrolls, not the panel. "hidden" or "auto" would make the panel a
        scroll container, and the sticky footer would no longer follow the window. */
     overflow-x: clip;
     /* No bottom padding: it would hold the sticky footer above the panel's edge. */
     padding: 1rem 0 0;
+}
+
+.sidebar-panel.collapsed {
+    width: var(--sidebar-width-collapsed);
 }
 
 .menu-list {
@@ -146,6 +156,8 @@ const favoriteAccounts = computed(() => {
 .sidebar-footer {
     position: sticky;
     bottom: 0;
+    /* The full inner width from the start, so the text does not wrap while the panel grows */
+    width: calc(var(--sidebar-width-expanded) - 1px);
     margin-top: auto;
     padding: 0.75rem 1.5rem;
     background: var(--c-primary-500);
@@ -157,11 +169,24 @@ const favoriteAccounts = computed(() => {
 
 /* Section Labels */
 .menu-section {
+    height: 2.45rem;
     margin-top: 1.5rem;
+    overflow: hidden;
+    transition:
+        height var(--sidebar-transition),
+        margin-top var(--sidebar-transition),
+        opacity var(--sidebar-transition);
 }
 
 .menu-section:first-child {
     margin-top: 0.5rem;
+}
+
+/* Hidden from sight only: at 1px, screen readers still read the section names */
+.collapsed .menu-section {
+    height: 1px;
+    margin-top: 0;
+    opacity: 0;
 }
 
 .menu-section-label {
@@ -169,9 +194,9 @@ const favoriteAccounts = computed(() => {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.5px;
+    white-space: nowrap;
     color: var(--c-primary-50);
     padding: 0.5rem 1.5rem;
-    margin-bottom: 0.25rem;
 }
 
 /* Section Spacer */
@@ -179,6 +204,19 @@ const favoriteAccounts = computed(() => {
     height: 1px;
     margin: 1rem 1.5rem;
     background-color: var(--c-primary-400);
+    transition:
+        height var(--sidebar-transition),
+        margin var(--sidebar-transition);
+}
+
+.menu-spacer.only-collapsed {
+    height: 0;
+    margin-block: 0;
+}
+
+.collapsed .menu-spacer {
+    height: 1px;
+    margin: 1rem 0.75rem;
 }
 
 /* Menu Items */
@@ -189,8 +227,16 @@ const favoriteAccounts = computed(() => {
     color: white;
     text-decoration: none;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition:
+        all 0.2s ease,
+        padding var(--sidebar-transition);
     border-left: 3px solid transparent;
+}
+
+/* Centers the 1.25rem icon between the panel's edges, borders included */
+.collapsed .menu-item {
+    padding-left: calc((var(--sidebar-width-collapsed) - 1px - 1.25rem) / 2 - 3px);
+    padding-right: 0;
 }
 
 .menu-item:hover {
@@ -233,6 +279,7 @@ const favoriteAccounts = computed(() => {
 
 /* Icons */
 .menu-icon {
+    flex-shrink: 0;
     margin-right: 0.75rem;
     font-size: 1.35rem;
     line-height: 1 !important;
@@ -248,9 +295,21 @@ const favoriteAccounts = computed(() => {
     color: var(--c-primary-900);
 }
 
+/* The width is fixed at what an expanded row leaves after its borders (4px), paddings
+   (3rem) and icon (2rem), so the text does not change while the panel's width does */
 .menu-label {
-    flex: 1;
+    flex: none;
+    width: calc(var(--sidebar-width-expanded) - 4px - 5rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 0.9375rem;
+    transition: opacity var(--sidebar-transition);
+}
+
+/* Hidden from sight only, so the links keep their names */
+.collapsed .menu-label {
+    opacity: 0;
 }
 
 .menu-toggle {
@@ -263,46 +322,5 @@ const favoriteAccounts = computed(() => {
 
 .rotate-180 {
     transform: rotate(180deg);
-}
-
-/* Animations */
-.slide-left-enter-from,
-.slide-left-leave-to {
-    transform: translateX(-100%);
-}
-
-.slide-left-enter-active,
-.slide-left-leave-active {
-    transition: transform 0.3s ease-out;
-}
-
-@keyframes slidedown {
-    from {
-        max-height: 0;
-        opacity: 0;
-    }
-    to {
-        max-height: 1000px;
-        opacity: 1;
-    }
-}
-
-@keyframes slideup {
-    from {
-        max-height: 1000px;
-        opacity: 1;
-    }
-    to {
-        max-height: 0;
-        opacity: 0;
-    }
-}
-
-.animate-slidedown {
-    animation: slidedown 0.4s ease-in-out;
-}
-
-.animate-slideup {
-    animation: slideup 0.4s ease-in-out;
 }
 </style>
