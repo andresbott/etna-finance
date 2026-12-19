@@ -68,7 +68,7 @@ describe('App', () => {
             user.status = 'ready'
             const { wrapper } = mountApp()
             const ui = useUiStore()
-            const page = wrapper.get('.page')
+            const page = wrapper.get('.app-page')
             expect(page.attributes()).not.toHaveProperty('inert')
 
             // Set after mounting, because initUi() reads the window width.
