@@ -19,7 +19,7 @@ const onLogoClick = () => {
 </script>
 
 <template>
-    <HL class="topbar" :centerContent="true" :verticalCenterContent="false">
+    <HL class="topbar" :center-content="true" :vertical-center-content="false">
         <template #left>
             <div class="sidebar-head" :class="{ collapsed: uiStore.sidebarCollapsed }">
                 <router-link
@@ -52,7 +52,7 @@ const onLogoClick = () => {
 
         <template #right>
             <div class="pr-4 flex items-center">
-                <ProfileMenu :userName="user.subject" />
+                <ProfileMenu :user-name="user.subject" />
             </div>
         </template>
     </HL>

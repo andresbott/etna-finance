@@ -111,17 +111,17 @@ const filtersExpanded = ref(
             <div class="toolbar">
                 <div class="date-filters">
                     <DateRangePicker
-                        v-model:startDate="startDate"
-                        v-model:endDate="endDate"
+                        v-model:start-date="startDate"
+                        v-model:end-date="endDate"
                         @change="refetch"
                     />
                     <Button
+                        v-tooltip.bottom="'Filters'"
                         :icon="filtersExpanded ? 'ti ti-filter-off' : 'ti ti-filter'"
                         :severity="filtersExpanded ? 'primary' : 'secondary'"
                         :outlined="!filtersExpanded"
                         class="toolbar-btn"
                         @click="filtersExpanded = !filtersExpanded"
-                        v-tooltip.bottom="'Filters'"
                     />
                 </div>
                 <div class="add-entry-menu">
@@ -131,9 +131,9 @@ const filtersExpanded = ref(
 
             <div class="filter-bar">
                 <EntryFilters
-                    v-model:categoryIds="categoryIds"
+                    v-model:category-ids="categoryIds"
                     v-model:types="types"
-                    v-model:hasAttachment="hasAttachment"
+                    v-model:has-attachment="hasAttachment"
                     v-model:search="search"
                     v-model:expanded="filtersExpanded"
                 />
@@ -142,9 +142,9 @@ const filtersExpanded = ref(
             <div class="entries-view">
                 <EntriesTable
                     :entries="displayedEntries"
-                    :isLoading="isLoading || isFetching"
-                    :isDeleting="isDeleting"
-                    :totalRecords="paginationTotal"
+                    :is-loading="isLoading || isFetching"
+                    :is-deleting="isDeleting"
+                    :total-records="paginationTotal"
                     :rows="paginationRows"
                     :first="paginationFirst"
                     :financial-columns="financialOnly"

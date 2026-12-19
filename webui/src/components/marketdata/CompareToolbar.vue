@@ -49,20 +49,20 @@ function toggleSettings(event: Event) {
 <template>
     <div class="compare-toolbar">
         <SelectButton
-            :modelValue="range"
+            :model-value="range"
             :options="rangeOptions"
-            optionLabel="label"
-            optionValue="value"
-            :allowEmpty="false"
-            @update:modelValue="(v: PriceHistoryRange) => v && emit('update:range', v)"
+            option-label="label"
+            option-value="value"
+            :allow-empty="false"
+            @update:model-value="(v: PriceHistoryRange) => v && emit('update:range', v)"
         />
         <SelectButton
-            :modelValue="view"
+            :model-value="view"
             :options="viewOptions"
-            optionLabel="label"
-            optionValue="value"
-            :allowEmpty="false"
-            @update:modelValue="(v: CompareView) => v && emit('update:view', v)"
+            option-label="label"
+            option-value="value"
+            :allow-empty="false"
+            @update:model-value="(v: CompareView) => v && emit('update:view', v)"
         />
 
         <!-- Period lives behind a gear popup, matching the single-instrument Chart tab. -->
@@ -82,20 +82,20 @@ function toggleSettings(event: Event) {
                     <label>{{ settingsLabel }} Period</label>
                     <div class="slider-input-row">
                         <Slider
-                            :modelValue="period"
+                            :model-value="period"
                             :min="2"
                             :max="periodMax"
                             class="setting-slider"
-                            @update:modelValue="
+                            @update:model-value="
                                 (v) => emit('update:period', Array.isArray(v) ? v[0] : v)
                             "
                         />
                         <InputNumber
-                            :modelValue="period"
+                            :model-value="period"
                             :min="2"
                             :max="periodMax"
                             class="setting-input"
-                            @update:modelValue="(v: number) => emit('update:period', v ?? 2)"
+                            @update:model-value="(v: number) => emit('update:period', v ?? 2)"
                         />
                     </div>
                 </div>

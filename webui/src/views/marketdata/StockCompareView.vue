@@ -109,7 +109,7 @@ function goBack() {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="header-nav">
@@ -130,7 +130,7 @@ function goBack() {
                                 style="font-size: 2rem; color: var(--p-text-muted-color)"
                             ></i>
                             <p class="mt-3">Select at least two instruments to compare.</p>
-                            <Button label="Back to Market" @click="goBack" class="mt-2" />
+                            <Button label="Back to Market" class="mt-2" @click="goBack" />
                         </div>
                     </template>
                 </Card>

@@ -29,9 +29,9 @@ const totalTooltipText =
             <div class="flex align-items-center gap-2">
                 <span>Account Types</span>
                 <i
+                    v-tooltip.bottom="totalTooltipText"
                     class="ti ti-help-circle text-400 cursor-help"
                     style="font-size: 1rem"
-                    v-tooltip.bottom="totalTooltipText"
                     aria-label="Info"
                 />
             </div>
@@ -40,7 +40,7 @@ const totalTooltipText =
             <div v-if="accountsByType.length === 0" class="text-center p-3 text-500">
                 No accounts available
             </div>
-            <DataTable v-else :value="accountsByType" stripedRows>
+            <DataTable v-else :value="accountsByType" striped-rows>
                 <!-- Account Type Column -->
                 <Column field="type" header="Type" style="min-width: 200px">
                     <template #body="slotProps">

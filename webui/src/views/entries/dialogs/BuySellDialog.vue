@@ -172,19 +172,19 @@ const handleSubmit = async (e) => {
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="dialogTitle"
         class="entry-dialog entry-dialog--wide"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="formKey"
             v-slot="$form"
             :resolver="resolver"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="false"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="false"
             @submit="handleSubmit"
         >
             <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
@@ -208,12 +208,12 @@ const handleSubmit = async (e) => {
                         <label for="date" class="form-label">Date</label>
                         <DatePicker
                             id="date"
-                            name="date"
                             v-model="formValues.date"
-                            :showIcon="true"
-                            iconDisplay="input"
-                            :dateFormat="pickerDateFormat"
-                            :showButtonBar="true"
+                            name="date"
+                            :show-icon="true"
+                            icon-display="input"
+                            :date-format="pickerDateFormat"
+                            :show-button-bar="true"
                         />
                         <Message v-if="$form.date?.invalid" severity="error" size="small">
                             {{ $form.date?.error?.message }}
@@ -235,7 +235,7 @@ const handleSubmit = async (e) => {
                                     v-model="formValues.CashAccountId"
                                     name="CashAccountId"
                                     placeholder="Select cash account"
-                                    :accountTypes="['cash', 'checkin', 'bank', 'savings', 'lent']"
+                                    :account-types="['cash', 'checkin', 'bank', 'savings', 'lent']"
                                 />
                                 <Message
                                     v-if="$form.CashAccountId?.invalid"
@@ -261,7 +261,7 @@ const handleSubmit = async (e) => {
                                     v-model="formValues.InvestmentAccountId"
                                     name="InvestmentAccountId"
                                     placeholder="Select investment account"
-                                    :accountTypes="['investment']"
+                                    :account-types="['investment']"
                                 />
                                 <Message
                                     v-if="$form.InvestmentAccountId?.invalid"
@@ -279,8 +279,8 @@ const handleSubmit = async (e) => {
                                     id="instrumentId"
                                     name="instrumentId"
                                     :options="instrumentOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     placeholder="Select instrument"
                                 />
                                 <Message
@@ -297,8 +297,8 @@ const handleSubmit = async (e) => {
                                     id="quantity"
                                     v-model="formValues.quantity"
                                     name="quantity"
-                                    :minFractionDigits="0"
-                                    :maxFractionDigits="4"
+                                    :min-fraction-digits="0"
+                                    :max-fraction-digits="4"
                                 />
                                 <Message
                                     v-if="$form.quantity?.invalid"
@@ -316,8 +316,8 @@ const handleSubmit = async (e) => {
                                     id="pricePerShare"
                                     v-model="formValues.pricePerShare"
                                     name="pricePerShare"
-                                    :minFractionDigits="2"
-                                    :maxFractionDigits="4"
+                                    :min-fraction-digits="2"
+                                    :max-fraction-digits="4"
                                 />
                                 <Message
                                     v-if="$form.pricePerShare?.invalid"
@@ -352,7 +352,7 @@ const handleSubmit = async (e) => {
                                     v-model="formValues.InvestmentAccountId"
                                     name="InvestmentAccountId"
                                     placeholder="Select investment account"
-                                    :accountTypes="['investment']"
+                                    :account-types="['investment']"
                                 />
                                 <Message
                                     v-if="$form.InvestmentAccountId?.invalid"
@@ -370,8 +370,8 @@ const handleSubmit = async (e) => {
                                     id="instrumentId"
                                     name="instrumentId"
                                     :options="instrumentOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     placeholder="Select instrument"
                                 />
                                 <Message
@@ -388,8 +388,8 @@ const handleSubmit = async (e) => {
                                     id="quantity"
                                     v-model="formValues.quantity"
                                     name="quantity"
-                                    :minFractionDigits="0"
-                                    :maxFractionDigits="4"
+                                    :min-fraction-digits="0"
+                                    :max-fraction-digits="4"
                                 />
                                 <Message
                                     v-if="$form.quantity?.invalid"
@@ -407,8 +407,8 @@ const handleSubmit = async (e) => {
                                     id="pricePerShare"
                                     v-model="formValues.pricePerShare"
                                     name="pricePerShare"
-                                    :minFractionDigits="2"
-                                    :maxFractionDigits="4"
+                                    :min-fraction-digits="2"
+                                    :max-fraction-digits="4"
                                 />
                                 <Message
                                     v-if="$form.pricePerShare?.invalid"
@@ -432,7 +432,7 @@ const handleSubmit = async (e) => {
                                     v-model="formValues.CashAccountId"
                                     name="CashAccountId"
                                     placeholder="Select cash account"
-                                    :accountTypes="['cash', 'checkin', 'bank', 'savings', 'lent']"
+                                    :account-types="['cash', 'checkin', 'bank', 'savings', 'lent']"
                                 />
                                 <Message
                                     v-if="$form.CashAccountId?.invalid"

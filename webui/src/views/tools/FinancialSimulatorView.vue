@@ -375,7 +375,7 @@ function typeIcon(toolType: string): string {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <!-- Comparison Chart -->
@@ -390,11 +390,11 @@ function typeIcon(toolType: string): string {
                                 }}</span
                             >
                             <Button
+                                v-tooltip.bottom="'Chart settings'"
                                 icon="ti ti-settings"
                                 text
                                 rounded
                                 @click="openChartSettings"
-                                v-tooltip.bottom="'Chart settings'"
                             />
                         </div>
                     </template>
@@ -423,10 +423,10 @@ function typeIcon(toolType: string): string {
                     </template>
                     <template #content>
                         <DataTable
+                            v-if="allCases.length > 0"
                             :value="allCases"
                             :loading="loading"
                             size="small"
-                            v-if="allCases.length > 0"
                         >
                             <Column field="name" header="Name" />
                             <Column header="Type">
@@ -446,9 +446,9 @@ function typeIcon(toolType: string): string {
                                 <template #body="{ data }">
                                     <i
                                         v-if="data.attachmentId"
+                                        v-tooltip.bottom="'View Attachment'"
                                         class="ti ti-paperclip attachment-icon"
                                         @click="openAttachment(data)"
-                                        v-tooltip.bottom="'View Attachment'"
                                     />
                                 </template>
                             </Column>
@@ -456,29 +456,29 @@ function typeIcon(toolType: string): string {
                                 <template #body="{ data }">
                                     <div class="flex gap-2 justify-content-start">
                                         <Button
+                                            v-tooltip.bottom="'Edit'"
                                             icon="ti ti-pencil"
                                             text
                                             rounded
                                             class="p-1"
                                             @click="handleEdit(data)"
-                                            v-tooltip.bottom="'Edit'"
                                         />
                                         <Button
+                                            v-tooltip.bottom="'Duplicate'"
                                             icon="ti ti-copy"
                                             text
                                             rounded
                                             class="p-1"
                                             @click="handleDuplicate(data)"
-                                            v-tooltip.bottom="'Duplicate'"
                                         />
                                         <Button
+                                            v-tooltip.bottom="'Delete'"
                                             icon="ti ti-trash"
                                             text
                                             rounded
                                             severity="danger"
                                             class="p-1"
                                             @click="openDeleteDialog(data)"
-                                            v-tooltip.bottom="'Delete'"
                                         />
                                     </div>
                                 </template>
@@ -518,14 +518,14 @@ function typeIcon(toolType: string): string {
                                 id="simType"
                                 v-model="newType"
                                 :options="typeOptions"
-                                optionLabel="label"
-                                optionValue="value"
+                                option-label="label"
+                                option-value="value"
                                 class="w-full"
                             />
                         </div>
                     </div>
                     <template #footer>
-                        <Button label="Create" @click="handleCreate" :disabled="!newName" />
+                        <Button label="Create" :disabled="!newName" @click="handleCreate" />
                         <Button label="Cancel" text @click="showAddDialog = false" />
                     </template>
                 </Dialog>
@@ -550,8 +550,8 @@ function typeIcon(toolType: string): string {
                     <template #footer>
                         <Button
                             label="Duplicate"
-                            @click="handleConfirmDuplicate"
                             :disabled="!duplicateName"
+                            @click="handleConfirmDuplicate"
                         />
                         <Button label="Cancel" text @click="showDuplicateDialog = false" />
                     </template>
@@ -582,8 +582,8 @@ function typeIcon(toolType: string): string {
                                 v-model="settingsBaseInvestment"
                                 :min="0"
                                 mode="decimal"
-                                :minFractionDigits="0"
-                                :maxFractionDigits="0"
+                                :min-fraction-digits="0"
+                                :max-fraction-digits="0"
                                 class="w-full"
                             />
                         </div>
@@ -595,8 +595,8 @@ function typeIcon(toolType: string): string {
                                     v-model="settingsInflation"
                                     :min="0"
                                     :max="30"
-                                    :minFractionDigits="0"
-                                    :maxFractionDigits="1"
+                                    :min-fraction-digits="0"
+                                    :max-fraction-digits="1"
                                     suffix="%"
                                     class="field-input"
                                 />

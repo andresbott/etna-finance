@@ -57,10 +57,10 @@ const handleClose = () => {
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="handleClose"
         header="Import CSV"
         modal
         :style="{ width: '30rem' }"
+        @update:visible="handleClose"
     >
         <div class="upload-form">
             <FileInput v-model="selectedFile" accept=".csv" label="Choose CSV file" />

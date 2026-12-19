@@ -147,16 +147,16 @@ const formatFileSize = (bytes) => {
                 <Button
                     label="Create Backup"
                     icon="ti ti-download"
-                    @click="handleBackup"
                     :loading="isTriggering || isBackupRunning"
                     :disabled="isRestoring || isTriggering || isBackupRunning"
+                    @click="handleBackup"
                 />
                 <Button
                     label="Upload & Restore"
                     icon="ti ti-upload"
                     severity="secondary"
-                    @click="openUploadRestoreDialog"
                     :disabled="isTriggering || isBackupRunning || isRestoring"
+                    @click="openUploadRestoreDialog"
                 />
             </div>
         </div>
@@ -165,8 +165,8 @@ const formatFileSize = (bytes) => {
             v-if="successMessage"
             severity="success"
             :closable="true"
-            @close="successMessage = ''"
             class="mb-3"
+            @close="successMessage = ''"
         >
             {{ successMessage }}
         </Message>
@@ -175,8 +175,8 @@ const formatFileSize = (bytes) => {
             v-if="errorMessage"
             severity="error"
             :closable="true"
-            @close="errorMessage = ''"
             class="mb-3"
+            @close="errorMessage = ''"
         >
             {{ errorMessage }}
         </Message>
@@ -188,12 +188,12 @@ const formatFileSize = (bytes) => {
                     <DataTable
                         :value="backupFiles"
                         :loading="isLoading"
-                        stripedRows
-                        sortField="modified"
-                        :sortOrder="-1"
+                        striped-rows
+                        sort-field="modified"
+                        :sort-order="-1"
                         :paginator="backupFiles && backupFiles.length > 10"
                         :rows="10"
-                        responsiveLayout="scroll"
+                        responsive-layout="scroll"
                     >
                         <template #empty>
                             <div class="empty-state">
@@ -212,7 +212,7 @@ const formatFileSize = (bytes) => {
                             field="modified"
                             header="Date"
                             :sortable="true"
-                            headerStyle="width: 180px"
+                            header-style="width: 180px"
                         >
                             <template #body="{ data }">
                                 {{ formatDateTime(data.modified) }}
@@ -223,7 +223,7 @@ const formatFileSize = (bytes) => {
                             field="size"
                             header="Size"
                             :sortable="true"
-                            headerStyle="width: 120px"
+                            header-style="width: 120px"
                         >
                             <template #body="{ data }">
                                 {{ formatFileSize(data.size) }}
@@ -233,38 +233,38 @@ const formatFileSize = (bytes) => {
                         <Column
                             header="Actions"
                             :exportable="false"
-                            headerStyle="width: 200px; text-align: center"
-                            bodyStyle="text-align: center"
+                            header-style="width: 200px; text-align: center"
+                            body-style="text-align: center"
                         >
                             <template #body="{ data }">
                                 <Button
+                                    v-tooltip.top="'Download backup'"
                                     icon="ti ti-download"
                                     severity="info"
                                     text
                                     rounded
                                     :loading="isDownloading"
-                                    @click="handleDownloadBackup(data)"
-                                    v-tooltip.top="'Download backup'"
                                     class="mr-2"
+                                    @click="handleDownloadBackup(data)"
                                 />
                                 <Button
+                                    v-tooltip.top="'Restore backup'"
                                     icon="ti ti-rotate"
                                     severity="success"
                                     text
                                     rounded
                                     :loading="isRestoring"
-                                    @click="openRestoreDialog(data)"
-                                    v-tooltip.top="'Restore backup'"
                                     class="mr-2"
+                                    @click="openRestoreDialog(data)"
                                 />
                                 <Button
+                                    v-tooltip.top="'Delete backup'"
                                     icon="ti ti-trash"
                                     severity="danger"
                                     text
                                     rounded
                                     :loading="isDeleting"
                                     @click="openDeleteDialog(data)"
-                                    v-tooltip.top="'Delete backup'"
                                 />
                             </template>
                         </Column>

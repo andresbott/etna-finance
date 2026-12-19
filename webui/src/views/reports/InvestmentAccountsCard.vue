@@ -29,11 +29,11 @@ const missingPriceSymbols = computed(() => {
                 <span>Investment Products</span>
                 <i
                     v-if="missingPriceSymbols.length > 0"
-                    class="ti ti-alert-triangle text-orange-500"
-                    style="font-size: 1.1rem"
                     v-tooltip.bottom="
                         `Missing market data for: ${missingPriceSymbols.join(', ')}. Import or create price data to see accurate values.`
                     "
+                    class="ti ti-alert-triangle text-orange-500"
+                    style="font-size: 1.1rem"
                 />
             </div>
         </template>

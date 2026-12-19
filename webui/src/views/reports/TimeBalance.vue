@@ -353,20 +353,20 @@ watch(
                     <MultiSelect
                         v-model="selectedProviders"
                         :options="providerOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="All accounts"
                         class="account-select"
-                        :showToggleAll="false"
-                        :maxSelectedLabels="2"
-                        selectedItemsLabel="{0} accounts"
-                        scrollHeight="20rem"
+                        :show-toggle-all="false"
+                        :max-selected-labels="2"
+                        selected-items-label="{0} accounts"
+                        scroll-height="20rem"
                     />
                     <SelectButton
                         v-model="selectedRange"
                         :options="dateRangeOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                     />
                 </div>
             </div>

@@ -75,8 +75,8 @@ const indicatorHelp = [
             <SelectButton
                 v-model="selectedRange"
                 :options="rangeOptions"
-                optionLabel="label"
-                optionValue="value"
+                option-label="label"
+                option-value="value"
                 class="range-selector"
             />
         </div>
@@ -84,8 +84,8 @@ const indicatorHelp = [
             <div class="indicator-group">
                 <ToggleButton
                     v-model="sma.enabled"
-                    onLabel="SMA"
-                    offLabel="SMA"
+                    on-label="SMA"
+                    off-label="SMA"
                     class="indicator-toggle"
                 />
                 <IndicatorSettings
@@ -98,8 +98,8 @@ const indicatorHelp = [
             <div class="indicator-group">
                 <ToggleButton
                     v-model="ema.enabled"
-                    onLabel="EMA"
-                    offLabel="EMA"
+                    on-label="EMA"
+                    off-label="EMA"
                     class="indicator-toggle"
                 />
                 <IndicatorSettings
@@ -112,8 +112,8 @@ const indicatorHelp = [
             <div class="indicator-group">
                 <ToggleButton
                     v-model="bollinger.enabled"
-                    onLabel="Bollinger"
-                    offLabel="Bollinger"
+                    on-label="Bollinger"
+                    off-label="Bollinger"
                     class="indicator-toggle"
                 />
                 <IndicatorSettings
@@ -126,8 +126,8 @@ const indicatorHelp = [
             <div class="indicator-group">
                 <ToggleButton
                     v-model="rsi.enabled"
-                    onLabel="RSI"
-                    offLabel="RSI"
+                    on-label="RSI"
+                    off-label="RSI"
                     class="indicator-toggle"
                 />
                 <IndicatorSettings
@@ -140,8 +140,8 @@ const indicatorHelp = [
             <div class="indicator-group">
                 <ToggleButton
                     v-model="macd.enabled"
-                    onLabel="MACD"
-                    offLabel="MACD"
+                    on-label="MACD"
+                    off-label="MACD"
                     class="indicator-toggle"
                 />
                 <IndicatorSettings
@@ -154,8 +154,8 @@ const indicatorHelp = [
             <div class="indicator-group">
                 <ToggleButton
                     v-model="pe.enabled"
-                    onLabel="P/E"
-                    offLabel="P/E"
+                    on-label="P/E"
+                    off-label="P/E"
                     class="indicator-toggle"
                 />
             </div>

@@ -286,18 +286,18 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit forfeit' : 'Forfeit sha
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="dialogTitle"
         class="entry-dialog entry-dialog--wide"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="formKey"
             :resolver="zodResolver(z.object({}))"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="false"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="false"
         >
             <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
                 backendError
@@ -310,8 +310,8 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit forfeit' : 'Forfeit sha
                         v-model="formValues.instrumentId"
                         name="instrumentId"
                         :options="instrumentOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="Select instrument"
                     />
                     <Message v-if="formErrors.instrumentId" severity="error" size="small">
@@ -334,12 +334,12 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit forfeit' : 'Forfeit sha
                     <label for="date" class="form-label">Date</label>
                     <DatePicker
                         id="date"
-                        name="date"
                         v-model="formValues.date"
-                        :showIcon="true"
-                        iconDisplay="input"
-                        :dateFormat="pickerDateFormat"
-                        :showButtonBar="true"
+                        name="date"
+                        :show-icon="true"
+                        icon-display="input"
+                        :date-format="pickerDateFormat"
+                        :show-button-bar="true"
                     />
                     <Message v-if="formErrors.date" severity="error" size="small">
                         {{ formErrors.date }}
@@ -351,7 +351,7 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit forfeit' : 'Forfeit sha
                         v-model="formValues.AccountId"
                         name="AccountId"
                         placeholder="Select restricted stock account"
-                        :accountTypes="['restrictedstock']"
+                        :account-types="['restrictedstock']"
                     />
                     <Message v-if="formErrors.AccountId" severity="error" size="small">
                         {{ formErrors.AccountId }}
@@ -398,14 +398,14 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit forfeit' : 'Forfeit sha
                                     <td class="text-right">{{ lot.costPerShare?.toFixed(3) }}</td>
                                     <td class="text-right">
                                         <InputNumber
-                                            :modelValue="getLotQty(lot.id)"
-                                            @update:modelValue="setLotQty(lot.id, $event)"
+                                            :model-value="getLotQty(lot.id)"
                                             :min="0"
                                             :max="getLotAvailable(lot)"
-                                            :minFractionDigits="0"
-                                            :maxFractionDigits="4"
+                                            :min-fraction-digits="0"
+                                            :max-fraction-digits="4"
                                             size="small"
                                             class="lot-qty-input"
+                                            @update:model-value="setLotQty(lot.id, $event)"
                                         />
                                     </td>
                                 </tr>
@@ -441,7 +441,7 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit forfeit' : 'Forfeit sha
                         v-model="formValues.notes"
                         name="notes"
                         rows="3"
-                        autoResize
+                        auto-resize
                         fluid
                     />
                 </div>

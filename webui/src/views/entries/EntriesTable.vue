@@ -151,16 +151,16 @@ const openAttachment = (data) => {
                 class="datatable-compact"
                 :value="entries"
                 :loading="isLoading"
-                stripedRows
+                striped-rows
                 paginator
                 lazy
                 style="width: 100%"
                 :rows="rows"
                 :first="first"
-                :totalRecords="totalRecords"
-                :rowsPerPageOptions="[25, 50, 100]"
-                :pageLinkSize="11"
-                :rowClass="getRowClass"
+                :total-records="totalRecords"
+                :rows-per-page-options="[25, 50, 100]"
+                :page-link-size="11"
+                :row-class="getRowClass"
                 @page="handlePage"
             >
                 <!-- Financial Transactions view: Description, Account, Date, Amount, Price, Actions -->
@@ -170,16 +170,16 @@ const openAttachment = (data) => {
                             {{ data.description || '—' }}
                         </template>
                     </Column>
-                    <Column style="width: 2rem; padding: 0" bodyStyle="text-align: center">
+                    <Column style="width: 2rem; padding: 0" body-style="text-align: center">
                         <template #body="{ data }">
                             <Button
                                 v-if="data.attachmentId"
+                                v-tooltip.bottom="'View Attachment'"
                                 icon="ti ti-paperclip"
                                 text
                                 rounded
                                 size="small"
                                 @click="openAttachment(data)"
-                                v-tooltip.bottom="'View Attachment'"
                             />
                         </template>
                     </Column>
@@ -227,7 +227,7 @@ const openAttachment = (data) => {
                             {{ formatDate(data.date) }}
                         </template>
                     </Column>
-                    <Column header="Amount" bodyStyle="text-align: right" class="amount-column">
+                    <Column header="Amount" body-style="text-align: right" class="amount-column">
                         <template #body="{ data }">
                             <div v-if="data.type === 'transfer'" class="amount transfer">
                                 {{
@@ -282,7 +282,7 @@ const openAttachment = (data) => {
                             <div v-else class="amount">—</div>
                         </template>
                     </Column>
-                    <Column header="Price" bodyStyle="text-align: right">
+                    <Column header="Price" body-style="text-align: right">
                         <template #body="{ data }">
                             <span v-if="financialPrice(data) != null">
                                 {{ formatAmount(financialPrice(data)) }}
@@ -291,7 +291,7 @@ const openAttachment = (data) => {
                             <span v-else class="text-500">—</span>
                         </template>
                     </Column>
-                    <Column header="Gain/Loss" bodyStyle="text-align: right">
+                    <Column header="Gain/Loss" body-style="text-align: right">
                         <template #body="{ data }">
                             <span
                                 v-if="financialGainLoss(data)"
@@ -312,22 +312,23 @@ const openAttachment = (data) => {
                         <template #body="{ data }">
                             <div class="flex gap-2 justify-content-start">
                                 <Button
+                                    v-tooltip.bottom="'Edit'"
                                     icon="ti ti-pencil"
                                     text
                                     rounded
                                     class="p-1"
                                     @click="handleEdit(data)"
-                                    v-tooltip.bottom="'Edit'"
                                 />
                                 <Button
+                                    v-tooltip.bottom="'Duplicate'"
                                     icon="ti ti-copy"
                                     text
                                     rounded
                                     class="p-1"
                                     @click="handleDuplicate(data)"
-                                    v-tooltip.bottom="'Duplicate'"
                                 />
                                 <Button
+                                    v-tooltip.bottom="'Delete'"
                                     icon="ti ti-trash"
                                     text
                                     rounded
@@ -335,7 +336,6 @@ const openAttachment = (data) => {
                                     class="p-1"
                                     :loading="isDeleting"
                                     @click="handleDelete(data)"
-                                    v-tooltip.bottom="'Delete'"
                                 />
                             </div>
                         </template>
@@ -358,16 +358,16 @@ const openAttachment = (data) => {
                         </template>
                     </Column>
 
-                    <Column style="width: 2rem; padding: 0" bodyStyle="text-align: center">
+                    <Column style="width: 2rem; padding: 0" body-style="text-align: center">
                         <template #body="{ data }">
                             <Button
                                 v-if="data.attachmentId"
+                                v-tooltip.bottom="'View Attachment'"
                                 icon="ti ti-paperclip"
                                 text
                                 rounded
                                 size="small"
                                 @click="openAttachment(data)"
-                                v-tooltip.bottom="'View Attachment'"
                             />
                         </template>
                     </Column>
@@ -423,7 +423,7 @@ const openAttachment = (data) => {
                     <Column
                         field="Amount"
                         header="Amount"
-                        bodyStyle="text-align: right; white-space: nowrap"
+                        body-style="text-align: right; white-space: nowrap"
                         class="amount-column"
                     >
                         <template #body="{ data }">
@@ -564,22 +564,23 @@ const openAttachment = (data) => {
                         <template #body="{ data }">
                             <div class="flex gap-2 justify-content-start">
                                 <Button
+                                    v-tooltip.bottom="'Edit'"
                                     icon="ti ti-pencil"
                                     text
                                     rounded
                                     class="p-1"
                                     @click="handleEdit(data)"
-                                    v-tooltip.bottom="'Edit'"
                                 />
                                 <Button
+                                    v-tooltip.bottom="'Duplicate'"
                                     icon="ti ti-copy"
                                     text
                                     rounded
                                     class="p-1"
                                     @click="handleDuplicate(data)"
-                                    v-tooltip.bottom="'Duplicate'"
                                 />
                                 <Button
+                                    v-tooltip.bottom="'Delete'"
                                     icon="ti ti-trash"
                                     text
                                     rounded
@@ -587,7 +588,6 @@ const openAttachment = (data) => {
                                     class="p-1"
                                     :loading="isDeleting"
                                     @click="handleDelete(data)"
-                                    v-tooltip.bottom="'Delete'"
                                 />
                             </div>
                         </template>

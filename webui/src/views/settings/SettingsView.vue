@@ -8,7 +8,7 @@ const leftSidebarCollapsed = ref(true)
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="grid">

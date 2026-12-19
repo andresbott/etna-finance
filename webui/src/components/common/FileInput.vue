@@ -53,8 +53,8 @@ const clearFile = () => {
             ref="fileInputRef"
             type="file"
             :accept="accept"
-            @change="onFileChange"
             class="file-input-hidden"
+            @change="onFileChange"
         />
         <div v-if="fileName" class="file-input-selected">
             <span class="file-input-name">
@@ -70,8 +70,8 @@ const clearFile = () => {
             severity="secondary"
             outlined
             :disabled="disabled"
-            @click="triggerFileInput"
             class="file-input-button"
+            @click="triggerFileInput"
         />
         <Message v-if="sizeError" severity="error" size="small" :closable="false" class="mt-1">{{
             sizeError

@@ -80,7 +80,7 @@ defineExpose({ open })
             </div>
 
             <div class="flex align-items-center gap-2">
-                <Checkbox v-model="isRegex" :binary="true" inputId="adhocRegex" />
+                <Checkbox v-model="isRegex" :binary="true" input-id="adhocRegex" />
                 <label for="adhocRegex" class="text-sm">Is Regex</label>
             </div>
 

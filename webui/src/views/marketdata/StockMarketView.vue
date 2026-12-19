@@ -300,7 +300,7 @@ const onRowClick = (event) => {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="mb-2 flex align-items-start justify-content-between gap-2">
@@ -329,13 +329,13 @@ const onRowClick = (event) => {
                             @click="exitCompareMode"
                         />
                         <Button
+                            v-tooltip.bottom="compareTooltip"
                             icon="ti ti-git-compare"
                             :label="compareMode ? `Compare (${compare.count})` : 'Compare'"
                             severity="secondary"
                             outlined
                             size="small"
                             :disabled="compareMode && !compare.canCompare"
-                            v-tooltip.bottom="compareTooltip"
                             @click="onCompareClick"
                         />
                         <Button
@@ -347,6 +347,7 @@ const onRowClick = (event) => {
                             @click="filtersExpanded = !filtersExpanded"
                         />
                         <Button
+                            v-tooltip.bottom="'Import recent prices for all instruments'"
                             icon="ti ti-refresh"
                             label="Update"
                             severity="secondary"
@@ -354,7 +355,6 @@ const onRowClick = (event) => {
                             size="small"
                             :loading="isTriggeringImport || isImporting"
                             :disabled="isTriggeringImport || isImporting"
-                            v-tooltip.bottom="'Import recent prices for all instruments'"
                             @click="handleImport"
                         />
                         <Button
@@ -403,15 +403,15 @@ const onRowClick = (event) => {
                         <DataTable
                             :value="filteredInstruments"
                             :loading="isLoading"
-                            dataKey="id"
-                            stripedRows
-                            sortField="symbol"
-                            :sortOrder="1"
+                            data-key="id"
+                            striped-rows
+                            sort-field="symbol"
+                            :sort-order="1"
                             :paginator="filteredInstruments.length > 15"
                             :rows="15"
                             class="p-datatable-sm clickable-rows stock-table"
-                            selectionMode="single"
-                            @rowClick="onRowClick"
+                            selection-mode="single"
+                            @row-click="onRowClick"
                         >
                             <Column
                                 v-if="compareMode"
@@ -421,10 +421,10 @@ const onRowClick = (event) => {
                             >
                                 <template #body="{ data }">
                                     <Checkbox
-                                        :modelValue="compare.isSelected(data.id)"
+                                        :model-value="compare.isSelected(data.id)"
                                         binary
                                         @click.stop
-                                        @update:modelValue="() => onToggleCompare(data.id)"
+                                        @update:model-value="() => onToggleCompare(data.id)"
                                     />
                                 </template>
                             </Column>
@@ -438,12 +438,12 @@ const onRowClick = (event) => {
                                     <span>{{ data.name }}</span>
                                     <Button
                                         v-if="data.notes"
+                                        v-tooltip.bottom="'View note'"
                                         icon="ti ti-help-circle"
                                         text
                                         rounded
                                         size="small"
                                         class="p-1 ml-1 note-btn"
-                                        v-tooltip.bottom="'View note'"
                                         @click.stop="openNotesDialog(data)"
                                     />
                                 </template>
@@ -475,8 +475,8 @@ const onRowClick = (event) => {
                                 field="lastUpdate"
                                 header="Last update"
                                 sortable
-                                bodyClass="last-update-cell"
-                                headerClass="last-update-cell"
+                                body-class="last-update-cell"
+                                header-class="last-update-cell"
                             >
                                 <template #body="{ data }">
                                     {{ data.lastUpdate ? formatDate(data.lastUpdate) : '-' }}
@@ -490,11 +490,11 @@ const onRowClick = (event) => {
                                 <template #body="{ data }">
                                     <div class="flex gap-2 justify-content-end">
                                         <Button
+                                            v-tooltip.bottom="'Add price'"
                                             icon="ti ti-plus"
                                             text
                                             rounded
                                             class="p-1"
-                                            v-tooltip.bottom="'Add price'"
                                             :loading="
                                                 isCreatingPrice &&
                                                 addDialogInstrument?.id === data.id
@@ -502,20 +502,20 @@ const onRowClick = (event) => {
                                             @click.stop="openAddDialog(data)"
                                         />
                                         <Button
+                                            v-tooltip.bottom="'Edit'"
                                             icon="ti ti-pencil"
                                             text
                                             rounded
                                             class="p-1"
-                                            v-tooltip.bottom="'Edit'"
                                             @click.stop="editInstrument(data)"
                                         />
                                         <Button
+                                            v-tooltip.bottom="'Delete'"
                                             icon="ti ti-trash"
                                             text
                                             rounded
                                             severity="danger"
                                             class="p-1"
-                                            v-tooltip.bottom="'Delete'"
                                             @click.stop="showDeleteInstrumentDialog(data)"
                                         />
                                     </div>
@@ -543,19 +543,19 @@ const onRowClick = (event) => {
                             <label for="add-data-date">Date</label>
                             <DatePicker
                                 id="add-data-date"
-                                :modelValue="
+                                :model-value="
                                     addDialogForm.date
                                         ? new Date(addDialogForm.date + 'T12:00:00')
                                         : null
                                 "
-                                @update:modelValue="
+                                :date-format="pickerDateFormat"
+                                show-icon
+                                class="w-full"
+                                @update:model-value="
                                     (d) => {
                                         addDialogForm.date = d ? toLocalDateString(d) : ''
                                     }
                                 "
-                                :dateFormat="pickerDateFormat"
-                                showIcon
-                                class="w-full"
                             />
                         </div>
                         <div class="field">
@@ -564,8 +564,8 @@ const onRowClick = (event) => {
                                 id="add-data-price"
                                 v-model="addDialogForm.price"
                                 mode="decimal"
-                                :minFractionDigits="2"
-                                :maxFractionDigits="2"
+                                :min-fraction-digits="2"
+                                :max-fraction-digits="2"
                                 :min="0"
                                 class="w-full"
                             />

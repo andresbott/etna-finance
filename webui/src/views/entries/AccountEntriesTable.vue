@@ -167,16 +167,16 @@ const tableEntries = computed(() =>
                 class="datatable-compact"
                 :value="tableEntries"
                 :loading="isLoading"
-                stripedRows
+                striped-rows
                 paginator
                 lazy
                 style="width: 100%"
                 :rows="rows"
                 :first="first"
-                :totalRecords="totalRecords"
-                :rowsPerPageOptions="[25, 50, 100]"
-                :pageLinkSize="11"
-                :rowClass="getRowClass"
+                :total-records="totalRecords"
+                :rows-per-page-options="[25, 50, 100]"
+                :page-link-size="11"
+                :row-class="getRowClass"
                 @page="handlePage"
             >
                 <Column field="description" header="Description" class="description-column">
@@ -193,16 +193,16 @@ const tableEntries = computed(() =>
                     </template>
                 </Column>
 
-                <Column style="width: 2rem; padding: 0" bodyStyle="text-align: center">
+                <Column style="width: 2rem; padding: 0" body-style="text-align: center">
                     <template #body="{ data }">
                         <Button
                             v-if="data.attachmentId"
+                            v-tooltip.bottom="'View Attachment'"
                             icon="ti ti-paperclip"
                             text
                             rounded
                             size="small"
                             @click="openAttachment(data)"
-                            v-tooltip.bottom="'View Attachment'"
                         />
                     </template>
                 </Column>
@@ -243,7 +243,7 @@ const tableEntries = computed(() =>
                 <Column
                     field="Amount"
                     header="Amount"
-                    bodyStyle="text-align: right"
+                    body-style="text-align: right"
                     class="amount-column"
                 >
                     <template #body="{ data }">
@@ -471,10 +471,10 @@ const tableEntries = computed(() =>
                             >
                                 <template v-if="data.balanceDrift != null">
                                     <i
-                                        class="ti ti-alert-triangle balance-drift-icon"
                                         v-tooltip.bottom="
                                             `Statement: ${formatAmount(data.Amount)} ${getAccountCurrency(data.accountId)}`
                                         "
+                                        class="ti ti-alert-triangle balance-drift-icon"
                                     ></i>
                                     {{ formatAmount(data.Amount + data.balanceDrift) }}
                                     ({{ data.balanceDrift > 0 ? '+' : ''
@@ -679,7 +679,7 @@ const tableEntries = computed(() =>
                     v-if="!isInstrumentAccount"
                     field="runningBalance"
                     header="Balance"
-                    bodyStyle="text-align: right"
+                    body-style="text-align: right"
                     class="balance-column"
                 >
                     <template #body="{ data }">
@@ -698,7 +698,7 @@ const tableEntries = computed(() =>
                     v-if="isInstrumentAccount"
                     field="price"
                     header="Price"
-                    bodyStyle="text-align: right"
+                    body-style="text-align: right"
                     class="price-column"
                 >
                     <template #body="{ data }">
@@ -752,22 +752,23 @@ const tableEntries = computed(() =>
                         ></div>
                         <div v-else class="flex gap-1 justify-content-start">
                             <Button
+                                v-tooltip.bottom="'Edit'"
                                 icon="ti ti-pencil"
                                 text
                                 rounded
                                 class="p-1"
                                 @click="handleEdit(data)"
-                                v-tooltip.bottom="'Edit'"
                             />
                             <Button
+                                v-tooltip.bottom="'Duplicate'"
                                 icon="ti ti-copy"
                                 text
                                 rounded
                                 class="p-1"
                                 @click="handleDuplicate(data)"
-                                v-tooltip.bottom="'Duplicate'"
                             />
                             <Button
+                                v-tooltip.bottom="'Delete'"
                                 icon="ti ti-trash"
                                 text
                                 rounded
@@ -775,7 +776,6 @@ const tableEntries = computed(() =>
                                 class="p-1"
                                 :loading="isDeleting"
                                 @click="handleDelete(data)"
-                                v-tooltip.bottom="'Delete'"
                             />
                         </div>
                     </template>

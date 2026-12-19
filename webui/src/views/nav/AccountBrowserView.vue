@@ -289,7 +289,7 @@ function editImportProfile(account: any) {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="true">
+    <ResponsiveHorizontal :left-sidebar-collapsed="true">
         <template #default>
             <div class="p-3">
                 <div class="toolbar mb-3">
@@ -299,12 +299,12 @@ function editImportProfile(account: any) {
                     </h1>
                     <div class="toolbar-actions">
                         <Button
+                            v-tooltip.bottom="'Filters'"
                             :icon="filtersExpanded ? 'ti ti-filter-off' : 'ti ti-filter'"
                             :severity="filtersExpanded ? 'primary' : 'secondary'"
                             :outlined="!filtersExpanded"
                             class="toolbar-btn"
                             @click="toggleFilters"
-                            v-tooltip.bottom="'Filters'"
                         />
                         <Button
                             label="Add provider"
@@ -324,32 +324,32 @@ function editImportProfile(account: any) {
                     <MultiSelect
                         v-model="selectedProviders"
                         :options="providerOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="Provider"
                         class="filter-input"
-                        :showToggleAll="false"
-                        scrollHeight="20rem"
+                        :show-toggle-all="false"
+                        scroll-height="20rem"
                     />
                     <MultiSelect
                         v-model="selectedTypes"
                         :options="typeOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="Type"
                         class="filter-input"
-                        :showToggleAll="false"
-                        scrollHeight="20rem"
+                        :show-toggle-all="false"
+                        scroll-height="20rem"
                     />
                     <MultiSelect
                         v-model="selectedCurrencies"
                         :options="currencyOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="Currency"
                         class="filter-input"
-                        :showToggleAll="false"
-                        scrollHeight="20rem"
+                        :show-toggle-all="false"
+                        scroll-height="20rem"
                     />
                     <Button
                         v-if="hasActiveFilters"
@@ -365,9 +365,9 @@ function editImportProfile(account: any) {
                     <template #content>
                         <TreeTable
                             :value="treeTableData"
-                            :expandedKeys="expandedKeys"
-                            @update:expandedKeys="expandedKeys = $event"
+                            :expanded-keys="expandedKeys"
                             class="account-table p-treetable-sm"
+                            @update:expanded-keys="expandedKeys = $event"
                         >
                             <Column field="name" header="Account Name" expander>
                                 <template #body="{ node }">
@@ -412,8 +412,8 @@ function editImportProfile(account: any) {
                                                 node.data.kind === 'account' &&
                                                 node.data.notes?.trim()
                                             "
-                                            class="ti ti-help-circle text-color-secondary ml-2 cursor-help"
                                             v-tooltip.right="node.data.notes"
+                                            class="ti ti-help-circle text-color-secondary ml-2 cursor-help"
                                             @click.stop
                                         />
                                     </div>
@@ -465,7 +465,10 @@ function editImportProfile(account: any) {
                                 </template>
                             </Column>
 
-                            <Column bodyClass="actions-cell" style="width: 1%; white-space: nowrap">
+                            <Column
+                                body-class="actions-cell"
+                                style="width: 1%; white-space: nowrap"
+                            >
                                 <template #body="{ node }">
                                     <div
                                         class="flex gap-2 justify-content-end w-full"
@@ -475,6 +478,11 @@ function editImportProfile(account: any) {
                                     >
                                         <Button
                                             v-if="node.data.kind === 'account'"
+                                            v-tooltip.top="
+                                                node.data.favorite
+                                                    ? 'Remove from favorites'
+                                                    : 'Add to favorites'
+                                            "
                                             :icon="
                                                 node.data.favorite
                                                     ? 'ti ti-filled ti-star'
@@ -485,14 +493,14 @@ function editImportProfile(account: any) {
                                             class="p-1"
                                             :class="{ 'favorite-active': node.data.favorite }"
                                             @click.stop="toggleFavorite(node.data)"
-                                            v-tooltip.top="
-                                                node.data.favorite
-                                                    ? 'Remove from favorites'
-                                                    : 'Add to favorites'
-                                            "
                                         />
                                         <Button
                                             v-if="node.data.kind === 'account'"
+                                            v-tooltip.top="
+                                                node.data.importProfileId
+                                                    ? 'Edit CSV import profile'
+                                                    : 'Add CSV import profile'
+                                            "
                                             :icon="
                                                 node.data.importProfileId
                                                     ? 'ti ti-file-pencil'
@@ -502,22 +510,18 @@ function editImportProfile(account: any) {
                                             rounded
                                             class="p-1"
                                             @click.stop="editImportProfile(node.data)"
-                                            v-tooltip.top="
-                                                node.data.importProfileId
-                                                    ? 'Edit CSV import profile'
-                                                    : 'Add CSV import profile'
-                                            "
                                         />
                                         <Button
                                             v-if="node.data.kind === 'provider'"
+                                            v-tooltip.top="'Add account'"
                                             icon="ti ti-plus"
                                             text
                                             rounded
                                             class="p-1"
                                             @click.stop="addAccountToProvider(node)"
-                                            v-tooltip.top="'Add account'"
                                         />
                                         <Button
+                                            v-tooltip.top="'Edit'"
                                             icon="ti ti-pencil"
                                             text
                                             rounded
@@ -527,9 +531,9 @@ function editImportProfile(account: any) {
                                                     ? editProvider(node.data)
                                                     : editAccount(node.data)
                                             "
-                                            v-tooltip.top="'Edit'"
                                         />
                                         <Button
+                                            v-tooltip.top="'Delete'"
                                             icon="ti ti-trash"
                                             text
                                             rounded
@@ -545,7 +549,6 @@ function editImportProfile(account: any) {
                                                     ? showDeleteProviderDialog(node.data)
                                                     : showDeleteAccountDialog(node.data)
                                             "
-                                            v-tooltip.top="'Delete'"
                                         />
                                     </div>
                                 </template>

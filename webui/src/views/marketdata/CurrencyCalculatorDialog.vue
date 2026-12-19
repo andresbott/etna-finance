@@ -102,8 +102,8 @@ const convertedAmount = computed(() => {
                     text
                     rounded
                     severity="secondary"
-                    @click="swapCurrencies"
                     class="mb-1"
+                    @click="swapCurrencies"
                 />
                 <div class="field flex-1">
                     <label for="calc-to">To</label>
@@ -123,8 +123,8 @@ const convertedAmount = computed(() => {
                     id="calc-amount"
                     v-model="amount"
                     :min="0"
-                    :minFractionDigits="0"
-                    :maxFractionDigits="2"
+                    :min-fraction-digits="0"
+                    :max-fraction-digits="2"
                     class="w-full"
                 />
             </div>

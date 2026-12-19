@@ -281,7 +281,7 @@ onMounted(() => fetchReportData())
     <div class="main-app-content">
         <div class="reports">
             <div class="sidebar-controls">
-                <DateRangePicker v-model:startDate="startDate" v-model:endDate="endDate" />
+                <DateRangePicker v-model:start-date="startDate" v-model:end-date="endDate" />
             </div>
 
             <Card>
@@ -299,8 +299,8 @@ onMounted(() => fetchReportData())
                         </div>
 
                         <TreeTable
+                            v-model:expanded-keys="expandedIncomeKeys"
                             :value="incomeTableDataWithTotal"
-                            v-model:expandedKeys="expandedIncomeKeys"
                             class="report-table"
                         >
                             <Column field="name" header="Name" :expander="true">
@@ -315,6 +315,7 @@ onMounted(() => fetchReportData())
                                         {{ slotProps.node.data.name }}
                                         <Button
                                             v-if="slotProps.node.key !== 'total'"
+                                            v-tooltip.top="'View entries'"
                                             icon="ti ti-list"
                                             class="view-entries-btn"
                                             text
@@ -324,7 +325,6 @@ onMounted(() => fetchReportData())
                                             @auxclick.middle.stop="
                                                 viewEntriesNewTab(slotProps.node)
                                             "
-                                            v-tooltip.top="'View entries'"
                                         />
                                     </span>
                                 </template>
@@ -369,8 +369,8 @@ onMounted(() => fetchReportData())
                         </div>
 
                         <TreeTable
+                            v-model:expanded-keys="expandedExpenseKeys"
                             :value="expenseTableDataWithTotal"
-                            v-model:expandedKeys="expandedExpenseKeys"
                             class="report-table"
                         >
                             <Column field="name" header="Name" :expander="true">
@@ -385,6 +385,7 @@ onMounted(() => fetchReportData())
                                         {{ slotProps.node.data.name }}
                                         <Button
                                             v-if="slotProps.node.key !== 'total'"
+                                            v-tooltip.top="'View entries'"
                                             icon="ti ti-list"
                                             class="view-entries-btn"
                                             text
@@ -394,7 +395,6 @@ onMounted(() => fetchReportData())
                                             @auxclick.middle.stop="
                                                 viewEntriesNewTab(slotProps.node)
                                             "
-                                            v-tooltip.top="'View entries'"
                                         />
                                     </span>
                                 </template>

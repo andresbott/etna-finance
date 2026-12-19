@@ -105,7 +105,7 @@ function onRowClick(event) {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="mb-2 flex align-items-start justify-content-between gap-2">
@@ -117,23 +117,23 @@ function onRowClick(event) {
                         <p class="text-color-secondary mt-0 mb-3">
                             Exchange rates and trends
                             <i
-                                class="ti ti-help-circle"
                                 v-tooltip.bottom="
                                     'Use Tasks to update and schedule currency rate ingestion'
                                 "
+                                class="ti ti-help-circle"
                                 style="cursor: help"
                             />
                         </p>
                     </div>
                     <div class="flex align-items-center gap-2">
                         <Button
+                            v-tooltip.bottom="'Import recent rates for configured pairs'"
                             label="Update"
                             icon="ti ti-refresh"
                             severity="secondary"
                             outlined
                             :loading="isTriggeringImport || isImporting"
                             :disabled="isTriggeringImport || isImporting"
-                            v-tooltip.bottom="'Import recent rates for configured pairs'"
                             @click="handleImport"
                         />
                         <Button
@@ -174,13 +174,13 @@ function onRowClick(event) {
                         <DataTable
                             :value="currencyRows"
                             :loading="isLoading"
-                            dataKey="currency"
-                            stripedRows
+                            data-key="currency"
+                            striped-rows
                             :paginator="currencyRows.length > 15"
                             :rows="15"
                             class="p-datatable-sm clickable-rows currency-table"
-                            selectionMode="single"
-                            @rowClick="onRowClick"
+                            selection-mode="single"
+                            @row-click="onRowClick"
                         >
                             <Column field="currency" header="Currency">
                                 <template #body="{ data }">
@@ -217,8 +217,8 @@ function onRowClick(event) {
                             <Column
                                 field="lastUpdate"
                                 header="Last update"
-                                bodyClass="last-update-cell"
-                                headerClass="last-update-cell"
+                                body-class="last-update-cell"
+                                header-class="last-update-cell"
                             >
                                 <template #body="{ data }">
                                     {{ data.lastUpdate ? formatDate(data.lastUpdate) : '-' }}
@@ -232,11 +232,11 @@ function onRowClick(event) {
                                 <template #body="{ data }">
                                     <div class="flex gap-2 justify-content-end">
                                         <Button
+                                            v-tooltip.bottom="'Add rate'"
                                             icon="ti ti-plus"
                                             text
                                             rounded
                                             class="p-1"
-                                            v-tooltip.bottom="'Add rate'"
                                             :loading="
                                                 isCreating && addDialogCurrency === data.currency
                                             "
@@ -267,19 +267,19 @@ function onRowClick(event) {
                             <label for="add-fx-date">Date</label>
                             <DatePicker
                                 id="add-fx-date"
-                                :modelValue="
+                                :model-value="
                                     addDialogForm.date
                                         ? new Date(addDialogForm.date + 'T12:00:00')
                                         : null
                                 "
-                                @update:modelValue="
+                                :date-format="pickerDateFormat"
+                                show-icon
+                                class="w-full"
+                                @update:model-value="
                                     (d) => {
                                         addDialogForm.date = d ? toLocalDateString(d) : ''
                                     }
                                 "
-                                :dateFormat="pickerDateFormat"
-                                showIcon
-                                class="w-full"
                             />
                         </div>
                         <div class="field">
@@ -288,8 +288,8 @@ function onRowClick(event) {
                                 id="add-fx-rate"
                                 v-model="addDialogForm.rate"
                                 mode="decimal"
-                                :minFractionDigits="4"
-                                :maxFractionDigits="6"
+                                :min-fraction-digits="4"
+                                :max-fraction-digits="6"
                                 :min="0"
                                 class="w-full"
                             />
@@ -313,7 +313,7 @@ function onRowClick(event) {
 
                 <CurrencyCalculatorDialog
                     v-model:visible="calculatorVisible"
-                    :mainCurrency="mainCurrency"
+                    :main-currency="mainCurrency"
                     :rows="currencyRows"
                 />
             </div>

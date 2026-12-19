@@ -131,9 +131,9 @@ const updateExample = (index, value) => {
                         <Button
                             icon="ti ti-plus"
                             label="Add Column"
-                            @click="addHeader"
                             outlined
                             size="small"
+                            @click="addHeader"
                         />
                     </div>
                 </div>
@@ -152,16 +152,16 @@ const updateExample = (index, value) => {
                             id="dateFormat"
                             v-model="selectedDateFormat"
                             :options="dateFormats"
-                            optionLabel="label"
-                            optionValue="value"
+                            option-label="label"
+                            option-value="value"
                             placeholder="Select date format"
                         />
                     </div>
 
                     <DataTable
                         :value="localHeaders"
-                        stripedRows
-                        responsiveLayout="scroll"
+                        striped-rows
+                        responsive-layout="scroll"
                         :scrollable="true"
                         class="header-table"
                     >
@@ -175,10 +175,10 @@ const updateExample = (index, value) => {
                         <Column header="Column Name" style="min-width: 200px">
                             <template #body="{ data, index }">
                                 <InputText
-                                    :modelValue="data.name"
-                                    @update:modelValue="updateHeaderName(index, $event)"
+                                    :model-value="data.name"
                                     placeholder="Enter column name"
                                     class="w-full"
+                                    @update:model-value="updateHeaderName(index, $event)"
                                 />
                             </template>
                         </Column>
@@ -186,13 +186,13 @@ const updateExample = (index, value) => {
                         <Column header="Map To Field" style="min-width: 200px">
                             <template #body="{ data, index }">
                                 <Dropdown
-                                    :modelValue="data.mappedTo"
-                                    @update:modelValue="updateMapping(index, $event)"
+                                    :model-value="data.mappedTo"
                                     :options="fieldTypes"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     placeholder="Select field type"
                                     class="w-full"
+                                    @update:model-value="updateMapping(index, $event)"
                                 />
                             </template>
                         </Column>
@@ -200,10 +200,10 @@ const updateExample = (index, value) => {
                         <Column header="Example Value" style="min-width: 200px">
                             <template #body="{ data, index }">
                                 <InputText
-                                    :modelValue="data.example"
-                                    @update:modelValue="updateExample(index, $event)"
+                                    :model-value="data.example"
                                     placeholder="Sample data"
                                     class="w-full"
+                                    @update:model-value="updateExample(index, $event)"
                                 />
                             </template>
                         </Column>
@@ -211,12 +211,12 @@ const updateExample = (index, value) => {
                         <Column header="Actions" style="width: 100px" :exportable="false">
                             <template #body="{ index }">
                                 <Button
+                                    v-tooltip.top="'Remove column'"
                                     icon="ti ti-trash"
                                     severity="danger"
                                     text
                                     rounded
                                     @click="removeHeader(index)"
-                                    v-tooltip.top="'Remove column'"
                                 />
                             </template>
                         </Column>
@@ -233,8 +233,8 @@ const updateExample = (index, value) => {
                         <Button
                             label="Save Mapping"
                             icon="ti ti-device-floppy"
-                            @click="handleSave"
                             :disabled="!isValid"
+                            @click="handleSave"
                         />
                     </div>
                 </div>

@@ -515,19 +515,19 @@ const handleSellSave = async () => {
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="dialogTitle"
         class="entry-dialog entry-dialog--wide"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="formKey"
             v-slot="$form"
             :resolver="resolver"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="false"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="false"
             @submit="handleSubmit"
         >
             <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
@@ -550,8 +550,8 @@ const handleSellSave = async () => {
                             v-model="formValues.instrumentId"
                             name="instrumentId"
                             :options="instrumentOptions"
-                            optionLabel="label"
-                            optionValue="value"
+                            option-label="label"
+                            option-value="value"
                             placeholder="Select instrument"
                         />
                         <Message
@@ -582,12 +582,12 @@ const handleSellSave = async () => {
                         <label for="date" class="form-label">Date</label>
                         <DatePicker
                             id="date"
-                            name="date"
                             v-model="formValues.date"
-                            :showIcon="true"
-                            iconDisplay="input"
-                            :dateFormat="pickerDateFormat"
-                            :showButtonBar="true"
+                            name="date"
+                            :show-icon="true"
+                            icon-display="input"
+                            :date-format="pickerDateFormat"
+                            :show-button-bar="true"
                         />
                         <Message
                             v-if="step1Errors.date || $form.date?.invalid"
@@ -603,8 +603,8 @@ const handleSellSave = async () => {
                             id="quantity"
                             v-model="formValues.quantity"
                             name="quantity"
-                            :minFractionDigits="0"
-                            :maxFractionDigits="4"
+                            :min-fraction-digits="0"
+                            :max-fraction-digits="4"
                         />
                         <Message
                             v-if="step1Errors.quantity || $form.quantity?.invalid"
@@ -626,8 +626,8 @@ const handleSellSave = async () => {
                             id="pricePerShare"
                             v-model="formValues.pricePerShare"
                             name="pricePerShare"
-                            :minFractionDigits="2"
-                            :maxFractionDigits="4"
+                            :min-fraction-digits="2"
+                            :max-fraction-digits="4"
                         />
                         <Message v-if="$form.pricePerShare?.invalid" severity="error" size="small">
                             {{ $form.pricePerShare?.error?.message }}
@@ -641,7 +641,7 @@ const handleSellSave = async () => {
                             v-model="formValues.notes"
                             name="notes"
                             rows="3"
-                            autoResize
+                            auto-resize
                             fluid
                         />
                     </div>
@@ -658,7 +658,7 @@ const handleSellSave = async () => {
                                     v-model="formValues.CashAccountId"
                                     name="CashAccountId"
                                     placeholder="Select cash account"
-                                    :accountTypes="['cash', 'checkin', 'savings', 'lent']"
+                                    :account-types="['cash', 'checkin', 'savings', 'lent']"
                                 />
                                 <Message
                                     v-if="$form.CashAccountId?.invalid"
@@ -674,8 +674,8 @@ const handleSellSave = async () => {
                                     id="originAmount"
                                     v-model="formValues.originAmount"
                                     name="originAmount"
-                                    :minFractionDigits="2"
-                                    :maxFractionDigits="2"
+                                    :min-fraction-digits="2"
+                                    :max-fraction-digits="2"
                                 />
                                 <Message
                                     v-if="$form.originAmount?.invalid"
@@ -698,7 +698,7 @@ const handleSellSave = async () => {
                                     v-model="formValues.InvestmentAccountId"
                                     name="InvestmentAccountId"
                                     placeholder="Select investment or restricted stock account"
-                                    :accountTypes="['investment', 'restrictedstock']"
+                                    :account-types="['investment', 'restrictedstock']"
                                 />
                                 <Message
                                     v-if="$form.InvestmentAccountId?.invalid"
@@ -731,8 +731,8 @@ const handleSellSave = async () => {
                                 v-model="formValues.InvestmentAccountId"
                                 name="InvestmentAccountId"
                                 placeholder="Select investment or restricted stock account"
-                                :accountTypes="['investment', 'restrictedstock']"
-                                @update:modelValue="delete step2Errors.InvestmentAccountId"
+                                :account-types="['investment', 'restrictedstock']"
+                                @update:model-value="delete step2Errors.InvestmentAccountId"
                             />
                             <Message
                                 v-if="step2Errors.InvestmentAccountId"
@@ -791,14 +791,14 @@ const handleSellSave = async () => {
                                         </td>
                                         <td class="text-right">
                                             <InputNumber
-                                                :modelValue="getLotQty(lot.id)"
-                                                @update:modelValue="setLotQty(lot.id, $event)"
+                                                :model-value="getLotQty(lot.id)"
                                                 :min="0"
                                                 :max="getLotAvailable(lot)"
-                                                :minFractionDigits="0"
-                                                :maxFractionDigits="4"
+                                                :min-fraction-digits="0"
+                                                :max-fraction-digits="4"
                                                 size="small"
                                                 class="lot-qty-input"
+                                                @update:model-value="setLotQty(lot.id, $event)"
                                             />
                                         </td>
                                         <td class="text-right">
@@ -852,9 +852,9 @@ const handleSellSave = async () => {
                                 v-model="formValues.CashAccountId"
                                 name="CashAccountId"
                                 placeholder="Select cash account"
-                                :accountTypes="['cash', 'checkin', 'savings', 'lent']"
+                                :account-types="['cash', 'checkin', 'savings', 'lent']"
                                 :currency="selectedInstrumentCurrency"
-                                @update:modelValue="delete step2Errors.CashAccountId"
+                                @update:model-value="delete step2Errors.CashAccountId"
                             />
                             <Message v-if="step2Errors.CashAccountId" severity="error" size="small">
                                 {{ step2Errors.CashAccountId }}
@@ -868,8 +868,8 @@ const handleSellSave = async () => {
                                 id="targetAmount"
                                 v-model="formValues.targetAmount"
                                 name="targetAmount"
-                                :minFractionDigits="2"
-                                :maxFractionDigits="2"
+                                :min-fraction-digits="2"
+                                :max-fraction-digits="2"
                             />
                             <Message v-if="step2Errors.targetAmount" severity="error" size="small">
                                 {{ step2Errors.targetAmount }}
@@ -881,8 +881,8 @@ const handleSellSave = async () => {
                                 id="fees"
                                 v-model="formValues.fees"
                                 name="fees"
-                                :minFractionDigits="2"
-                                :maxFractionDigits="2"
+                                :min-fraction-digits="2"
+                                :max-fraction-digits="2"
                             />
                             <Message v-if="step2Errors.fees" severity="error" size="small">
                                 {{ step2Errors.fees }}
@@ -899,7 +899,7 @@ const handleSellSave = async () => {
                             type="button"
                             label="Next"
                             icon="ti ti-arrow-right"
-                            iconPos="right"
+                            icon-pos="right"
                             @click="goToStep2"
                         />
                     </template>

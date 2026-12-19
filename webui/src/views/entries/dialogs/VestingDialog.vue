@@ -381,18 +381,18 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit vest' : 'Vest shares'))
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="dialogTitle"
         class="entry-dialog entry-dialog--wide"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="formKey"
             :resolver="zodResolver(z.object({}))"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="false"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="false"
         >
             <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
                 backendError
@@ -414,8 +414,8 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit vest' : 'Vest shares'))
                             v-model="formValues.instrumentId"
                             name="instrumentId"
                             :options="instrumentOptions"
-                            optionLabel="label"
-                            optionValue="value"
+                            option-label="label"
+                            option-value="value"
                             placeholder="Select instrument"
                         />
                         <Message v-if="step1Errors.instrumentId" severity="error" size="small">
@@ -438,12 +438,12 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit vest' : 'Vest shares'))
                         <label for="date" class="form-label">Date</label>
                         <DatePicker
                             id="date"
-                            name="date"
                             v-model="formValues.date"
-                            :showIcon="true"
-                            iconDisplay="input"
-                            :dateFormat="pickerDateFormat"
-                            :showButtonBar="true"
+                            name="date"
+                            :show-icon="true"
+                            icon-display="input"
+                            :date-format="pickerDateFormat"
+                            :show-button-bar="true"
                         />
                         <Message v-if="step1Errors.date" severity="error" size="small">
                             {{ step1Errors.date }}
@@ -455,8 +455,8 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit vest' : 'Vest shares'))
                             id="vestingPrice"
                             v-model="formValues.vestingPrice"
                             name="vestingPrice"
-                            :minFractionDigits="2"
-                            :maxFractionDigits="4"
+                            :min-fraction-digits="2"
+                            :max-fraction-digits="4"
                         />
                         <Message v-if="step1Errors.vestingPrice" severity="error" size="small">
                             {{ step1Errors.vestingPrice }}
@@ -491,7 +491,7 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit vest' : 'Vest shares'))
                                 v-model="formValues.OriginAccountId"
                                 name="OriginAccountId"
                                 placeholder="Select restricted stock account"
-                                :accountTypes="['restrictedstock']"
+                                :account-types="['restrictedstock']"
                             />
                             <Message
                                 v-if="step1Errors.OriginAccountId"
@@ -512,7 +512,7 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit vest' : 'Vest shares'))
                                 v-model="formValues.TargetAccountId"
                                 name="TargetAccountId"
                                 placeholder="Select investment account"
-                                :accountTypes="['investment']"
+                                :account-types="['investment']"
                             />
                             <Message
                                 v-if="step1Errors.TargetAccountId"
@@ -532,7 +532,7 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit vest' : 'Vest shares'))
                             v-model="formValues.notes"
                             name="notes"
                             rows="3"
-                            autoResize
+                            auto-resize
                             fluid
                         />
                     </div>
@@ -582,14 +582,14 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit vest' : 'Vest shares'))
                                         </td>
                                         <td class="text-right">
                                             <InputNumber
-                                                :modelValue="getLotQty(lot.id)"
-                                                @update:modelValue="setLotQty(lot.id, $event)"
+                                                :model-value="getLotQty(lot.id)"
                                                 :min="0"
                                                 :max="getLotAvailable(lot)"
-                                                :minFractionDigits="0"
-                                                :maxFractionDigits="4"
+                                                :min-fraction-digits="0"
+                                                :max-fraction-digits="4"
                                                 size="small"
                                                 class="lot-qty-input"
+                                                @update:model-value="setLotQty(lot.id, $event)"
                                             />
                                         </td>
                                     </tr>
@@ -628,7 +628,7 @@ const dialogTitle = computed(() => (props.isEdit ? 'Edit vest' : 'Vest shares'))
                             type="button"
                             label="Next"
                             icon="ti ti-arrow-right"
-                            iconPos="right"
+                            icon-pos="right"
                             @click="goToStep2"
                         />
                     </template>

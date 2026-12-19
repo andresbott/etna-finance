@@ -73,9 +73,9 @@ const selectIcon = (icon) => {
 
         <Popover
             ref="popoverRef"
+            class="icon-select-popover"
             @show="onPopoverShow"
             @hide="onPopoverHide"
-            class="icon-select-popover"
         >
             <div class="icon-picker-content" :style="{ width: popoverWidth }">
                 <div class="p-3 pb-4">
@@ -97,8 +97,8 @@ const selectIcon = (icon) => {
                         type="button"
                         class="icon-item"
                         :class="{ 'icon-item--selected': modelValue === icon }"
-                        @click="selectIcon(icon)"
                         :title="icon"
+                        @click="selectIcon(icon)"
                     >
                         <i :class="['ti', `ti-${icon}`]" class="text-2xl"></i>
                     </button>

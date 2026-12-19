@@ -201,19 +201,19 @@ const handleSubmit = async (e) => {
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="isEdit ? 'Edit grant' : 'Grant instrument'"
         class="entry-dialog"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="formKey"
             v-slot="$form"
             :resolver="resolver"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="false"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="false"
             @submit="handleSubmit"
         >
             <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
@@ -227,8 +227,8 @@ const handleSubmit = async (e) => {
                         v-model="formValues.instrumentId"
                         name="instrumentId"
                         :options="instrumentOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="Select instrument"
                     />
                     <Message v-if="$form.instrumentId?.invalid" severity="error" size="small">
@@ -251,12 +251,12 @@ const handleSubmit = async (e) => {
                     <label for="date" class="form-label">Date</label>
                     <DatePicker
                         id="date"
-                        name="date"
                         v-model="formValues.date"
-                        :showIcon="true"
-                        iconDisplay="input"
-                        :dateFormat="pickerDateFormat"
-                        :showButtonBar="true"
+                        name="date"
+                        :show-icon="true"
+                        icon-display="input"
+                        :date-format="pickerDateFormat"
+                        :show-button-bar="true"
                     />
                     <Message v-if="$form.date?.invalid" severity="error" size="small">
                         {{ $form.date?.error?.message }}
@@ -268,8 +268,8 @@ const handleSubmit = async (e) => {
                         id="quantity"
                         v-model="formValues.quantity"
                         name="quantity"
-                        :minFractionDigits="0"
-                        :maxFractionDigits="4"
+                        :min-fraction-digits="0"
+                        :max-fraction-digits="4"
                     />
                     <Message v-if="$form.quantity?.invalid" severity="error" size="small">
                         {{ $form.quantity?.error?.message }}
@@ -283,8 +283,8 @@ const handleSubmit = async (e) => {
                         id="fairMarketValue"
                         v-model="formValues.fairMarketValue"
                         name="fairMarketValue"
-                        :minFractionDigits="2"
-                        :maxFractionDigits="4"
+                        :min-fraction-digits="2"
+                        :max-fraction-digits="4"
                     />
                     <Message v-if="$form.fairMarketValue?.invalid" severity="error" size="small">
                         {{ $form.fairMarketValue?.error?.message }}
@@ -298,7 +298,7 @@ const handleSubmit = async (e) => {
                         v-model="formValues.notes"
                         name="notes"
                         rows="3"
-                        autoResize
+                        auto-resize
                         fluid
                     />
                 </div>
@@ -308,7 +308,7 @@ const handleSubmit = async (e) => {
                         v-model="formValues.AccountId"
                         name="AccountId"
                         placeholder="Select investment or restricted stock account"
-                        :accountTypes="['investment', 'restrictedstock']"
+                        :account-types="['investment', 'restrictedstock']"
                     />
                     <Message v-if="$form.AccountId?.invalid" severity="error" size="small">
                         {{ $form.AccountId?.error?.message }}

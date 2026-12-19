@@ -178,19 +178,19 @@ const emit = defineEmits(['update:visible'])
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="dialogTitle"
         class="entry-dialog"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="formKey"
             v-slot="$form"
             :resolver="resolver"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="false"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="false"
             @submit="handleSubmit"
         >
             <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
@@ -203,9 +203,9 @@ const emit = defineEmits(['update:visible'])
                     <InputText
                         id="description"
                         v-model="formValues.description"
+                        v-focus
                         name="description"
                         placeholder="e.g. March bank statement"
-                        v-focus
                     />
                 </div>
 
@@ -216,8 +216,8 @@ const emit = defineEmits(['update:visible'])
                         id="amount"
                         v-model="formValues.amount"
                         name="amount"
-                        :minFractionDigits="2"
-                        :maxFractionDigits="2"
+                        :min-fraction-digits="2"
+                        :max-fraction-digits="2"
                     />
                     <Message v-if="$form.amount?.invalid" severity="error" size="small">
                         {{ $form.amount.error?.message }}
@@ -229,12 +229,12 @@ const emit = defineEmits(['update:visible'])
                     <label for="date" class="form-label">Date</label>
                     <DatePicker
                         id="date"
-                        name="date"
                         v-model="formValues.date"
-                        :showIcon="true"
-                        iconDisplay="input"
-                        :dateFormat="pickerDateFormat"
-                        :showButtonBar="true"
+                        name="date"
+                        :show-icon="true"
+                        icon-display="input"
+                        :date-format="pickerDateFormat"
+                        :show-button-bar="true"
                     />
                     <Message v-if="$form.date?.invalid" severity="error" size="small">
                         {{ $form.date.error?.message }}
@@ -247,7 +247,7 @@ const emit = defineEmits(['update:visible'])
                     <AccountSelector
                         v-model="formValues.AccountId"
                         name="AccountId"
-                        :accountTypes="['cash', 'checkin', 'bank', 'savings', 'lent']"
+                        :account-types="['cash', 'checkin', 'bank', 'savings', 'lent']"
                     />
                     <Message v-if="$form.AccountId?.invalid" severity="error" size="small">
                         {{ $form.AccountId.error?.message }}
@@ -262,7 +262,7 @@ const emit = defineEmits(['update:visible'])
                         v-model="formValues.notes"
                         name="notes"
                         rows="3"
-                        autoResize
+                        auto-resize
                         fluid
                     />
                 </div>
@@ -281,13 +281,13 @@ const emit = defineEmits(['update:visible'])
                             @click="viewAttachment"
                         />
                         <Button
+                            v-tooltip.bottom="'Remove attachment'"
                             icon="ti ti-trash"
                             text
                             rounded
                             severity="danger"
                             size="small"
                             @click="attachmentPendingDelete = true"
-                            v-tooltip.bottom="'Remove attachment'"
                         />
                     </div>
                     <div v-else>
@@ -296,7 +296,7 @@ const emit = defineEmits(['update:visible'])
                             accept=".jpg,.jpeg,.png,.webp,.pdf"
                             label="Choose file"
                             icon="ti ti-paperclip"
-                            :maxSizeBytes="maxAttachmentBytes"
+                            :max-size-bytes="maxAttachmentBytes"
                             @error="fileError = $event"
                         />
                     </div>

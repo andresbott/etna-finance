@@ -133,7 +133,7 @@ const showParentSelector = computed(() => {
         </div>
 
         <template #footer>
-            <Button label="Save" icon="ti ti-check" @click="save" :disabled="!localCategory.name" />
+            <Button label="Save" icon="ti ti-check" :disabled="!localCategory.name" @click="save" />
             <Button label="Cancel" icon="ti ti-x" text @click="cancel" />
         </template>
     </Dialog>

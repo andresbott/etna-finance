@@ -235,7 +235,7 @@ function goBack() {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="header-nav">
@@ -259,8 +259,8 @@ function goBack() {
                                 <p class="mt-3">Currency not specified.</p>
                                 <Button
                                     label="Back to Currency Exchange"
-                                    @click="goBack"
                                     class="mt-2"
+                                    @click="goBack"
                                 />
                             </div>
                         </template>
@@ -278,7 +278,7 @@ function goBack() {
                             </div>
                         </template>
                         <template #content>
-                            <TabView v-model:activeIndex="activeTabIndex">
+                            <TabView v-model:active-index="activeTabIndex">
                                 <TabPanel header="Overview" value="overview">
                                     <div class="instrument-content">
                                         <div class="price-row">
@@ -302,8 +302,8 @@ function goBack() {
                                             <SelectButton
                                                 v-model="selectedRange"
                                                 :options="dateRangeOptions"
-                                                optionLabel="label"
-                                                optionValue="value"
+                                                option-label="label"
+                                                option-value="value"
                                                 class="range-selector"
                                             />
                                         </div>
@@ -326,10 +326,10 @@ function goBack() {
                                     </div>
                                     <DataTable
                                         :value="rawDataRows"
-                                        stripedRows
+                                        striped-rows
                                         :paginator="rawDataRows.length > 10"
                                         :rows="10"
-                                        dataKey="time"
+                                        data-key="time"
                                         class="p-datatable-sm"
                                     >
                                         <Column field="time" header="Date">
@@ -386,20 +386,20 @@ function goBack() {
                                 <label for="fx-data-date">Date</label>
                                 <DatePicker
                                     id="fx-data-date"
-                                    :modelValue="
+                                    :model-value="
                                         dataDialogForm.date
                                             ? new Date(dataDialogForm.date + 'T12:00:00')
                                             : null
                                     "
-                                    @update:modelValue="
+                                    :date-format="pickerDateFormat"
+                                    :disabled="dataDialogMode === 'edit'"
+                                    show-icon
+                                    class="w-full"
+                                    @update:model-value="
                                         (d: any) => {
                                             dataDialogForm.date = d ? toLocalDateString(d) : ''
                                         }
                                     "
-                                    :dateFormat="pickerDateFormat"
-                                    :disabled="dataDialogMode === 'edit'"
-                                    showIcon
-                                    class="w-full"
                                 />
                                 <small
                                     v-if="dataDialogMode === 'edit'"
@@ -414,8 +414,8 @@ function goBack() {
                                     id="fx-data-rate"
                                     v-model="dataDialogForm.rate"
                                     mode="decimal"
-                                    :minFractionDigits="4"
-                                    :maxFractionDigits="6"
+                                    :min-fraction-digits="4"
+                                    :max-fraction-digits="6"
                                     :min="0"
                                     class="w-full"
                                 />

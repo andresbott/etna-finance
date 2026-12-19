@@ -190,25 +190,25 @@ const adhocDialogRef = ref(null)
                 </h2>
                 <div class="date-filters">
                     <DateRangePicker
-                        v-model:startDate="startDate"
-                        v-model:endDate="endDate"
+                        v-model:start-date="startDate"
+                        v-model:end-date="endDate"
                         @change="refetch"
                     />
                     <Button
+                        v-tooltip.bottom="'Filters'"
                         :icon="filtersExpanded ? 'ti ti-filter-off' : 'ti ti-filter'"
                         :severity="filtersExpanded ? 'primary' : 'secondary'"
                         :outlined="!filtersExpanded"
                         class="toolbar-btn"
                         @click="filtersExpanded = !filtersExpanded"
-                        v-tooltip.bottom="'Filters'"
                     />
                     <Button
+                        v-tooltip.bottom="'Apply Ad-hoc Rule'"
                         icon="ti ti-bolt"
                         severity="secondary"
                         outlined
                         class="toolbar-btn"
                         @click="adhocDialogRef?.open()"
-                        v-tooltip.bottom="'Apply Ad-hoc Rule'"
                     />
                 </div>
                 <div class="add-entry-menu">
@@ -223,26 +223,26 @@ const adhocDialogRef = ref(null)
 
             <div class="filter-bar">
                 <EntryFilters
-                    v-model:categoryIds="categoryIds"
+                    v-model:category-ids="categoryIds"
                     v-model:types="types"
-                    v-model:hasAttachment="hasAttachment"
+                    v-model:has-attachment="hasAttachment"
                     v-model:search="search"
                     v-model:expanded="filtersExpanded"
-                    :accountType="accountType"
+                    :account-type="accountType"
                 />
             </div>
 
             <div class="entries-view">
                 <AccountEntriesTable
                     :entries="entries"
-                    :isLoading="isLoading || isFetching"
-                    :isDeleting="isDeleting"
-                    :accountId="accountId"
-                    :accountType="accountType"
-                    :totalRecords="paginationTotal"
+                    :is-loading="isLoading || isFetching"
+                    :is-deleting="isDeleting"
+                    :account-id="accountId"
+                    :account-type="accountType"
+                    :total-records="paginationTotal"
                     :rows="paginationRows"
                     :first="paginationFirst"
-                    :filtersActive="
+                    :filters-active="
                         categoryIds.length > 0 || types.length > 0 || hasAttachment || search !== ''
                     "
                     @edit="openEditEntryDialog"

@@ -59,7 +59,7 @@ const toggleExpand = () => {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <Card>
@@ -286,8 +286,8 @@ const toggleExpand = () => {
                                 </div>
                                 <template v-else>
                                     <TreeTable
+                                        v-model:expanded-keys="expandedKeys"
                                         :value="treeNodes"
-                                        v-model:expandedKeys="expandedKeys"
                                         :pt="{
                                             bodyRow: { class: 'cursor-default' }
                                         }"

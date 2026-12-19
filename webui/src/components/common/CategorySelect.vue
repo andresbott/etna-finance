@@ -133,15 +133,15 @@ const selectedCategoryIcon = computed(() => {
         <label for="category-select">{{ label }}</label>
         <TreeSelect
             id="category-select"
-            :options="categoryTreeData"
             v-model="selectionKeys"
-            :expandedKeys="expandedKeys"
+            :options="categoryTreeData"
+            :expanded-keys="expandedKeys"
             :placeholder="placeholder"
             class="w-full"
-            scrollHeight="400px"
+            scroll-height="400px"
             filter
-            filterPlaceholder="Search categories..."
-            @update:modelValue="onSelectionChange"
+            filter-placeholder="Search categories..."
+            @update:model-value="onSelectionChange"
         >
             <template #value>
                 <span v-if="selectedCategoryDisplay" class="flex items-center gap-2">

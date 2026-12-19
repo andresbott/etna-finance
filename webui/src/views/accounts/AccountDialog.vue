@@ -154,11 +154,11 @@ const onFormSubmit = async (e) => {
     <div>
         <Dialog
             :visible="visible"
-            @update:visible="$emit('update:visible', $event)"
             :draggable="false"
             modal
             :header="isEdit ? 'Edit Account' : 'Add New Account'"
             class="entry-dialog"
+            @update:visible="$emit('update:visible', $event)"
         >
             <Message
                 v-if="backendError"
@@ -170,9 +170,9 @@ const onFormSubmit = async (e) => {
             <Form
                 v-slot="$form"
                 :resolver="resolver"
-                :initialValues="formValues"
-                :validateOnValueUpdate="false"
-                :validateOnBlur="true"
+                :initial-values="formValues"
+                :validate-on-value-update="false"
+                :validate-on-blur="true"
                 @submit="onFormSubmit"
             >
                 <div v-focustrap class="flex flex-column gap-3">
@@ -192,8 +192,8 @@ const onFormSubmit = async (e) => {
                         <Select
                             v-model="selectedProviderId"
                             :options="providerOptions"
-                            optionLabel="label"
-                            optionValue="value"
+                            option-label="label"
+                            option-value="value"
                             placeholder="Select Provider"
                         />
                     </div>
@@ -202,11 +202,11 @@ const onFormSubmit = async (e) => {
                         <Select
                             v-model="formValues.type"
                             :options="accountTypeOptions"
-                            optionLabel="label"
-                            optionValue="value"
+                            option-label="label"
+                            option-value="value"
                             name="type"
                             placeholder="Select Account Type"
-                            scrollHeight="22rem"
+                            scroll-height="22rem"
                         >
                             <template #value="{ value, placeholder }">
                                 <span v-if="value != null && value !== ''">{{
@@ -232,7 +232,7 @@ const onFormSubmit = async (e) => {
                             :options="currencies"
                             name="currency"
                             placeholder="Select Currency"
-                            scrollHeight="22rem"
+                            scroll-height="22rem"
                         />
                         <Message v-if="$form.currency?.invalid" severity="error" size="small">{{
                             $form.currency.error?.message

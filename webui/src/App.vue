@@ -24,7 +24,7 @@ onUnmounted(() => {
 <template>
     <template v-if="user.status === 'ready'">
         <Toast />
-        <VerticalLayout :center-content="false" :fullHeight="true">
+        <VerticalLayout :center-content="false" :full-height="true">
             <template #header>
                 <Topbar />
             </template>
@@ -41,7 +41,7 @@ onUnmounted(() => {
     <ServerNotice
         v-else-if="user.status !== 'loading'"
         :reason="user.status"
-        :httpStatus="user.httpStatus"
+        :http-status="user.httpStatus"
     />
     <!--    <VueQueryDevtools  />-->
 </template>

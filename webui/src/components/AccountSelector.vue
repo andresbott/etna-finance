@@ -250,26 +250,26 @@ const handleSelectionChange = (val) => {
 <template>
     <div class="account-select">
         <TreeSelect
-            :modelValue="selectedTreeNode"
-            @update:modelValue="handleSelectionChange"
+            :model-value="selectedTreeNode"
             :name="name"
             :options="accountsTree"
-            :expandedKeys="expandedKeys"
+            :expanded-keys="expandedKeys"
             :disabled="disabled || isLoading"
             :placeholder="placeholder"
-            :showClear="true"
-            selectionMode="single"
+            :show-clear="true"
+            selection-mode="single"
             :required="required"
             class="w-full"
-            scrollHeight="400px"
+            scroll-height="400px"
             :loading="isLoading"
             fluid
+            @update:model-value="handleSelectionChange"
         >
             <!-- Empty state templates -->
             <template #empty>
-                <div class="p-2" v-if="isLoading">Loading accounts...</div>
-                <div class="p-2 text-red-500" v-else-if="isError">Failed to load accounts</div>
-                <div class="p-2" v-else>No accounts found</div>
+                <div v-if="isLoading" class="p-2">Loading accounts...</div>
+                <div v-else-if="isError" class="p-2 text-red-500">Failed to load accounts</div>
+                <div v-else class="p-2">No accounts found</div>
             </template>
 
             <!-- Selected value display template -->

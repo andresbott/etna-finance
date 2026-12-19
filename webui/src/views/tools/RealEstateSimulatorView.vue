@@ -753,7 +753,7 @@ function formatYears(years: number): string {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="flex align-items-center justify-content-between mb-3">
@@ -829,7 +829,7 @@ function formatYears(years: number): string {
                                                         :max="10000000"
                                                         :step="10000"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -861,7 +861,7 @@ function formatYears(years: number): string {
                                                         :max="10000000"
                                                         :step="10000"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -915,8 +915,8 @@ function formatYears(years: number): string {
                                                         :min="0"
                                                         :max="20"
                                                         :step="0.1"
-                                                        :minFractionDigits="1"
-                                                        :maxFractionDigits="1"
+                                                        :min-fraction-digits="1"
+                                                        :max-fraction-digits="1"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -954,8 +954,8 @@ function formatYears(years: number): string {
                                                         :min="0"
                                                         :max="2"
                                                         :step="0.05"
-                                                        :minFractionDigits="1"
-                                                        :maxFractionDigits="2"
+                                                        :min-fraction-digits="1"
+                                                        :max-fraction-digits="2"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -993,8 +993,8 @@ function formatYears(years: number): string {
                                                         :min="0"
                                                         :max="1"
                                                         :step="0.05"
-                                                        :minFractionDigits="1"
-                                                        :maxFractionDigits="2"
+                                                        :min-fraction-digits="1"
+                                                        :max-fraction-digits="2"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -1033,7 +1033,7 @@ function formatYears(years: number): string {
                                                         :max="10000"
                                                         :step="100"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -1070,7 +1070,7 @@ function formatYears(years: number): string {
                                                         :max="1000000"
                                                         :step="1000"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -1094,7 +1094,7 @@ function formatYears(years: number): string {
                                                         :max="5000000"
                                                         :step="10000"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -1136,7 +1136,7 @@ function formatYears(years: number): string {
                                                         :max="5000000"
                                                         :step="1000"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -1167,7 +1167,7 @@ function formatYears(years: number): string {
                                             <div v-if="financingWarning" class="financing-warning">
                                                 {{ financingWarning }}
                                             </div>
-                                            <div class="field-summary" v-if="mortgages.length > 0">
+                                            <div v-if="mortgages.length > 0" class="field-summary">
                                                 Total to finance:
                                                 <strong>{{
                                                     formatCurrency(snapshot.totalMortgageNeeded)
@@ -1194,62 +1194,62 @@ function formatYears(years: number): string {
                                                         @click="removeMortgage(idx)"
                                                     />
                                                 </div>
-                                                <div class="field" v-if="mortgages.length > 1">
+                                                <div v-if="mortgages.length > 1" class="field">
                                                     <label>Principal</label>
                                                     <div class="field-controls">
                                                         <InputNumber
-                                                            :modelValue="
+                                                            :model-value="
                                                                 Math.round(
                                                                     snapshot.mortgageDetails[idx]
                                                                         .principal
                                                                 )
                                                             "
-                                                            @update:modelValue="
-                                                                (v) => updatePrincipal(idx, v ?? 0)
-                                                            "
                                                             :min="0"
                                                             :max="10000000"
                                                             :step="10000"
                                                             mode="decimal"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             class="field-input"
+                                                            @update:model-value="
+                                                                (v) => updatePrincipal(idx, v ?? 0)
+                                                            "
                                                         />
                                                     </div>
                                                 </div>
-                                                <div class="field" v-if="mortgages.length > 1">
+                                                <div v-if="mortgages.length > 1" class="field">
                                                     <label>Split (%)</label>
                                                     <div class="field-controls">
                                                         <InputNumber
-                                                            :modelValue="m.splitPct"
-                                                            @update:modelValue="
-                                                                (v) => updateSplitPct(idx, v ?? 0)
-                                                            "
+                                                            :model-value="m.splitPct"
                                                             :min="0"
                                                             :max="100"
                                                             :step="1"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             suffix="%"
                                                             class="field-input"
+                                                            @update:model-value="
+                                                                (v) => updateSplitPct(idx, v ?? 0)
+                                                            "
                                                         />
                                                         <Slider
-                                                            :modelValue="m.splitPct"
-                                                            @update:modelValue="
+                                                            :model-value="m.splitPct"
+                                                            :min="0"
+                                                            :max="100"
+                                                            :step="1"
+                                                            class="field-slider"
+                                                            @update:model-value="
                                                                 (v) =>
                                                                     updateSplitPct(
                                                                         idx,
                                                                         Array.isArray(v) ? v[0] : v
                                                                     )
                                                             "
-                                                            :min="0"
-                                                            :max="100"
-                                                            :step="1"
-                                                            class="field-slider"
                                                         />
                                                     </div>
                                                 </div>
                                                 <div
-                                                    class="field-summary"
                                                     v-if="mortgages.length === 1"
+                                                    class="field-summary"
                                                 >
                                                     Principal:
                                                     <strong>{{
@@ -1265,8 +1265,8 @@ function formatYears(years: number): string {
                                                             v-model="m.interestRate"
                                                             :min="0"
                                                             :max="15"
-                                                            :minFractionDigits="1"
-                                                            :maxFractionDigits="2"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="2"
                                                             class="field-input"
                                                         />
                                                         <Slider
@@ -1278,7 +1278,7 @@ function formatYears(years: number): string {
                                                         />
                                                     </div>
                                                 </div>
-                                                <div class="field" v-if="m.amortize">
+                                                <div v-if="m.amortize" class="field">
                                                     <label>Term (years)</label>
                                                     <div class="field-controls">
                                                         <InputNumber
@@ -1300,7 +1300,7 @@ function formatYears(years: number): string {
                                                     <ToggleSwitch v-model="m.amortize" />
                                                     <label>Amortize (pay down principal)</label>
                                                 </div>
-                                                <div class="field" v-if="m.amortize">
+                                                <div v-if="m.amortize" class="field">
                                                     <label
                                                         >Repayment
                                                         <i
@@ -1316,9 +1316,9 @@ function formatYears(years: number): string {
                                                     <SelectButton
                                                         v-model="m.amortizationType"
                                                         :options="amortizationTypeOptions"
-                                                        optionLabel="label"
-                                                        optionValue="value"
-                                                        :allowEmpty="false"
+                                                        option-label="label"
+                                                        option-value="value"
+                                                        :allow-empty="false"
                                                     />
                                                 </div>
                                             </div>
@@ -1366,8 +1366,8 @@ function formatYears(years: number): string {
                                                             :min="0"
                                                             :max="5"
                                                             :step="0.1"
-                                                            :minFractionDigits="1"
-                                                            :maxFractionDigits="1"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="1"
                                                             suffix="%"
                                                             class="field-input"
                                                         />
@@ -1396,7 +1396,7 @@ function formatYears(years: number): string {
                                                             :max="20000"
                                                             :step="100"
                                                             mode="decimal"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             class="field-input"
                                                         />
                                                         <Slider
@@ -1421,8 +1421,8 @@ function formatYears(years: number): string {
                                                             :max="50000"
                                                             :step="100"
                                                             mode="decimal"
-                                                            :minFractionDigits="0"
-                                                            :maxFractionDigits="2"
+                                                            :min-fraction-digits="0"
+                                                            :max-fraction-digits="2"
                                                             class="field-input"
                                                         />
                                                         <Slider
@@ -1443,7 +1443,7 @@ function formatYears(years: number): string {
                                                             :max="20000"
                                                             :step="100"
                                                             mode="decimal"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             class="field-input"
                                                         />
                                                         <Slider
@@ -1474,8 +1474,8 @@ function formatYears(years: number): string {
                                                             :min="0"
                                                             :max="5"
                                                             :step="0.01"
-                                                            :minFractionDigits="1"
-                                                            :maxFractionDigits="2"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="2"
                                                             suffix="%"
                                                             class="field-input"
                                                         />
@@ -1515,7 +1515,7 @@ function formatYears(years: number): string {
                                                             :max="20000"
                                                             :step="100"
                                                             mode="decimal"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             class="field-input"
                                                         />
                                                         <Slider
@@ -1527,7 +1527,7 @@ function formatYears(years: number): string {
                                                         />
                                                     </div>
                                                 </div>
-                                                <div class="field" v-if="isRental">
+                                                <div v-if="isRental" class="field">
                                                     <label
                                                         >Vacancy Allowance (%)
                                                         <i
@@ -1546,8 +1546,8 @@ function formatYears(years: number): string {
                                                             :min="0"
                                                             :max="100"
                                                             :step="0.1"
-                                                            :minFractionDigits="1"
-                                                            :maxFractionDigits="1"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="1"
                                                             suffix="%"
                                                             class="field-input"
                                                         />
@@ -1565,7 +1565,7 @@ function formatYears(years: number): string {
                                                         yr</span
                                                     >
                                                 </div>
-                                                <div class="field" v-if="isRental">
+                                                <div v-if="isRental" class="field">
                                                     <label>Property Management (%)</label>
                                                     <div class="field-controls">
                                                         <InputNumber
@@ -1573,8 +1573,8 @@ function formatYears(years: number): string {
                                                             :min="0"
                                                             :max="30"
                                                             :step="0.1"
-                                                            :minFractionDigits="1"
-                                                            :maxFractionDigits="1"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="1"
                                                             suffix="%"
                                                             class="field-input"
                                                         />
@@ -1614,8 +1614,8 @@ function formatYears(years: number): string {
                                                         :min="-5"
                                                         :max="15"
                                                         :step="0.1"
-                                                        :minFractionDigits="1"
-                                                        :maxFractionDigits="2"
+                                                        :min-fraction-digits="1"
+                                                        :max-fraction-digits="2"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -1667,7 +1667,7 @@ function formatYears(years: number): string {
                                                         :max="20000"
                                                         :step="100"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -1698,8 +1698,8 @@ function formatYears(years: number): string {
                                                         :min="-10"
                                                         :max="15"
                                                         :step="0.1"
-                                                        :minFractionDigits="1"
-                                                        :maxFractionDigits="2"
+                                                        :min-fraction-digits="1"
+                                                        :max-fraction-digits="2"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -1732,7 +1732,7 @@ function formatYears(years: number): string {
                                                         :max="20"
                                                         :step="0.1"
                                                         mode="decimal"
-                                                        :maxFractionDigits="1"
+                                                        :max-fraction-digits="1"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -1767,7 +1767,7 @@ function formatYears(years: number): string {
                                                         :min="0"
                                                         :max="70"
                                                         :step="1"
-                                                        :maxFractionDigits="1"
+                                                        :max-fraction-digits="1"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -1780,7 +1780,7 @@ function formatYears(years: number): string {
                                                     />
                                                 </div>
                                             </div>
-                                            <div class="field" v-if="!isRental">
+                                            <div v-if="!isRental" class="field">
                                                 <label
                                                     >Imputed Rental Value (yearly)
                                                     <i
@@ -1800,7 +1800,7 @@ function formatYears(years: number): string {
                                                         :max="200000"
                                                         :step="500"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -1831,7 +1831,7 @@ function formatYears(years: number): string {
                                                         :min="0"
                                                         :max="70"
                                                         :step="1"
-                                                        :maxFractionDigits="1"
+                                                        :max-fraction-digits="1"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -1865,7 +1865,7 @@ function formatYears(years: number): string {
                                                         v-model="holdingYears"
                                                         :min="1"
                                                         :max="50"
-                                                        showButtons
+                                                        show-buttons
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -1896,8 +1896,8 @@ function formatYears(years: number): string {
                                                         :min="0"
                                                         :max="15"
                                                         :step="0.1"
-                                                        :minFractionDigits="1"
-                                                        :maxFractionDigits="2"
+                                                        :min-fraction-digits="1"
+                                                        :max-fraction-digits="2"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -1948,7 +1948,7 @@ function formatYears(years: number): string {
                                                                 100
                                                             )
                                                         "
-                                                        :showValue="false"
+                                                        :show-value="false"
                                                         :pt="{
                                                             root: {
                                                                 style: {
@@ -1985,7 +1985,7 @@ function formatYears(years: number): string {
                                                         :value="
                                                             Math.min(snapshot.loanToValuePct, 100)
                                                         "
-                                                        :showValue="false"
+                                                        :show-value="false"
                                                         :pt="{
                                                             root: {
                                                                 style: {
@@ -2109,7 +2109,7 @@ function formatYears(years: number): string {
                                                 }}</span>
                                             </div>
                                             <h4>Investment Returns</h4>
-                                            <div class="result-row" v-if="!isRental">
+                                            <div v-if="!isRental" class="result-row">
                                                 <span class="result-label">Rent Saved</span>
                                                 <span class="result-value"
                                                     >{{
@@ -2339,7 +2339,7 @@ function formatYears(years: number): string {
                                                                 100
                                                             )
                                                         "
-                                                        :showValue="false"
+                                                        :show-value="false"
                                                         :pt="{
                                                             root: {
                                                                 style: {
@@ -2379,7 +2379,7 @@ function formatYears(years: number): string {
                                                         :value="
                                                             Math.min(snapshot.loanToValuePct, 100)
                                                         "
-                                                        :showValue="false"
+                                                        :show-value="false"
                                                         :pt="{
                                                             root: {
                                                                 style: {
@@ -2455,8 +2455,8 @@ function formatYears(years: number): string {
                                     <!-- Tab 3: Amortization -->
                                     <TabPanel header="Amortization" value="amortization">
                                         <div
-                                            class="report-section"
                                             v-if="amortizationSchedule.length > 0"
+                                            class="report-section"
                                         >
                                             <div class="chart-wrap">
                                                 <VChart
@@ -2541,7 +2541,7 @@ function formatYears(years: number): string {
                                                         formatCurrency(md.totalInterest)
                                                     }}</span>
                                                 </div>
-                                                <div class="result-row" v-if="md.amortize">
+                                                <div v-if="md.amortize" class="result-row">
                                                     <span
                                                         class="result-label flex align-items-center gap-2"
                                                     >
@@ -2562,7 +2562,7 @@ function formatYears(years: number): string {
                                                                     100
                                                                 )
                                                             "
-                                                            :showValue="false"
+                                                            :show-value="false"
                                                             :pt="{
                                                                 root: {
                                                                     style: {
@@ -3071,7 +3071,7 @@ function formatYears(years: number): string {
                         </div>
                     </div>
                     <template #footer>
-                        <Button label="Save" @click="handleSaveAs" :disabled="!saveName" />
+                        <Button label="Save" :disabled="!saveName" @click="handleSaveAs" />
                         <Button label="Cancel" text @click="showSaveDialog = false" />
                     </template>
                 </Dialog>
@@ -3111,13 +3111,13 @@ function formatYears(years: number): string {
                                     @click="viewAttachment"
                                 />
                                 <Button
+                                    v-tooltip.bottom="'Remove attachment'"
                                     icon="ti ti-trash"
                                     text
                                     rounded
                                     severity="danger"
                                     size="small"
                                     @click="handleAttachmentDelete"
-                                    v-tooltip.bottom="'Remove attachment'"
                                 />
                             </div>
                             <FileInput
@@ -3481,7 +3481,7 @@ function formatYears(years: number): string {
         <div class="print-section">
             <h2>Recurring Costs (yearly)</h2>
             <p class="print-hint">Ongoing annual expenses for owning and operating the property.</p>
-            <table class="print-table" v-if="useSimpleCosts">
+            <table v-if="useSimpleCosts" class="print-table">
                 <tbody>
                     <tr>
                         <td>Incidental ({{ incidentalPct }}%)</td>
@@ -3505,7 +3505,7 @@ function formatYears(years: number): string {
                     </tr>
                 </tbody>
             </table>
-            <table class="print-table" v-else>
+            <table v-else class="print-table">
                 <tbody>
                     <tr>
                         <td>Property Tax</td>

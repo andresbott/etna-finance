@@ -138,12 +138,12 @@ onMounted(() => {
             <div class="toolbar">
                 <div class="toolbar-left">
                     <Button
+                        v-tooltip.bottom="'Back to rules'"
                         icon="ti ti-arrow-left"
                         text
                         rounded
-                        @click="handleBack"
-                        v-tooltip.bottom="'Back to rules'"
                         class="mr-2"
+                        @click="handleBack"
                     />
                     <h2 class="page-title">Re-apply Category Rules</h2>
                 </div>
@@ -170,9 +170,9 @@ onMounted(() => {
                         <DataTable
                             class="datatable-compact"
                             :value="rows"
-                            stripedRows
+                            striped-rows
                             style="width: 100%"
-                            :rowClass="getRowClass"
+                            :row-class="getRowClass"
                             :paginator="rows.length > 25"
                             :rows="25"
                         >
@@ -207,7 +207,7 @@ onMounted(() => {
                             <Column
                                 field="description"
                                 header="Description"
-                                bodyClass="description-cell"
+                                body-class="description-cell"
                             />
 
                             <!-- Date -->
@@ -221,7 +221,7 @@ onMounted(() => {
                             <Column
                                 field="amount"
                                 header="Amount"
-                                bodyStyle="text-align: right; white-space: nowrap"
+                                body-style="text-align: right; white-space: nowrap"
                                 style="width: 8rem"
                             >
                                 <template #body="{ data }">
@@ -247,7 +247,7 @@ onMounted(() => {
                                 field="accountName"
                                 header="Account"
                                 style="width: 8rem"
-                                bodyStyle="white-space: nowrap"
+                                body-style="white-space: nowrap"
                             />
 
                             <!-- Current Category -->

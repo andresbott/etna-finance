@@ -271,11 +271,11 @@ onMounted(() => {
                 <DataTable
                     :value="categoryRuleGroups"
                     :loading="isLoadingRules"
-                    dataKey="id"
-                    stripedRows
+                    data-key="id"
+                    striped-rows
                     :paginator="categoryRuleGroups.length > 50"
                     :rows="50"
-                    responsiveLayout="scroll"
+                    responsive-layout="scroll"
                 >
                     <template #empty>
                         <div class="empty-state">
@@ -284,8 +284,8 @@ onMounted(() => {
                             <Button
                                 label="Create Your First Group"
                                 icon="ti ti-plus"
-                                @click="openCreateGroupDialog"
                                 outlined
+                                @click="openCreateGroupDialog"
                             />
                         </div>
                     </template>
@@ -319,21 +319,21 @@ onMounted(() => {
                         <template #body="{ data }">
                             <div class="flex gap-1 justify-content-center">
                                 <Button
+                                    v-tooltip.top="'Edit group'"
                                     icon="ti ti-pencil"
                                     text
                                     rounded
                                     class="p-1"
                                     @click="openEditGroupDialog(data)"
-                                    v-tooltip.top="'Edit group'"
                                 />
                                 <Button
+                                    v-tooltip.top="'Delete group'"
                                     icon="ti ti-trash"
                                     severity="danger"
                                     text
                                     rounded
                                     class="p-1"
                                     @click="handleDeleteGroup(data)"
-                                    v-tooltip.top="'Delete group'"
                                 />
                             </div>
                         </template>
@@ -380,7 +380,7 @@ onMounted(() => {
 
                 <div class="patterns-section">
                     <label class="font-semibold text-color">Patterns</label>
-                    <div class="patterns-list" v-if="formGroupPatterns.length > 0">
+                    <div v-if="formGroupPatterns.length > 0" class="patterns-list">
                         <div
                             v-for="(p, index) in formGroupPatterns"
                             :key="index"
@@ -393,13 +393,13 @@ onMounted(() => {
                                 class="flex-shrink-0"
                             />
                             <Button
+                                v-tooltip.top="'Remove pattern'"
                                 icon="ti ti-x"
                                 severity="danger"
                                 text
                                 rounded
                                 size="small"
                                 @click="removePattern(index)"
-                                v-tooltip.top="'Remove pattern'"
                             />
                         </div>
                     </div>
@@ -419,7 +419,7 @@ onMounted(() => {
                             <Checkbox
                                 v-model="newPatternIsRegex"
                                 :binary="true"
-                                inputId="newPatternRegex"
+                                input-id="newPatternRegex"
                             />
                             <label for="newPatternRegex" class="text-sm white-space-nowrap"
                                 >Regex</label
@@ -429,8 +429,8 @@ onMounted(() => {
                             label="Add"
                             icon="ti ti-plus"
                             outlined
-                            @click="addPattern"
                             :disabled="!newPatternValue.trim()"
+                            @click="addPattern"
                         />
                     </div>
                 </div>

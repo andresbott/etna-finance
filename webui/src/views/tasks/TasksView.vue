@@ -257,8 +257,8 @@ function closeLogDialog() {
                     <DataTable
                         v-else
                         :value="tasks"
-                        dataKey="id"
-                        stripedRows
+                        data-key="id"
+                        striped-rows
                         class="p-datatable-sm tasks-table"
                     >
                         <Column field="name" header="Name">
@@ -334,12 +334,12 @@ function closeLogDialog() {
                     <DataTable
                         v-else
                         :value="executions"
-                        dataKey="id"
-                        stripedRows
+                        data-key="id"
+                        striped-rows
                         class="p-datatable-sm queue-table queue-table--clickable"
                         :paginator="executions.length > 50"
                         :rows="50"
-                        @rowClick="(e) => openLogDialog(e.data)"
+                        @row-click="(e) => openLogDialog(e.data)"
                     >
                         <Column header="Task" :sortable="false">
                             <template #body="{ data }">{{
@@ -358,8 +358,8 @@ function closeLogDialog() {
                         </Column>
                         <Column
                             header="Status"
-                            bodyClass="queue-status-column"
-                            headerClass="queue-status-column"
+                            body-class="queue-status-column"
+                            header-class="queue-status-column"
                             :sortable="false"
                         >
                             <template #body="{ data }">

@@ -220,12 +220,12 @@ const checkedCount = computed(() => {
             <div class="toolbar">
                 <div class="toolbar-left">
                     <Button
+                        v-tooltip.bottom="'Back to entries'"
                         icon="ti ti-arrow-left"
                         text
                         rounded
-                        @click="handleBack"
-                        v-tooltip.bottom="'Back to entries'"
                         class="mr-2"
+                        @click="handleBack"
                     />
                     <h2 class="account-title">Import CSV — {{ accountTitle }}</h2>
                 </div>
@@ -288,9 +288,9 @@ const checkedCount = computed(() => {
                         <DataTable
                             class="datatable-compact"
                             :value="tableEntries"
-                            stripedRows
+                            striped-rows
                             style="width: 100%"
-                            :rowClass="getRowClass"
+                            :row-class="getRowClass"
                         >
                             <!-- Checkbox column -->
                             <Column header="" style="width: 2.5rem">
@@ -302,9 +302,9 @@ const checkedCount = computed(() => {
                                     />
                                     <i
                                         v-else
+                                        v-tooltip.bottom="data.importError"
                                         class="ti ti-alert-triangle"
                                         style="color: var(--red-500)"
-                                        v-tooltip.bottom="data.importError"
                                     />
                                 </template>
                             </Column>
@@ -323,7 +323,7 @@ const checkedCount = computed(() => {
                             <Column
                                 field="description"
                                 header="Description"
-                                bodyClass="description-cell"
+                                body-class="description-cell"
                             >
                                 <template #body="{ data }">
                                     <span
@@ -349,7 +349,7 @@ const checkedCount = computed(() => {
                             <Column
                                 field="Amount"
                                 header="Amount"
-                                bodyStyle="text-align: right"
+                                body-style="text-align: right"
                                 style="width: 6rem"
                             >
                                 <template #body="{ data }">
@@ -380,8 +380,8 @@ const checkedCount = computed(() => {
                                 <template #body="{ data }">
                                     <span
                                         v-if="data.importError"
-                                        class="status-badge status-error"
                                         v-tooltip.bottom="data.importError"
+                                        class="status-badge status-error"
                                     >
                                         Error
                                     </span>

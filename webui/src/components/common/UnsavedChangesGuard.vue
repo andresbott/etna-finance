@@ -48,15 +48,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
 <template>
     <Dialog
         :visible="visible"
+        header="Unsaved Changes"
+        modal
+        :draggable="false"
+        :style="{ width: '28rem' }"
         @update:visible="
             (open) => {
                 if (!open) reply(false)
             }
         "
-        header="Unsaved Changes"
-        modal
-        :draggable="false"
-        :style="{ width: '28rem' }"
     >
         <p class="m-0">You have changes that are not saved. Leave without saving them?</p>
         <template #footer>

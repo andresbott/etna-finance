@@ -326,7 +326,7 @@ function formatCurrencyShort(value) {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="flex align-items-center justify-content-between mb-3">
@@ -380,8 +380,8 @@ function formatCurrencyShort(value) {
                                                 :min="0"
                                                 :max="1000000"
                                                 mode="decimal"
-                                                :minFractionDigits="0"
-                                                :maxFractionDigits="0"
+                                                :min-fraction-digits="0"
+                                                :max-fraction-digits="0"
                                                 class="field-input"
                                             />
                                             <Slider
@@ -402,8 +402,8 @@ function formatCurrencyShort(value) {
                                                 :min="0"
                                                 :max="50000"
                                                 mode="decimal"
-                                                :minFractionDigits="0"
-                                                :maxFractionDigits="0"
+                                                :min-fraction-digits="0"
+                                                :max-fraction-digits="0"
                                                 class="field-input"
                                             />
                                             <Slider
@@ -423,8 +423,8 @@ function formatCurrencyShort(value) {
                                                 v-model="durationYears"
                                                 :min="1"
                                                 :max="50"
-                                                :minFractionDigits="0"
-                                                :maxFractionDigits="0"
+                                                :min-fraction-digits="0"
+                                                :max-fraction-digits="0"
                                                 class="field-input"
                                             />
                                             <Slider
@@ -444,8 +444,8 @@ function formatCurrencyShort(value) {
                                                 v-model="growthRatePct"
                                                 :min="0"
                                                 :max="100"
-                                                :minFractionDigits="1"
-                                                :maxFractionDigits="2"
+                                                :min-fraction-digits="1"
+                                                :max-fraction-digits="2"
                                                 class="field-input"
                                             />
                                             <Slider
@@ -465,8 +465,8 @@ function formatCurrencyShort(value) {
                                                 v-model="expenseRatioPct"
                                                 :min="0"
                                                 :max="5"
-                                                :minFractionDigits="2"
-                                                :maxFractionDigits="2"
+                                                :min-fraction-digits="2"
+                                                :max-fraction-digits="2"
                                                 class="field-input"
                                             />
                                             <Slider
@@ -486,8 +486,8 @@ function formatCurrencyShort(value) {
                                                 v-model="capitalGainTaxPct"
                                                 :min="0"
                                                 :max="100"
-                                                :minFractionDigits="1"
-                                                :maxFractionDigits="2"
+                                                :min-fraction-digits="1"
+                                                :max-fraction-digits="2"
                                                 class="field-input"
                                             />
                                             <Slider
@@ -507,8 +507,8 @@ function formatCurrencyShort(value) {
                                                 { label: 'Exit Tax', value: 'exit' },
                                                 { label: 'Annual Tax', value: 'annual' }
                                             ]"
-                                            optionLabel="label"
-                                            optionValue="value"
+                                            option-label="label"
+                                            option-value="value"
                                         />
                                     </div>
                                 </div>
@@ -586,7 +586,7 @@ function formatCurrencyShort(value) {
                         </div>
                     </div>
                     <template #footer>
-                        <Button label="Save" @click="handleSaveAs" :disabled="!saveName" />
+                        <Button label="Save" :disabled="!saveName" @click="handleSaveAs" />
                         <Button label="Cancel" text @click="showSaveDialog = false" />
                     </template>
                 </Dialog>
@@ -626,13 +626,13 @@ function formatCurrencyShort(value) {
                                     @click="viewAttachment"
                                 />
                                 <Button
+                                    v-tooltip.bottom="'Remove attachment'"
                                     icon="ti ti-trash"
                                     text
                                     rounded
                                     severity="danger"
                                     size="small"
                                     @click="handleAttachmentDelete"
-                                    v-tooltip.bottom="'Remove attachment'"
                                 />
                             </div>
                             <FileInput

@@ -97,11 +97,11 @@ const onFormSubmit = async (e) => {
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="isEdit ? 'Edit Account Provider' : 'Add New Account Provider'"
         class="entry-dialog"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Message v-if="backendError" severity="error" :closable="false" class="mb-2 mx-3 mt-2">{{
             backendError
@@ -109,9 +109,9 @@ const onFormSubmit = async (e) => {
         <Form
             v-slot="$form"
             :resolver="resolver"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="true"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="true"
             @submit="onFormSubmit"
         >
             <div v-focustrap class="flex flex-column gap-3">

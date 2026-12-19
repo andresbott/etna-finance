@@ -431,7 +431,7 @@ function goBack() {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="header-nav">
@@ -457,7 +457,7 @@ function goBack() {
                                     style="font-size: 2rem; color: var(--p-text-muted-color)"
                                 ></i>
                                 <p class="mt-3">Instrument not found.</p>
-                                <Button label="Back to Market" @click="goBack" class="mt-2" />
+                                <Button label="Back to Market" class="mt-2" @click="goBack" />
                             </div>
                         </template>
                     </Card>
@@ -474,7 +474,7 @@ function goBack() {
                             </div>
                         </template>
                         <template #content>
-                            <TabView v-model:activeIndex="activeTabIndex">
+                            <TabView v-model:active-index="activeTabIndex">
                                 <TabPanel header="Overview" value="overview">
                                     <div class="instrument-content">
                                         <div class="price-row">
@@ -510,8 +510,8 @@ function goBack() {
                                             <SelectButton
                                                 v-model="selectedRange"
                                                 :options="dateRangeOptions"
-                                                optionLabel="label"
-                                                optionValue="value"
+                                                option-label="label"
+                                                option-value="value"
                                                 class="range-selector"
                                             />
                                         </div>
@@ -542,10 +542,10 @@ function goBack() {
                                     </div>
                                     <DataTable
                                         :value="rawDataRows"
-                                        stripedRows
+                                        striped-rows
                                         :paginator="rawDataRows.length > 10"
                                         :rows="10"
-                                        dataKey="date"
+                                        data-key="date"
                                         class="p-datatable-sm"
                                     >
                                         <Column field="date" header="Date">
@@ -612,10 +612,10 @@ function goBack() {
                                     </div>
                                     <DataTable
                                         :value="epsRows"
-                                        stripedRows
+                                        striped-rows
                                         :paginator="epsRows.length > 10"
                                         :rows="10"
-                                        dataKey="date"
+                                        data-key="date"
                                         class="p-datatable-sm"
                                     >
                                         <template #empty>
@@ -679,22 +679,22 @@ function goBack() {
                                         <label for="data-date">Date</label>
                                         <DatePicker
                                             :id="'data-date'"
-                                            :modelValue="
+                                            :model-value="
                                                 dataDialogForm.date
                                                     ? new Date(dataDialogForm.date + 'T12:00:00')
                                                     : null
                                             "
-                                            @update:modelValue="
+                                            :date-format="pickerDateFormat"
+                                            :disabled="dataDialogMode === 'edit'"
+                                            show-icon
+                                            class="w-full"
+                                            @update:model-value="
                                                 (d: any) => {
                                                     dataDialogForm.date = d
                                                         ? toLocalDateString(d)
                                                         : ''
                                                 }
                                             "
-                                            :dateFormat="pickerDateFormat"
-                                            :disabled="dataDialogMode === 'edit'"
-                                            showIcon
-                                            class="w-full"
                                         />
                                         <small
                                             v-if="dataDialogMode === 'edit'"
@@ -710,8 +710,8 @@ function goBack() {
                                             id="data-open"
                                             v-model="dataDialogForm.open"
                                             mode="decimal"
-                                            :minFractionDigits="2"
-                                            :maxFractionDigits="2"
+                                            :min-fraction-digits="2"
+                                            :max-fraction-digits="2"
                                             :min="0"
                                             class="w-full"
                                         />
@@ -722,8 +722,8 @@ function goBack() {
                                             id="data-high"
                                             v-model="dataDialogForm.high"
                                             mode="decimal"
-                                            :minFractionDigits="2"
-                                            :maxFractionDigits="2"
+                                            :min-fraction-digits="2"
+                                            :max-fraction-digits="2"
                                             :min="0"
                                             class="w-full"
                                         />
@@ -734,8 +734,8 @@ function goBack() {
                                             id="data-low"
                                             v-model="dataDialogForm.low"
                                             mode="decimal"
-                                            :minFractionDigits="2"
-                                            :maxFractionDigits="2"
+                                            :min-fraction-digits="2"
+                                            :max-fraction-digits="2"
                                             :min="0"
                                             class="w-full"
                                         />
@@ -746,8 +746,8 @@ function goBack() {
                                             id="data-close"
                                             v-model="dataDialogForm.close"
                                             mode="decimal"
-                                            :minFractionDigits="2"
-                                            :maxFractionDigits="2"
+                                            :min-fraction-digits="2"
+                                            :max-fraction-digits="2"
                                             :min="0"
                                             class="w-full"
                                         />
@@ -757,8 +757,8 @@ function goBack() {
                                         <InputNumber
                                             id="data-volume"
                                             v-model="dataDialogForm.volume"
-                                            :minFractionDigits="0"
-                                            :maxFractionDigits="0"
+                                            :min-fraction-digits="0"
+                                            :max-fraction-digits="0"
                                             :min="0"
                                             class="w-full"
                                         />
@@ -801,22 +801,22 @@ function goBack() {
                                         <label for="eps-date">Filing date</label>
                                         <DatePicker
                                             :id="'eps-date'"
-                                            :modelValue="
+                                            :model-value="
                                                 epsDialogForm.date
                                                     ? new Date(epsDialogForm.date + 'T12:00:00')
                                                     : null
                                             "
-                                            @update:modelValue="
+                                            :date-format="pickerDateFormat"
+                                            :disabled="epsDialogMode === 'edit'"
+                                            show-icon
+                                            class="w-full"
+                                            @update:model-value="
                                                 (d: any) => {
                                                     epsDialogForm.date = d
                                                         ? toLocalDateString(d)
                                                         : ''
                                                 }
                                             "
-                                            :dateFormat="pickerDateFormat"
-                                            :disabled="epsDialogMode === 'edit'"
-                                            showIcon
-                                            class="w-full"
                                         />
                                         <small
                                             v-if="epsDialogMode === 'edit'"
@@ -832,8 +832,8 @@ function goBack() {
                                             id="eps-basic"
                                             v-model="epsDialogForm.basic"
                                             mode="decimal"
-                                            :minFractionDigits="2"
-                                            :maxFractionDigits="2"
+                                            :min-fraction-digits="2"
+                                            :max-fraction-digits="2"
                                             class="w-full"
                                         />
                                     </div>
@@ -843,8 +843,8 @@ function goBack() {
                                             id="eps-diluted"
                                             v-model="epsDialogForm.diluted"
                                             mode="decimal"
-                                            :minFractionDigits="2"
-                                            :maxFractionDigits="2"
+                                            :min-fraction-digits="2"
+                                            :max-fraction-digits="2"
                                             class="w-full"
                                         />
                                     </div>

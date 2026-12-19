@@ -157,9 +157,9 @@ watch(selectedOption, (newValue) => {
             <label>{{ startLabel }}</label>
             <DatePicker
                 v-model="localStartDate"
-                :showIcon="showIcon"
-                :showButtonBar="showButtonBar"
-                :dateFormat="effectiveDateFormat"
+                :show-icon="showIcon"
+                :show-button-bar="showButtonBar"
+                :date-format="effectiveDateFormat"
                 :placeholder="startPlaceholder"
             />
         </div>
@@ -167,19 +167,19 @@ watch(selectedOption, (newValue) => {
             <label>{{ endLabel }}</label>
             <DatePicker
                 v-model="localEndDate"
-                :showIcon="showIcon"
-                :showButtonBar="showButtonBar"
-                :dateFormat="effectiveDateFormat"
+                :show-icon="showIcon"
+                :show-button-bar="showButtonBar"
+                :date-format="effectiveDateFormat"
                 :placeholder="endPlaceholder"
             />
         </div>
         <Select
             v-model="selectedOption"
             :options="dateSelectOptions"
-            optionLabel="label"
-            optionValue="value"
+            option-label="label"
+            option-value="value"
             placeholder="Date Select"
-            scrollHeight="22rem"
+            scroll-height="22rem"
             class="date-select"
         />
     </div>

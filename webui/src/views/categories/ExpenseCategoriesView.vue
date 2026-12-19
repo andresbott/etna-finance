@@ -160,7 +160,7 @@ const deleteCategory = () => {
 
 <template>
     <div>
-        <TreeTable :value="ExpenseTreeData" :expandedKeys="expandedKeys">
+        <TreeTable :value="ExpenseTreeData" :expanded-keys="expandedKeys">
             <Column field="name" header="Name" expander>
                 <template #body="slotProps">
                     <span class="inline-flex align-items-center gap-2">
@@ -212,8 +212,8 @@ const deleteCategory = () => {
 
     <CategoryDialog
         v-model:visible="categoryDialogVisible"
-        :categoryData="categoryData"
-        @update:categoryData="categoryData = $event"
+        :category-data="categoryData"
+        @update:category-data="categoryData = $event"
         @save="saveCategory"
         @reset="resetCategoryData"
     />

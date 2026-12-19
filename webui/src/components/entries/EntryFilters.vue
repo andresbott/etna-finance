@@ -192,25 +192,25 @@ watch(expanded, (val) => {
             <MultiSelect
                 v-model="types"
                 :options="typeOptions"
-                optionLabel="label"
-                optionValue="value"
+                option-label="label"
+                option-value="value"
                 placeholder="Type"
                 class="filter-input"
-                :showToggleAll="false"
-                scrollHeight="20rem"
+                :show-toggle-all="false"
+                scroll-height="20rem"
             />
             <TreeSelect
                 v-if="!isInvestmentAccount"
-                :modelValue="selectionKeys"
-                @update:modelValue="onCategorySelectionChange"
+                :model-value="selectionKeys"
                 :options="categoryTreeData"
-                :expandedKeys="expandedKeys"
-                selectionMode="checkbox"
+                :expanded-keys="expandedKeys"
+                selection-mode="checkbox"
                 placeholder="Category"
                 class="filter-input-category"
-                scrollHeight="400px"
+                scroll-height="400px"
                 filter
-                filterPlaceholder="Search categories..."
+                filter-placeholder="Search categories..."
+                @update:model-value="onCategorySelectionChange"
             >
                 <template #value>
                     <span v-if="selectedCategoryLabel">{{ selectedCategoryLabel }}</span>
@@ -218,7 +218,7 @@ watch(expanded, (val) => {
                 </template>
             </TreeSelect>
             <div class="filter-checkbox">
-                <Checkbox v-model="hasAttachment" :binary="true" inputId="hasAttachment" />
+                <Checkbox v-model="hasAttachment" :binary="true" input-id="hasAttachment" />
                 <label for="hasAttachment">Has attachment</label>
             </div>
             <Button

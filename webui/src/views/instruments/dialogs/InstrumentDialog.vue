@@ -198,19 +198,19 @@ const onFormSubmit = (e) => {
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="isEdit ? 'Edit investment instrument' : 'Add investment instrument'"
         class="entry-dialog"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="`instrument-form-${visible}-${instrument?.id ?? 'new'}-${formNonce}`"
             v-slot="$form"
             :resolver="resolver"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="true"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="true"
             @submit="onFormSubmit"
         >
             <div v-focustrap class="flex flex-column gap-3">
@@ -219,8 +219,8 @@ const onFormSubmit = (e) => {
                         Symbol
                         <i
                             v-if="isEdit"
-                            class="ti ti-help-circle ml-1"
                             v-tooltip.top="'The symbol cannot be changed after creation.'"
+                            class="ti ti-help-circle ml-1"
                             aria-label="The symbol cannot be changed after creation."
                         />
                     </label>
@@ -233,13 +233,13 @@ const onFormSubmit = (e) => {
                             :disabled="isEdit"
                         />
                         <Button
+                            v-tooltip.bottom="
+                                isEdit ? 'Regenerate data from symbol' : 'Autofill from symbol'
+                            "
                             type="button"
                             icon="ti ti-wand"
                             severity="secondary"
                             :loading="autofilling"
-                            v-tooltip.bottom="
-                                isEdit ? 'Regenerate data from symbol' : 'Autofill from symbol'
-                            "
                             :aria-label="
                                 isEdit ? 'Regenerate data from symbol' : 'Autofill from symbol'
                             "
@@ -266,8 +266,8 @@ const onFormSubmit = (e) => {
                         id="currency"
                         name="currency"
                         :options="currencies"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="Select currency"
                     />
                     <Message v-if="$form.currency?.invalid" severity="error" size="small">
@@ -280,8 +280,8 @@ const onFormSubmit = (e) => {
                         id="type"
                         name="type"
                         :options="TYPE_OPTIONS"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="Select type"
                     />
                     <InputText
@@ -305,8 +305,8 @@ const onFormSubmit = (e) => {
                         id="exchange"
                         name="exchange"
                         :options="EXCHANGE_OPTIONS"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="Select exchange"
                     />
                     <InputText
@@ -330,7 +330,7 @@ const onFormSubmit = (e) => {
                         id="notes"
                         name="notes"
                         rows="3"
-                        autoResize
+                        auto-resize
                         class="w-full"
                         placeholder="Optional details about this instrument"
                     />

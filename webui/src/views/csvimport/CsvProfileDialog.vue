@@ -354,11 +354,11 @@ const handleSaveProfile = async () => {
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :header="isEdit ? 'Edit CSV Profile' : 'Create CSV Profile'"
         :modal="true"
         :closable="true"
         class="entry-dialog entry-dialog--wide"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Tabs v-model:value="activeTab">
             <TabList>
@@ -415,8 +415,8 @@ const handleSaveProfile = async () => {
                                     id="csvSeparator"
                                     v-model="formCsvSeparator"
                                     :options="separatorOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     class="w-full"
                                     @change="onSettingsChange"
                                 />
@@ -437,8 +437,8 @@ const handleSaveProfile = async () => {
                                     id="dateFormat"
                                     v-model="formDateFormat"
                                     :options="dateFormatOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     class="w-full"
                                 />
                             </div>
@@ -454,8 +454,8 @@ const handleSaveProfile = async () => {
                                     id="dateColumn"
                                     v-model="formDateColumn"
                                     :options="headerOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     placeholder="Select date column"
                                     class="w-full"
                                 />
@@ -475,8 +475,8 @@ const handleSaveProfile = async () => {
                                     id="descriptionColumn"
                                     v-model="formDescriptionColumn"
                                     :options="headerOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     placeholder="Select description column"
                                     class="w-full"
                                 />
@@ -495,7 +495,7 @@ const handleSaveProfile = async () => {
                                     <div class="flex align-items-center gap-1">
                                         <RadioButton
                                             v-model="formAmountMode"
-                                            inputId="amountModeSingle"
+                                            input-id="amountModeSingle"
                                             value="single"
                                         />
                                         <label for="amountModeSingle">Single column</label>
@@ -503,7 +503,7 @@ const handleSaveProfile = async () => {
                                     <div class="flex align-items-center gap-1">
                                         <RadioButton
                                             v-model="formAmountMode"
-                                            inputId="amountModeSplit"
+                                            input-id="amountModeSplit"
                                             value="split"
                                         />
                                         <label for="amountModeSplit">Split credit/debit</label>
@@ -518,8 +518,8 @@ const handleSaveProfile = async () => {
                                     id="amountColumn"
                                     v-model="formAmountColumn"
                                     :options="headerOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     placeholder="Select amount column"
                                     class="w-full"
                                 />
@@ -539,8 +539,8 @@ const handleSaveProfile = async () => {
                                     id="creditColumn"
                                     v-model="formCreditColumn"
                                     :options="headerOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     placeholder="Select credit column"
                                     class="w-full"
                                 />
@@ -560,8 +560,8 @@ const handleSaveProfile = async () => {
                                     id="debitColumn"
                                     v-model="formDebitColumn"
                                     :options="headerOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     placeholder="Select debit column"
                                     class="w-full"
                                 />
@@ -599,7 +599,7 @@ const handleSaveProfile = async () => {
                         <DataTable
                             :value="previewRows"
                             :loading="isLoadingPreview"
-                            stripedRows
+                            striped-rows
                             size="small"
                         >
                             <Column field="rowNumber" header="#" style="width: 50px" />

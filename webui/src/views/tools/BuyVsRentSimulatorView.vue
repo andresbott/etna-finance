@@ -522,7 +522,7 @@ function viewAttachment() {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="flex align-items-center justify-content-between mb-3">
@@ -585,7 +585,7 @@ function viewAttachment() {
                                                         :max="10000000"
                                                         :step="10000"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -607,7 +607,7 @@ function viewAttachment() {
                                                         :max="20"
                                                         :step="0.1"
                                                         mode="decimal"
-                                                        :maxFractionDigits="1"
+                                                        :max-fraction-digits="1"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -653,8 +653,8 @@ function viewAttachment() {
                                                             :min="0"
                                                             :max="5"
                                                             :step="0.1"
-                                                            :minFractionDigits="1"
-                                                            :maxFractionDigits="1"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="1"
                                                             suffix="%"
                                                             class="field-input"
                                                         />
@@ -681,7 +681,7 @@ function viewAttachment() {
                                                             :max="20000"
                                                             :step="100"
                                                             mode="decimal"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             class="field-input"
                                                         />
                                                         <Slider
@@ -706,7 +706,7 @@ function viewAttachment() {
                                                             :max="50000"
                                                             :step="100"
                                                             mode="decimal"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             class="field-input"
                                                         />
                                                         <Slider
@@ -727,7 +727,7 @@ function viewAttachment() {
                                                             :max="20000"
                                                             :step="100"
                                                             mode="decimal"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             class="field-input"
                                                         />
                                                         <Slider
@@ -747,8 +747,8 @@ function viewAttachment() {
                                                             :min="0"
                                                             :max="5"
                                                             :step="0.01"
-                                                            :minFractionDigits="1"
-                                                            :maxFractionDigits="2"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="2"
                                                             suffix="%"
                                                             class="field-input"
                                                         />
@@ -777,7 +777,7 @@ function viewAttachment() {
                                                             :max="20000"
                                                             :step="100"
                                                             mode="decimal"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             class="field-input"
                                                         />
                                                         <Slider
@@ -797,8 +797,8 @@ function viewAttachment() {
                                                             :min="0"
                                                             :max="100"
                                                             :step="0.1"
-                                                            :minFractionDigits="1"
-                                                            :maxFractionDigits="1"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="1"
                                                             suffix="%"
                                                             class="field-input"
                                                         />
@@ -824,8 +824,8 @@ function viewAttachment() {
                                                             :min="0"
                                                             :max="30"
                                                             :step="0.1"
-                                                            :minFractionDigits="1"
-                                                            :maxFractionDigits="1"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="1"
                                                             suffix="%"
                                                             class="field-input"
                                                         />
@@ -860,7 +860,7 @@ function viewAttachment() {
                                                         :max="5000000"
                                                         :step="10000"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -902,7 +902,7 @@ function viewAttachment() {
                                                         :max="5000000"
                                                         :step="1000"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -933,7 +933,7 @@ function viewAttachment() {
                                             <div v-if="financingWarning" class="financing-warning">
                                                 {{ financingWarning }}
                                             </div>
-                                            <div class="field-summary" v-if="mortgages.length > 0">
+                                            <div v-if="mortgages.length > 0" class="field-summary">
                                                 Total to finance:
                                                 <strong>{{
                                                     formatCurrency(summary.totalMortgageNeeded)
@@ -960,61 +960,61 @@ function viewAttachment() {
                                                         @click="removeMortgage(idx)"
                                                     />
                                                 </div>
-                                                <div class="field" v-if="mortgages.length > 1">
+                                                <div v-if="mortgages.length > 1" class="field">
                                                     <label>Principal</label>
                                                     <div class="field-controls">
                                                         <InputNumber
-                                                            :modelValue="
+                                                            :model-value="
                                                                 Math.round(
                                                                     summary.mortgages[idx].principal
                                                                 )
-                                                            "
-                                                            @update:modelValue="
-                                                                (v) => updatePrincipal(idx, v ?? 0)
                                                             "
                                                             :min="0"
                                                             :max="10000000"
                                                             :step="10000"
                                                             mode="decimal"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             class="field-input"
+                                                            @update:model-value="
+                                                                (v) => updatePrincipal(idx, v ?? 0)
+                                                            "
                                                         />
                                                     </div>
                                                 </div>
-                                                <div class="field" v-if="mortgages.length > 1">
+                                                <div v-if="mortgages.length > 1" class="field">
                                                     <label>Split (%)</label>
                                                     <div class="field-controls">
                                                         <InputNumber
-                                                            :modelValue="m.splitPct"
-                                                            @update:modelValue="
-                                                                (v) => updateSplitPct(idx, v ?? 0)
-                                                            "
+                                                            :model-value="m.splitPct"
                                                             :min="0"
                                                             :max="100"
                                                             :step="1"
-                                                            :maxFractionDigits="0"
+                                                            :max-fraction-digits="0"
                                                             suffix="%"
                                                             class="field-input"
+                                                            @update:model-value="
+                                                                (v) => updateSplitPct(idx, v ?? 0)
+                                                            "
                                                         />
                                                         <Slider
-                                                            :modelValue="m.splitPct"
-                                                            @update:modelValue="
+                                                            :model-value="m.splitPct"
+                                                            :min="0"
+                                                            :max="100"
+                                                            :step="1"
+                                                            class="field-slider"
+                                                            @update:model-value="
                                                                 (v) =>
                                                                     updateSplitPct(
                                                                         idx,
                                                                         Array.isArray(v) ? v[0] : v
                                                                     )
                                                             "
-                                                            :min="0"
-                                                            :max="100"
-                                                            :step="1"
-                                                            class="field-slider"
                                                         />
                                                     </div>
                                                 </div>
                                                 <div
-                                                    class="field-summary"
                                                     v-if="mortgages.length === 1"
+                                                    class="field-summary"
                                                 >
                                                     Principal:
                                                     <strong>{{
@@ -1030,8 +1030,8 @@ function viewAttachment() {
                                                             v-model="m.interestRate"
                                                             :min="0"
                                                             :max="15"
-                                                            :minFractionDigits="1"
-                                                            :maxFractionDigits="2"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="2"
                                                             class="field-input"
                                                         />
                                                         <Slider
@@ -1043,7 +1043,7 @@ function viewAttachment() {
                                                         />
                                                     </div>
                                                 </div>
-                                                <div class="field" v-if="m.amortize">
+                                                <div v-if="m.amortize" class="field">
                                                     <label>Term (years)</label>
                                                     <div class="field-controls">
                                                         <InputNumber
@@ -1088,7 +1088,7 @@ function viewAttachment() {
                                                         :max="20000"
                                                         :step="100"
                                                         mode="decimal"
-                                                        :maxFractionDigits="0"
+                                                        :max-fraction-digits="0"
                                                         class="field-input"
                                                     />
                                                     <Slider
@@ -1109,7 +1109,7 @@ function viewAttachment() {
                                                         :min="0"
                                                         :max="10"
                                                         :step="0.1"
-                                                        :maxFractionDigits="1"
+                                                        :max-fraction-digits="1"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -1144,7 +1144,7 @@ function viewAttachment() {
                                                         :min="0"
                                                         :max="20"
                                                         :step="0.5"
-                                                        :maxFractionDigits="1"
+                                                        :max-fraction-digits="1"
                                                         suffix="%"
                                                         class="field-input"
                                                     />
@@ -1191,7 +1191,7 @@ function viewAttachment() {
                                             by {{ formatCurrency(Math.abs(finalDifference)) }}
                                         </span>
                                     </div>
-                                    <div class="verdict-crossover" v-if="crossoverYear">
+                                    <div v-if="crossoverYear" class="verdict-crossover">
                                         Crossover at year {{ crossoverYear }}
                                     </div>
                                 </div>
@@ -1317,7 +1317,7 @@ function viewAttachment() {
                         </div>
                     </div>
                     <template #footer>
-                        <Button label="Save" @click="handleSaveAs" :disabled="!saveName" />
+                        <Button label="Save" :disabled="!saveName" @click="handleSaveAs" />
                         <Button label="Cancel" text @click="showSaveDialog = false" />
                     </template>
                 </Dialog>
@@ -1357,13 +1357,13 @@ function viewAttachment() {
                                     @click="viewAttachment"
                                 />
                                 <Button
+                                    v-tooltip.bottom="'Remove attachment'"
                                     icon="ti ti-trash"
                                     text
                                     rounded
                                     severity="danger"
                                     size="small"
                                     @click="handleAttachmentDelete"
-                                    v-tooltip.bottom="'Remove attachment'"
                                 />
                             </div>
                             <FileInput
@@ -1408,7 +1408,7 @@ function viewAttachment() {
                         v-else
                         v-model="selectedImportCase"
                         :options="realEstateCases"
-                        optionLabel="name"
+                        option-label="name"
                         placeholder="Select a simulation"
                         class="w-full"
                     />
@@ -1416,8 +1416,8 @@ function viewAttachment() {
                         <Button
                             label="Import"
                             icon="ti ti-download"
-                            @click="handleImportConfirm"
                             :disabled="!selectedImportCase"
+                            @click="handleImportConfirm"
                         />
                         <Button label="Cancel" text @click="showImportDialog = false" />
                     </template>
