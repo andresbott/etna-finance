@@ -13,7 +13,7 @@ import (
 // Descendants (which does not) query the same stored tenant.
 const sharedTenant = closuretree.DefaultTenant
 
-// Define error variables to match with model errors
+// Define error variables to match with model errors.
 var (
 	ErrCategoryNotFound            = errors.New("category not found")
 	ErrCategoryConstraintViolation = errors.New("category type constraint violation")
@@ -38,7 +38,7 @@ const (
 	ExpenseCategory
 )
 
-// dbCategory holds the needed information of a tag with a tree structure
+// dbCategory holds the needed information of a tag with a tree structure.
 type dbCategory struct {
 	closuretree.Node
 	Name        string
@@ -198,7 +198,7 @@ type Category struct {
 	ParentId uint
 }
 
-// ListDescendantCategories returns a flat list of all child categories of a given parent and a specific category type
+// ListDescendantCategories returns a flat list of all child categories of a given parent and a specific category type.
 func (store *Store) ListDescendantCategories(ctx context.Context, parent uint, depth int, categoryType CategoryType) ([]Category, error) {
 	data := &[]dbCategory{}
 	err := store.categoryTree.Descendants(ctx, parent, depth, sharedTenant, data)
@@ -250,7 +250,7 @@ type categoryTree struct {
 // {<Expense Category detail>, children: 3,4,5,6} , {<general Category detail>, children: 4,5,6},
 // {<groceries Category detail>, children: 5}, {<restaurant Category detail>, children: 6},
 //
-// This is a support function for generating a full income/expense report per category
+// This is a support function for generating a full income/expense report per category.
 func (store *Store) getCategoryChildren(ctx context.Context, catType CategoryType) ([]categoryIds, error) {
 	got, err := store.ListDescendantCategories(ctx, 0, -1, catType)
 	if err != nil {
@@ -294,7 +294,7 @@ func (store *Store) getCategoryChildren(ctx context.Context, catType CategoryTyp
 	return reportIncomeList, nil
 }
 
-// Collect all descendants including self
+// Collect all descendants including self.
 func collectDescendants(node *categoryTree) []*categoryTree {
 	result := []*categoryTree{node}
 	for _, child := range node.children {
@@ -303,7 +303,7 @@ func collectDescendants(node *categoryTree) []*categoryTree {
 	return result
 }
 
-// builds a map of all items with all it's children referenced as pointers
+// builds a map of all items with all it's children referenced as pointers.
 func buildTreeWithDescendants(nodes []categoryTree) map[uint]*categoryTree {
 	// create lookup map
 	lookup := make(map[uint]*categoryTree)

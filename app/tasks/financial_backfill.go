@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -34,12 +35,12 @@ var FinancialBackfillTaskDef = TaskDef{
 func NewFinancialBackfillTaskFn(store *marketdata.Store, l *slog.Logger, client importer.Client) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if store == nil {
-			return fmt.Errorf("market data store is required")
+			return errors.New("market data store is required")
 		}
 		taskLogInfo(ctx, l, FinancialBackfillTaskName, "starting financial backfill (1 year)")
 
 		if client == nil {
-			return fmt.Errorf("no market data importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
+			return errors.New("no market data importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
 		}
 
 		instruments, err := store.ListInstruments(ctx)
@@ -83,7 +84,7 @@ func NewFinancialBackfillTaskFn(store *marketdata.Store, l *slog.Logger, client 
 					continue
 				}
 
-				label := fmt.Sprintf("financial backfill: %s", inst.Symbol)
+				label := "financial backfill: " + inst.Symbol
 				points, fetchErr := FetchWith429Retry(ctx, deadline, label, func() ([]importer.PricePoint, error) {
 					return client.FetchDailyPrices(ctx, inst.Symbol, batchStart, batchEnd)
 				})

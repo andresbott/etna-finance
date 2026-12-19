@@ -3,7 +3,6 @@ package finance
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -42,7 +41,7 @@ func (h *Handler) CreateAccountProvider() http.Handler {
 		payload := accountProviderPayload{}
 		err := json.NewDecoder(r.Body).Decode(&payload)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -58,7 +57,7 @@ func (h *Handler) CreateAccountProvider() http.Handler {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else {
-				http.Error(w, fmt.Sprintf("unable to Store account in DB: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to Store account in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -91,7 +90,7 @@ func (h *Handler) UpdateAccountProvider(Id uint) http.Handler {
 		payload := accountProviderUpdatePayload{}
 		err := json.NewDecoder(r.Body).Decode(&payload)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -106,13 +105,13 @@ func (h *Handler) UpdateAccountProvider(Id uint) http.Handler {
 			if errors.As(err, &validationErr) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 			} else if errors.Is(err, accounting.ErrAccountProviderNotFound) {
-				http.Error(w, fmt.Sprintf("unable to update account provider in DB: %s", err.Error()), http.StatusNotFound)
+				http.Error(w, "unable to update account provider in DB: "+err.Error(), http.StatusNotFound)
 				return
 			} else if errors.Is(err, accounting.ErrNoChanges) {
 				http.Error(w, "no changes applied", http.StatusBadRequest)
 				return
 			} else {
-				http.Error(w, fmt.Sprintf("unable to update account provider in DB: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to update account provider in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -128,10 +127,10 @@ func (h *Handler) DeleteAccountProvider(Id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			} else if errors.Is(err, accounting.ErrAccountConstraintViolation) {
-				http.Error(w, fmt.Sprintf("unable to delete account provider: %s", err.Error()), http.StatusConflict)
+				http.Error(w, "unable to delete account provider: "+err.Error(), http.StatusConflict)
 				return
 			} else {
-				http.Error(w, fmt.Sprintf("unable to delete account provider: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to delete account provider: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -149,7 +148,7 @@ func (h *Handler) ListAccountProviders() http.Handler {
 
 		providers, err := h.Store.ListAccountsProvider(r.Context(), true)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to update account: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to update account: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -224,13 +223,13 @@ func (h *Handler) CreateAccount() http.Handler {
 		payload := accountPayload{}
 		err := json.NewDecoder(r.Body).Decode(&payload)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
 		t := parseAccountType(payload.Type)
 		if t == accounting.UnknownAccountType {
-			http.Error(w, fmt.Sprintf("unable to parse account type: %s", payload.Type), http.StatusBadRequest)
+			http.Error(w, "unable to parse account type: "+payload.Type, http.StatusBadRequest)
 			return
 		}
 
@@ -246,7 +245,7 @@ func (h *Handler) CreateAccount() http.Handler {
 		if t.RequiresCurrency() {
 			cur, err := currency.ParseISO(payload.Currency)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to parse currency: %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "unable to parse currency: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			account.Currency = cur
@@ -259,7 +258,7 @@ func (h *Handler) CreateAccount() http.Handler {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else {
-				http.Error(w, fmt.Sprintf("unable to Store account in DB: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to Store account in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -312,7 +311,7 @@ func (h *Handler) UpdateAccount(Id uint) http.Handler {
 		payload := accountUpdatePayload{}
 		err := json.NewDecoder(r.Body).Decode(&payload)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -348,7 +347,7 @@ func (h *Handler) UpdateAccount(Id uint) http.Handler {
 		if targetType == accounting.UnknownAccountType && payload.Currency != nil {
 			current, err := h.Store.GetAccount(r.Context(), Id)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to get account: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to get account: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 			targetType = current.Type
@@ -356,7 +355,7 @@ func (h *Handler) UpdateAccount(Id uint) http.Handler {
 		if payload.Currency != nil && targetType.RequiresCurrency() {
 			cur, err := currency.ParseISO(*payload.Currency)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to parse currency: %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "unable to parse currency: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			account.Currency = &cur
@@ -366,7 +365,7 @@ func (h *Handler) UpdateAccount(Id uint) http.Handler {
 		if payload.Type != "" {
 			t := parseAccountType(payload.Type)
 			if t == accounting.UnknownAccountType {
-				http.Error(w, fmt.Sprintf("unable to parse account type: %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "unable to parse account type: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			account.Type = t
@@ -377,10 +376,10 @@ func (h *Handler) UpdateAccount(Id uint) http.Handler {
 			if errors.As(err, &validationErr) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 			} else if errors.Is(err, accounting.ErrAccountNotFound) {
-				http.Error(w, fmt.Sprintf("unable to update account in DB: %s", err.Error()), http.StatusNotFound)
+				http.Error(w, "unable to update account in DB: "+err.Error(), http.StatusNotFound)
 				return
 			} else {
-				http.Error(w, fmt.Sprintf("unable to update account in DB: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to update account in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -397,7 +396,7 @@ func (h *Handler) DeleteAccount(Id uint) http.Handler {
 			} else if errors.Is(err, accounting.ErrAccountContainsEntries) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 			} else {
-				http.Error(w, fmt.Sprintf("unable to delete account: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to delete account: "+err.Error(), http.StatusInternalServerError)
 			}
 			return
 		}

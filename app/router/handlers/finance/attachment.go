@@ -18,7 +18,7 @@ type attachmentPayload struct {
 	FileSize     int64  `json:"fileSize"`
 }
 
-// UploadAttachment handles POST /fin/entries/{id}/attachment
+// UploadAttachment handles POST /fin/entries/{id}/attachment.
 func (h *Handler) UploadAttachment(txId uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.FileStore == nil {
@@ -102,7 +102,7 @@ func (h *Handler) UploadAttachment(txId uint) http.Handler {
 	})
 }
 
-// GetAttachment handles GET /fin/entries/{id}/attachment
+// GetAttachment handles GET /fin/entries/{id}/attachment.
 func (h *Handler) GetAttachment(txId uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.FileStore == nil {
@@ -148,7 +148,7 @@ func (h *Handler) GetAttachment(txId uint) http.Handler {
 	})
 }
 
-// DeleteAttachment handles DELETE /fin/entries/{id}/attachment
+// DeleteAttachment handles DELETE /fin/entries/{id}/attachment.
 func (h *Handler) DeleteAttachment(txId uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.FileStore == nil {

@@ -2,7 +2,6 @@ package csvimport
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -15,20 +14,20 @@ func (h *ImportHandler) PreviewCSV() http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 		//nolint:gosec // G120: body is bounded by http.MaxBytesReader above; gosec taint analysis does not track the r.Body reassignment
 		if err := r.ParseMultipartForm(10 << 20); err != nil {
-			http.Error(w, fmt.Sprintf("unable to parse multipart form: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to parse multipart form: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
 		file, _, err := r.FormFile("file")
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to get uploaded file: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to get uploaded file: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		defer func() { _ = file.Close() }()
 
 		data, err := io.ReadAll(file)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read uploaded file: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to read uploaded file: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -53,7 +52,7 @@ func (h *ImportHandler) PreviewCSV() http.Handler {
 
 		result, err := csvimport.ParsePreviewWithAutoDetect(data, profile)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to preview CSV: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to preview CSV: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 

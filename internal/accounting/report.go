@@ -33,7 +33,7 @@ type CategoryReportValues struct {
 // to capture currency conversion values over time + calculating the conversion at the time of the transaction no at the
 // time of generating the report
 
-// ReportInOutByCategory generates a tree report of all incomes and expenses by grouped categories during the selected time frame
+// ReportInOutByCategory generates a tree report of all incomes and expenses by grouped categories during the selected time frame.
 func (store *Store) ReportInOutByCategory(ctx context.Context, startDate, endDate time.Time) (CategoryReport, error) {
 	report := CategoryReport{}
 	incomeReport, err := store.getCategoryReport(ctx, startDate, endDate, IncomeCategory)
@@ -50,7 +50,7 @@ func (store *Store) ReportInOutByCategory(ctx context.Context, startDate, endDat
 	return report, nil
 }
 
-// getCategoryReport generates a flat list of report entries, where every entry is one category + the associated report value
+// getCategoryReport generates a flat list of report entries, where every entry is one category + the associated report value.
 func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate time.Time, catType CategoryType) ([]CategoryReportItem, error) {
 	categories, err := store.getCategoryChildren(ctx, catType)
 	if err != nil {
@@ -135,7 +135,7 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 }
 
 // mustCategory2EntryTypes is an internal function to convert category types into entry types
-// note that it will panic on wrong category type
+// note that it will panic on wrong category type.
 func mustCategory2EntryTypes(catType CategoryType) []entryType {
 	switch catType {
 	case IncomeCategory:
@@ -147,7 +147,7 @@ func mustCategory2EntryTypes(catType CategoryType) []entryType {
 	}
 }
 
-// getAccountIdsCurrencyMap takes a list of accounts and organizes them per currency
+// getAccountIdsCurrencyMap takes a list of accounts and organizes them per currency.
 func getAccountIdsCurrencyMap(in []Account) map[currency.Unit][]uint {
 	accountsByCurrency := make(map[currency.Unit][]uint)
 	for _, got := range in {
@@ -179,7 +179,7 @@ type AccountBalance struct {
 // Position entries (stockBuyEntry, stockSellEntry) are no longer in db_entries — they are tracked via db_trades.
 var balanceEntryTypes = []entryType{incomeEntry, expenseEntry, transferInEntry, transferOutEntry, stockCashOutEntry, stockCashInEntry, revaluationEntry}
 
-// AccountBalanceSingle get the balance of a single account on a given point in time
+// AccountBalanceSingle get the balance of a single account on a given point in time.
 func (store *Store) AccountBalanceSingle(ctx context.Context, accountID uint, endDate time.Time) (AccountBalance, error) {
 	// NOTE: it is intentional to call AccountBalance with modified props, this is done to align the behavior
 	// of a caller using the same props on AccountBalance instead of AccountBalanceSingle.
@@ -201,7 +201,7 @@ func (store *Store) AccountBalanceSingle(ctx context.Context, accountID uint, en
 // is used and AccountBalance.HasUnconvertedAmounts is set to true.
 func (store *Store) AccountBalance(ctx context.Context, accountID uint, steps int, startDate, endDate time.Time) ([]AccountBalance, error) {
 	if endDate.Before(startDate) {
-		return nil, fmt.Errorf("end date must be after start date")
+		return nil, errors.New("end date must be after start date")
 	}
 	account, err := store.GetAccount(ctx, accountID)
 	if err != nil {
@@ -247,7 +247,7 @@ func (store *Store) computeStepDates(steps int, startDate, endDate time.Time) []
 		start := toDate(endDate).AddDate(0, 0, -1*(steps-1))
 		stepDuration := time.Hour * 24
 		dates := make([]time.Time, steps)
-		for i := 0; i < steps; i++ {
+		for i := range steps {
 			dateFrom := start.Add(time.Duration(i) * stepDuration)
 			dateTo := dateFrom.Add(stepDuration).Add(-time.Nanosecond)
 			if i == steps-1 {
@@ -271,13 +271,10 @@ func (store *Store) computeStepDates(steps int, startDate, endDate time.Time) []
 	if daysInRange <= 0 {
 		daysInRange = 1
 	}
-	stepCount := steps - 1
-	if stepCount > daysInRange {
-		stepCount = daysInRange
-	}
+	stepCount := min(steps-1, daysInRange)
 	stepDuration := endDate.Sub(advancedStart) / time.Duration(stepCount)
 
-	for i := 0; i < stepCount; i++ {
+	for i := range stepCount {
 		dateFrom := advancedStart.Add(time.Duration(i) * stepDuration)
 		dateTo := dateFrom.Add(stepDuration).Add(-time.Nanosecond)
 		if i == stepCount-1 {
@@ -474,12 +471,12 @@ func isInvestmentType(t AccountType) bool {
 	return t == InvestmentAccountType || t == RestrictedStockAccountType
 }
 
-// endOfDay returns a time.Time on the last nanosecond of the day for the provided input time
+// endOfDay returns a time.Time on the last nanosecond of the day for the provided input time.
 func endOfDay(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, t.Location()).Add(-time.Nanosecond)
 }
 
-// toDate returns the first second of the day for the provided input time
+// toDate returns the first second of the day for the provided input time.
 func toDate(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
 }

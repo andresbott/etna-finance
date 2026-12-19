@@ -2,6 +2,7 @@ package accounting
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	closuretree "github.com/go-bumbu/closure-tree"
@@ -29,7 +30,7 @@ func WithMainCurrency(c string) Option {
 
 func NewStore(db *gorm.DB, marketStore *marketdata.Store, opts ...Option) (*Store, error) {
 	if db == nil {
-		return nil, fmt.Errorf("db cannot be nil")
+		return nil, errors.New("db cannot be nil")
 	}
 
 	b := Store{

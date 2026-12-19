@@ -45,7 +45,7 @@ func pointToEPSRecord(symbol string, p timeseries.Point) EPSRecord {
 // so the create handlers call this before ingest (mirroring RegisterPair for FX).
 func (s *Store) RegisterEPSSeries(ctx context.Context, symbol string) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	if err := s.store.DefineSeries(ctx, epsSeries(symbol)); err != nil {
 		return fmt.Errorf("failed to define EPS series for %q: %w", symbol, err)
@@ -57,7 +57,7 @@ func (s *Store) RegisterEPSSeries(ctx context.Context, symbol string) error {
 // CreateInstrument for stock-type instruments); this does not auto-register it.
 func (s *Store) IngestEPS(ctx context.Context, symbol string, p EPSPoint) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	if err := s.store.Write(ctx, epsSeriesName(symbol), timeseries.Point{Time: p.Time.UTC(), Values: p.values()}); err != nil {
 		return fmt.Errorf("failed to write EPS for %q: %w", symbol, err)
@@ -69,7 +69,7 @@ func (s *Store) IngestEPS(ctx context.Context, symbol string, p EPSPoint) error 
 // (defined by CreateInstrument for stock-type instruments); this does not auto-register it.
 func (s *Store) IngestEPSBulk(ctx context.Context, symbol string, points []EPSPoint) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	if len(points) == 0 {
 		return nil
@@ -88,7 +88,7 @@ func (s *Store) IngestEPSBulk(ctx context.Context, symbol string, points []EPSPo
 // series does not exist.
 func (s *Store) EPSHistory(ctx context.Context, symbol string, start, end time.Time) ([]EPSRecord, error) {
 	if symbol == "" {
-		return nil, fmt.Errorf("instrument symbol cannot be empty")
+		return nil, errors.New("instrument symbol cannot be empty")
 	}
 	points, err := s.store.Range(ctx, epsSeriesName(symbol), start, end)
 	if err != nil {
@@ -110,7 +110,7 @@ func (s *Store) EPSHistory(ctx context.Context, symbol string, start, end time.T
 // than zero-filled.
 func (s *Store) LatestEPS(ctx context.Context, symbol string) (EPSRecord, bool, error) {
 	if symbol == "" {
-		return EPSRecord{}, false, fmt.Errorf("instrument symbol cannot be empty")
+		return EPSRecord{}, false, errors.New("instrument symbol cannot be empty")
 	}
 	p, cov, err := s.store.Latest(ctx, epsSeriesName(symbol))
 	if err != nil {
@@ -135,7 +135,7 @@ func (s *Store) LatestEPS(ctx context.Context, symbol string) (EPSRecord, bool, 
 // and changes nothing. A zero oldTime, or oldTime equal to p.Time, is a plain upsert at p.Time.
 func (s *Store) EditEPS(ctx context.Context, symbol string, oldTime time.Time, p EPSPoint) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	if !oldTime.IsZero() && !oldTime.Equal(p.Time) {
 		return fmt.Errorf("cannot edit EPS for %q: %w", symbol, ErrDateImmutable)
@@ -146,7 +146,7 @@ func (s *Store) EditEPS(ctx context.Context, symbol string, oldTime time.Time, p
 // DeleteEPSAt removes the EPS observation at exactly t.
 func (s *Store) DeleteEPSAt(ctx context.Context, symbol string, t time.Time) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	deleted, err := s.store.Delete(ctx, epsSeriesName(symbol), t)
 	if err != nil {

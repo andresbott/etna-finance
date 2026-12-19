@@ -73,7 +73,7 @@ func epsFromStockFinancial(symbol string, sf models.StockFinancial) (EPSPoint, b
 // most recent quarterly filings and extracts basic and diluted EPS from each.
 func (c *MassiveClient) FetchEPS(ctx context.Context, symbol string) ([]EPSPoint, error) {
 	if symbol == "" {
-		return nil, fmt.Errorf("symbol is required")
+		return nil, errors.New("symbol is required")
 	}
 	tf := models.TFQuarterly
 	order := models.Desc
@@ -128,7 +128,7 @@ type FundamentalsPool struct {
 // NewFundamentalsPool returns a FundamentalsClient that rotates over the given clients.
 func NewFundamentalsPool(clients ...FundamentalsClient) (*FundamentalsPool, error) {
 	if len(clients) == 0 {
-		return nil, fmt.Errorf("at least one client is required")
+		return nil, errors.New("at least one client is required")
 	}
 	for i, c := range clients {
 		if c == nil {
@@ -141,7 +141,7 @@ func NewFundamentalsPool(clients ...FundamentalsClient) (*FundamentalsPool, erro
 // NewMassiveFundamentalsPool builds a FundamentalsPool of MassiveClients from the given API keys.
 func NewMassiveFundamentalsPool(apiKeys []string) (*FundamentalsPool, error) {
 	if len(apiKeys) == 0 {
-		return nil, fmt.Errorf("at least one API key is required")
+		return nil, errors.New("at least one API key is required")
 	}
 	clients := make([]FundamentalsClient, len(apiKeys))
 	for i, key := range apiKeys {
@@ -162,7 +162,7 @@ func (p *FundamentalsPool) FetchEPS(ctx context.Context, symbol string) ([]EPSPo
 	p.mu.Unlock()
 
 	var lastErr error
-	for i := 0; i < n; i++ {
+	for i := range n {
 		idx := (startAt + i) % n
 		result, err := p.clients[idx].FetchEPS(ctx, symbol)
 		p.mu.Lock()

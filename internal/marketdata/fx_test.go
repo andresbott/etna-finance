@@ -117,7 +117,7 @@ func TestRateHistory(t *testing.T) {
 			if err := store.RegisterPair(ctx, "CHF", "USD"); err != nil {
 				t.Fatalf("register: %v", err)
 			}
-			for i := 0; i < 5; i++ {
+			for i := range 5 {
 				err := store.IngestRate(ctx, "CHF", "USD", base.AddDate(0, 0, i), 1.0+float64(i)*0.01)
 				if err != nil {
 					t.Fatalf("seed ingest: %v", err)

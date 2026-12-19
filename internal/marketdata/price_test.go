@@ -109,7 +109,7 @@ func TestPriceHistory(t *testing.T) {
 			if err := store.RegisterInstrument(ctx, "HIST"); err != nil {
 				t.Fatalf("register: %v", err)
 			}
-			for i := 0; i < 5; i++ {
+			for i := range 5 {
 				price := float64(100 + i)
 				err := store.IngestPrice(ctx, "HIST", PricePoint{
 					Time: base.AddDate(0, 0, i), Open: price, High: price + 1, Low: price - 1, Close: price,
@@ -463,7 +463,7 @@ func TestMaintenance(t *testing.T) {
 			if err := store.RegisterInstrument(ctx, "MAINT"); err != nil {
 				t.Fatalf("register: %v", err)
 			}
-			for i := 0; i < 3; i++ {
+			for i := range 3 {
 				_ = store.IngestPrice(ctx, "MAINT", PricePoint{Time: base.AddDate(0, 0, i), Close: float64(100 + i)})
 			}
 

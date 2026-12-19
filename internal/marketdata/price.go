@@ -54,7 +54,7 @@ func pointToPriceRecord(symbol string, p timeseries.Point) PriceRecord {
 // (defined by CreateInstrument); this does not auto-register it.
 func (s *Store) IngestPrice(ctx context.Context, symbol string, p PricePoint) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	if err := s.store.Write(ctx, seriesName(symbol), timeseries.Point{Time: p.Time.UTC(), Values: p.values()}); err != nil {
 		return fmt.Errorf("failed to write price for %q: %w", symbol, err)
@@ -66,7 +66,7 @@ func (s *Store) IngestPrice(ctx context.Context, symbol string, p PricePoint) er
 // already exist (defined by CreateInstrument); this does not auto-register it.
 func (s *Store) IngestPricesBulk(ctx context.Context, symbol string, points []PricePoint) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	if len(points) == 0 {
 		return nil
@@ -85,7 +85,7 @@ func (s *Store) IngestPricesBulk(ctx context.Context, symbol string, points []Pr
 // Returns nil when the series does not exist.
 func (s *Store) PriceHistory(ctx context.Context, symbol string, start, end time.Time) ([]PriceRecord, error) {
 	if symbol == "" {
-		return nil, fmt.Errorf("instrument symbol cannot be empty")
+		return nil, errors.New("instrument symbol cannot be empty")
 	}
 	points, err := s.store.Range(ctx, seriesName(symbol), start, end)
 	if err != nil {
@@ -107,7 +107,7 @@ func (s *Store) PriceHistory(ctx context.Context, symbol string, start, end time
 // rather than zero-filled, so it can never silently feed a corrupt price.
 func (s *Store) LatestPrice(ctx context.Context, symbol string) (PriceRecord, bool, error) {
 	if symbol == "" {
-		return PriceRecord{}, false, fmt.Errorf("instrument symbol cannot be empty")
+		return PriceRecord{}, false, errors.New("instrument symbol cannot be empty")
 	}
 	p, cov, err := s.store.Latest(ctx, seriesName(symbol))
 	if err != nil {
@@ -138,7 +138,7 @@ func (s *Store) LatestPrice(ctx context.Context, symbol string) (PriceRecord, bo
 // corrupt valuation), PriceAt rejects anything short of full coverage.
 func (s *Store) PriceAt(ctx context.Context, symbol string, t time.Time) (PriceRecord, bool, error) {
 	if symbol == "" {
-		return PriceRecord{}, false, fmt.Errorf("instrument symbol cannot be empty")
+		return PriceRecord{}, false, errors.New("instrument symbol cannot be empty")
 	}
 	p, cov, err := s.store.At(ctx, seriesName(symbol), t)
 	if err != nil {
@@ -163,7 +163,7 @@ func (s *Store) PriceAt(ctx context.Context, symbol string, t time.Time) (PriceR
 // changes nothing. A zero oldTime, or oldTime equal to p.Time, is a plain upsert at p.Time.
 func (s *Store) EditPrice(ctx context.Context, symbol string, oldTime time.Time, p PricePoint) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	if !oldTime.IsZero() && !oldTime.Equal(p.Time) {
 		return fmt.Errorf("cannot edit price for %q: %w", symbol, ErrDateImmutable)
@@ -174,7 +174,7 @@ func (s *Store) EditPrice(ctx context.Context, symbol string, oldTime time.Time,
 // DeletePriceAt removes the candle at exactly t.
 func (s *Store) DeletePriceAt(ctx context.Context, symbol string, t time.Time) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	deleted, err := s.store.Delete(ctx, seriesName(symbol), t)
 	if err != nil {

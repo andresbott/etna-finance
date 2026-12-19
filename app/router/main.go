@@ -2,6 +2,7 @@ package router
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -45,7 +46,7 @@ type Cfg struct {
 	ReferenceClient importer.ReferenceClient
 }
 
-// MainAppHandler is the entrypoint http handler for the whole application
+// MainAppHandler is the entrypoint http handler for the whole application.
 type MainAppHandler struct {
 	router            *mux.Router
 	db                *gorm.DB
@@ -98,7 +99,7 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 	}
 
 	if cfg.MarketStore == nil || cfg.FinStore == nil {
-		return nil, fmt.Errorf("router Cfg: MarketStore and FinStore are required")
+		return nil, errors.New("router Cfg: MarketStore and FinStore are required")
 	}
 	app.marketStore = cfg.MarketStore
 	app.finStore = cfg.FinStore

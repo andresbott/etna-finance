@@ -83,7 +83,7 @@ func TestNewPool_spreadsLoadAcrossClients(t *testing.T) {
 		t.Fatalf("NewPool: %v", err)
 	}
 
-	for i := 0; i < 6; i++ {
+	for range 6 {
 		_, _ = pool.FetchDailyPrices(ctx, "T", start, end)
 	}
 	if a.calls != 2 || b.calls != 2 || c.calls != 2 {
@@ -228,7 +228,7 @@ func TestFXPool_spreadsLoad(t *testing.T) {
 		t.Fatalf("NewFXPool: %v", err)
 	}
 
-	for i := 0; i < 6; i++ {
+	for range 6 {
 		_, _ = pool.FetchDailyRates(ctx, "USD", "EUR", start, end)
 	}
 	if a.calls != 2 || b.calls != 2 || c.calls != 2 {

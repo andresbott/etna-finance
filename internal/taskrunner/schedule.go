@@ -156,7 +156,7 @@ func (s *ScheduleStore) Update(ctx context.Context, sch Schedule) error {
 		return errors.New("schedule id is required for update")
 	}
 	return s.db.WithContext(ctx).Model(&dbSchedule{}).Where("id = ?", sch.ID).
-		Updates(map[string]interface{}{
+		Updates(map[string]any{
 			"cron_expression": sch.CronExpression,
 			"enabled":         sch.Enabled,
 		}).Error

@@ -27,12 +27,12 @@ func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 			query:      "?startDate=2025-01-01&endDate=2025-12-31",
 			expectCode: http.StatusOK,
 		},
-		//{ // not testable
+		// { // not testable
 		//	name:       "successful request with default date range",
 		//	userId:     tenant1,
 		//	query:      "",
 		//	expectCode: http.StatusOK,
-		//},
+		// },
 		{
 			name:       "successful request with only end date",
 			userId:     tenant1,
@@ -67,7 +67,7 @@ func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequestWithContext(t.Context(), "GET", "/api/report"+tc.query, nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/report"+tc.query, nil)
 			handler := h.IncomeExpenseReport()
 			handler.ServeHTTP(recorder, req)
 
@@ -202,7 +202,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequestWithContext(t.Context(), "GET", "/api/report"+tc.query, nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/report"+tc.query, nil)
 			handler := h.AccountBalance()
 			handler.ServeHTTP(recorder, req)
 
@@ -253,7 +253,7 @@ func TestFinanceHandler_AccountBalanceKeys(t *testing.T) {
 	defer end()
 
 	recorder := httptest.NewRecorder()
-	req, _ := http.NewRequestWithContext(t.Context(), "GET", "/api/report?accountIds=1", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/report?accountIds=1", nil)
 	h.AccountBalance().ServeHTTP(recorder, req)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("handler returned wrong status code: got %v want %v, body: %s", recorder.Code, http.StatusOK, recorder.Body)

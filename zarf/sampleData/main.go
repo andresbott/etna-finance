@@ -11,10 +11,10 @@ import (
 	"os"
 )
 
-// Environment variable key
+// Environment variable key.
 const envAPIBase = "API_BASE_URL"
 
-// Global HTTP client
+// Global HTTP client.
 var client = &http.Client{}
 
 // main fills a running server with sample data. It sends no user name, so the server must
@@ -119,12 +119,12 @@ func main() {
 	slog.Info("Sample data creation completed successfully")
 }
 
-// postJSON is a helper that performs JSON POST requests
-func postJSON(url string, payload, response interface{}) error {
+// postJSON is a helper that performs JSON POST requests.
+func postJSON(url string, payload, response any) error {
 	body, _ := json.Marshal(payload)
 
 	//nolint:gosec // G704: baseURL is an operator-supplied local server address in a dev-only seeding tool, not untrusted input
-	req, err := http.NewRequestWithContext(context.Background(), "POST", url, bytes.NewBuffer(body))
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, url, bytes.NewBuffer(body))
 	if err != nil {
 		return err
 	}

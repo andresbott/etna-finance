@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -62,12 +63,12 @@ var FinancialImportTaskDef = TaskDef{
 func NewFinancialImportTaskFn(store *marketdata.Store, client importer.Client) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if store == nil {
-			return fmt.Errorf("market data store is required")
+			return errors.New("market data store is required")
 		}
 		tempo.Info(ctx, "starting financial import")
 
 		if client == nil {
-			return fmt.Errorf("no market data importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
+			return errors.New("no market data importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
 		}
 		if err := backfillInstrumentPrices(ctx, store, client); err != nil {
 			return err

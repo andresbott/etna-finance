@@ -28,7 +28,7 @@ func GetLogLevel(in string) slog.Level {
 
 func defaultLogger(level slog.Level) (*slog.Logger, error) {
 	useTty := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
-	//useTty = false
+	// useTty = false
 
 	var defaultHandler slog.Handler
 	if useTty {
@@ -64,7 +64,7 @@ func defaultLogger(level slog.Level) (*slog.Logger, error) {
 	return logger, nil
 }
 
-// SilentLogger returns a Zerologger that does not write any output
+// SilentLogger returns a Zerologger that does not write any output.
 func SilentLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{}))
 }

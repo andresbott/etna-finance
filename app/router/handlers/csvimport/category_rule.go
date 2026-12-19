@@ -3,7 +3,6 @@ package csvimport
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/andresbott/etna/internal/csvimport"
@@ -31,7 +30,7 @@ func (h *CategoryRuleGroupHandler) ListCategoryRuleGroups() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		groups, err := h.Store.ListCategoryRuleGroups(r.Context())
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list category rule groups: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list category rule groups: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -74,7 +73,7 @@ func (h *CategoryRuleGroupHandler) CreateCategoryRuleGroup() http.Handler {
 
 		var payload ruleGroupPayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -96,14 +95,14 @@ func (h *CategoryRuleGroupHandler) CreateCategoryRuleGroup() http.Handler {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to create category rule group: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to create category rule group: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		// Re-fetch to get generated pattern IDs
 		created, err := h.Store.GetCategoryRuleGroup(r.Context(), id)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to fetch created group: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to fetch created group: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -141,7 +140,7 @@ func (h *CategoryRuleGroupHandler) UpdateCategoryRuleGroup(id uint) http.Handler
 
 		var payload ruleGroupPayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -161,7 +160,7 @@ func (h *CategoryRuleGroupHandler) UpdateCategoryRuleGroup(id uint) http.Handler
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to update category rule group: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to update category rule group: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -176,7 +175,7 @@ func (h *CategoryRuleGroupHandler) DeleteCategoryRuleGroup(id uint) http.Handler
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to delete category rule group: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to delete category rule group: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -192,7 +191,7 @@ func (h *CategoryRuleGroupHandler) CreateCategoryRulePattern(groupID uint) http.
 
 		var payload rulePatternPayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -211,7 +210,7 @@ func (h *CategoryRuleGroupHandler) CreateCategoryRulePattern(groupID uint) http.
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to create pattern: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to create pattern: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -236,7 +235,7 @@ func (h *CategoryRuleGroupHandler) UpdateCategoryRulePattern(groupID, patternID 
 
 		var payload rulePatternPayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -255,7 +254,7 @@ func (h *CategoryRuleGroupHandler) UpdateCategoryRulePattern(groupID, patternID 
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to update pattern: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to update pattern: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -270,7 +269,7 @@ func (h *CategoryRuleGroupHandler) DeleteCategoryRulePattern(groupID, patternID 
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to delete pattern: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to delete pattern: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)

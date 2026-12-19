@@ -1309,7 +1309,7 @@ var (
 )
 
 // GetTransaction Returns a transaction after reading it from the DB
-// Note that type assertion needs to be used to transform the Transaction into a specific type
+// Note that type assertion needs to be used to transform the Transaction into a specific type.
 func (store *Store) GetTransaction(ctx context.Context, Id uint) (Transaction, error) {
 	var payload dbTransaction
 	q := store.db.WithContext(ctx).Preload("Entries").Preload("Trades").Where("id = ?", Id).First(&payload)
@@ -1345,7 +1345,7 @@ func (store *Store) GetTransaction(ctx context.Context, Id uint) (Transaction, e
 	return tr, nil
 }
 
-// publicTransactions takes a db representation of the transaction and returns a specific type
+// publicTransactions takes a db representation of the transaction and returns a specific type.
 func publicTransactions(in dbTransaction) (Transaction, error) {
 	switch in.Type {
 	case IncomeTransaction:
@@ -1468,7 +1468,7 @@ func stockBuyFromDb(in dbTransaction) (Transaction, error) {
 	}
 
 	if trade == nil || cashEntry == nil {
-		return nil, fmt.Errorf("stock buy transaction must have trade and cash entry")
+		return nil, errors.New("stock buy transaction must have trade and cash entry")
 	}
 	return StockBuy{
 		Id:                  in.Id,
@@ -1533,7 +1533,7 @@ func stockSellFromDb(in dbTransaction) (Transaction, error) {
 	}
 
 	if trade == nil {
-		return nil, fmt.Errorf("stock sell transaction must have a sell trade")
+		return nil, errors.New("stock sell transaction must have a sell trade")
 	}
 
 	// Derive cost basis from lot disposals or compute from entries
@@ -1574,7 +1574,7 @@ func stockGrantFromDb(in dbTransaction) (Transaction, error) {
 		}
 	}
 	if trade == nil {
-		return nil, fmt.Errorf("stock grant transaction must have a grant trade")
+		return nil, errors.New("stock grant transaction must have a grant trade")
 	}
 	return StockGrant{
 		Id:              in.Id,
@@ -1603,7 +1603,7 @@ func stockTransferFromDb(in dbTransaction) (Transaction, error) {
 		}
 	}
 	if outTrade == nil || inTrade == nil {
-		return nil, fmt.Errorf("stock transfer transaction must have out and in trade records")
+		return nil, errors.New("stock transfer transaction must have out and in trade records")
 	}
 	return StockTransfer{
 		Id:              in.Id,
@@ -1632,7 +1632,7 @@ func stockVestFromDb(in dbTransaction) (Transaction, error) {
 		}
 	}
 	if outTrade == nil || inTrade == nil {
-		return nil, fmt.Errorf("stock vest transaction must have out and in trade records")
+		return nil, errors.New("stock vest transaction must have out and in trade records")
 	}
 
 	var categoryID uint
@@ -2254,7 +2254,7 @@ func (store *Store) validateCategory(ctx context.Context, categoryID uint, expec
 	return nil
 }
 
-// updateIncomeExpense is a common function to update incomes and expenses
+// updateIncomeExpense is a common function to update incomes and expenses.
 func (store *Store) updateIncomeExpense(ctx context.Context, params updateIncomeExpenseParams, id uint) error {
 	var selectedFields []string
 	var updateStruct dbTransaction
@@ -2680,7 +2680,7 @@ func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id
 		}
 
 		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
+		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
 			"description": buy.Description,
 			"notes":       buy.Notes,
 			"date":        buy.Date,
@@ -2834,7 +2834,7 @@ func (store *Store) recreateStockSell(ctx context.Context, id uint, sell StockSe
 		}
 
 		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
+		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
 			"description": sell.Description,
 			"notes":       sell.Notes,
 			"date":        sell.Date,
@@ -2986,7 +2986,7 @@ func (store *Store) UpdateStockGrant(ctx context.Context, input StockGrantUpdate
 		}
 
 		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
+		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
 			"description": grant.Description,
 			"notes":       grant.Notes,
 			"date":        grant.Date,
@@ -3147,7 +3147,7 @@ func (store *Store) UpdateStockTransfer(ctx context.Context, input StockTransfer
 		}
 
 		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
+		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
 			"description": transfer.Description,
 			"notes":       transfer.Notes,
 			"date":        transfer.Date,
@@ -3258,7 +3258,7 @@ func (store *Store) UpdateStockVest(ctx context.Context, input StockVestUpdate, 
 		}
 
 		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
+		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
 			"description": vest.Description,
 			"notes":       vest.Notes,
 			"date":        vest.Date,
@@ -3457,7 +3457,7 @@ func stockForfeitFromDb(in dbTransaction) (Transaction, error) {
 		}
 	}
 	if trade == nil {
-		return nil, fmt.Errorf("stock forfeit transaction must have a forfeit trade")
+		return nil, errors.New("stock forfeit transaction must have a forfeit trade")
 	}
 	return StockForfeit{
 		Id:           in.Id,
@@ -3549,7 +3549,7 @@ func (store *Store) UpdateStockForfeit(ctx context.Context, input StockForfeitUp
 		}
 
 		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
+		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
 			"description": forfeit.Description,
 			"notes":       forfeit.Notes,
 			"date":        forfeit.Date,
@@ -3773,7 +3773,7 @@ func (store *Store) ListTransactions(ctx context.Context, opts ListOpts) ([]Tran
 
 	var target []intermediate
 	q := db.Scan(&target)
-	//q := db.Scan(&debugtarget)
+	// q := db.Scan(&debugtarget)
 	if q.Error != nil {
 		if errors.Is(q.Error, gorm.ErrRecordNotFound) {
 			return nil, 0, ErrTransactionNotFound
@@ -3781,8 +3781,8 @@ func (store *Store) ListTransactions(ctx context.Context, opts ListOpts) ([]Tran
 			return nil, 0, q.Error
 		}
 	}
-	//spew.Dump(debugtarget)
-	//return nil, nil
+	// spew.Dump(debugtarget)
+	// return nil, nil
 
 	var txs []Transaction
 	for _, item := range target {

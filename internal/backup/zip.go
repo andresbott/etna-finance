@@ -8,7 +8,7 @@ import (
 	"os"
 )
 
-// zipWriter wraps a zip.Writer and its underlying file
+// zipWriter wraps a zip.Writer and its underlying file.
 type zipWriter struct {
 	file   *os.File
 	writer *zip.Writer

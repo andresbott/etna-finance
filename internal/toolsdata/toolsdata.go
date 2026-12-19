@@ -69,7 +69,7 @@ type Store struct {
 
 func NewStore(db *gorm.DB) (*Store, error) {
 	if db == nil {
-		return nil, fmt.Errorf("db cannot be nil")
+		return nil, errors.New("db cannot be nil")
 	}
 	err := db.AutoMigrate(&dbToolsData{})
 	if err != nil {

@@ -25,7 +25,7 @@ const (
 	emptyTenant = "tenantEmpty"
 )
 
-// returns a pointer to a specific type
+// returns a pointer to a specific type.
 func ptr[T any](v T) *T {
 	return &v
 }

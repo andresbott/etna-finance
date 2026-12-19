@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/andresbott/etna/internal/accounting"
@@ -14,7 +13,7 @@ type CategoryHandler struct {
 	Store *accounting.Store
 }
 
-// Category types
+// Category types.
 const (
 	IncomeCategoryType  = "income"
 	ExpenseCategoryType = "expense"
@@ -22,7 +21,7 @@ const (
 
 // Using validationErr from account.go
 
-// Common category payloads
+// Common category payloads.
 type categoryPayload struct {
 	Id          uint   `json:"id"`
 	ParentId    uint   `json:"parentId,omitempty"`
@@ -58,14 +57,14 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 		}
 
 		if categoryType != IncomeCategoryType && categoryType != ExpenseCategoryType {
-			http.Error(w, fmt.Sprintf("invalid category type: %s", categoryType), http.StatusBadRequest)
+			http.Error(w, "invalid category type: "+categoryType, http.StatusBadRequest)
 			return
 		}
 
 		payload := categoryPayload{}
 		err := json.NewDecoder(r.Body).Decode(&payload)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		if payload.Name == "" {
@@ -92,7 +91,7 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else {
-				http.Error(w, fmt.Sprintf("unable to store data in DB: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to store data in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -107,7 +106,7 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 		var respJson []byte
 		respJson, err = json.Marshal(category)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("response marshal error: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "response marshal error: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -133,14 +132,14 @@ func (h *CategoryHandler) updateCategory(Id uint, categoryType string) http.Hand
 		}
 
 		if categoryType != IncomeCategoryType && categoryType != ExpenseCategoryType {
-			http.Error(w, fmt.Sprintf("invalid category type: %s", categoryType), http.StatusBadRequest)
+			http.Error(w, "invalid category type: "+categoryType, http.StatusBadRequest)
 			return
 		}
 
 		payload := categoryUpdatePayload{}
 		err := json.NewDecoder(r.Body).Decode(&payload)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -150,10 +149,10 @@ func (h *CategoryHandler) updateCategory(Id uint, categoryType string) http.Hand
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else if errors.Is(err, accounting.ErrCategoryNotFound) {
-				http.Error(w, fmt.Sprintf("unable to update category in DB: %s", err.Error()), http.StatusNotFound)
+				http.Error(w, "unable to update category in DB: "+err.Error(), http.StatusNotFound)
 				return
 			} else {
-				http.Error(w, fmt.Sprintf("unable to update category in DB: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to update category in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -161,7 +160,7 @@ func (h *CategoryHandler) updateCategory(Id uint, categoryType string) http.Hand
 	})
 }
 
-// updateCategory is an internal function taking care of running the update operations and returning an error if anything goes wrong
+// updateCategory is an internal function taking care of running the update operations and returning an error if anything goes wrong.
 func updateCategory(ctx context.Context, Id uint, categoryType string, payload categoryUpdatePayload, store *accounting.Store) error {
 	var err error
 
@@ -208,14 +207,14 @@ func (h *CategoryHandler) moveCategory(Id uint, categoryType string) http.Handle
 		}
 
 		if categoryType != IncomeCategoryType && categoryType != ExpenseCategoryType {
-			http.Error(w, fmt.Sprintf("invalid category type: %s", categoryType), http.StatusBadRequest)
+			http.Error(w, "invalid category type: "+categoryType, http.StatusBadRequest)
 			return
 		}
 
 		payload := categoryMovePayload{}
 		err := json.NewDecoder(r.Body).Decode(&payload)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -225,10 +224,10 @@ func (h *CategoryHandler) moveCategory(Id uint, categoryType string) http.Handle
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else if errors.Is(err, accounting.ErrCategoryNotFound) {
-				http.Error(w, fmt.Sprintf("unable to move category in DB: %s", err.Error()), http.StatusNotFound)
+				http.Error(w, "unable to move category in DB: "+err.Error(), http.StatusNotFound)
 				return
 			} else {
-				http.Error(w, fmt.Sprintf("unable to move category in DB: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to move category in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -247,7 +246,7 @@ func (h *CategoryHandler) DeleteExpense(Id uint) http.Handler {
 func (h *CategoryHandler) deleteRecurseCategory(Id uint, categoryType string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if categoryType != IncomeCategoryType && categoryType != ExpenseCategoryType {
-			http.Error(w, fmt.Sprintf("invalid category type: %s", categoryType), http.StatusBadRequest)
+			http.Error(w, "invalid category type: "+categoryType, http.StatusBadRequest)
 			return
 		}
 
@@ -257,10 +256,10 @@ func (h *CategoryHandler) deleteRecurseCategory(Id uint, categoryType string) ht
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			} else if errors.Is(err, accounting.ErrCategoryConstraintViolation) {
-				http.Error(w, fmt.Sprintf("unable to delete category: %s", err.Error()), http.StatusConflict)
+				http.Error(w, "unable to delete category: "+err.Error(), http.StatusConflict)
 				return
 			} else {
-				http.Error(w, fmt.Sprintf("unable to delete category: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to delete category: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -276,7 +275,7 @@ func (h *CategoryHandler) ListExpense(Id uint) http.Handler {
 	return h.listCategory(Id, ExpenseCategoryType)
 }
 
-// listCategory lists all categories of type categoryType for the given parent id
+// listCategory lists all categories of type categoryType for the given parent id.
 func (h *CategoryHandler) listCategory(Id uint, categoryType string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		depth := 4 // TODO expose as parameter
@@ -326,7 +325,7 @@ func (h *CategoryHandler) listCategory(Id uint, categoryType string) http.Handle
 			}
 
 		default:
-			http.Error(w, fmt.Sprintf("invalid category type: %s", categoryType), http.StatusBadRequest)
+			http.Error(w, "invalid category type: "+categoryType, http.StatusBadRequest)
 			return
 		}
 
@@ -334,14 +333,14 @@ func (h *CategoryHandler) listCategory(Id uint, categoryType string) http.Handle
 			if errors.Is(err, accounting.ErrCategoryNotFound) {
 				http.Error(w, err.Error(), http.StatusNotFound)
 			} else {
-				http.Error(w, fmt.Sprintf("unable to delete category: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to delete category: "+err.Error(), http.StatusInternalServerError)
 			}
 			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(payload{Items: outItems}); err != nil {
-			http.Error(w, fmt.Sprintf("Error encoding JSON: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "Error encoding JSON: "+err.Error(), http.StatusInternalServerError)
 		}
 	})
 }

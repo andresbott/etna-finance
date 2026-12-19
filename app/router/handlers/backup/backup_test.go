@@ -89,7 +89,7 @@ func TestHandler_List(t *testing.T) {
 			h := &Handler{Destination: tc.destination}
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequestWithContext(t.Context(), "GET", "/files", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/files", nil)
 			handler := h.List()
 			handler.ServeHTTP(recorder, req)
 
@@ -136,7 +136,7 @@ func TestHandler_List_SortedByDate(t *testing.T) {
 
 	h := &Handler{Destination: tempDir}
 	rec := httptest.NewRecorder()
-	req, _ := http.NewRequestWithContext(t.Context(), "GET", "/files", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/files", nil)
 	h.List().ServeHTTP(rec, req)
 
 	var got listResponse
@@ -209,7 +209,7 @@ func TestHandler_Delete(t *testing.T) {
 			h := &Handler{Destination: tc.destination}
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequestWithContext(t.Context(), "DELETE", "/files/"+tc.id, nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/files/"+tc.id, nil)
 			handler := h.Delete(tc.id)
 			handler.ServeHTTP(recorder, req)
 
@@ -271,7 +271,7 @@ func TestHandler_Download(t *testing.T) {
 			h := &Handler{Destination: tempDir}
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequestWithContext(t.Context(), "GET", "/download/"+fileID, nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/download/"+fileID, nil)
 
 			handler := h.Download(fileID)
 			handler.ServeHTTP(recorder, req)
@@ -724,7 +724,7 @@ func TestHandler_RestoreLogsOldFileThatStays(t *testing.T) {
 
 func TestGenerateRandomFilename(t *testing.T) {
 	// Test that function generates valid filenames
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		filename, err := generateRandomFilename()
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -747,7 +747,7 @@ func TestGenerateRandomFilename(t *testing.T) {
 
 	// Test uniqueness
 	names := make(map[string]bool)
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		filename, err := generateRandomFilename()
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -856,7 +856,7 @@ func newTestToolsDataStore(t *testing.T) *toolsdata.Store {
 	return store
 }
 
-// Helper function to create multipart form data
+// Helper function to create multipart form data.
 func createMultipartForm(t *testing.T, body io.Writer, filename string, content []byte) *multipart.Writer {
 	writer := multipart.NewWriter(body)
 	part, err := writer.CreateFormFile("file", filename)

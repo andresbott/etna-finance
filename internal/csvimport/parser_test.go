@@ -487,7 +487,7 @@ func TestParsePreview_ReturnsHeadersAndRows(t *testing.T) {
 func TestParsePreview_CapsAt10Rows(t *testing.T) {
 	var sb strings.Builder
 	sb.WriteString("Date,Description,Amount\n")
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		fmt.Fprintf(&sb, "01/03/2026,Item %d,%.2f\n", i, float64(i+1))
 	}
 	profile := defaultProfile()

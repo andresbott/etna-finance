@@ -63,7 +63,7 @@ type Store struct {
 // NewStore creates a new market data store backed by the given database.
 func NewStore(db *gorm.DB) (*Store, error) {
 	if db == nil {
-		return nil, fmt.Errorf("db cannot be nil")
+		return nil, errors.New("db cannot be nil")
 	}
 	if err := db.AutoMigrate(&dbInstrument{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate instruments: %w", err)
@@ -220,7 +220,7 @@ func epsSeries(symbol string) timeseries.Series {
 // RegisterInstrument creates or updates the OHLCV series for the given symbol.
 func (s *Store) RegisterInstrument(ctx context.Context, symbol string) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	if err := s.store.DefineSeries(ctx, ohlcvSeries(symbol)); err != nil {
 		return fmt.Errorf("failed to define series for %q: %w", symbol, err)

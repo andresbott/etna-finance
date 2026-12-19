@@ -72,7 +72,7 @@ func TestCreateAccountProvider(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequestWithContext(t.Context(), "POST", "/api/accountprovider", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/api/accountprovider", tc.payload)
 			handler := h.CreateAccountProvider()
 			handler.ServeHTTP(recorder, req)
 
@@ -152,7 +152,7 @@ func TestUpdateAccountProvider(t *testing.T) {
 			h, end := SampleHandler(t)
 			defer end()
 
-			req, _ := http.NewRequestWithContext(t.Context(), "PATCH", "/api/providers/1", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/providers/1", tc.payload)
 			recorder := httptest.NewRecorder()
 			handler := h.UpdateAccountProvider(1)
 			handler.ServeHTTP(recorder, req)
@@ -212,7 +212,7 @@ func TestDeleteAccountProvider(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h, end := SampleHandler(t)
 			defer end()
-			req, _ := http.NewRequestWithContext(t.Context(), "DELETE", "/api/accounts/"+strconv.FormatUint(uint64(tc.deleteID), 10), nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/accounts/"+strconv.FormatUint(uint64(tc.deleteID), 10), nil)
 			recorder := httptest.NewRecorder()
 
 			handler := h.DeleteAccountProvider(tc.deleteID)
@@ -282,7 +282,7 @@ func TestListAccountProvider(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequestWithContext(t.Context(), "GET", "/api/accounts", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/accounts", nil)
 			handler := h.ListAccountProviders()
 			handler.ServeHTTP(recorder, req)
 
@@ -372,7 +372,7 @@ func TestCreateAccount(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequestWithContext(t.Context(), "POST", "/api/accounts", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/api/accounts", tc.payload)
 			handler := h.CreateAccount()
 			handler.ServeHTTP(recorder, req)
 
@@ -465,7 +465,7 @@ func TestUpdateAccount(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			req, _ := http.NewRequestWithContext(t.Context(), "PATCH", "/api/accounts/"+strconv.FormatUint(uint64(accountId), 10), tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/accounts/"+strconv.FormatUint(uint64(accountId), 10), tc.payload)
 			recorder := httptest.NewRecorder()
 			handler := h.UpdateAccount(accountId)
 			handler.ServeHTTP(recorder, req)
@@ -504,7 +504,7 @@ func TestUpdateAccountProvider_MovesAccount(t *testing.T) {
 
 	// Update via handler to move to provider 2
 	payload := bytes.NewBuffer([]byte(`{"providerId":2}`))
-	req, _ := http.NewRequestWithContext(t.Context(), "PATCH", "/api/accounts/"+strconv.FormatUint(uint64(accountId), 10), payload)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/accounts/"+strconv.FormatUint(uint64(accountId), 10), payload)
 	recorder := httptest.NewRecorder()
 	handler := h.UpdateAccount(accountId)
 	handler.ServeHTTP(recorder, req)
@@ -558,7 +558,7 @@ func TestDeleteAccount(t *testing.T) {
 			h, end := SampleHandler(t)
 			defer end()
 
-			req, _ := http.NewRequestWithContext(t.Context(), "DELETE", "/api/accounts/"+strconv.FormatUint(uint64(tc.deleteID), 10), nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/accounts/"+strconv.FormatUint(uint64(tc.deleteID), 10), nil)
 			recorder := httptest.NewRecorder()
 
 			handler := h.DeleteAccount(tc.deleteID)
@@ -754,7 +754,7 @@ func sampleData(t *testing.T, store *accounting.Store) {
 			t.Fatalf("error creating account 1: %v", err)
 		}
 	}
-	for i := 0; i < len(sampleAccounts2); i++ {
+	for i := range sampleAccounts2 {
 		acc2 := sampleAccounts2[i]
 		acc2.AccountProviderID = provider4
 		_, err := store.CreateAccount(ctx, acc2)

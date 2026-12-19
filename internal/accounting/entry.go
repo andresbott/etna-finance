@@ -2,7 +2,7 @@ package accounting
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"time"
 )
 
@@ -58,7 +58,7 @@ type sumEntriesOpts struct {
 
 // sumEntries is an internal function to sum the values of entries filtering by Categories entry types etc
 // Important: this function needs to stay internal as it mixes accounts with different currencies
-// the library needs to take extra care to handle the situations clearly
+// the library needs to take extra care to handle the situations clearly.
 func (store *Store) sumEntries(ctx context.Context, opts sumEntriesOpts) (sumResult, error) {
 	db := store.db.WithContext(ctx).Table("db_entries")
 
@@ -76,7 +76,7 @@ func (store *Store) sumEntries(ctx context.Context, opts sumEntriesOpts) (sumRes
 
 	// select the entry type
 	if len(opts.entryTypes) == 0 {
-		return sumResult{Sum: 0, Count: 0}, fmt.Errorf("entry type must be set")
+		return sumResult{Sum: 0, Count: 0}, errors.New("entry type must be set")
 	}
 	db = db.Where("db_entries.entry_type IN (?) ", opts.entryTypes)
 
@@ -85,14 +85,14 @@ func (store *Store) sumEntries(ctx context.Context, opts sumEntriesOpts) (sumRes
 		db = db.Where("db_entries.category_id IN (?)", opts.categoryIds)
 	}
 
-	//target := []map[string]any{} // left for debugging
+	// target := []map[string]any{} // left for debugging
 	var target sumResult
 
 	q := db.Scan(&target)
 	if q.Error != nil {
 		return sumResult{}, q.Error
 	}
-	//spew.Dump(target)
+	// spew.Dump(target)
 	return target, nil
 }
 
@@ -114,7 +114,7 @@ func (store *Store) sumBalanceEntries(ctx context.Context, opts sumEntriesOpts) 
 	}
 
 	if len(opts.entryTypes) == 0 {
-		return sumResult{Sum: 0, Count: 0}, fmt.Errorf("entry type must be set")
+		return sumResult{Sum: 0, Count: 0}, errors.New("entry type must be set")
 	}
 	db = db.Where("db_entries.entry_type IN (?)", opts.entryTypes)
 

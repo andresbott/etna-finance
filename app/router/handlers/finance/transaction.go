@@ -33,7 +33,7 @@ func (t *dateOnlyTime) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// generic payload struct used to handle all transaction types
+// generic payload struct used to handle all transaction types.
 type transactionPayload struct {
 	Id          uint         `json:"id"`
 	Description string       `json:"description"`
@@ -106,7 +106,7 @@ func (h *Handler) CreateTx() http.Handler {
 		payload := transactionPayload{}
 		err := json.NewDecoder(r.Body).Decode(&payload)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		var entry accounting.Transaction
@@ -225,7 +225,7 @@ func (h *Handler) CreateTx() http.Handler {
 				AccountID:   payload.AccountId,
 			}
 		default:
-			http.Error(w, fmt.Sprintf("unknown entry type: %s", payload.Type), http.StatusBadRequest)
+			http.Error(w, "unknown entry type: "+payload.Type, http.StatusBadRequest)
 			return
 		}
 
@@ -235,7 +235,7 @@ func (h *Handler) CreateTx() http.Handler {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			} else {
-				http.Error(w, fmt.Sprintf("unable to Store entry in DB: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to Store entry in DB: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -341,13 +341,13 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 		payload := entryUpdatePayload{}
 		err := json.NewDecoder(r.Body).Decode(&payload)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
 		tr, err := h.Store.GetTransaction(r.Context(), Id)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to retrieve transaction: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to retrieve transaction: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -476,7 +476,7 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 			if errors.Is(err, accounting.ErrEntryNotFound) {
 				http.Error(w, "entry not found", http.StatusNotFound)
 			} else {
-				http.Error(w, fmt.Sprintf("unable to update entry: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to update entry: "+err.Error(), http.StatusInternalServerError)
 			}
 			return
 		}
@@ -501,7 +501,7 @@ func (h *Handler) DeleteTx(Id uint) http.Handler {
 			} else if errors.As(err, &validationErr) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 			} else {
-				http.Error(w, fmt.Sprintf("unable to delete entry: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to delete entry: "+err.Error(), http.StatusInternalServerError)
 			}
 			return
 		}
@@ -698,7 +698,7 @@ func (h *Handler) GetTx(id uint) http.Handler {
 			if errors.Is(err, accounting.ErrTransactionNotFound) {
 				http.Error(w, "entry not found", http.StatusNotFound)
 			} else {
-				http.Error(w, fmt.Sprintf("unable to get entry: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to get entry: "+err.Error(), http.StatusInternalServerError)
 			}
 			return
 		}
@@ -731,7 +731,7 @@ func parseIntQueryParam(r *http.Request, key string, defaultVal int) (int, error
 func parseIntListParam(r *http.Request, key string) ([]int, error) {
 	var ids []int
 	for _, raw := range r.URL.Query()[key] {
-		for _, s := range strings.Split(raw, ",") {
+		for s := range strings.SplitSeq(raw, ",") {
 			s = strings.TrimSpace(s)
 			if s == "" {
 				continue
@@ -750,7 +750,7 @@ func parseIntListParam(r *http.Request, key string) ([]int, error) {
 func parseUintListParam(r *http.Request, key string) ([]uint, error) {
 	var ids []uint
 	for _, raw := range r.URL.Query()[key] {
-		for _, s := range strings.Split(raw, ",") {
+		for s := range strings.SplitSeq(raw, ",") {
 			s = strings.TrimSpace(s)
 			if s == "" {
 				continue
@@ -769,7 +769,7 @@ func parseUintListParam(r *http.Request, key string) ([]uint, error) {
 func parseStringListParam(r *http.Request, key string) []string {
 	var vals []string
 	for _, raw := range r.URL.Query()[key] {
-		for _, s := range strings.Split(raw, ",") {
+		for s := range strings.SplitSeq(raw, ",") {
 			s = strings.TrimSpace(s)
 			if s != "" {
 				vals = append(vals, s)
@@ -789,7 +789,7 @@ func (h *Handler) ListTx() http.Handler {
 
 		entries, total, err := h.Store.ListTransactions(r.Context(), opts)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list entries: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list entries: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 

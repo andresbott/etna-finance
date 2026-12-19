@@ -66,7 +66,7 @@ func NewBackupTaskFn(stores backup.Stores, destination string, l *slog.Logger) f
 			slog.String("component", "tasks"),
 			slog.String("file", zipFile),
 		)
-		tempo.Info(ctx, fmt.Sprintf("starting backup: %s", zipFile))
+		tempo.Info(ctx, "starting backup: "+zipFile)
 
 		err := backup.ExportToFile(ctx, stores, zipFile)
 		if err != nil {
@@ -82,7 +82,7 @@ func NewBackupTaskFn(stores backup.Stores, destination string, l *slog.Logger) f
 			slog.String("component", "tasks"),
 			slog.String("file", zipFile),
 		)
-		tempo.Info(ctx, fmt.Sprintf("backup completed: %s", zipFile))
+		tempo.Info(ctx, "backup completed: "+zipFile)
 		return nil
 	}
 }

@@ -249,11 +249,11 @@ func TestRunner_Executions_SortedByQueuedAt(t *testing.T) {
 		return nil
 	}, "sort-task", 0)
 
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		_, _ = runner.AddRun("sort-task")
 	}
 
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		select {
 		case <-done:
 		case <-time.After(5 * time.Second):

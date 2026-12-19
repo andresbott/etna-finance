@@ -127,7 +127,7 @@ func (store *Store) GetTrade(ctx context.Context, id uint) (Trade, error) {
 	var trade dbTrade
 	if err := store.db.WithContext(ctx).Where("id = ?", id).First(&trade).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return Trade{}, fmt.Errorf("trade not found")
+			return Trade{}, errors.New("trade not found")
 		}
 		return Trade{}, err
 	}

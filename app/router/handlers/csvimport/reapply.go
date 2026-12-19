@@ -227,7 +227,7 @@ func (h *ImportHandler) CategoryRulesSubmit() http.Handler {
 			case "income":
 				update = accounting.IncomeUpdate{CategoryID: &catID}
 			default:
-				http.Error(w, fmt.Sprintf("unsupported transaction type: %s", item.TransactionType), http.StatusBadRequest)
+				http.Error(w, "unsupported transaction type: "+item.TransactionType, http.StatusBadRequest)
 				return
 			}
 

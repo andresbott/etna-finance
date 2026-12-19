@@ -64,7 +64,7 @@ func TestLoadExistingTransactions_PaginatesAll(t *testing.T) {
 	// Insert more than MaxSearchResults (300) transactions
 	totalTx := accounting.MaxSearchResults + 50
 	baseDate := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-	for i := 0; i < totalTx; i++ {
+	for i := range totalTx {
 		tx := accounting.Expense{
 			Description: fmt.Sprintf("expense-%d", i),
 			Amount:      float64(i + 1),
@@ -78,7 +78,7 @@ func TestLoadExistingTransactions_PaginatesAll(t *testing.T) {
 	}
 
 	h := &ImportHandler{FinStore: store}
-	req, _ := http.NewRequestWithContext(t.Context(), "GET", "/", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	existing, err := h.loadExistingTransactions(req, accID)
 	if err != nil {
 		t.Fatalf("loadExistingTransactions: %v", err)

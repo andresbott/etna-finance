@@ -23,7 +23,7 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 		//nolint:gosec // G120: body is bounded by http.MaxBytesReader above; gosec taint analysis does not track the r.Body reassignment
 		if err := r.ParseMultipartForm(10 << 20); err != nil {
-			http.Error(w, fmt.Sprintf("unable to parse multipart form: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to parse multipart form: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -34,14 +34,14 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 		}
 		accountID64, err := strconv.ParseUint(accountIDStr, 10, 64)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("invalid accountId: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "invalid accountId: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		accountID := uint(accountID64)
 
 		file, _, err := r.FormFile("file")
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to get uploaded file: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to get uploaded file: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		defer func() { _ = file.Close() }()
@@ -49,7 +49,7 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 		// Look up account to get ImportProfileID
 		account, err := h.FinStore.GetAccount(r.Context(), accountID)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to get account: %s", err.Error()), http.StatusNotFound)
+			http.Error(w, "unable to get account: "+err.Error(), http.StatusNotFound)
 			return
 		}
 		if account.ImportProfileID == 0 {
@@ -60,28 +60,28 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 		// Look up profile
 		profile, err := h.CsvStore.GetProfile(r.Context(), account.ImportProfileID)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to get import profile: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to get import profile: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		// Load category rule groups
 		groups, err := h.CsvStore.ListCategoryRuleGroups(r.Context())
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list category rule groups: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list category rule groups: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		// Load existing transactions for duplicate detection
 		existing, err := h.loadExistingTransactions(r, accountID)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to load existing transactions: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to load existing transactions: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		// Parse CSV
 		rows, err := csvimport.Parse(file, profile, groups, existing)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to parse CSV: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to parse CSV: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -176,7 +176,7 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 
 		var req submitRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -212,7 +212,7 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 					Date:        date,
 				}
 			default:
-				http.Error(w, fmt.Sprintf("unsupported transaction type: %s", row.Type), http.StatusBadRequest)
+				http.Error(w, "unsupported transaction type: "+row.Type, http.StatusBadRequest)
 				return
 			}
 
@@ -222,7 +222,7 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return
 				}
-				http.Error(w, fmt.Sprintf("error creating transaction: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "error creating transaction: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 			created++

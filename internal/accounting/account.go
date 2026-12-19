@@ -166,7 +166,7 @@ func (store *Store) DeleteAccountProvider(ctx context.Context, id uint) error {
 	return nil
 }
 
-// dbToAccount is used internally to transform the db struct to public facing struct
+// dbToAccount is used internally to transform the db struct to public facing struct.
 func dbToAccountProvider(in dbAccountProvider) AccountProvider {
 	accounts := make([]Account, len(in.Accounts))
 	for i, item := range in.Accounts {
@@ -256,7 +256,7 @@ type Account struct {
 	Favorite          bool
 }
 
-// dbAccount is the DB internal representation of an Account
+// dbAccount is the DB internal representation of an Account.
 type dbAccount struct {
 	ID              uint `gorm:"primarykey"`
 	ProviderID      uint `gorm:"index"`
@@ -517,7 +517,7 @@ func (store *Store) ListAccountsByCurrency(ctx context.Context) (map[currency.Un
 }
 
 // ListAccountsMap is a wrapper function around ListAccounts that returns a map [uint]Account where the
-// key is the account id
+// key is the account id.
 func (store *Store) ListAccountsMap(ctx context.Context) (map[uint]Account, error) {
 	accounts, err := store.ListAccounts(ctx)
 	if err != nil {

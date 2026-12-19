@@ -116,7 +116,7 @@ func (c authConfig) routerCfg() (router.AuthCfg, error) {
 	return cfg, nil
 }
 
-// Default represents the basic set of sensible defaults
+// Default represents the basic set of sensible defaults.
 var defaultCfg = AppCfg{
 	DataDir: "./data",
 	Server: serverCfg{

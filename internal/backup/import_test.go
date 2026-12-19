@@ -279,7 +279,7 @@ func assertImportedCategoryRules(t *testing.T, csvStore *csvimport.Store) {
 }
 
 // sampleDataNoise is used to generate some entries in the store before running an import
-// this should generate noise before wiping data
+// this should generate noise before wiping data.
 func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store) {
 	// =========================================
 	// create accounts providers

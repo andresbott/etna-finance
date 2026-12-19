@@ -78,10 +78,10 @@ type Store struct {
 // New creates a new Store, running AutoMigrate for the attachment table.
 func New(db *gorm.DB, baseDir string, maxSize int64) (*Store, error) {
 	if db == nil {
-		return nil, fmt.Errorf("db cannot be nil")
+		return nil, errors.New("db cannot be nil")
 	}
 	if baseDir == "" {
-		return nil, fmt.Errorf("baseDir cannot be empty")
+		return nil, errors.New("baseDir cannot be empty")
 	}
 
 	err := db.AutoMigrate(&dbAttachment{})

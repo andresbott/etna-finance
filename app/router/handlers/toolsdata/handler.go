@@ -46,7 +46,7 @@ func (h *Handler) ListCases(toolType string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		items, err := h.Store.List(r.Context(), toolType)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list case studies: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list case studies: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		payloads := make([]casePayload, len(items))
@@ -72,7 +72,7 @@ func (h *Handler) GetCase(toolType string, id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to get case study: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to get case study: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		respJSON, err := json.Marshal(toPayload(cs))
@@ -94,7 +94,7 @@ func (h *Handler) CreateCase(toolType string) http.Handler {
 		}
 		var payload casePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -113,7 +113,7 @@ func (h *Handler) CreateCase(toolType string) http.Handler {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to create case study: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to create case study: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -136,7 +136,7 @@ func (h *Handler) UpdateCase(toolType string, id uint) http.Handler {
 		}
 		var payload casePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -158,7 +158,7 @@ func (h *Handler) UpdateCase(toolType string, id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to update case study: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to update case study: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -189,7 +189,7 @@ func (h *Handler) DeleteCase(toolType string, id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to delete case study: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to delete case study: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)

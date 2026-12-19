@@ -49,7 +49,7 @@ func (h *Handler) IncomeExpenseReport() http.Handler {
 		// get the report
 		report, err := h.Store.ReportInOutByCategory(r.Context(), startDate, endDate)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list entries: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list entries: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -164,7 +164,7 @@ func (h *Handler) AccountBalance() http.Handler {
 		if stepsStr != "" {
 			steps, err = strconv.Atoi(stepsStr)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to parse query parameter 'steps': %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "unable to parse query parameter 'steps': "+err.Error(), http.StatusBadRequest)
 				return
 			}
 		}
@@ -178,7 +178,7 @@ func (h *Handler) AccountBalance() http.Handler {
 		for _, accountId := range ids {
 			id, err := strconv.ParseUint(accountId, 10, 64)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to parse query parameter 'accountIds': %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "unable to parse query parameter 'accountIds': "+err.Error(), http.StatusBadRequest)
 				return
 			}
 
@@ -188,7 +188,7 @@ func (h *Handler) AccountBalance() http.Handler {
 					http.Error(w, fmt.Sprintf("account id not found: %d", id), http.StatusBadRequest)
 					return
 				} else {
-					http.Error(w, fmt.Sprintf("unable to get account balance: %s", err.Error()), http.StatusInternalServerError)
+					http.Error(w, "unable to get account balance: "+err.Error(), http.StatusInternalServerError)
 					return
 				}
 			}
@@ -209,7 +209,7 @@ func (h *Handler) AccountBalance() http.Handler {
 
 func transformAccountBalance(in []accounting.AccountBalance) []accountBalance {
 	out := make([]accountBalance, len(in))
-	for i := 0; i < len(in); i++ {
+	for i := range in {
 		out[i] = accountBalance{
 			Date:                  in[i].Date,
 			NativeBalance:         in[i].NativeBalance,

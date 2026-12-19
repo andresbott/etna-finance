@@ -3,6 +3,7 @@ package csvimport
 import (
 	"bytes"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -364,7 +365,7 @@ func isText(v string) bool {
 // has a value). Returns the credit header (positive values), debit header (negative
 // values), and whether a split was found.
 func detectSplitPair(numericCols []columnProfile, sample [][]string) (credit, debit string, found bool) {
-	for i := 0; i < len(numericCols); i++ {
+	for i := range numericCols {
 		for j := i + 1; j < len(numericCols); j++ {
 			a := numericCols[i]
 			b := numericCols[j]
@@ -600,7 +601,7 @@ func readCSV(r io.Reader, profile ImportProfile) (header []string, dataRows [][]
 	allRows = allRows[skip:]
 
 	if len(allRows) == 0 {
-		return nil, nil, 0, nil, fmt.Errorf("no rows after skipping preamble")
+		return nil, nil, 0, nil, errors.New("no rows after skipping preamble")
 	}
 
 	header = allRows[0]
@@ -815,13 +816,10 @@ func ParsePreview(r io.Reader, profile ImportProfile) (PreviewResult, error) {
 	}
 
 	// Parse up to 10 rows
-	maxRows := 10
-	if len(dataRows) < maxRows {
-		maxRows = len(dataRows)
-	}
+	maxRows := min(len(dataRows), 10)
 
 	rows := make([]ParsedRow, 0, maxRows)
-	for i := 0; i < maxRows; i++ {
+	for i := range maxRows {
 		row := dataRows[i]
 		parsed := ParsedRow{RowNumber: i + 1}
 
@@ -1052,12 +1050,12 @@ var numberFormats = []struct {
 func parseAmount(s string) (float64, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, fmt.Errorf("empty amount")
+		return 0, errors.New("empty amount")
 	}
 
 	m := amountPattern.FindStringSubmatch(s)
 	if m == nil {
-		return 0, fmt.Errorf("unsupported number format")
+		return 0, errors.New("unsupported number format")
 	}
 	sign, number, suffix, unit := m[1], m[2], m[3], m[4]
 
@@ -1070,14 +1068,14 @@ func parseAmount(s string) (float64, error) {
 	noCents := strings.HasPrefix(suffix, "-") && strings.ContainsAny(number[len(number)-1:], ".,")
 	if suffix != "" && !noCents {
 		if sign != "" || suffix == "--" {
-			return 0, fmt.Errorf("more than one sign")
+			return 0, errors.New("more than one sign")
 		}
 		negative = suffix == "-"
 	}
 
 	plain, ok := plainNumber(number)
 	if !ok {
-		return 0, fmt.Errorf("unsupported number format")
+		return 0, errors.New("unsupported number format")
 	}
 	val, err := strconv.ParseFloat(plain, 64)
 	if err != nil {
@@ -1087,7 +1085,7 @@ func parseAmount(s string) (float64, error) {
 	// Round to 2 decimal places to avoid floating point artifacts
 	val = math.Round(val*100) / 100
 	if val >= maxAmount {
-		return 0, fmt.Errorf("amount is too large")
+		return 0, errors.New("amount is too large")
 	}
 
 	if negative {

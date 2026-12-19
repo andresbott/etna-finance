@@ -304,7 +304,7 @@ func importCategories(ctx context.Context, store *accounting.Store, categories [
 	return categoriesMap, nil
 }
 
-// Recursive function to create categories
+// Recursive function to create categories.
 func createCategoriesRecursive(ctx context.Context, store *accounting.Store, categories []categoryV1, parentID uint, t accounting.CategoryType, categoriesMap *map[uint]uint) error {
 	for _, cat := range categories {
 		if cat.ParentId == parentID {

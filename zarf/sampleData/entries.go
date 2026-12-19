@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Entry represents a transaction entry (income, expense, or transfer)
+// Entry represents a transaction entry (income, expense, or transfer).
 type Entry struct {
 	ID          uint      `json:"id,omitempty"`
 	Description string    `json:"description"`
@@ -49,7 +49,7 @@ type stockEntryPayload struct {
 	TargetAccountID     uint    `json:"targetAccountId,omitempty"`
 }
 
-// EntryDefinition represents an entry definition with string references
+// EntryDefinition represents an entry definition with string references.
 type EntryDefinition struct {
 	Description  string  `json:"description"`
 	DaysDelta    int     `json:"daysDelta"`        // Days to add/subtract from current time
@@ -68,9 +68,9 @@ type EntryDefinition struct {
 	TargetAccount  string  `json:"targetAccount,omitempty"`
 }
 
-// createEntry sends a POST request to create an entry
+// createEntry sends a POST request to create an entry.
 func createEntry(baseURL string, entry Entry) (uint, error) {
-	url := fmt.Sprintf("%s/api/v0/fin/entries", baseURL)
+	url := baseURL + "/api/v0/fin/entries"
 
 	var entryResp Entry
 	err := postJSON(url, entry, &entryResp)
@@ -80,12 +80,12 @@ func createEntry(baseURL string, entry Entry) (uint, error) {
 	return entryResp.ID, nil
 }
 
-// deltaTime creates a time by adding days to the current time
+// deltaTime creates a time by adding days to the current time.
 func deltaTime(daysDelta int) time.Time {
 	return time.Now().AddDate(0, 0, daysDelta)
 }
 
-// findCategoryID searches for a category by name in the given category map and returns the category id
+// findCategoryID searches for a category by name in the given category map and returns the category id.
 func findCategoryID(categoryName string, categoryMap map[string]uint) (uint, error) {
 	if id, exists := categoryMap[categoryName]; exists {
 		return id, nil
@@ -93,7 +93,7 @@ func findCategoryID(categoryName string, categoryMap map[string]uint) (uint, err
 	return 0, fmt.Errorf("category '%s' not found", categoryName)
 }
 
-// convertEntryDefinitionToEntry converts an EntryDefinition to an Entry, resolving string references to IDs
+// convertEntryDefinitionToEntry converts an EntryDefinition to an Entry, resolving string references to IDs.
 func convertEntryDefinitionToEntry(def EntryDefinition, expenseCategoryMap, incomeCategoryMap map[string]uint) (Entry, error) {
 	entry := Entry{
 		Description: def.Description,
@@ -215,7 +215,7 @@ type stockEntryCreateResponse struct {
 
 // createStockEntry POSTs a stock transaction to the entries API and returns the created id.
 func createStockEntry(baseURL string, payload stockEntryPayload) (uint, error) {
-	url := fmt.Sprintf("%s/api/v0/fin/entries", baseURL)
+	url := baseURL + "/api/v0/fin/entries"
 	var resp stockEntryCreateResponse
 	err := postJSON(url, payload, &resp)
 	if err != nil {

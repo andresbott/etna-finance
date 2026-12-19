@@ -80,10 +80,8 @@ func checkRestoredIDs(instrumentID uint, accountIDs ...uint) error {
 	if instrumentID == 0 {
 		return ErrValidation("instrument id is required")
 	}
-	for _, id := range accountIDs {
-		if id == 0 {
-			return ErrValidation("account id is required")
-		}
+	if slices.Contains(accountIDs, 0) {
+		return ErrValidation("account id is required")
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -36,10 +37,10 @@ var EPSImportTaskDef = TaskDef{
 func NewEPSImportTaskFn(store *marketdata.Store, client importer.FundamentalsClient) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if store == nil {
-			return fmt.Errorf("market data store is required")
+			return errors.New("market data store is required")
 		}
 		if client == nil {
-			return fmt.Errorf("no fundamentals client configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
+			return errors.New("no fundamentals client configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
 		}
 		tempo.Info(ctx, "starting EPS import")
 

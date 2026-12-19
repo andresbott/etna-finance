@@ -2,7 +2,6 @@ package finance
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -64,7 +63,7 @@ func (h *Handler) ListPositions() http.Handler {
 
 		positions, err := h.Store.ListPositions(r.Context(), opts)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error listing positions: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error listing positions: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -80,7 +79,7 @@ func (h *Handler) ListPositions() http.Handler {
 			}
 		}
 
-		respJSON, err := json.Marshal(map[string]interface{}{"items": payload})
+		respJSON, err := json.Marshal(map[string]any{"items": payload})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -107,7 +106,7 @@ func (h *Handler) GetPositionDetail() http.Handler {
 
 		pos, err := h.Store.GetPosition(r.Context(), uint(accountId), uint(instrumentId))
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error getting position: %s", err.Error()), http.StatusNotFound)
+			http.Error(w, "error getting position: "+err.Error(), http.StatusNotFound)
 			return
 		}
 
@@ -119,7 +118,7 @@ func (h *Handler) GetPositionDetail() http.Handler {
 			Status:       &openStatus,
 		})
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error listing lots: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error listing lots: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -144,7 +143,7 @@ func (h *Handler) GetPositionDetail() http.Handler {
 			lotPayloads[i] = lp
 		}
 
-		resp := map[string]interface{}{
+		resp := map[string]any{
 			"position": positionPayload{
 				Id:           pos.Id,
 				AccountID:    pos.AccountID,
@@ -198,7 +197,7 @@ func (h *Handler) ListLots() http.Handler {
 
 		lots, err := h.Store.ListLots(r.Context(), opts)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error listing lots: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error listing lots: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -223,7 +222,7 @@ func (h *Handler) ListLots() http.Handler {
 			payload[i] = lp
 		}
 
-		respJSON, err := json.Marshal(map[string]interface{}{"items": payload})
+		respJSON, err := json.Marshal(map[string]any{"items": payload})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -275,7 +274,7 @@ func (h *Handler) ListPortfolioTrades() http.Handler {
 
 		trades, err := h.Store.ListTrades(r.Context(), opts)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error listing trades: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error listing trades: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -295,7 +294,7 @@ func (h *Handler) ListPortfolioTrades() http.Handler {
 			}
 		}
 
-		respJSON, err := json.Marshal(map[string]interface{}{"items": payload})
+		respJSON, err := json.Marshal(map[string]any{"items": payload})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -321,7 +320,7 @@ func (h *Handler) ListInstrumentReturns() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		returns, err := h.Store.ListInstrumentReturns(r.Context())
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error listing instrument returns: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error listing instrument returns: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -339,7 +338,7 @@ func (h *Handler) ListInstrumentReturns() http.Handler {
 			}
 		}
 
-		respJSON, err := json.Marshal(map[string]interface{}{"items": payload})
+		respJSON, err := json.Marshal(map[string]any{"items": payload})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

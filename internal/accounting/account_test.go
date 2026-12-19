@@ -913,7 +913,7 @@ func accountSampleData(t *testing.T, store *Store) {
 			t.Fatalf("error creating account 1: %v", err)
 		}
 	}
-	for i := 0; i < len(sampleAccounts2); i++ {
+	for i := range sampleAccounts2 {
 		acc2 := sampleAccounts2[i]
 		acc2.AccountProviderID = provider4
 		_, err := store.CreateAccount(ctx, acc2)

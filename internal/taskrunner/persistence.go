@@ -52,7 +52,7 @@ func NewTaskExecutionStore(db *gorm.DB, logger *slog.Logger, cleaner TaskLogClea
 	now := time.Now()
 	res := db.WithContext(ctx).Model(&dbTaskExecution{}).
 		Where("status = ?", int(tempo.TaskStatusRunning)).
-		Updates(map[string]interface{}{
+		Updates(map[string]any{
 			"status":   int(tempo.TaskStatusFailed),
 			"ended_at": now,
 		})

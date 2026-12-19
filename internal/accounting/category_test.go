@@ -10,7 +10,7 @@ import (
 )
 
 // since almost all the logic is delegated to the closure-tree library
-// this test is just a simple smoke test
+// this test is just a simple smoke test.
 func TestStore_CategorySmoke(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		// test on all DBs

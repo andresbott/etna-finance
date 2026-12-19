@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -36,15 +37,15 @@ var FXBackfillTaskDef = TaskDef{
 func NewFXBackfillTaskFn(store *marketdata.Store, l *slog.Logger, mainCurrency string, currencies []string, client importer.FXClient) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if store == nil {
-			return fmt.Errorf("market data store is required")
+			return errors.New("market data store is required")
 		}
 		taskLogInfo(ctx, l, FXBackfillTaskName, "starting currency exchange backfill (1 year)")
 
 		if client == nil {
-			return fmt.Errorf("no FX importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
+			return errors.New("no FX importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
 		}
 		if mainCurrency == "" || len(currencies) == 0 {
-			return fmt.Errorf("no currency pairs configured — set mainCurrency and currencies in config")
+			return errors.New("no currency pairs configured — set mainCurrency and currencies in config")
 		}
 
 		now := time.Now().UTC()

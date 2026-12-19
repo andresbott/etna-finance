@@ -114,7 +114,7 @@ func TestFundamentalsPool_spreadsLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewFundamentalsPool: %v", err)
 	}
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		_, _ = pool.FetchEPS(ctx, "AAPL")
 	}
 	if a.calls != 2 || b.calls != 2 {

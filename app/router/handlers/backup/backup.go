@@ -192,7 +192,7 @@ func (h *Handler) Delete(id string) http.Handler {
 	})
 }
 
-// generateRandomFilename creates a random filename with timestamp
+// generateRandomFilename creates a random filename with timestamp.
 func generateRandomFilename() (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
@@ -226,7 +226,7 @@ func (h *Handler) restore(w http.ResponseWriter, r *http.Request, file string) {
 	w.WriteHeader(http.StatusOK)
 }
 
-// RestoreUpload handles uploading a backup file and restoring from it
+// RestoreUpload handles uploading a backup file and restoring from it.
 func (h *Handler) RestoreUpload() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Limit the upload size (100MB)
@@ -297,7 +297,7 @@ func (h *Handler) RestoreUpload() http.Handler {
 	})
 }
 
-// RestoreFromExisting restores from an existing backup file by id
+// RestoreFromExisting restores from an existing backup file by id.
 func (h *Handler) RestoreFromExisting(id string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		absPath, err := filepath.Abs(h.Destination)

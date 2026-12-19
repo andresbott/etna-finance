@@ -68,7 +68,7 @@ const (
 )
 
 // this api surface is quite inconsistent, I know....
-// I haven't put too much thought into it for now and I will change it in the future
+// I haven't put too much thought into it for now and I will change it in the future.
 func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	finHndlr := finHandler.Handler{Store: h.finStore, InstrumentStore: h.marketStore, FileStore: h.attachmentStore, Reference: h.referenceClient}
 
@@ -80,7 +80,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 	r.Path(finProviderPath).Methods(http.MethodPost).Handler(finHndlr.CreateAccountProvider())
 
-	r.Path(fmt.Sprintf("%s/{id}", finProviderPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finProviderPath + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -90,7 +90,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 		finHndlr.UpdateAccountProvider(itemId).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{id}", finProviderPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finProviderPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -105,7 +105,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 	r.Path(finAccountPath).Methods(http.MethodPost).Handler(finHndlr.CreateAccount())
 
-	r.Path(fmt.Sprintf("%s/{id}", finAccountPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finAccountPath + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -115,7 +115,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 		finHndlr.UpdateAccount(itemId).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{id}", finAccountPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finAccountPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -137,7 +137,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	r.Path(finCategoryIncome).Methods(http.MethodPost).Handler(catHandler.CreateIncome())
 
 	// Update income categories
-	r.Path(fmt.Sprintf("%s/{id}", finCategoryIncome)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finCategoryIncome + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -148,7 +148,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// TODO Move exposed as API yet
 
 	// delete income category
-	r.Path(fmt.Sprintf("%s/{id}", finCategoryIncome)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finCategoryIncome + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -164,7 +164,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	r.Path(finCategoryExpense).Methods(http.MethodPost).Handler(catHandler.CreateExpense())
 
 	// Update expense categories
-	r.Path(fmt.Sprintf("%s/{id}", finCategoryExpense)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finCategoryExpense + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -175,7 +175,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// TODO Move exposed as API yet
 
 	// delete expense category
-	r.Path(fmt.Sprintf("%s/{id}", finCategoryExpense)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finCategoryExpense + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -190,7 +190,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 	r.Path(finEntries).Methods(http.MethodGet).Handler(finHndlr.ListTx())
 
-	r.Path(fmt.Sprintf("%s/{id}", finEntries)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finEntries + "/{id}").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -201,7 +201,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 	r.Path(finEntries).Methods(http.MethodPost).Handler(finHndlr.CreateTx())
 
-	r.Path(fmt.Sprintf("%s/{id}", finEntries)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finEntries + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -211,7 +211,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 		finHndlr.UpdateTx(itemId).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{id}", finEntries)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finEntries + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -225,7 +225,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// Attachments
 	// ==========================================================================
 
-	r.Path(fmt.Sprintf("%s/{id}/attachment", finEntries)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finEntries + "/{id}/attachment").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -235,7 +235,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 		finHndlr.UploadAttachment(itemId).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{id}/attachment", finEntries)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finEntries + "/{id}/attachment").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -245,7 +245,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 		finHndlr.GetAttachment(itemId).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{id}/attachment", finEntries)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finEntries + "/{id}/attachment").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -264,9 +264,9 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 		r.Path(finInstrumentPath).Methods(http.MethodPost).Handler(finHndlr.CreateInstrument())
 
-		r.Path(fmt.Sprintf("%s/lookup", finInstrumentPath)).Methods(http.MethodGet).Handler(finHndlr.LookupInstrument())
+		r.Path(finInstrumentPath + "/lookup").Methods(http.MethodGet).Handler(finHndlr.LookupInstrument())
 
-		r.Path(fmt.Sprintf("%s/{id}", finInstrumentPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			itemId, httpErr := getId(r)
 			if httpErr != nil {
 				http.Error(w, httpErr.Error, httpErr.Code)
@@ -275,7 +275,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 			finHndlr.GetInstrument(itemId).ServeHTTP(w, r)
 		})
 
-		r.Path(fmt.Sprintf("%s/{id}", finInstrumentPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			itemId, httpErr := getId(r)
 			if httpErr != nil {
 				http.Error(w, httpErr.Error, httpErr.Code)
@@ -284,7 +284,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 			finHndlr.UpdateInstrument(itemId).ServeHTTP(w, r)
 		})
 
-		r.Path(fmt.Sprintf("%s/{id}", finInstrumentPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			itemId, httpErr := getId(r)
 			if httpErr != nil {
 				http.Error(w, httpErr.Error, httpErr.Code)
@@ -309,9 +309,9 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// Report
 	// ==========================================================================
 
-	r.Path(fmt.Sprintf("%s/income-expense", finReport)).Methods(http.MethodGet).Handler(finHndlr.IncomeExpenseReport())
+	r.Path(finReport + "/income-expense").Methods(http.MethodGet).Handler(finHndlr.IncomeExpenseReport())
 
-	r.Path(fmt.Sprintf("%s/balance", finReport)).Methods(http.MethodGet).Handler(finHndlr.AccountBalance())
+	r.Path(finReport + "/balance").Methods(http.MethodGet).Handler(finHndlr.AccountBalance())
 }
 
 // ==========================================================================
@@ -331,40 +331,40 @@ func (h *MainAppHandler) marketDataAPI(r *mux.Router) {
 	}
 
 	// GET /fin/marketdata/symbols (list symbols with price data; must be before {symbol} routes)
-	r.Path(fmt.Sprintf("%s/symbols", finMarketDataPath)).Methods(http.MethodGet).Handler(mktHndlr.ListSymbols())
+	r.Path(finMarketDataPath + "/symbols").Methods(http.MethodGet).Handler(mktHndlr.ListSymbols())
 
 	// GET /fin/marketdata/{symbol}/prices?start=YYYY-MM-DD&end=YYYY-MM-DD
-	r.Path(fmt.Sprintf("%s/{symbol}/prices", finMarketDataPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/prices").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		symbol := mux.Vars(r)["symbol"]
 		mktHndlr.ListPrices(symbol).ServeHTTP(w, r)
 	})
 
 	// POST /fin/marketdata/{symbol}/prices  (single point)
-	r.Path(fmt.Sprintf("%s/{symbol}/prices", finMarketDataPath)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/prices").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		symbol := mux.Vars(r)["symbol"]
 		mktHndlr.CreatePrice(symbol).ServeHTTP(w, r)
 	})
 
 	// POST /fin/marketdata/{symbol}/prices/bulk
-	r.Path(fmt.Sprintf("%s/{symbol}/prices/bulk", finMarketDataPath)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/prices/bulk").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		symbol := mux.Vars(r)["symbol"]
 		mktHndlr.CreatePricesBulk(symbol).ServeHTTP(w, r)
 	})
 
 	// GET /fin/marketdata/{symbol}/prices/latest
-	r.Path(fmt.Sprintf("%s/{symbol}/prices/latest", finMarketDataPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/prices/latest").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		symbol := mux.Vars(r)["symbol"]
 		mktHndlr.LatestPrice(symbol).ServeHTTP(w, r)
 	})
 
 	// PUT /fin/marketdata/{symbol}/prices/{date}
-	r.Path(fmt.Sprintf("%s/{symbol}/prices/{date}", finMarketDataPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/prices/{date}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := mux.Vars(r)
 		mktHndlr.EditPrice(v["symbol"], v["date"]).ServeHTTP(w, r)
 	})
 
 	// DELETE /fin/marketdata/{symbol}/prices/{date}
-	r.Path(fmt.Sprintf("%s/{symbol}/prices/{date}", finMarketDataPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/prices/{date}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := mux.Vars(r)
 		mktHndlr.DeletePrice(v["symbol"], v["date"]).ServeHTTP(w, r)
 	})
@@ -374,37 +374,37 @@ func (h *MainAppHandler) marketDataAPI(r *mux.Router) {
 	// ==========================================================================
 
 	// GET /fin/marketdata/{symbol}/eps?start=YYYY-MM-DD&end=YYYY-MM-DD
-	r.Path(fmt.Sprintf("%s/{symbol}/eps", finMarketDataPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/eps").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		symbol := mux.Vars(r)["symbol"]
 		mktHndlr.ListEPS(symbol).ServeHTTP(w, r)
 	})
 
 	// POST /fin/marketdata/{symbol}/eps  (single point)
-	r.Path(fmt.Sprintf("%s/{symbol}/eps", finMarketDataPath)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/eps").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		symbol := mux.Vars(r)["symbol"]
 		mktHndlr.CreateEPS(symbol).ServeHTTP(w, r)
 	})
 
 	// POST /fin/marketdata/{symbol}/eps/bulk
-	r.Path(fmt.Sprintf("%s/{symbol}/eps/bulk", finMarketDataPath)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/eps/bulk").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		symbol := mux.Vars(r)["symbol"]
 		mktHndlr.CreateEPSBulk(symbol).ServeHTTP(w, r)
 	})
 
 	// GET /fin/marketdata/{symbol}/eps/latest (must be before /eps/{date})
-	r.Path(fmt.Sprintf("%s/{symbol}/eps/latest", finMarketDataPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/eps/latest").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		symbol := mux.Vars(r)["symbol"]
 		mktHndlr.LatestEPS(symbol).ServeHTTP(w, r)
 	})
 
 	// PUT /fin/marketdata/{symbol}/eps/{date}
-	r.Path(fmt.Sprintf("%s/{symbol}/eps/{date}", finMarketDataPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/eps/{date}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := mux.Vars(r)
 		mktHndlr.EditEPS(v["symbol"], v["date"]).ServeHTTP(w, r)
 	})
 
 	// DELETE /fin/marketdata/{symbol}/eps/{date}
-	r.Path(fmt.Sprintf("%s/{symbol}/eps/{date}", finMarketDataPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finMarketDataPath + "/{symbol}/eps/{date}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := mux.Vars(r)
 		mktHndlr.DeleteEPS(v["symbol"], v["date"]).ServeHTTP(w, r)
 	})
@@ -414,35 +414,35 @@ func (h *MainAppHandler) marketDataAPI(r *mux.Router) {
 	// ==========================================================================
 
 	// GET /fin/fx/pairs (list configured pairs, e.g. CHF/USD, CHF/EUR)
-	r.Path(fmt.Sprintf("%s/pairs", finFXPath)).Methods(http.MethodGet).Handler(mktHndlr.ListFXPairs())
+	r.Path(finFXPath + "/pairs").Methods(http.MethodGet).Handler(mktHndlr.ListFXPairs())
 
 	// GET /fin/fx/{main}/{secondary}/rates/latest (must be before /rates to avoid "latest" as segment)
-	r.Path(fmt.Sprintf("%s/{main}/{secondary}/rates/latest", finFXPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finFXPath + "/{main}/{secondary}/rates/latest").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := mux.Vars(r)
 		mktHndlr.LatestFXRate(v["main"], v["secondary"]).ServeHTTP(w, r)
 	})
 	// POST /fin/fx/{main}/{secondary}/rates/bulk
-	r.Path(fmt.Sprintf("%s/{main}/{secondary}/rates/bulk", finFXPath)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finFXPath + "/{main}/{secondary}/rates/bulk").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := mux.Vars(r)
 		mktHndlr.CreateFXRatesBulk(v["main"], v["secondary"]).ServeHTTP(w, r)
 	})
 	// GET /fin/fx/{main}/{secondary}/rates?start=YYYY-MM-DD&end=YYYY-MM-DD
-	r.Path(fmt.Sprintf("%s/{main}/{secondary}/rates", finFXPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finFXPath + "/{main}/{secondary}/rates").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := mux.Vars(r)
 		mktHndlr.ListFXRates(v["main"], v["secondary"]).ServeHTTP(w, r)
 	})
 	// POST /fin/fx/{main}/{secondary}/rates (single rate)
-	r.Path(fmt.Sprintf("%s/{main}/{secondary}/rates", finFXPath)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finFXPath + "/{main}/{secondary}/rates").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := mux.Vars(r)
 		mktHndlr.CreateFXRate(v["main"], v["secondary"]).ServeHTTP(w, r)
 	})
 	// PUT /fin/fx/{main}/{secondary}/rates/{date}
-	r.Path(fmt.Sprintf("%s/{main}/{secondary}/rates/{date}", finFXPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finFXPath + "/{main}/{secondary}/rates/{date}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := mux.Vars(r)
 		mktHndlr.EditFXRate(v["main"], v["secondary"], v["date"]).ServeHTTP(w, r)
 	})
 	// DELETE /fin/fx/{main}/{secondary}/rates/{date}
-	r.Path(fmt.Sprintf("%s/{main}/{secondary}/rates/{date}", finFXPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(finFXPath + "/{main}/{secondary}/rates/{date}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := mux.Vars(r)
 		mktHndlr.DeleteFXRate(v["main"], v["secondary"], v["date"]).ServeHTTP(w, r)
 	})
@@ -467,13 +467,13 @@ func (h *MainAppHandler) tasksApi(r *mux.Router) {
 	}
 	r.Path(tasksPath).Methods(http.MethodGet).Handler(th.ListTasks())
 	r.Path(tasksExecutionsPath).Methods(http.MethodGet).Handler(th.ListExecutions())
-	r.Path(fmt.Sprintf("%s/executions/{id}/logs", tasksPath)).Methods(http.MethodGet).Handler(th.GetExecutionLog())
-	r.Path(fmt.Sprintf("%s/executions/{id}/cancel", tasksPath)).Methods(http.MethodPost).Handler(th.CancelExecution())
-	r.Path(fmt.Sprintf("%s/{name}/trigger", tasksPath)).Methods(http.MethodPost).Handler(th.TriggerTask())
-	r.Path(fmt.Sprintf("%s/{name}", tasksPath)).Methods(http.MethodGet).Handler(th.GetTask())
-	r.Path(fmt.Sprintf("%s/{name}", tasksPath)).Methods(http.MethodPut).Handler(th.UpsertTask())
-	r.Path(fmt.Sprintf("%s/{name}", tasksPath)).Methods(http.MethodPatch).Handler(th.PatchTask())
-	r.Path(fmt.Sprintf("%s/{name}", tasksPath)).Methods(http.MethodDelete).Handler(th.DeleteTaskSchedule())
+	r.Path(tasksPath + "/executions/{id}/logs").Methods(http.MethodGet).Handler(th.GetExecutionLog())
+	r.Path(tasksPath + "/executions/{id}/cancel").Methods(http.MethodPost).Handler(th.CancelExecution())
+	r.Path(tasksPath + "/{name}/trigger").Methods(http.MethodPost).Handler(th.TriggerTask())
+	r.Path(tasksPath + "/{name}").Methods(http.MethodGet).Handler(th.GetTask())
+	r.Path(tasksPath + "/{name}").Methods(http.MethodPut).Handler(th.UpsertTask())
+	r.Path(tasksPath + "/{name}").Methods(http.MethodPatch).Handler(th.PatchTask())
+	r.Path(tasksPath + "/{name}").Methods(http.MethodDelete).Handler(th.DeleteTaskSchedule())
 }
 
 const (
@@ -522,7 +522,7 @@ func registerCrudRoutes(r *mux.Router, basePath string, h crudHandlers) {
 
 	r.Path(basePath).Methods(http.MethodPost).Handler(h.create())
 
-	r.Path(fmt.Sprintf("%s/{id}", basePath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(basePath + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -531,7 +531,7 @@ func registerCrudRoutes(r *mux.Router, basePath string, h crudHandlers) {
 		h.update(itemId).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{id}", basePath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(basePath + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -542,7 +542,7 @@ func registerCrudRoutes(r *mux.Router, basePath string, h crudHandlers) {
 }
 
 func (h *MainAppHandler) csvImportRulePatternRoutes(r *mux.Router, ruleGroupHndlr csvimportHandler.CategoryRuleGroupHandler) {
-	r.Path(fmt.Sprintf("%s/{groupId}/patterns", importCategoryRuleGroupPath)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(importCategoryRuleGroupPath + "/{groupId}/patterns").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		groupId, httpErr := getVarId(r, "groupId")
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -551,7 +551,7 @@ func (h *MainAppHandler) csvImportRulePatternRoutes(r *mux.Router, ruleGroupHndl
 		ruleGroupHndlr.CreateCategoryRulePattern(groupId).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{groupId}/patterns/{id}", importCategoryRuleGroupPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(importCategoryRuleGroupPath + "/{groupId}/patterns/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		groupId, httpErr := getVarId(r, "groupId")
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -565,7 +565,7 @@ func (h *MainAppHandler) csvImportRulePatternRoutes(r *mux.Router, ruleGroupHndl
 		ruleGroupHndlr.UpdateCategoryRulePattern(groupId, patternId).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{groupId}/patterns/{id}", importCategoryRuleGroupPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(importCategoryRuleGroupPath + "/{groupId}/patterns/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		groupId, httpErr := getVarId(r, "groupId")
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -612,7 +612,7 @@ func (h *MainAppHandler) backupApi(r *mux.Router) {
 		Logger:         h.logger,
 	}
 	r.Path(backupPath).Methods(http.MethodGet).Handler(backupHndl.List())
-	r.Path(fmt.Sprintf("%s/{id}", backupPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(backupPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		vars := mux.Vars(r)
 		itemId, ok := vars["id"]
 		if !ok {
@@ -626,7 +626,7 @@ func (h *MainAppHandler) backupApi(r *mux.Router) {
 		backupHndl.Delete(itemId).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{id}", backupPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(backupPath + "/{id}").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		vars := mux.Vars(r)
 		itemId, ok := vars["id"]
 		if !ok {
@@ -643,7 +643,7 @@ func (h *MainAppHandler) backupApi(r *mux.Router) {
 	r.Path(restorePath).Methods(http.MethodPost).Handler(backupHndl.RestoreUpload())
 
 	// Restore from existing backup id
-	r.Path(fmt.Sprintf("%s/{id}", restorePath)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(restorePath + "/{id}").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		vars := mux.Vars(r)
 		itemId, ok := vars["id"]
 		if !ok {
@@ -658,7 +658,7 @@ func (h *MainAppHandler) backupApi(r *mux.Router) {
 	})
 }
 
-// Extract the id from the request url. based on gorilla url path vars
+// Extract the id from the request url. based on gorilla url path vars.
 func getId(r *http.Request) (uint, *httpError) {
 	vars := mux.Vars(r)
 	tagId, ok := vars["id"]
@@ -730,7 +730,7 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 		tdHandler.ListCases(toolType).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{id}", toolsDataPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(toolsDataPath + "/{id}").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		toolType := mux.Vars(r)["toolType"]
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
@@ -745,7 +745,7 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 		tdHandler.CreateCase(toolType).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{id}", toolsDataPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(toolsDataPath + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		toolType := mux.Vars(r)["toolType"]
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
@@ -755,7 +755,7 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 		tdHandler.UpdateCase(toolType, itemId).ServeHTTP(w, r)
 	})
 
-	r.Path(fmt.Sprintf("%s/{id}", toolsDataPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Path(toolsDataPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		toolType := mux.Vars(r)["toolType"]
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
@@ -766,7 +766,7 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 	})
 
 	// Attachment routes
-	attPath := fmt.Sprintf("%s/{id}/attachment", toolsDataPath)
+	attPath := toolsDataPath + "/{id}/attachment"
 
 	r.Path(attPath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		toolType := mux.Vars(r)["toolType"]
@@ -800,13 +800,13 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 }
 
 func attachPortfolioRoutes(r *mux.Router, finHndlr finHandler.Handler) {
-	r.Path(fmt.Sprintf("%s/positions", finPortfolio)).Methods(http.MethodGet).Handler(finHndlr.ListPositions())
+	r.Path(finPortfolio + "/positions").Methods(http.MethodGet).Handler(finHndlr.ListPositions())
 
-	r.Path(fmt.Sprintf("%s/positions/{accountId}/{instrumentId}", finPortfolio)).Methods(http.MethodGet).Handler(finHndlr.GetPositionDetail())
+	r.Path(finPortfolio + "/positions/{accountId}/{instrumentId}").Methods(http.MethodGet).Handler(finHndlr.GetPositionDetail())
 
-	r.Path(fmt.Sprintf("%s/lots", finPortfolio)).Methods(http.MethodGet).Handler(finHndlr.ListLots())
+	r.Path(finPortfolio + "/lots").Methods(http.MethodGet).Handler(finHndlr.ListLots())
 
-	r.Path(fmt.Sprintf("%s/trades", finPortfolio)).Methods(http.MethodGet).Handler(finHndlr.ListPortfolioTrades())
+	r.Path(finPortfolio + "/trades").Methods(http.MethodGet).Handler(finHndlr.ListPortfolioTrades())
 
-	r.Path(fmt.Sprintf("%s/returns", finPortfolio)).Methods(http.MethodGet).Handler(finHndlr.ListInstrumentReturns())
+	r.Path(finPortfolio + "/returns").Methods(http.MethodGet).Handler(finHndlr.ListInstrumentReturns())
 }

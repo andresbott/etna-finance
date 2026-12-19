@@ -13,7 +13,7 @@ type instrumentResponse struct {
 
 // createInstrument sends a POST request to create an instrument and returns the generated id.
 func createInstrument(baseURL string, inst Instrument) (uint, error) {
-	url := fmt.Sprintf("%s/api/v0/fin/instrument", baseURL)
+	url := baseURL + "/api/v0/fin/instrument"
 	var resp instrumentResponse
 	err := postJSON(url, inst, &resp)
 	if err != nil {

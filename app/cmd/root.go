@@ -10,7 +10,7 @@ import (
 	"github.com/andresbott/etna/app/metainfo"
 )
 
-// Execute is the entry point for the command line
+// Execute is the entry point for the command line.
 func Execute() {
 	if err := newRootCommand().Execute(); err != nil {
 		fmt.Println(err)

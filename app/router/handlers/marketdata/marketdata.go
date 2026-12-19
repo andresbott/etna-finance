@@ -56,7 +56,7 @@ func (h *Handler) ListSymbols() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		symbols, err := h.Store.ListPriceSymbols(r.Context())
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list symbols: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list symbols: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		type response struct {
@@ -64,7 +64,7 @@ func (h *Handler) ListSymbols() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(response{Symbols: symbols}); err != nil {
-			http.Error(w, fmt.Sprintf("error encoding JSON: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error encoding JSON: "+err.Error(), http.StatusInternalServerError)
 		}
 	})
 }
@@ -92,7 +92,7 @@ func (h *Handler) ListPrices(symbol string) http.Handler {
 		if v := r.URL.Query().Get("start"); v != "" {
 			t, err := time.Parse(timeLayout, v)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("invalid start date: %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "invalid start date: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			start = t
@@ -100,7 +100,7 @@ func (h *Handler) ListPrices(symbol string) http.Handler {
 		if v := r.URL.Query().Get("end"); v != "" {
 			t, err := time.Parse(timeLayout, v)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("invalid end date: %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "invalid end date: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			// Treat end as inclusive of that calendar day
@@ -109,7 +109,7 @@ func (h *Handler) ListPrices(symbol string) http.Handler {
 
 		records, err := h.Store.PriceHistory(r.Context(), symbol, start, end)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list prices: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list prices: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -123,7 +123,7 @@ func (h *Handler) ListPrices(symbol string) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(response{Items: out}); err != nil {
-			http.Error(w, fmt.Sprintf("error encoding JSON: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error encoding JSON: "+err.Error(), http.StatusInternalServerError)
 		}
 	})
 }
@@ -138,7 +138,7 @@ func (h *Handler) LatestPrice(symbol string) http.Handler {
 
 		rec, found, err := h.Store.LatestPrice(r.Context(), symbol)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to get latest price: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to get latest price: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		if !found {
@@ -165,18 +165,18 @@ func (h *Handler) CreatePrice(symbol string) http.Handler {
 
 		var payload priceCreatePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
 		pt, err := payload.toPoint()
 		if err != nil {
-			http.Error(w, fmt.Sprintf("invalid time: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "invalid time: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
 		if err := h.Store.IngestPrice(r.Context(), symbol, pt); err != nil {
-			http.Error(w, fmt.Sprintf("unable to ingest price: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to ingest price: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -200,7 +200,7 @@ func (h *Handler) CreatePricesBulk(symbol string) http.Handler {
 
 		var payload bulkCreatePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		if len(payload.Points) == 0 {
@@ -219,7 +219,7 @@ func (h *Handler) CreatePricesBulk(symbol string) http.Handler {
 		}
 
 		if err := h.Store.IngestPricesBulk(r.Context(), symbol, points); err != nil {
-			http.Error(w, fmt.Sprintf("unable to bulk ingest prices: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to bulk ingest prices: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -244,7 +244,7 @@ func editTimeseriesRecord[T, P any](
 	}
 	oldTime, err := time.Parse(timeLayout, origDate)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("invalid date: %s", err.Error()), http.StatusBadRequest)
+		http.Error(w, "invalid date: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	if r.Body == nil {
@@ -253,12 +253,12 @@ func editTimeseriesRecord[T, P any](
 	}
 	var payload T
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+		http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	pt, err := toPoint(payload)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("invalid time: %s", err.Error()), http.StatusBadRequest)
+		http.Error(w, "invalid time: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	if err := edit(r.Context(), symbol, oldTime, pt); err != nil {
@@ -297,7 +297,7 @@ func deleteTimeseriesRecord(
 	}
 	t, err := time.Parse(timeLayout, date)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("invalid date: %s", err.Error()), http.StatusBadRequest)
+		http.Error(w, "invalid date: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	if err := del(r.Context(), symbol, t); err != nil {
@@ -357,7 +357,7 @@ func (h *Handler) ListEPS(symbol string) http.Handler {
 		if v := r.URL.Query().Get("start"); v != "" {
 			t, err := time.Parse(timeLayout, v)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("invalid start date: %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "invalid start date: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			start = t
@@ -365,14 +365,14 @@ func (h *Handler) ListEPS(symbol string) http.Handler {
 		if v := r.URL.Query().Get("end"); v != "" {
 			t, err := time.Parse(timeLayout, v)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("invalid end date: %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "invalid end date: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			end = t.Add(24*time.Hour - time.Nanosecond) // inclusive of that calendar day
 		}
 		records, err := h.Store.EPSHistory(r.Context(), symbol, start, end)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list EPS: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list EPS: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		out := make([]epsPayload, len(records))
@@ -384,7 +384,7 @@ func (h *Handler) ListEPS(symbol string) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(response{Items: out}); err != nil {
-			http.Error(w, fmt.Sprintf("error encoding JSON: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error encoding JSON: "+err.Error(), http.StatusInternalServerError)
 		}
 	})
 }
@@ -398,7 +398,7 @@ func (h *Handler) LatestEPS(symbol string) http.Handler {
 		}
 		rec, found, err := h.Store.LatestEPS(r.Context(), symbol)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to get latest EPS: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to get latest EPS: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		if !found {
@@ -423,22 +423,22 @@ func (h *Handler) CreateEPS(symbol string) http.Handler {
 		}
 		var payload epsPayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		pt, err := payload.toPoint()
 		if err != nil {
-			http.Error(w, fmt.Sprintf("invalid time: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "invalid time: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		// Adding the first EPS point is how the series is introduced for a symbol that was not
 		// auto-defined (e.g. a manually annotated non-stock), so ensure the series exists.
 		if err := h.Store.RegisterEPSSeries(r.Context(), symbol); err != nil {
-			http.Error(w, fmt.Sprintf("unable to register EPS series: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to register EPS series: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		if err := h.Store.IngestEPS(r.Context(), symbol, pt); err != nil {
-			http.Error(w, fmt.Sprintf("unable to ingest EPS: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to ingest EPS: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -460,7 +460,7 @@ func (h *Handler) CreateEPSBulk(symbol string) http.Handler {
 		}
 		var payload epsBulkCreatePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		if len(payload.Points) == 0 {
@@ -479,11 +479,11 @@ func (h *Handler) CreateEPSBulk(symbol string) http.Handler {
 		// Adding the first EPS point is how the series is introduced for a symbol that was not
 		// auto-defined (e.g. a manually annotated non-stock), so ensure the series exists.
 		if err := h.Store.RegisterEPSSeries(r.Context(), symbol); err != nil {
-			http.Error(w, fmt.Sprintf("unable to register EPS series: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to register EPS series: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		if err := h.Store.IngestEPSBulk(r.Context(), symbol, points); err != nil {
-			http.Error(w, fmt.Sprintf("unable to bulk ingest EPS: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to bulk ingest EPS: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
@@ -537,7 +537,7 @@ type fxBulkCreatePayload struct {
 }
 
 // ListFXPairs returns configured currency pairs (main + each secondary from settings).
-// Response: { "pairs": ["CHF/USD", "CHF/EUR", ...] }
+// Response: { "pairs": ["CHF/USD", "CHF/EUR", ...] }.
 func (h *Handler) ListFXPairs() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		main := h.MainCurrency
@@ -582,7 +582,7 @@ func (h *Handler) ListFXRates(main, secondary string) http.Handler {
 		if v := r.URL.Query().Get("start"); v != "" {
 			t, err := time.Parse(timeLayout, v)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("invalid start date: %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "invalid start date: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			start = t
@@ -590,7 +590,7 @@ func (h *Handler) ListFXRates(main, secondary string) http.Handler {
 		if v := r.URL.Query().Get("end"); v != "" {
 			t, err := time.Parse(timeLayout, v)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("invalid end date: %s", err.Error()), http.StatusBadRequest)
+				http.Error(w, "invalid end date: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			// Treat end as inclusive of that calendar day: end of day so time <= end includes records on that date
@@ -598,7 +598,7 @@ func (h *Handler) ListFXRates(main, secondary string) http.Handler {
 		}
 		records, err := h.Store.RateHistory(r.Context(), main, secondary, start, end)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list rates: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list rates: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		out := make([]fxRatePayload, len(records))
@@ -622,7 +622,7 @@ func (h *Handler) LatestFXRate(main, secondary string) http.Handler {
 		}
 		rec, found, err := h.Store.LatestRate(r.Context(), main, secondary)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to get latest rate: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to get latest rate: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		if !found {
@@ -647,21 +647,21 @@ func (h *Handler) CreateFXRate(main, secondary string) http.Handler {
 		}
 		var payload fxRateCreatePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		pt, err := payload.toPoint()
 		if err != nil {
-			http.Error(w, fmt.Sprintf("invalid time: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "invalid time: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		// Adding a rate is how an FX pair is first introduced via the API, so ensure the series exists.
 		if err := h.Store.RegisterPair(r.Context(), main, secondary); err != nil {
-			http.Error(w, fmt.Sprintf("unable to register pair: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to register pair: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		if err := h.Store.IngestRate(r.Context(), main, secondary, pt.Time, pt.Rate); err != nil {
-			http.Error(w, fmt.Sprintf("unable to ingest rate: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to ingest rate: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -686,7 +686,7 @@ func (h *Handler) CreateFXRatesBulk(main, secondary string) http.Handler {
 		}
 		var payload fxBulkCreatePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		if len(payload.Points) == 0 {
@@ -704,11 +704,11 @@ func (h *Handler) CreateFXRatesBulk(main, secondary string) http.Handler {
 		}
 		// Adding rates is how an FX pair is first introduced via the API, so ensure the series exists.
 		if err := h.Store.RegisterPair(r.Context(), main, secondary); err != nil {
-			http.Error(w, fmt.Sprintf("unable to register pair: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to register pair: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		if err := h.Store.IngestRatesBulk(r.Context(), main, secondary, points); err != nil {
-			http.Error(w, fmt.Sprintf("unable to bulk ingest rates: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to bulk ingest rates: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
@@ -726,7 +726,7 @@ func (h *Handler) EditFXRate(main, secondary, origDate string) http.Handler {
 		}
 		oldTime, err := time.Parse(timeLayout, origDate)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("invalid date: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "invalid date: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		if r.Body == nil {
@@ -735,12 +735,12 @@ func (h *Handler) EditFXRate(main, secondary, origDate string) http.Handler {
 		}
 		var payload fxRateCreatePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		pt, err := payload.toPoint()
 		if err != nil {
-			http.Error(w, fmt.Sprintf("invalid time: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "invalid time: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		if err := h.Store.EditRate(r.Context(), main, secondary, oldTime, pt); err != nil {
@@ -748,7 +748,7 @@ func (h *Handler) EditFXRate(main, secondary, origDate string) http.Handler {
 				http.Error(w, "a rate record's date cannot be changed; delete it and create a new one", http.StatusBadRequest)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to update rate: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to update rate: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -764,7 +764,7 @@ func (h *Handler) DeleteFXRate(main, secondary, date string) http.Handler {
 		}
 		t, err := time.Parse(timeLayout, date)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("invalid date: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "invalid date: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		if err := h.Store.DeleteRateAt(r.Context(), main, secondary, t); err != nil {
@@ -772,7 +772,7 @@ func (h *Handler) DeleteFXRate(main, secondary, date string) http.Handler {
 				http.Error(w, "no rate data found", http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to delete rate: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to delete rate: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
