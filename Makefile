@@ -63,8 +63,8 @@ coverage-report: ## generate a coverage report
 #==========================================================================================
 ##@ Running
 #==========================================================================================
-run: ## start the GO service (uses built-in defaults; optional -c config.yaml)
-	@APP_LOG_LEVEL="debug" go run main.go start
+run: ## start the GO service with the dev config (zarf/localdata/config.yaml)
+	@go run main.go start -c zarf/localdata/config.yaml
 
 run-ui: package-ui run## build the UI and start the GO service
 

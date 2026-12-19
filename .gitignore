@@ -41,6 +41,10 @@ zarf/appData/session
 .env
 config.yaml
 
+# Local dev config + data dir used by `make run`; only the config is tracked
+zarf/localdata/*
+!zarf/localdata/config.yaml
+
 # editor backup files
 *~
 

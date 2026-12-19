@@ -1,0 +1,44 @@
+# Dev config: `make run` starts the server from the repo root with
+# -c zarf/localdata/config.yaml. Relative paths in this file (DataDir) resolve
+# against that working directory, not against this file's directory.
+#
+# Load order (last wins): built-in defaults, this file, ./.env, then ETNA_*
+# environment variables from the shell (e.g. `ETNA_ENV_LOGLEVEL=info make run`).
+# For every option with its documentation run `go run main.go config -o <file>`.
+#
+# This file is tracked in git: keep secrets (API keys) in ./.env.
+
+Server:
+  BindIp: ""
+  Port: 8085
+
+Observability:
+  BindIp: ""
+  Port: 9090
+
+# Database (carbon.db), attachments, backups and task logs.
+# git ignores everything in zarf/localdata except this file.
+DataDir: "./zarf/localdata/data"
+
+Env:
+  LogLevel: "debug"
+  Production: false
+
+# All feature flags are on in dev so every page and account type is reachable.
+Settings:
+  DateFormat: "YYYY-MM-DD"
+  MainCurrency: "CHF"
+  # AdditionalCurrencies: ["EUR", "USD"]
+  InvestmentInstruments: true
+  Rsu: true
+  FinancialSimulator: true
+
+# Etna has no login. "none": every request is the user "admin", and the empty
+# Server.BindIp above means 127.0.0.1. To test the method "proxy", where a trusted
+# reverse proxy sends the user name in a header, override it from the shell:
+#   ETNA_AUTH_METHOD=proxy ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0=127.0.0.1 make run
+Auth:
+  Method: "none"
+
+# Market data import/backfill tasks need a Massive API key. Put it in ./.env
+# (gitignored), not here: ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0=<key>
