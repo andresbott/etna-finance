@@ -12,8 +12,7 @@ export const BACKUP_TASK_NAME = 'backup'
 const POLL_INTERVAL_MS = 500
 
 const ACTIVE_STATUSES = ['waiting', 'running']
-const SUCCESS_STATUSES = ['complete']
-const FAILURE_STATUSES = ['failed', 'panicked']
+const TERMINAL_STATUSES = ['complete', 'failed', 'panicked']
 
 function hasActiveExecutions(executions: ExecutionInfo[] | undefined): boolean {
     return !!executions?.some((e) => ACTIVE_STATUSES.includes(e.status))
@@ -22,7 +21,7 @@ function hasActiveExecutions(executions: ExecutionInfo[] | undefined): boolean {
 /**
  * Drives the Backup page's "Create Backup" action through the task runner.
  * Triggers the backup task, reuses the executions poll for live progress, and
- * refreshes the backup file list when the triggered execution completes.
+ * refreshes the backup file list when the triggered execution ends.
  */
 export function useBackupTask() {
     const queryClient = useQueryClient()
@@ -60,18 +59,14 @@ export function useBackupTask() {
         }
     })
 
-    // When the tracked execution reaches a terminal state, record it and (on
-    // success) refresh the file list so the new backup shows up.
+    // When the tracked execution reaches a terminal state, record it and refresh the
+    // file list. A failed backup can also have a new file: one without some attachments.
     watch(
         () => trackedExecution.value?.status,
         (status) => {
-            if (!status) return
-            if (SUCCESS_STATUSES.includes(status)) {
-                lastBackupStatus.value = status
-                queryClient.invalidateQueries({ queryKey: BACKUP_FILES_QUERY_KEY })
-            } else if (FAILURE_STATUSES.includes(status)) {
-                lastBackupStatus.value = status
-            }
+            if (!status || !TERMINAL_STATUSES.includes(status)) return
+            lastBackupStatus.value = status
+            queryClient.invalidateQueries({ queryKey: BACKUP_FILES_QUERY_KEY })
         }
     )
 

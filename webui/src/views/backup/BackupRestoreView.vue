@@ -55,7 +55,7 @@ watch(lastBackupStatus, (status) => {
     if (status === 'complete') {
         successMessage.value = 'Backup created successfully!'
     } else if (status === 'failed' || status === 'panicked') {
-        errorMessage.value = 'Backup failed. Check the Tasks page for details.'
+        errorMessage.value = 'Backup failed or is incomplete. Check the Tasks page for details.'
     }
 })
 

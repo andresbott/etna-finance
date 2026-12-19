@@ -76,20 +76,24 @@ describe('useBackupTask', () => {
         expect(w.result.isBackupRunning.value).toBe(false)
     })
 
-    it('invalidates the backup files list when the tracked execution completes', async () => {
-        mockTriggerTask.mockResolvedValue('exec-1')
-        mockListExecutions.mockResolvedValue([
-            makeExecution({ status: 'complete', ended_at: '2026-06-06T10:00:05Z' })
-        ])
+    // A failed backup can have written an incomplete zip file, so the list changes then too
+    it.each(['complete', 'failed', 'panicked'])(
+        'refreshes the backup files list when the tracked execution ends as %s',
+        async (status) => {
+            mockTriggerTask.mockResolvedValue('exec-1')
+            mockListExecutions.mockResolvedValue([
+                makeExecution({ status, ended_at: '2026-06-06T10:00:05Z' })
+            ])
 
-        const qc = createTestQueryClient()
-        const spy = vi.spyOn(qc, 'invalidateQueries')
-        const w = renderComposable(() => useBackupTask(), { queryClient: qc })
-        unmount = w.unmount
+            const qc = createTestQueryClient()
+            const spy = vi.spyOn(qc, 'invalidateQueries')
+            const w = renderComposable(() => useBackupTask(), { queryClient: qc })
+            unmount = w.unmount
 
-        await w.result.runBackup()
+            await w.result.runBackup()
 
-        await vi.waitFor(() => expect(w.result.lastBackupStatus.value).toBe('complete'))
-        expect(spy).toHaveBeenCalledWith({ queryKey: ['backupFiles'] })
-    })
+            await vi.waitFor(() => expect(w.result.lastBackupStatus.value).toBe(status))
+            expect(spy).toHaveBeenCalledWith({ queryKey: ['backupFiles'] })
+        }
+    )
 })
