@@ -170,7 +170,7 @@ func taskLogInfo(ctx context.Context, l *slog.Logger, taskName, msg string, slog
 			slog.String("component", "tasks"),
 			slog.String("task", taskName),
 		}, slogAttrs...)
-		l.LogAttrs(context.Background(), slog.LevelInfo, msg, attrs...)
+		l.LogAttrs(ctx, slog.LevelInfo, msg, attrs...)
 	}
 }
 
@@ -181,7 +181,7 @@ func taskLogWarn(ctx context.Context, l *slog.Logger, taskName, msg string, slog
 			slog.String("component", "tasks"),
 			slog.String("task", taskName),
 		}, slogAttrs...)
-		l.LogAttrs(context.Background(), slog.LevelWarn, msg, attrs...)
+		l.LogAttrs(ctx, slog.LevelWarn, msg, attrs...)
 	}
 }
 
@@ -192,6 +192,6 @@ func taskLogError(ctx context.Context, l *slog.Logger, taskName, msg string, slo
 			slog.String("component", "tasks"),
 			slog.String("task", taskName),
 		}, slogAttrs...)
-		l.LogAttrs(context.Background(), slog.LevelError, msg, attrs...)
+		l.LogAttrs(ctx, slog.LevelError, msg, attrs...)
 	}
 }

@@ -195,17 +195,7 @@ func runServer(configFile string) error {
 	g, gctx := errgroup.WithContext(rootCtx)
 	g.Go(func() error { return serveHTTP(gctx, mainSrv, l, "server") })
 	g.Go(func() error { return serveHTTP(gctx, obsSrv, l, "observability") })
-	g.Go(func() error {
-		taskRunner.Start()
-		scheduler.Start(gctx)
-		<-gctx.Done()
-		scheduler.Stop()
-		// Use a fresh context so Shutdown waits for running tasks to finish;
-		// gctx is already cancelled at this point.
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-		defer cancel()
-		return taskRunner.Shutdown(shutdownCtx)
-	})
+	g.Go(func() error { return runTasks(gctx, taskRunner, scheduler) })
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
@@ -369,7 +359,8 @@ func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, component 
 	go func() { serveErr <- srv.Serve(ln) }()
 	l.Info(component+" server started", slog.String("component", component), slog.String("addr", srv.Addr))
 	<-ctx.Done()
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// WithoutCancel: ctx is already cancelled here, and Shutdown must still wait for the running requests.
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		l.Warn(component+" server shutdown error", slog.String("component", component), slog.String("error", err.Error()))
@@ -379,6 +370,18 @@ func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, component 
 		return err
 	}
 	return nil
+}
+
+// runTasks runs the task runner and the scheduler until ctx is cancelled, then waits for the running tasks to finish.
+func runTasks(ctx context.Context, runner *taskrunner.Runner, scheduler *taskrunner.Scheduler) error {
+	runner.Start()
+	scheduler.Start(ctx)
+	<-ctx.Done()
+	scheduler.Stop()
+	// WithoutCancel: ctx is already cancelled here, and Shutdown must still wait for the running tasks.
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
+	defer cancel()
+	return runner.Shutdown(shutdownCtx)
 }
 
 // initTaskRunnerAndScheduler creates the task runner, registers all tasks, and starts the scheduler.

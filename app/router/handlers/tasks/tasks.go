@@ -194,6 +194,16 @@ func (h *Handler) GetTask() http.Handler {
 	})
 }
 
+// refreshScheduler makes the scheduler, if there is one, reload the schedules after a change in the store.
+func (h *Handler) refreshScheduler(ctx context.Context) {
+	if h.Scheduler == nil {
+		return
+	}
+	// WithoutCancel: Refresh clears all jobs before it reads the schedules, so with the context of the request a
+	// client that disconnects would leave the scheduler empty.
+	_ = h.Scheduler.Refresh(context.WithoutCancel(ctx))
+}
+
 // UpsertTaskRequest is the body for PUT /tasks/:name (create or update task schedule).
 type UpsertTaskRequest struct {
 	CronExpression string `json:"cron_expression"`
@@ -239,9 +249,7 @@ func (h *Handler) UpsertTask() http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if h.Scheduler != nil {
-			_ = h.Scheduler.Refresh(context.Background())
-		}
+		h.refreshScheduler(r.Context())
 		var def tasks.TaskDef
 		for _, t := range tasks.AvailableTaskDefs(h.ProductionMode) {
 			if t.ID == name {
@@ -309,9 +317,7 @@ func (h *Handler) PatchTask() http.Handler {
 			return
 		}
 		sch, _ = h.ScheduleStore.GetByTaskName(r.Context(), name)
-		if h.Scheduler != nil {
-			_ = h.Scheduler.Refresh(context.Background())
-		}
+		h.refreshScheduler(r.Context())
 		var def tasks.TaskDef
 		for _, t := range tasks.AvailableTaskDefs(h.ProductionMode) {
 			if t.ID == name {
@@ -351,9 +357,7 @@ func (h *Handler) DeleteTaskSchedule() http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if h.Scheduler != nil {
-			_ = h.Scheduler.Refresh(context.Background())
-		}
+		h.refreshScheduler(r.Context())
 		w.WriteHeader(http.StatusNoContent)
 	})
 }

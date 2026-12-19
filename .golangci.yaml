@@ -12,6 +12,7 @@ linters:
     - nilerr # a non-nil error checked, then nil returned
     - bodyclose # an HTTP response body never closed
     - noctx # a request, listener or dial without a context
+    - contextcheck # a function that receives a context but calls on with a new one
     - rowserrcheck # sql.Rows.Err not checked
     - sqlclosecheck # sql.Rows or sql.Stmt never closed
     - forcetypeassert # a type assertion without the ok result

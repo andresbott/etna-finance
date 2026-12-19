@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,7 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
+
 	"github.com/andresbott/etna/app/router"
+	"github.com/andresbott/etna/internal/taskrunner"
 )
 
 func TestStartupLog(t *testing.T) {
@@ -89,6 +94,113 @@ func TestInitDataDirLeavesSessionsAlone(t *testing.T) {
 		if err != nil || string(got) != "old" {
 			t.Errorf("session file = %q, %v, want it unchanged", got, err)
 		}
+	})
+}
+
+// The stop cancels the context of the server, and what still runs must get the time to finish.
+func TestStopWaitsForRunningWork(t *testing.T) {
+	l := slog.New(slog.DiscardHandler)
+
+	// stopDuringWork cancels the context of run while a piece of work blocks, and checks that run waits for it.
+	stopDuringWork := func(t *testing.T, run func(ctx context.Context) error, started, release chan struct{}) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { done <- run(ctx) }()
+
+		<-started
+		cancel()
+		select {
+		case err := <-done:
+			t.Errorf("stopped with error %v before the work was done", err)
+			close(release)
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+		close(release)
+		if err := <-done; err != nil {
+			t.Errorf("got error %v, want none", err)
+		}
+	}
+
+	t.Run("a request gets its answer", func(t *testing.T) {
+		started, release := make(chan struct{}), make(chan struct{})
+		addr := make(chan string, 1)
+		srv := &http.Server{
+			Addr:              "127.0.0.1:0",
+			ReadHeaderTimeout: time.Second,
+			BaseContext: func(ln net.Listener) context.Context {
+				addr <- ln.Addr().String()
+				return context.Background()
+			},
+			Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				close(started)
+				<-release
+				w.WriteHeader(http.StatusNoContent)
+			}),
+		}
+		status := make(chan int, 1)
+		go func() {
+			defer close(status)
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+<-addr, nil)
+			if err != nil {
+				t.Errorf("new request: %v", err)
+				return
+			}
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Errorf("request: %v", err)
+				return
+			}
+			_ = res.Body.Close()
+			status <- res.StatusCode
+		}()
+
+		stopDuringWork(t, func(ctx context.Context) error { return serveHTTP(ctx, srv, l, "test") }, started, release)
+		if got := <-status; got != http.StatusNoContent {
+			t.Errorf("got status %d, want %d", got, http.StatusNoContent)
+		}
+	})
+
+	t.Run("a task runs to its end", func(t *testing.T) {
+		started, release := make(chan struct{}), make(chan struct{})
+		runner, err := taskrunner.NewRunner(taskrunner.Cfg{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runner.RegisterTask(func(context.Context) error {
+			close(started)
+			<-release
+			return nil
+		}, "work", 0)
+		if _, err := runner.AddRun("work"); err != nil {
+			t.Fatal(err)
+		}
+
+		db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), dbFile)), &gorm.Config{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sqlDB, err := db.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = sqlDB.Close() })
+		schedules, err := taskrunner.NewScheduleStore(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scheduler, err := taskrunner.NewScheduler(taskrunner.SchedulerCfg{
+			ScheduleStore: schedules,
+			Enqueuer:      taskrunner.FuncEnqueuer(func(context.Context, string) error { return nil }),
+			Logger:        l,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		stopDuringWork(t, func(ctx context.Context) error { return runTasks(ctx, runner, scheduler) }, started, release)
 	})
 }
 

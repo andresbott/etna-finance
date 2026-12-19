@@ -480,7 +480,7 @@ func TestMaintenance(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				err = store2.Maintenance(ctx)
+				err = store2.Maintenance(t.Context())
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
