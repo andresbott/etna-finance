@@ -3,6 +3,8 @@
         "target": "ESNext",
         "module": "ESNext",
         "moduleResolution": "Bundler",
+        "noEmit": true,
+        "allowImportingTsExtensions": true, // vitest.config.ts imports vite.config.ts
         "strict": true,
         "jsx": "preserve",
         "resolveJsonModule": true,
