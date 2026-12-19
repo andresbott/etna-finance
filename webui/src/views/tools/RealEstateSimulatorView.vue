@@ -3140,6 +3140,7 @@ function formatYears(years: number): string {
                     :modal="true"
                     :style="{ width: '40rem' }"
                 >
+                    <!-- eslint-disable-next-line vue/no-v-html -- help texts written in this file; they insert only formatted numbers -->
                     <div v-html="helpDialogContent"></div>
                 </Dialog>
 

@@ -1386,6 +1386,7 @@ function viewAttachment() {
                     :modal="true"
                     :style="{ width: '40rem' }"
                 >
+                    <!-- eslint-disable-next-line vue/no-v-html -- help texts written in this file, nothing inserted -->
                     <div v-html="helpDialogContent"></div>
                 </Dialog>
 
