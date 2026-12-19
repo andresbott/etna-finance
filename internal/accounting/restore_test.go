@@ -421,6 +421,9 @@ func TestRestoreTransactionUsedLots(t *testing.T) {
 		{"a rounding error more than all shares", func(f restoreFixture) []UsedLot {
 			return []UsedLot{lot(f, 3, 10), lot(f, 1, 10), lot(f, 2, 10.00005)}
 		}, 30.00005, map[float64]float64{}, 600},
+		{"a rounding error less than a lot", func(f restoreFixture) []UsedLot {
+			return []UsedLot{lot(f, 3, 9.999999999999998)}
+		}, 9.999999999999998, map[float64]float64{10: 10, 20: 10}, 300},
 	}
 	kinds := []struct {
 		name string

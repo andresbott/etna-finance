@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/andresbott/etna/internal/marketdata"
@@ -117,7 +118,11 @@ func (store *Store) restoreStockSell(ctx context.Context, item StockSell, used [
 		return 0, err
 	}
 	noCheck := func(dbTransaction) error { return nil }
-	return store.writeStockSell(ctx, item, currency, noCheck)
+	id, err := store.writeStockSell(ctx, item, currency, noCheck)
+	if err != nil {
+		return 0, err
+	}
+	return id, store.closeEmptyLots(ctx, item.InstrumentID, item.Date, item.InvestmentAccountID)
 }
 
 func (store *Store) restoreStockGrant(ctx context.Context, item StockGrant) (uint, error) {
@@ -139,7 +144,11 @@ func (store *Store) restoreStockTransfer(ctx context.Context, item StockTransfer
 	if err != nil {
 		return 0, err
 	}
-	return store.writeStockTransfer(ctx, item, math.Min(item.Quantity, available), lots)
+	id, err := store.writeStockTransfer(ctx, item, math.Min(item.Quantity, available), lots)
+	if err != nil {
+		return 0, err
+	}
+	return id, store.closeEmptyLots(ctx, item.InstrumentID, item.Date, item.SourceAccountID, item.TargetAccountID)
 }
 
 func (store *Store) restoreStockVest(ctx context.Context, item StockVest, used []UsedLot) (uint, error) {
@@ -151,7 +160,11 @@ func (store *Store) restoreStockVest(ctx context.Context, item StockVest, used [
 	if err != nil {
 		return 0, err
 	}
-	return store.writeStockVest(ctx, item)
+	id, err := store.writeStockVest(ctx, item)
+	if err != nil {
+		return 0, err
+	}
+	return id, store.closeEmptyLots(ctx, item.InstrumentID, item.Date, item.SourceAccountID, item.TargetAccountID)
 }
 
 func (store *Store) restoreStockForfeit(ctx context.Context, item StockForfeit, used []UsedLot) (uint, error) {
@@ -163,7 +176,11 @@ func (store *Store) restoreStockForfeit(ctx context.Context, item StockForfeit, 
 	if err != nil {
 		return 0, err
 	}
-	return store.writeStockForfeit(ctx, item)
+	id, err := store.writeStockForfeit(ctx, item)
+	if err != nil {
+		return 0, err
+	}
+	return id, store.closeEmptyLots(ctx, item.InstrumentID, item.Date, item.AccountID)
 }
 
 // UsedLot is a part of a lot that a transaction took its shares from. It has no ID, because a restore creates new lots.
@@ -248,12 +265,57 @@ func EnoughShares(quantity, available float64) bool {
 	return quantity <= floatError || available > 0 && quantity <= available+lotTolerance
 }
 
+// closeEmptyLots closes the lots of an instrument that have a rounding error instead of shares. The restored lots can
+// have other rounding errors than the original ones, so a transaction that took a whole lot can leave such a remainder.
+func (store *Store) closeEmptyLots(ctx context.Context, instrumentID uint, date time.Time, accountIDs ...uint) error {
+	for _, accountID := range accountIDs {
+		result := store.db.WithContext(ctx).Model(&dbLot{}).
+			Where("account_id = ? AND instrument_id = ? AND quantity > 0 AND quantity <= ?", accountID, instrumentID, floatError).
+			Updates(map[string]any{"quantity": 0, "cost_basis": 0, "status": LotClosed, "closed_date": date})
+		if result.Error != nil {
+			return fmt.Errorf("failed to close the empty lots: %w", result.Error)
+		}
+		if result.RowsAffected == 0 {
+			continue
+		}
+		if err := store.updatePosition(ctx, store.db, accountID, instrumentID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reopenEmptyLots undoes closeEmptyLots for the lots that a transaction takes a rounding error from. etna never takes
+// shares from a closed lot, so there the lot still had the remainder. A sell can take up to LotQtyEpsilon more than that.
+// The transaction then closes the lot again.
+func (store *Store) reopenEmptyLots(ctx context.Context, lots []Lot, used []UsedLot) error {
+	for _, u := range used {
+		isUsed := func(lot Lot) bool { return u.IsFrom(lot.OpenDate, lot.CostPerShare) }
+		hasShares := func(lot Lot) bool { return isUsed(lot) && lot.Status != LotClosed }
+		i := slices.IndexFunc(lots, isUsed)
+		if i < 0 || u.Quantity > lotTolerance || slices.ContainsFunc(lots, hasShares) {
+			continue
+		}
+		closed := &lots[i]
+		closed.Quantity, closed.Status = min(u.Quantity, floatError), LotPartial
+		err := store.db.WithContext(ctx).Model(&dbLot{}).Where("id = ?", closed.Id).
+			Updates(map[string]any{"quantity": closed.Quantity, "status": closed.Status, "closed_date": nil}).Error
+		if err != nil {
+			return fmt.Errorf("failed to reopen lot %d: %w", closed.Id, err)
+		}
+	}
+	return nil
+}
+
 // selectLots selects the shares of a transaction from the lots of a position: first from the used lots, and then from
 // the oldest lots for the shares that the used ones do not have. It also returns how many shares the position has.
 // If the quantity or a used lot is a little larger, see EnoughShares, a lot gives more than it has.
 func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint, quantity float64, used []UsedLot) ([]LotSelection, float64, error) {
 	lots, err := store.ListLots(ctx, ListLotsOpts{AccountID: accountID, InstrumentID: instrumentID})
 	if err != nil {
+		return nil, 0, err
+	}
+	if err := store.reopenEmptyLots(ctx, lots, used); err != nil {
 		return nil, 0, err
 	}
 	available := 0.0

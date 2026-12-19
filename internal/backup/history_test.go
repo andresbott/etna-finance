@@ -2,21 +2,24 @@ package backup
 
 import (
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 
 	"github.com/andresbott/etna/internal/accounting"
 )
 
-// history makes random stock transactions of one instrument, and edits and deletes some of them. All quantities are
-// quarters and all prices are multiples of 4, so that no amount needs rounding.
+// history makes random stock transactions of one instrument, and edits and deletes some of them. All prices are multiples
+// of 4, so that no amount needs rounding when the quantities are quarters. Quantities in tenths have rounding errors.
 type history struct {
 	*book
 	r       *rand.Rand
+	parts   float64 // 4 for quantities in quarters, 10 for tenths
 	symbol  string
 	entries []historyEntry
 }
@@ -28,7 +31,7 @@ type historyEntry struct {
 	edit func(quantity *float64, notes *string) accounting.TransactionUpdate
 }
 
-func (h *history) quantity() float64 { return float64(1+h.r.IntN(40)) / 4 }
+func (h *history) quantity() float64 { return float64(1+h.r.IntN(40)) / h.parts }
 func (h *history) price() float64    { return float64(4 * (1 + h.r.IntN(9))) }
 
 // chosenLots selects shares of random lots of an account, and often all shares.
@@ -174,8 +177,35 @@ func (s scheduleTestStores) readHoldings(t *testing.T) map[string]float64 {
 	return holdings
 }
 
-// checkShares makes sure that the positions have exactly the shares that the transactions leave.
-func (s scheduleTestStores) checkShares(t *testing.T) {
+// roundingError is larger than any error of adding up the quantities of a history, and smaller than any quantity.
+const roundingError = 1e-9
+
+// emptyLots counts the open lots and the positions that have a rounding error instead of shares.
+func (s scheduleTestStores) emptyLots(t *testing.T) (count int) {
+	t.Helper()
+	lots, err := s.accounting.ListLots(t.Context(), accounting.ListLotsOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lot := range lots {
+		if lot.Status != accounting.LotClosed && lot.Quantity < roundingError {
+			count++
+		}
+	}
+	positions, err := s.accounting.ListAllPositions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range positions {
+		if p.Quantity < roundingError {
+			count++
+		}
+	}
+	return count
+}
+
+// checkShares makes sure that the positions have the shares that the transactions leave, and no empty lots.
+func (s scheduleTestStores) checkShares(t *testing.T, tolerance float64) {
 	t.Helper()
 	trades, err := s.accounting.ListTrades(t.Context(), accounting.ListTradesOpts{})
 	if err != nil {
@@ -198,17 +228,20 @@ func (s scheduleTestStores) checkShares(t *testing.T) {
 		shares[p.InstrumentID] -= p.Quantity
 	}
 	for instrument, difference := range shares {
-		if difference != 0 {
+		if math.Abs(difference) > tolerance {
 			t.Errorf("the positions of instrument %d lack %v shares", instrument, difference)
 		}
+	}
+	if empty := s.emptyLots(t); empty != 0 {
+		t.Errorf("got %d open lots and positions without shares", empty)
 	}
 }
 
 // addHistories adds one history for each seed. Each one has its own instrument, so that one backup has all of them.
-func (b *book) addHistories(changeAll bool, seeds ...uint64) {
+func (b *book) addHistories(parts float64, changeAll bool, seeds ...uint64) {
 	b.t.Helper()
 	for _, seed := range seeds {
-		h := history{book: b, r: rand.New(rand.NewPCG(seed, 0)), symbol: fmt.Sprintf("SEED%d", seed)} //nolint:gosec // a test needs repeatable numbers
+		h := history{book: b, r: rand.New(rand.NewPCG(seed, 0)), parts: parts, symbol: fmt.Sprintf("SEED%d", seed)} //nolint:gosec // a test needs repeatable numbers
 		b.instrument = b.newInstrument(h.symbol)
 		h.enter(0, 0)
 		h.enter(1, 2)
@@ -230,7 +263,7 @@ func TestRestoreRandomHistories(t *testing.T) {
 		t.Helper()
 		return newScheduleTestStores(t, "file:"+filepath.Join(t.TempDir(), name)+"?_pragma=journal_mode(MEMORY)&_pragma=synchronous(0)")
 	}
-	restore := func(t *testing.T, source, target scheduleTestStores) map[string]float64 {
+	restore := func(t *testing.T, source, target scheduleTestStores, tolerance float64) map[string]float64 {
 		t.Helper()
 		zipFile := filepath.Join(t.TempDir(), "backup.zip")
 		if err := ExportToFile(t.Context(), source.stores(), zipFile); err != nil {
@@ -239,7 +272,7 @@ func TestRestoreRandomHistories(t *testing.T) {
 		if err := target.restoreFile(t, zipFile); err != nil {
 			t.Fatal(err)
 		}
-		target.checkShares(t)
+		target.checkShares(t, tolerance)
 		return target.readHoldings(t)
 	}
 
@@ -247,8 +280,24 @@ func TestRestoreRandomHistories(t *testing.T) {
 	// edited after it, and all of them without the used lots.
 	t.Run("sells and forfeits changed", func(t *testing.T) {
 		b := newBookIn(t, stores(t, "source.db"))
-		b.addHistories(false, 7, 103, 225, 248)
-		if diff := cmp.Diff(b.s.readHoldings(t), restore(t, b.s, stores(t, "target.db"))); diff != "" {
+		b.addHistories(4, false, 7, 103, 225, 248)
+		if diff := cmp.Diff(b.s.readHoldings(t), restore(t, b.s, stores(t, "target.db"), 0)); diff != "" {
+			t.Errorf("the restore changed the data (-original +restored):\n%s", diff)
+		}
+	})
+
+	// A restored lot keeps a rounding error that its original does not have with the first seed. With the second one, etna
+	// itself leaves such lots.
+	t.Run("quantities in tenths", func(t *testing.T) {
+		b := newBookIn(t, stores(t, "source.db"))
+		b.addHistories(10, false, 12, 222)
+		if b.s.emptyLots(t) == 0 {
+			t.Error("etna left no rounding errors in its lots, so the seeds test too little")
+		}
+		isEmpty := func(_ string, shares float64) bool { return math.Abs(shares) < roundingError }
+		diff := cmp.Diff(b.s.readHoldings(t), restore(t, b.s, stores(t, "target.db"), roundingError),
+			cmpopts.EquateApprox(0, roundingError), cmpopts.IgnoreMapEntries(isEmpty))
+		if diff != "" {
 			t.Errorf("the restore changed the data (-original +restored):\n%s", diff)
 		}
 	})
@@ -256,12 +305,12 @@ func TestRestoreRandomHistories(t *testing.T) {
 	// etna shows wrong lots after these changes, so the restore has to correct them. After that, nothing may change.
 	t.Run("all but buys changed", func(t *testing.T) {
 		b, target := newBookIn(t, stores(t, "source.db")), stores(t, "target.db")
-		b.addHistories(true, 10, 57)
-		first := restore(t, b.s, target)
+		b.addHistories(4, true, 10, 57)
+		first := restore(t, b.s, target, 0)
 		if cmp.Equal(b.s.readHoldings(t), first) {
 			t.Error("the restore corrected nothing, so the seeds test too little")
 		}
-		if diff := cmp.Diff(first, restore(t, target, target)); diff != "" {
+		if diff := cmp.Diff(first, restore(t, target, target, 0)); diff != "" {
 			t.Errorf("the second restore changed the data (-first +second):\n%s", diff)
 		}
 	})

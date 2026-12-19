@@ -191,6 +191,26 @@ func (b *book) forfeit(date string) uint {
 	})
 }
 
+// driftedLot leaves one lot of 0.8999999999999999 shares in an account: it takes 0.2 of 0.9 shares and gives them back.
+func (b *book) driftedLot(account uint) accounting.LotSelection {
+	b.t.Helper()
+	if account == b.rsu {
+		b.grant("shares", "2024-01-01", 0.9)
+		b.deleteTx(b.add(accounting.StockForfeit{
+			Description: "undone", Date: getDate("2024-01-02"), AccountID: b.rsu, InstrumentID: b.instrument,
+			LotSelections: []accounting.LotSelection{{LotID: b.openLots(b.rsu)[0].LotID, Quantity: 0.2}},
+		}))
+	} else {
+		b.buy("shares", "2024-01-01", 0.9, 90)
+		b.deleteTx(b.sell("undone", "2024-01-02", 0.2, 25))
+	}
+	lots := b.openLots(account)
+	if len(lots) != 1 || lots[0].Quantity >= 0.9 {
+		b.t.Fatalf("got the lots %v, want one with a rounding error", lots)
+	}
+	return lots[0]
+}
+
 // labels gives every ID a name that is the same before and after a restore.
 type labels struct {
 	known map[uint]string
@@ -586,6 +606,23 @@ func TestRestoreKeepsStoredState(t *testing.T) {
 			rest := b.openLots(b.inv)[0] // 8e-17 shares
 			b.sellOf(b.instrument, "sell 3", "2024-02-03", rest.Quantity, 1, rest)
 		}},
+		{name: "sell of a lot with a rounding error", setup: func(b *book) {
+			b.sell("sell", "2024-02-01", b.driftedLot(b.inv).Quantity, 100)
+		}},
+		{name: "sell of a chosen lot with a rounding error", setup: func(b *book) {
+			lot := b.driftedLot(b.inv)
+			b.sellOf(b.instrument, "sell", "2024-02-01", lot.Quantity, 100, lot)
+		}},
+		{name: "transfer of a lot with a rounding error", setup: func(b *book) { b.move("2024-02-01", b.driftedLot(b.inv).Quantity) }},
+		{name: "vest of a lot with a rounding error", setup: func(b *book) { b.driftedLot(b.rsu); b.vest("2024-02-01") }},
+		{name: "forfeit of a lot with a rounding error", setup: func(b *book) { b.driftedLot(b.rsu); b.forfeit("2024-02-01") }},
+		{name: "sell of the tolerance from a float remainder", setup: func(b *book) {
+			b.buy("buy", "2024-01-01", 0.8, 80)
+			b.sell("sell", "2024-02-01", 0.7, 90)
+			b.sell("sell 2", "2024-02-02", 0.1, 20)
+			lot := b.openLots(b.inv)[0].LotID // has 8e-17 shares
+			b.sellOf(b.instrument, "sell 3", "2024-02-03", 0.0001, 1, accounting.LotSelection{LotID: lot, Quantity: 0.0001})
+		}},
 		{name: "buy moved to a restricted stock account", setup: func(b *book) {
 			buy := b.buy("buy", "2024-01-01", 10, 100)
 			b.update(buy, accounting.StockBuyUpdate{InvestmentAccountID: &b.rsu})
@@ -630,6 +667,75 @@ func TestRestoreKeepsStoredState(t *testing.T) {
 			b := newBook(t)
 			tc.setup(b)
 			checkRestores(t, b.s, tc.wantCategories...)
+		})
+	}
+}
+
+// etna leaves a rounding error such as 8e-17 shares in a lot, and shows an open lot and a position for it. The restore
+// closes such a lot, also when a later transaction took the rounding error.
+func TestRestoreClosesEmptyLots(t *testing.T) {
+	// Each of these leaves a rounding error in the first lot
+	sellAll := func(b *book) {
+		b.buy("buy", "2024-01-01", 0.8, 80)
+		b.sell("sell", "2024-02-01", 0.7, 90)
+		b.sell("sell 2", "2024-02-02", 0.1, 20)
+	}
+	vestAll := func(b *book) {
+		b.grant("grant", "2024-01-01", 0.8)
+		for i, quantity := range []float64{0.7, 0.1} {
+			b.add(accounting.StockVest{
+				Description: fmt.Sprint("vest ", i), Date: getDate("2024-02-01"), SourceAccountID: b.rsu, TargetAccountID: b.inv, InstrumentID: b.instrument,
+				VestingPrice: 7, CategoryID: b.category, LotSelections: []accounting.LotSelection{{LotID: b.openLots(b.rsu)[0].LotID, Quantity: quantity}},
+			})
+		}
+	}
+	moveAll := func(b *book) {
+		b.buy("buy", "2024-01-01", 0.8, 80)
+		b.moveBetween(b.inv, b.inv2, "move 1", "2024-02-01", 0.7)
+		b.moveBetween(b.inv, b.inv2, "move 2", "2024-02-02", 0.1)
+	}
+	const vested = "account:stocks AAA: 0.800000 shares, cost 5.600000, average 7.000000"
+	const moved = "account:stocks 2 AAA: 0.800000 shares, cost 80.000000, average 100.000000"
+	tcs := []struct {
+		name  string
+		setup func(b *book)
+		want  []string // the positions after the restore
+	}{
+		{"left by sells", sellAll, nil},
+		{"left by vests", vestAll, []string{vested}},
+		{"left by transfers", moveAll, []string{moved}},
+		{"moved after the sells", func(b *book) { sellAll(b); b.move("2024-03-01", b.openLots(b.inv)[0].Quantity) }, nil},
+		{"moved twice", func(b *book) {
+			sellAll(b)
+			b.move("2024-03-01", b.openLots(b.inv)[0].Quantity)
+			b.moveBetween(b.inv2, b.inv, "back", "2024-03-02", b.openLots(b.inv2)[0].Quantity)
+		}, nil},
+		{"vested after the vests", func(b *book) { vestAll(b); b.vest("2024-03-01") }, []string{vested}},
+		{"moved after other shares came", func(b *book) {
+			sellAll(b)
+			rest := b.openLots(b.inv)[0].Quantity
+			b.buy("buy 2", "2024-03-01", 5, 50)
+			b.move("2024-03-02", rest)
+		}, []string{"account:stocks AAA: 5.000000 shares, cost 50.000000, average 10.000000"}},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBook(t)
+			tc.setup(b)
+			if b.s.emptyLots(t) == 0 {
+				t.Fatal("etna left no rounding error, so the case tests nothing")
+			}
+			zipFile := filepath.Join(t.TempDir(), "backup.zip")
+			b.ok(ExportToFile(t.Context(), b.s.stores(), zipFile))
+			target := newRestoreTarget(t)
+			b.ok(target.restoreFile(t, zipFile))
+			if empty := target.emptyLots(t); empty != 0 {
+				t.Errorf("got %d open lots and positions without shares", empty)
+			}
+			if diff := cmp.Diff(tc.want, target.readState(t).Positions); diff != "" {
+				t.Errorf("unexpected positions after the restore (-want +got):\n%s", diff)
+			}
+			checkRestores(t, target) // from here on nothing changes any more
 		})
 	}
 }
