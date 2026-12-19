@@ -21,7 +21,6 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | Fast Go tests | `make test` (`go test ./... -cover`) |
 | Frontend unit tests | `make ui-test` (`cd webui && npm test`) |
 | DB integration tests (all DB backends) | `make it-test` (uses `--alldbs` flag) |
-| e2e tests (starts app + browser) | `make e2e-test` (`E2E=true HEADLESS=false go test -v ./zarf/e2e`) |
 | Go lint | `make lint` (`golangci-lint run`) |
 | Coverage gate (70% on internal/ + libs/) | `make coverage` |
 | Full verification suite | `make verify` (test, ui-test, license-check, lint, benchmark, coverage) |
