@@ -15,6 +15,7 @@ import (
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
+	"gorm.io/gorm"
 )
 
 const timeFormat = "2006-01-02_15-04-05"
@@ -39,24 +40,31 @@ func verifyZipPath(zipFile string) error {
 }
 
 // ExportToFile writes a backup of all stores to zipFile. An *IncompleteError means that the zip exists,
-// but lacks some attachments. After any other error there is no zip.
-func ExportToFile(ctx context.Context, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore, zipFile string) error {
+// but lacks some attachments. After any other error there is no zip. The export reads the database in one
+// transaction, so the backup is not a mix of the states before and after a concurrent change.
+func ExportToFile(ctx context.Context, stores Stores, zipFile string) error {
 	err := verifyZipPath(zipFile)
 	if err != nil {
 		return err
 	}
-	return export(ctx, store, mdStore, csvStore, fileStore, tdStore, schStore, zipFile)
+	return export(ctx, stores, zipFile)
 }
 
-func export(ctx context.Context, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore, fullPath string) error {
-	if store == nil {
-		return errors.New("finance store was not initialized")
+func export(ctx context.Context, stores Stores, fullPath string) error {
+	if err := stores.validate(); err != nil {
+		return err
 	}
 
 	var missing []MissingAttachment
-	err := writeZipFile(fullPath, func(zw *zipWriter) (err error) {
-		missing, err = writeBackup(ctx, zw, store, mdStore, csvStore, fileStore, tdStore, schStore)
-		return err
+	err := writeZipFile(fullPath, func(zw *zipWriter) error {
+		return stores.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			bound, err := stores.withTx(tx)
+			if err != nil {
+				return err
+			}
+			missing, err = writeBackup(ctx, zw, bound)
+			return err
+		})
 	})
 	if err != nil {
 		return err
@@ -68,69 +76,69 @@ func export(ctx context.Context, store *accounting.Store, mdStore *marketdata.St
 }
 
 // writeBackup writes all entries of the backup into the zip and returns the attachments it could not read.
-func writeBackup(ctx context.Context, zw *zipWriter, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore) ([]MissingAttachment, error) {
+func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) ([]MissingAttachment, error) {
 	err := writeMeta(zw, time.Now())
 	if err != nil {
 		return nil, err
 	}
 
-	err = writeAccountProviders(ctx, zw, store)
+	err = writeAccountProviders(ctx, zw, stores.Accounting)
 	if err != nil {
 		return nil, err
 	}
 
-	err = writeAccounts(ctx, zw, store)
+	err = writeAccounts(ctx, zw, stores.Accounting)
 	if err != nil {
 		return nil, err
 	}
 
-	err = writeCategories(ctx, zw, store)
+	err = writeCategories(ctx, zw, stores.Accounting)
 	if err != nil {
 		return nil, err
 	}
 
-	attachments, err := writeTransactions(ctx, zw, store)
+	attachments, err := writeTransactions(ctx, zw, stores.Accounting)
 	if err != nil {
 		return nil, err
 	}
 
-	caseStudyAttachments, err := writeCaseStudies(ctx, zw, tdStore)
+	caseStudyAttachments, err := writeCaseStudies(ctx, zw, stores.ToolsData)
 	if err != nil {
 		return nil, err
 	}
 	attachments = append(attachments, caseStudyAttachments...)
 
-	missing, err := writeAttachments(ctx, zw, fileStore, attachments)
+	missing, err := writeAttachments(ctx, zw, stores.Files, attachments)
 	if err != nil {
 		return nil, err
 	}
 
-	err = writeInstruments(ctx, zw, mdStore)
+	err = writeInstruments(ctx, zw, stores.MarketData)
 	if err != nil {
 		return nil, err
 	}
 
-	err = writePriceHistory(ctx, zw, mdStore)
+	err = writePriceHistory(ctx, zw, stores.MarketData)
 	if err != nil {
 		return nil, err
 	}
 
-	err = writeFXRates(ctx, zw, mdStore)
+	err = writeFXRates(ctx, zw, stores.MarketData)
 	if err != nil {
 		return nil, err
 	}
 
-	err = writeImportProfiles(ctx, zw, csvStore)
+	err = writeImportProfiles(ctx, zw, stores.CSVImport)
 	if err != nil {
 		return nil, err
 	}
 
-	err = writeCategoryRules(ctx, zw, csvStore)
+	err = writeCategoryRules(ctx, zw, stores.CSVImport)
 	if err != nil {
 		return nil, err
 	}
 
-	err = writeSchedules(ctx, zw, schStore)
+	err = writeSchedules(ctx, zw, stores.Schedules)
 	if err != nil {
 		return nil, err
 	}

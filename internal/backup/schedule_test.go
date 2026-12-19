@@ -28,6 +28,14 @@ type scheduleTestStores struct {
 	schedules  *taskrunner.ScheduleStore
 }
 
+// stores returns the stores in the form that the export takes.
+func (s scheduleTestStores) stores() Stores {
+	return Stores{
+		DB: s.db, Accounting: s.accounting, MarketData: s.marketdata, CSVImport: s.csvimport,
+		Files: s.filestore, ToolsData: s.toolsdata, Schedules: s.schedules,
+	}
+}
+
 func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{Logger: logger.Discard})
@@ -81,7 +89,7 @@ func TestScheduleRoundTrip(t *testing.T) {
 	}
 
 	target := filepath.Join(t.TempDir(), "sched.zip")
-	if err := export(t.Context(), src.accounting, src.marketdata, src.csvimport, src.filestore, src.toolsdata, src.schedules, target); err != nil {
+	if err := export(t.Context(), src.stores(), target); err != nil {
 		t.Fatalf("export failed: %v", err)
 	}
 

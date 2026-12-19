@@ -21,7 +21,7 @@ func TestInstrumentNotesRoundTrip(t *testing.T) {
 	}
 
 	target := filepath.Join(t.TempDir(), "notes.zip")
-	if err := export(t.Context(), src.accounting, src.marketdata, src.csvimport, src.filestore, src.toolsdata, src.schedules, target); err != nil {
+	if err := export(t.Context(), src.stores(), target); err != nil {
 		t.Fatalf("export failed: %v", err)
 	}
 
@@ -63,7 +63,7 @@ func TestCaseStudyAttachmentRoundTrip(t *testing.T) {
 	}
 
 	target := filepath.Join(t.TempDir(), "csatt.zip")
-	if err := export(t.Context(), src.accounting, src.marketdata, src.csvimport, src.filestore, src.toolsdata, src.schedules, target); err != nil {
+	if err := export(t.Context(), src.stores(), target); err != nil {
 		t.Fatalf("export failed: %v", err)
 	}
 

@@ -594,14 +594,22 @@ func TestGenerateRandomFilename(t *testing.T) {
 // generateTestBackup creates a valid backup zip using empty stores and returns its content.
 func generateTestBackup(t *testing.T) []byte {
 	t.Helper()
-	store := newTestAccountingStore(t)
-	mdStore := newTestMdStore(t)
-	csvStore := newTestCsvStore(t)
-	tdStore := newTestToolsDataStore(t)
+	// The same in-memory database that the stores open
+	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatalf("unable to connect to sqlite: %v", err)
+	}
+	stores := backup.Stores{
+		DB:         db,
+		Accounting: newTestAccountingStore(t),
+		MarketData: newTestMdStore(t),
+		CSVImport:  newTestCsvStore(t),
+		ToolsData:  newTestToolsDataStore(t),
+	}
 
 	tmpDir := t.TempDir()
 	backupFile := filepath.Join(tmpDir, "test-backup.zip")
-	if err := backup.ExportToFile(context.Background(), store, mdStore, csvStore, nil, tdStore, nil, backupFile); err != nil {
+	if err := backup.ExportToFile(context.Background(), stores, backupFile); err != nil {
 		t.Fatalf("failed to generate test backup: %v", err)
 	}
 	content, err := os.ReadFile(filepath.Clean(backupFile))

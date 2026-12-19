@@ -30,14 +30,14 @@ func TestBackupFileName(t *testing.T) {
 }
 
 // runBackupTask runs the backup task in a task runner and returns its final status and its log lines.
-func runBackupTask(t *testing.T, destination string, store *accounting.Store, md *marketdata.Store, csv *csvimport.Store, files *filestore.Store, td *toolsdata.Store) (string, []string) {
+func runBackupTask(t *testing.T, destination string, stores backup.Stores) (string, []string) {
 	t.Helper()
 	sink := tempo.NewMemTaskLogSink()
 	runner, err := taskrunner.NewRunner(taskrunner.Cfg{LogSink: sink})
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner.RegisterTask(NewBackupTaskFn(store, md, csv, files, td, nil, destination, slog.New(slog.DiscardHandler)), BackupTaskName, 0)
+	runner.RegisterTask(NewBackupTaskFn(stores, destination, slog.New(slog.DiscardHandler)), BackupTaskName, 0)
 	runner.Start()
 	t.Cleanup(func() { _ = runner.Shutdown(t.Context()) })
 
@@ -146,7 +146,9 @@ func TestBackupTask(t *testing.T) {
 				tc.damage(t, conn, attachment)
 
 				destination := t.TempDir()
-				status, lines := runBackupTask(t, destination, store, md, csv, files, td)
+				status, lines := runBackupTask(t, destination, backup.Stores{
+					DB: conn, Accounting: store, MarketData: md, CSVImport: csv, Files: files, ToolsData: td,
+				})
 				if status != tc.wantStatus {
 					t.Errorf("got status %q, want %q", status, tc.wantStatus)
 				}

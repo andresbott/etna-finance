@@ -19,6 +19,7 @@ import (
 	handlers "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/app/tasks"
 	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/backup"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
@@ -419,7 +420,16 @@ func initTaskRunnerAndScheduler(
 	}
 
 	// Register tasks once; enqueue later via runner.AddRun(name) (scheduler and API).
-	runner.RegisterTask(tasks.NewBackupTaskFn(finStore, marketStore, csvImportStore, attachmentStore, toolsDataStore, scheduleStore, backupDest, l), tasks.BackupTaskName, 0)
+	backupStores := backup.Stores{
+		DB:         db,
+		Accounting: finStore,
+		MarketData: marketStore,
+		CSVImport:  csvImportStore,
+		Files:      attachmentStore,
+		ToolsData:  toolsDataStore,
+		Schedules:  scheduleStore,
+	}
+	runner.RegisterTask(tasks.NewBackupTaskFn(backupStores, backupDest, l), tasks.BackupTaskName, 0)
 	runner.RegisterTask(tasks.NewFinancialImportTaskFn(marketStore, marketDataClient), tasks.FinancialImportTaskName, 0)
 	runner.RegisterTask(tasks.NewFinancialBackfillTaskFn(marketStore, l, marketDataClient), tasks.FinancialBackfillTaskName, 0)
 	runner.RegisterTask(tasks.NewFXImportTaskFn(marketStore, cfg.Settings.MainCurrency, cfg.Settings.AllCurrencies(), fxClient), tasks.FXImportTaskName, 0)

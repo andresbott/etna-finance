@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,10 +13,6 @@ import (
 )
 
 var testJpeg = append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, make([]byte, 50)...)
-
-func exportTo(ctx context.Context, s scheduleTestStores, target string) error {
-	return ExportToFile(ctx, s.accounting, s.marketdata, s.csvimport, s.filestore, s.toolsdata, s.schedules, target)
-}
 
 // mustExec runs a raw SQL statement to damage the data in a way that the stores do not allow.
 func (s scheduleTestStores) mustExec(t *testing.T, sql string, args ...any) {
@@ -118,7 +113,7 @@ func TestExportMissingAttachment(t *testing.T) {
 
 			dir := t.TempDir()
 			target := filepath.Join(dir, "backup.zip")
-			err := exportTo(ctx, src, target)
+			err := ExportToFile(ctx, src.stores(), target)
 			var incomplete *IncompleteError
 			if !errors.As(err, &incomplete) {
 				t.Fatalf("got error %v, want an IncompleteError", err)
@@ -222,7 +217,7 @@ func TestExportMissingAttachmentOfCaseStudy(t *testing.T) {
 	}
 	src.filestore = nil
 
-	err = exportTo(ctx, src, filepath.Join(t.TempDir(), "backup.zip"))
+	err = ExportToFile(ctx, src.stores(), filepath.Join(t.TempDir(), "backup.zip"))
 	var incomplete *IncompleteError
 	if !errors.As(err, &incomplete) {
 		t.Fatalf("got error %v, want an IncompleteError", err)
@@ -272,7 +267,7 @@ func TestExportErrorLeavesNoFile(t *testing.T) {
 			tc.damage(t, src, incomes)
 
 			dir := t.TempDir()
-			err := exportTo(ctx, src, filepath.Join(dir, "backup.zip"))
+			err := ExportToFile(ctx, src.stores(), filepath.Join(dir, "backup.zip"))
 			if err == nil {
 				t.Fatal("expected an error, got nil")
 			}
@@ -297,7 +292,7 @@ func TestExportSkipsTransactionWithoutAccount(t *testing.T) {
 	src.mustExec(t, "UPDATE db_entries SET account_id = 0 WHERE transaction_id = ?", incomes[0])
 
 	target := filepath.Join(t.TempDir(), "backup.zip")
-	if err := exportTo(t.Context(), src, target); err != nil {
+	if err := ExportToFile(t.Context(), src.stores(), target); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	got, err := readFromZip(target)
