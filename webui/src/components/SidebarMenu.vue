@@ -339,6 +339,8 @@ watch(
         all 0.2s ease,
         padding var(--sidebar-transition);
     border-left: 3px solid transparent;
+    /* Keeps a focused entry clear of the sticky footer, up to two lines of version text */
+    scroll-margin-bottom: 4rem;
 }
 
 /* Centers the 1.25rem icon between the panel's edges, borders included */
