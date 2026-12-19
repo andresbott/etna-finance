@@ -1234,8 +1234,8 @@ func TestStore_ListTransactions_HasAttachment(t *testing.T) {
 			if len(got) != 1 {
 				t.Fatalf("expected 1 result, got %d", len(got))
 			}
-			if got[0].(Income).Description != "with attachment" {
-				t.Errorf("expected 'with attachment', got %q", got[0].(Income).Description)
+			if income := txAs[Income](t, got[0]); income.Description != "with attachment" {
+				t.Errorf("expected 'with attachment', got %q", income.Description)
 			}
 		})
 	}
@@ -1581,7 +1581,7 @@ func TestStore_CreateStockSell_costAverage(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 600 {
 				t.Errorf("costBasis got %v want 600 (4/10 * 1500)", s.CostBasis)
 			}
@@ -1628,7 +1628,7 @@ func TestStore_CreateStockSell_realizedLoss(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 500 {
 				t.Errorf("costBasis got %v want 500", s.CostBasis)
 			}
@@ -1700,7 +1700,7 @@ func TestStore_CreateStockSell_fullCloseReopen(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 80 {
 				t.Errorf("costBasis got %v want 80 (2/5 * 200), full close should reset cost basis", s.CostBasis)
 			}
@@ -1783,7 +1783,7 @@ func TestStore_CreateStockSell_breakEven(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 500 {
 				t.Errorf("costBasis got %v want 500", s.CostBasis)
 			}
@@ -1838,7 +1838,7 @@ func TestStore_CreateStockSell_withFees(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 500 {
 				t.Errorf("costBasis got %v want 500", s.CostBasis)
 			}
@@ -1902,8 +1902,11 @@ func TestStore_UpdateStockBuy(t *testing.T) {
 			if err != nil {
 				t.Fatalf("UpdateStockBuy quantity: %v", err)
 			}
-			got, _ = store.GetTransaction(ctx, buyID)
-			gotBuy = got.(StockBuy)
+			got, err = store.GetTransaction(ctx, buyID)
+			if err != nil {
+				t.Fatalf("GetTransaction: %v", err)
+			}
+			gotBuy = txAs[StockBuy](t, got)
 			if gotBuy.Quantity != 20 {
 				t.Errorf("expected quantity 20, got %v", gotBuy.Quantity)
 			}
@@ -2057,8 +2060,11 @@ func TestStore_UpdateStockGrant(t *testing.T) {
 			if err != nil {
 				t.Fatalf("UpdateStockGrant quantity: %v", err)
 			}
-			got, _ = store.GetTransaction(ctx, grantID)
-			gotGrant = got.(StockGrant)
+			got, err = store.GetTransaction(ctx, grantID)
+			if err != nil {
+				t.Fatalf("GetTransaction: %v", err)
+			}
+			gotGrant = txAs[StockGrant](t, got)
 			if gotGrant.Quantity != 200 {
 				t.Errorf("expected quantity 200, got %v", gotGrant.Quantity)
 			}

@@ -843,7 +843,11 @@ func TestRestoreCalculatesPositionsAgain(t *testing.T) {
 		if err != nil || len(txs) != 1 {
 			t.Fatalf("got the sells %v and error %v, want one", txs, err)
 		}
-		state.Gain = txs[0].(accounting.StockSell).RealizedGainLoss
+		sell, ok := txs[0].(accounting.StockSell)
+		if !ok {
+			t.Fatalf("got a transaction of type %T, want a sell", txs[0])
+		}
+		state.Gain = sell.RealizedGainLoss
 		return state
 	}
 	for _, tc := range tcs {

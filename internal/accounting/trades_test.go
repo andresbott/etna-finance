@@ -372,7 +372,7 @@ func TestFIFO_LotSelection(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 500 {
 				t.Errorf("FIFO cost basis got %v, want 500 (lot A)", s.CostBasis)
 			}
@@ -440,8 +440,11 @@ func TestFIFO_PartialOldestLot(t *testing.T) {
 			}
 
 			// Cost basis: 10*100 + 5*200 = 2000.
-			got, _ := store.GetTransaction(ctx, sellID)
-			s := got.(StockSell)
+			got, err := store.GetTransaction(ctx, sellID)
+			if err != nil {
+				t.Fatalf("GetTransaction: %v", err)
+			}
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 2000 {
 				t.Errorf("cost basis got %v, want 2000 (10*100 + 5*200)", s.CostBasis)
 			}

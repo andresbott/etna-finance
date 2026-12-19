@@ -82,7 +82,7 @@ func createCategoriesRecursive(baseURL string, categoryType string, categories [
 		// Create the category
 		categoryID, err := createCategory(baseURL, categoryType, category)
 		if err != nil {
-			return nil, fmt.Errorf("failed to create category '%s': %v", category.Name, err)
+			return nil, fmt.Errorf("failed to create category '%s': %w", category.Name, err)
 		}
 
 		// Store the id with the category name as key

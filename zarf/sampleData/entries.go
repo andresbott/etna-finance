@@ -105,12 +105,12 @@ func convertEntryDefinitionToEntry(def EntryDefinition, expenseCategoryMap, inco
 	case "income":
 		accountID, err := findAccountID(def.ProviderName, def.AccountName)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find account for income entry: %v", err)
+			return Entry{}, fmt.Errorf("failed to find account for income entry: %w", err)
 		}
 
 		categoryID, err := findCategoryID(def.CategoryName, incomeCategoryMap)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find income category: %v", err)
+			return Entry{}, fmt.Errorf("failed to find income category: %w", err)
 		}
 
 		entry.Amount = def.Amount
@@ -120,12 +120,12 @@ func convertEntryDefinitionToEntry(def EntryDefinition, expenseCategoryMap, inco
 	case "expense":
 		accountID, err := findAccountID(def.ProviderName, def.AccountName)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find account for expense entry: %v", err)
+			return Entry{}, fmt.Errorf("failed to find account for expense entry: %w", err)
 		}
 
 		categoryID, err := findCategoryID(def.CategoryName, expenseCategoryMap)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find expense category: %v", err)
+			return Entry{}, fmt.Errorf("failed to find expense category: %w", err)
 		}
 
 		entry.Amount = def.Amount
@@ -135,12 +135,12 @@ func convertEntryDefinitionToEntry(def EntryDefinition, expenseCategoryMap, inco
 	case "transfer":
 		originAccountID, err := findAccountID(def.OriginProvider, def.OriginAccount)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find origin account for transfer: %v", err)
+			return Entry{}, fmt.Errorf("failed to find origin account for transfer: %w", err)
 		}
 
 		targetAccountID, err := findAccountID(def.TargetProvider, def.TargetAccount)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find target account for transfer: %v", err)
+			return Entry{}, fmt.Errorf("failed to find target account for transfer: %w", err)
 		}
 
 		entry.OriginAmount = def.OriginAmount

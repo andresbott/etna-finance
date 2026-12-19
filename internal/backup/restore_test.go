@@ -505,7 +505,11 @@ func namedEntries(t *testing.T, path string) map[string][]string {
 	accounts, categories := names(accountsFile), names(incomeCategoriesFile, expenseCategoriesFile)
 	attachments := map[any]any{}
 	for _, item := range items[attachmentsFile] {
-		attachments[item["id"]] = fmt.Sprintf("%v %q", item["originalName"], contents[item["zipPath"].(string)])
+		zipPath, ok := item["zipPath"].(string)
+		if !ok {
+			t.Fatalf("attachment %v has the zip path %v, want a text", item["id"], item["zipPath"])
+		}
+		attachments[item["id"]] = fmt.Sprintf("%v %q", item["originalName"], contents[zipPath])
 	}
 	refs := map[string]map[any]any{
 		"providerId": names(accountProviderFile), "importProfileId": names(importProfilesFile),
@@ -528,7 +532,11 @@ func namedEntries(t *testing.T, path string) map[string][]string {
 			}
 			if patterns, ok := item["patterns"].([]any); ok {
 				for _, p := range patterns {
-					delete(p.(map[string]any), "id")
+					pattern, ok := p.(map[string]any)
+					if !ok {
+						t.Fatalf("%s has the pattern %v, want an object", entry, p)
+					}
+					delete(pattern, "id")
 				}
 			}
 			delete(item, "id")

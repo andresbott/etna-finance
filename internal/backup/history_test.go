@@ -171,7 +171,10 @@ func (s scheduleTestStores) readHoldings(t *testing.T) map[string]float64 {
 		t.Fatalf("got %d of %d sells and error %v", len(sells), total, err)
 	}
 	for _, tx := range sells {
-		sell := tx.(accounting.StockSell)
+		sell, ok := tx.(accounting.StockSell)
+		if !ok {
+			t.Fatalf("got a transaction of type %T, want a sell", tx)
+		}
 		holdings["gain of "+sell.Description] = sell.RealizedGainLoss
 	}
 	return holdings

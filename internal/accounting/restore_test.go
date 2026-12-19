@@ -344,7 +344,7 @@ func TestRestoreSellTakesUsedLotsExactly(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if sell := tx.(StockSell); sell.CostBasis != tc.wantCost {
+				if sell := txAs[StockSell](t, tx); sell.CostBasis != tc.wantCost {
 					t.Errorf("got the cost %v, want %v", sell.CostBasis, tc.wantCost)
 				}
 			})

@@ -174,7 +174,7 @@ func runServer(configFile string) error {
 	}
 	mainAppHandler, err := router.New(routerCfg)
 	if err != nil {
-		return fmt.Errorf("unable to create initialize main app handler:%v", err)
+		return fmt.Errorf("unable to create initialize main app handler:%w", err)
 	}
 
 	// ——— Run main server, observability server, and task runner concurrently ———

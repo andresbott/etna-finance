@@ -262,7 +262,7 @@ func dataFuture() time.Time {
 	// Parse the string based on the provided layout
 	parsedTime, err := time.Parse("2006-01-02", "3000-01-01")
 	if err != nil {
-		panic(fmt.Errorf("unable to parse time: %v", err))
+		panic(fmt.Errorf("unable to parse time: %w", err))
 	}
 	return parsedTime
 }

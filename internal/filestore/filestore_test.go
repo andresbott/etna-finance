@@ -198,7 +198,7 @@ func TestInvalidMimeType(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected error for invalid mime type, got nil")
 			}
-			if err != ErrMimeNotAllowed {
+			if !errors.Is(err, ErrMimeNotAllowed) {
 				t.Errorf("expected ErrMimeNotAllowed, got %v", err)
 			}
 		})
@@ -227,7 +227,7 @@ func TestFileTooLarge(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected error for file too large, got nil")
 			}
-			if err != ErrTooLarge {
+			if !errors.Is(err, ErrTooLarge) {
 				t.Errorf("expected ErrTooLarge, got %v", err)
 			}
 		})
@@ -279,7 +279,7 @@ func TestDelete(t *testing.T) {
 
 			// DB record should be soft-deleted (Get returns ErrNotFound)
 			_, err = store.Get(ctx, id)
-			if err != ErrNotFound {
+			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("expected ErrNotFound after delete, got %v", err)
 			}
 		})
@@ -298,12 +298,12 @@ func TestGetNotFound(t *testing.T) {
 			ctx := context.Background()
 
 			_, err = store.Get(ctx, 99999)
-			if err != ErrNotFound {
+			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("expected ErrNotFound, got %v", err)
 			}
 
 			_, err = store.GetFilePath(ctx, 99999)
-			if err != ErrNotFound {
+			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("expected ErrNotFound from GetFilePath, got %v", err)
 			}
 		})
@@ -443,7 +443,7 @@ func TestDeleteNotFound(t *testing.T) {
 
 			ctx := context.Background()
 			err = store.Delete(ctx, 99999)
-			if err != ErrNotFound {
+			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("expected ErrNotFound, got %v", err)
 			}
 		})
@@ -469,7 +469,7 @@ func TestMimeDetectionByContent(t *testing.T) {
 			date := time.Date(2025, 3, 15, 0, 0, 0, 0, time.UTC)
 
 			_, err = store.Save(ctx, date, f, fh)
-			if err != ErrMimeNotAllowed {
+			if !errors.Is(err, ErrMimeNotAllowed) {
 				t.Errorf("expected ErrMimeNotAllowed for text-content-with-jpg-extension, got %v", err)
 			}
 		})
