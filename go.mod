@@ -26,7 +26,7 @@ require (
 	github.com/samber/slog-formatter v1.3.0
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/sync v0.21.0
-	golang.org/x/text v0.38.0
+	golang.org/x/text v0.39.0
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.1
 )
