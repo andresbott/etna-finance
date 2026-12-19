@@ -451,12 +451,31 @@ check-git-clean: # check that git has no staged, unstaged or untracked change
 	fi; \
 	echo "✅ the git tree is clean"
 
-tag: check-git-clean check-branch ## create a git tag to publish a new release
-	@[ "${version}" ] || ( echo ">> version is not set, usage: make release version=\"v1.2.3\" "; exit 1 )
-	@git tag -d $(version) || true
-	@git tag -a $(version) -m "Release version: $(version)"
-	@git push --delete origin $(version) || true
-	@git push origin $(version) || true
+# Publishes a release: the pushed tag starts release.yml. The checks run one after the other, the cheap ones first, and the
+# first that fails stops the target before any tag is deleted or created. They are recipe lines, not prerequisites, which
+# make -j would run in parallel. TAG_SHA is HEAD when make starts, and the tag points at it, so a commit made during the
+# run is never tagged. An existing tag is deleted and pushed again, to retry a failed release. The deletes may fail, since
+# there may be no such tag. The final push may not: the remote tag can already be gone by then.
+# version comes from the user, so the recipe reads it from the environment ("$$version") and never puts it into the shell
+# text. $(value) keeps make from expanding a $(...) in it.
+.PHONY: tag
+tag: export override version := $(value version)
+tag: TAG_SHA := $(shell git rev-parse --verify HEAD 2>/dev/null)
+tag: ## verify HEAD (verify, vuln, ui-audit), then create and push the tag that publishes a release (version=v1.2.3)
+	@[ -n "$$version" ] || { echo "❌ version is not set, usage: make tag version=v1.2.3"; exit 1; }
+	@{ printf '%s\n' "$$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$' && \
+		git check-ref-format "refs/tags/$$version"; } || \
+		{ printf '❌ version "%s" must look like v1.2.3 or v1.2.3-rc.1\n' "$$version"; exit 1; }
+	@[ -n "$(TAG_SHA)" ] || { echo "❌ could not read the HEAD commit"; exit 1; }
+	@$(MAKE) --no-print-directory check-branch
+	@$(MAKE) --no-print-directory check-git-clean
+	@$(MAKE) --no-print-directory verify
+	@$(MAKE) --no-print-directory vuln
+	@$(MAKE) --no-print-directory ui-audit
+	@git tag -d "$$version" || true
+	@git tag -a "$$version" $(TAG_SHA) -m "Release version: $$version"
+	@git push --delete origin "refs/tags/$$version" || true
+	@git push origin "refs/tags/$$version"
 
 
 clean: ## clean build env

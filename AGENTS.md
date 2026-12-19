@@ -38,6 +38,7 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | Fuzz the parsers of untrusted input | `make fuzz` (10 seconds per target, `FUZZTIME=5m` for more) |
 | Download the pinned tools into `bin/` | `make tools` (optional: each target fetches the tool it needs) |
 | Seed sample data into a running instance | `make sampledata` |
+| Publish a release | `make tag version=v1.2.3` (on a clean `main`) |
 
 `make verify` runs every gate and names the failed ones at the end. To add a gate, write a make target and add it to
 `VERIFY_TARGETS`. Never call a check tool from `PATH`: pin a release binary with a `*_VERSION` variable in the
@@ -63,6 +64,11 @@ check of a workflow through a make target. Pin each action to a commit SHA, with
 `make vuln` and `make ui-audit` are not in `make verify`, because their databases change over time;
 `.github/workflows/vuln.yml` runs both daily. `make vuln` scans the Go of the `toolchain` line of `go.mod`: raise that
 line to fix a finding in the standard library. Keep `VULN_PLATFORMS` in sync with `.goreleaser.yaml`.
+
+`make tag` pushes the tag that starts `.github/workflows/release.yml`. It first checks the version (`vX.Y.Z` or `vX.Y.Z-pre`),
+the branch and a clean tree, untracked files included. Then it runs `make verify`, `make vuln` and `make ui-audit`. A failed
+check leaves all tags as they were. The tag points to the commit that was `HEAD` at the start. To retry a failed release, run it
+again with the same version: it deletes the tag and pushes it again.
 
 `make fuzz` is not in `make verify`, because fuzzing is random; `.github/workflows/fuzz.yml` runs it daily. `make test`
 runs the seeds. Fuzzing writes a failing input to `testdata/fuzz/` of its package, and the workflow uploads it as an
