@@ -51,18 +51,14 @@ func export(ctx context.Context, store *accounting.Store, mdStore *marketdata.St
 		return errors.New("finance store was not initialized")
 	}
 
-	zw, err := createZipFile(fullPath)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		e := zw.Close()
-		if e != nil {
-			err = e
-		}
-	}()
+	return writeZipFile(fullPath, func(zw *zipWriter) error {
+		return writeBackup(ctx, zw, store, mdStore, csvStore, fileStore, tdStore, schStore)
+	})
+}
 
-	err = writeMeta(zw, time.Now())
+// writeBackup writes all entries of the backup into the zip.
+func writeBackup(ctx context.Context, zw *zipWriter, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore) error {
+	err := writeMeta(zw, time.Now())
 	if err != nil {
 		return err
 	}
