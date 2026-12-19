@@ -19,6 +19,7 @@ linters:
     - forcetypeassert # a type assertion without the ok result
     - exhaustive # a switch over an enum that misses a value
     # idiom and modern go
+    - revive # golint's successor: its default rules without exported (see settings)
     - modernize # code a newer go release writes shorter: min/max, slices, maps, range over int, new(expr)
     - intrange # a counting for loop that can range over an int
     - perfsprint # fmt.Sprintf or fmt.Errorf where a plain concatenation, strconv or errors.New does
@@ -65,6 +66,18 @@ linters:
       rules:
         # nobody imports etna as a library: a package needs a doc comment, an exported name does not
         - name: exported
+          disabled: true
+        - name: blank-imports
+          disabled: true
+        - name: context-as-argument
+          disabled: true
+        - name: indent-error-flow
+          disabled: true
+        - name: package-comments
+          disabled: true
+        - name: receiver-naming
+          disabled: true
+        - name: unused-parameter
           disabled: true
 
 # `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.

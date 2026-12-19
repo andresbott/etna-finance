@@ -71,7 +71,7 @@ func routeRequests(t *testing.T, r *mux.Router) []routeRequest {
 
 func TestApiGuardCoversEveryRoute(t *testing.T) {
 	root := mux.NewRouter()
-	if err := guardedApp(refuseAll).attachApiV0(root.PathPrefix("/api/v0").Subrouter()); err != nil {
+	if err := guardedApp(refuseAll).attachAPIV0(root.PathPrefix("/api/v0").Subrouter()); err != nil {
 		t.Fatal(err)
 	}
 

@@ -47,7 +47,7 @@ const (
 
 type categoryV1 struct {
 	ID          uint   `json:"id"`
-	ParentId    uint   `json:"ParentId"`
+	ParentID    uint   `json:"ParentId"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Icon        string `json:"icon"`
@@ -70,7 +70,7 @@ const (
 )
 
 type TransactionV1 struct {
-	Id          uint   `json:"id"`
+	ID          uint   `json:"id"`
 	Description string `json:"description"`
 	Notes       string `json:"notes,omitempty"`
 	// for income/expense

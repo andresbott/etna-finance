@@ -16,14 +16,14 @@ import (
 func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		query      string
 		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "successful request with date range",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?startDate=2025-01-01&endDate=2025-12-31",
 			expectCode: http.StatusOK,
 		},
@@ -35,26 +35,26 @@ func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 		// },
 		{
 			name:       "successful request with only end date",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?endDate=2025-01-31",
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "successful request with only start date",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?startDate=2025-01-01",
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "invalid start date format",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?startDate=invalid&end_date=2025-12-31",
 			expectErr:  "unable to parse start date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "invalid end date format",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?startDate=2025-01-01&endDate=invalid",
 			expectErr:  "unable to parse end date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
 			expectCode: http.StatusBadRequest,
@@ -138,7 +138,7 @@ func hasData(report incomeExpenseResponse) bool {
 func TestFinanceHandler_AccountBalance(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		query      string
 		expectErr  string
 		expectCode int
@@ -146,7 +146,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 	}{
 		{
 			name:       "successful request with one account",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?accountIds=1",
 			expectCode: http.StatusOK,
 			wantValue: map[uint][]float64{
@@ -155,7 +155,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 		},
 		{
 			name:       "successful request with two accounts",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?accountIds=1,2",
 			expectCode: http.StatusOK,
 			wantValue: map[uint][]float64{
@@ -165,7 +165,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 		},
 		{
 			name:       "successful request with accounts and steps",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?accountIds=1,2&steps=3",
 			expectCode: http.StatusOK,
 			wantValue: map[uint][]float64{
@@ -175,7 +175,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 		},
 		{
 			name:       "successful request with accounts and steps and end date",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?accountIds=1,2&steps=5&endDate=2025-01-15",
 			expectCode: http.StatusOK,
 			wantValue: map[uint][]float64{
@@ -186,7 +186,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 
 		{
 			name:       "successful request with accounts and dates",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?accountIds=1,2&steps=3&endDate=2025-01-15&startDate=2025-01-03",
 			expectCode: http.StatusOK,
 			wantValue: map[uint][]float64{

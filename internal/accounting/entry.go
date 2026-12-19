@@ -27,7 +27,7 @@ const (
 )
 
 type dbEntry struct {
-	Id            uint `gorm:"primarykey"`
+	ID            uint `gorm:"primarykey"`
 	TransactionID uint `gorm:"not null;index"`           // Foreign key
 	AccountID     uint `gorm:"not null;index"`           // Foreign key
 	CategoryID    uint `gorm:"index"`                    // Foreign key, only populated for income and expense
@@ -51,8 +51,8 @@ type sumResult struct {
 type sumEntriesOpts struct {
 	startDate   time.Time
 	endDate     time.Time
-	categoryIds []uint
-	accountIds  []uint
+	categoryIDs []uint
+	accountIDs  []uint
 	entryTypes  []entryType
 }
 
@@ -70,8 +70,8 @@ func (store *Store) sumEntries(ctx context.Context, opts sumEntriesOpts) (sumRes
 	db = db.Where("db_transactions.date BETWEEN ? AND ?", opts.startDate, opts.endDate)
 
 	// filter by accountId
-	if opts.accountIds != nil {
-		db = db.Where("db_entries.account_id IN (?)", opts.accountIds)
+	if opts.accountIDs != nil {
+		db = db.Where("db_entries.account_id IN (?)", opts.accountIDs)
 	}
 
 	// select the entry type
@@ -81,8 +81,8 @@ func (store *Store) sumEntries(ctx context.Context, opts sumEntriesOpts) (sumRes
 	db = db.Where("db_entries.entry_type IN (?) ", opts.entryTypes)
 
 	// filter by cat type
-	if len(opts.categoryIds) > 0 {
-		db = db.Where("db_entries.category_id IN (?)", opts.categoryIds)
+	if len(opts.categoryIDs) > 0 {
+		db = db.Where("db_entries.category_id IN (?)", opts.categoryIDs)
 	}
 
 	// target := []map[string]any{} // left for debugging
@@ -109,8 +109,8 @@ func (store *Store) sumBalanceEntries(ctx context.Context, opts sumEntriesOpts) 
 
 	db = db.Where("db_transactions.date BETWEEN ? AND ?", opts.startDate, opts.endDate)
 
-	if opts.accountIds != nil {
-		db = db.Where("db_entries.account_id IN (?)", opts.accountIds)
+	if opts.accountIDs != nil {
+		db = db.Where("db_entries.account_id IN (?)", opts.accountIDs)
 	}
 
 	if len(opts.entryTypes) == 0 {

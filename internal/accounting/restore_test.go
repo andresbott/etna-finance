@@ -95,18 +95,18 @@ func TestCreateTransactionStaysStrict(t *testing.T) {
 			if err != nil || len(lots) != 1 {
 				t.Fatalf("got lots %v of grant %d and error %v, want one lot", lots, grant, err)
 			}
-			selection := []LotSelection{{LotID: lots[0].Id, Quantity: 10}}
+			selection := []LotSelection{{LotID: lots[0].ID, Quantity: 10}}
 			bought, err := f.store.ListLots(t.Context(), ListLotsOpts{AccountID: f.inv})
 			if err != nil || len(bought) != 1 {
 				t.Fatalf("got lots %v and error %v, want the one of the buy", bought, err)
 			}
 			sellOf := func(quantity, chosen float64) StockSell {
 				sell := f.sell(quantity, 120, 0)
-				sell.LotSelections = []LotSelection{{LotID: bought[0].Id, Quantity: chosen}}
+				sell.LotSelections = []LotSelection{{LotID: bought[0].ID, Quantity: chosen}}
 				return sell
 			}
-			tooMany := []LotSelection{{LotID: lots[0].Id, Quantity: 10.0002}}
-			noShares := []LotSelection{{LotID: lots[0].Id, Quantity: 0}}
+			tooMany := []LotSelection{{LotID: lots[0].ID, Quantity: 10.0002}}
+			noShares := []LotSelection{{LotID: lots[0].ID, Quantity: 0}}
 			earlyMove := f.move(f.inv, f.pension, 1)
 			earlyMove.Date = f.day.AddDate(0, -1, 0)
 
@@ -611,11 +611,11 @@ func TestListShareSources(t *testing.T) {
 			}
 			vested := f.add(t, StockVest{
 				Description: "vest", Date: later, SourceAccountID: f.rsu, TargetAccountID: f.inv, InstrumentID: f.instrument,
-				VestingPrice: 7, CategoryID: f.category, LotSelections: []LotSelection{{LotID: granted[0].Id, Quantity: 6}},
+				VestingPrice: 7, CategoryID: f.category, LotSelections: []LotSelection{{LotID: granted[0].ID, Quantity: 6}},
 			})
 			forfeited := f.add(t, StockForfeit{
 				Description: "forfeit", Date: later, AccountID: f.rsu, InstrumentID: f.instrument,
-				LotSelections: []LotSelection{{LotID: granted[0].Id, Quantity: 4}},
+				LotSelections: []LotSelection{{LotID: granted[0].ID, Quantity: 4}},
 			})
 			notes := "typo"
 			if err := f.store.UpdateTransaction(t.Context(), StockSellUpdate{Notes: &notes}, sell); err != nil {

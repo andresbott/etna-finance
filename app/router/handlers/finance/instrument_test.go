@@ -22,14 +22,14 @@ import (
 func TestHandler_ListInstruments(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		expectErr  string
 		expectCode int
 		wantCount  int
 	}{
 		{
 			name:       "empty list for tenant",
-			userId:     tenant1,
+			userID:     tenant1,
 			expectCode: http.StatusOK,
 			wantCount:  0,
 		},
@@ -73,48 +73,48 @@ func TestHandler_ListInstruments(t *testing.T) {
 func TestHandler_CreateInstrument(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		payload    io.Reader
 		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "success",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"AAPL","name":"Apple Inc.","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)),
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "missing type",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"AAPL","name":"Apple Inc.","currency":"USD","exchange":"NASDAQ"}`)),
 			expectErr:  "type cannot be empty",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "missing exchange",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"AAPL","name":"Apple Inc.","currency":"USD","type":"Stock"}`)),
 			expectErr:  "exchange cannot be empty",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "empty body",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    nil,
 			expectErr:  "request had empty body",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "invalid currency",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"X","name":"X","currency":"INVALID","type":"Stock","exchange":"NASDAQ"}`)),
 			expectErr:  "invalid currency: INVALID",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "empty symbol",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"","name":"X","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)),
 			expectErr:  "symbol cannot be empty",
 			expectCode: http.StatusBadRequest,
@@ -199,20 +199,20 @@ func TestHandler_GetInstrument(t *testing.T) {
 	tcs := []struct {
 		name       string
 		id         uint
-		userId     string
+		userID     string
 		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "success",
 			id:         created.ID,
-			userId:     tenant1,
+			userID:     tenant1,
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "not found",
 			id:         99999,
-			userId:     tenant1,
+			userID:     tenant1,
 			expectErr:  "instrument not found",
 			expectCode: http.StatusNotFound,
 		},
@@ -272,7 +272,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 	tcs := []struct {
 		name       string
 		id         uint
-		userId     string
+		userID     string
 		payload    io.Reader
 		expectErr  string
 		expectCode int
@@ -280,14 +280,14 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 		{
 			name:       "success update name",
 			id:         created.ID,
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"name":"Updated Name"}`)),
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "not found",
 			id:         99999,
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"name":"X"}`)),
 			expectErr:  "instrument not found",
 			expectCode: http.StatusNotFound,
@@ -295,7 +295,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 		{
 			name:       "no changes",
 			id:         created.ID,
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{}`)),
 			expectErr:  "no changes applied",
 			expectCode: http.StatusBadRequest,
@@ -303,7 +303,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 		{
 			name:       "symbol change rejected",
 			id:         created.ID,
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"TAKEN"}`)),
 			expectErr:  "symbol cannot be changed",
 			expectCode: http.StatusBadRequest,
@@ -408,20 +408,20 @@ func TestHandler_DeleteInstrument(t *testing.T) {
 	tcs := []struct {
 		name       string
 		id         uint
-		userId     string
+		userID     string
 		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "success",
 			id:         created.ID,
-			userId:     tenant1,
+			userID:     tenant1,
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "not found",
 			id:         99999,
-			userId:     tenant1,
+			userID:     tenant1,
 			expectErr:  "instrument not found",
 			expectCode: http.StatusNotFound,
 		},

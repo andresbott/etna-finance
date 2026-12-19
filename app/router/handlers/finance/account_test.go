@@ -26,40 +26,40 @@ import (
 func TestCreateAccountProvider(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		payload    io.Reader
 		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "successful request",
-			userId:     "user123",
+			userID:     "user123",
 			payload:    bytes.NewBuffer([]byte(`{ "name":"Savings", "currency":"USD", "type":"cash"}`)),
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "successful request with icon",
-			userId:     "user123",
+			userID:     "user123",
 			payload:    bytes.NewBuffer([]byte(`{ "name":"Savings", "icon":"bank-icon", "currency":"USD", "type":"cash"}`)),
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "empty payload",
-			userId:     "user123",
+			userID:     "user123",
 			payload:    nil,
 			expectErr:  "request had empty body",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "malformed payload",
-			userId:     "user123",
+			userID:     "user123",
 			payload:    bytes.NewBuffer([]byte(`{"name":"Savings"`)),
 			expectErr:  "unable to decode json: unexpected EOF",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "error on missing information",
-			userId:     "user123",
+			userID:     "user123",
 			payload:    bytes.NewBuffer([]byte(`{"currency":"USD", "type":"cash"}`)),
 			expectErr:  "name cannot be empty",
 			expectCode: http.StatusBadRequest,
@@ -246,18 +246,18 @@ func TestDeleteAccountProvider(t *testing.T) {
 
 func TestListAccountProvider(t *testing.T) {
 	allProviders := []accountProviderPayload{
-		{Id: 1, Name: "provider1", Description: "provider1", Icon: "bank", Accounts: []accountPayload{
-			{Id: 1, Name: "acc1", Icon: "euro", Currency: "EUR", Type: "cash"},
-			{Id: 3, Name: "acc3", Icon: "", Currency: "EUR", Type: "cash"},
-			{Id: 4, Name: "acc4", Icon: "savings", Currency: "EUR", Type: "cash"},
-			{Id: 5, Name: "acc5", Icon: "chart", Currency: "EUR", Type: "cash"},
+		{ID: 1, Name: "provider1", Description: "provider1", Icon: "bank", Accounts: []accountPayload{
+			{ID: 1, Name: "acc1", Icon: "euro", Currency: "EUR", Type: "cash"},
+			{ID: 3, Name: "acc3", Icon: "", Currency: "EUR", Type: "cash"},
+			{ID: 4, Name: "acc4", Icon: "savings", Currency: "EUR", Type: "cash"},
+			{ID: 5, Name: "acc5", Icon: "chart", Currency: "EUR", Type: "cash"},
 		}},
-		{Id: 2, Name: "provider2", Description: "provider2", Icon: "wallet", Accounts: []accountPayload{
-			{Id: 2, Name: "acc2", Icon: "dollar", Currency: "USD", Type: "cash"},
+		{ID: 2, Name: "provider2", Description: "provider2", Icon: "wallet", Accounts: []accountPayload{
+			{ID: 2, Name: "acc2", Icon: "dollar", Currency: "USD", Type: "cash"},
 		}},
-		{Id: 3, Name: "provider3", Description: "provider3", Icon: "", Accounts: []accountPayload{}},
-		{Id: 4, Name: "provider4_tenant2", Description: "provider4t2", Icon: "credit", Accounts: []accountPayload{
-			{Id: 6, Name: "acc1tenant2", Icon: "foreign", Currency: "EUR", Type: "cash"},
+		{ID: 3, Name: "provider3", Description: "provider3", Icon: "", Accounts: []accountPayload{}},
+		{ID: 4, Name: "provider4_tenant2", Description: "provider4t2", Icon: "credit", Accounts: []accountPayload{
+			{ID: 6, Name: "acc1tenant2", Icon: "foreign", Currency: "EUR", Type: "cash"},
 		}},
 	}
 
@@ -309,7 +309,7 @@ func TestListAccountProvider(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				if diff := cmp.Diff(got, tc.want, cmpopts.IgnoreFields(accountPayload{}, "Id")); diff != "" {
+				if diff := cmp.Diff(got, tc.want, cmpopts.IgnoreFields(accountPayload{}, "ID")); diff != "" {
 					t.Errorf("unexpected result (-want +got):\n%s", diff)
 				}
 			}
@@ -398,7 +398,7 @@ func TestCreateAccount(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if acc.Id == 0 {
+				if acc.ID == 0 {
 					t.Error("returned account id is empty")
 				}
 			}
@@ -459,15 +459,15 @@ func TestUpdateAccount(t *testing.T) {
 			defer end()
 
 			// Create a new account to get an id
-			accountId, err := h.Store.CreateAccount(t.Context(),
+			accountID, err := h.Store.CreateAccount(t.Context(),
 				accounting.Account{Name: "Initial", Currency: currency.USD, AccountProviderID: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/accounts/"+strconv.FormatUint(uint64(accountId), 10), tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/accounts/"+strconv.FormatUint(uint64(accountID), 10), tc.payload)
 			recorder := httptest.NewRecorder()
-			handler := h.UpdateAccount(accountId)
+			handler := h.UpdateAccount(accountID)
 			handler.ServeHTTP(recorder, req)
 
 			if tc.expectErr != "" {
@@ -496,7 +496,7 @@ func TestUpdateAccountProvider_MovesAccount(t *testing.T) {
 	defer end()
 
 	// Create an account under provider 1
-	accountId, err := h.Store.CreateAccount(t.Context(),
+	accountID, err := h.Store.CreateAccount(t.Context(),
 		accounting.Account{Name: "Movable", Currency: currency.USD, AccountProviderID: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -504,9 +504,9 @@ func TestUpdateAccountProvider_MovesAccount(t *testing.T) {
 
 	// Update via handler to move to provider 2
 	payload := bytes.NewBuffer([]byte(`{"providerId":2}`))
-	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/accounts/"+strconv.FormatUint(uint64(accountId), 10), payload)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/accounts/"+strconv.FormatUint(uint64(accountID), 10), payload)
 	recorder := httptest.NewRecorder()
-	handler := h.UpdateAccount(accountId)
+	handler := h.UpdateAccount(accountID)
 	handler.ServeHTTP(recorder, req)
 
 	if status := recorder.Code; status != http.StatusOK {
@@ -514,7 +514,7 @@ func TestUpdateAccountProvider_MovesAccount(t *testing.T) {
 	}
 
 	// Verify the account is now under provider 2
-	got, err := h.Store.GetAccount(t.Context(), accountId)
+	got, err := h.Store.GetAccount(t.Context(), accountID)
 	if err != nil {
 		t.Fatal(err)
 	}

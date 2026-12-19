@@ -35,7 +35,7 @@ func (t *dateOnlyTime) UnmarshalJSON(b []byte) error {
 
 // generic payload struct used to handle all transaction types.
 type transactionPayload struct {
-	Id          uint         `json:"id"`
+	ID          uint         `json:"id"`
 	Description string       `json:"description"`
 	Notes       string       `json:"notes"`
 	Date        dateOnlyTime `json:"date"`
@@ -45,8 +45,8 @@ type transactionPayload struct {
 
 	// used for income / expense
 	Amount     float64 `json:"Amount"`
-	AccountId  uint    `json:"accountId"`
-	CategoryId uint    `json:"categoryId"`
+	AccountID  uint    `json:"accountId"`
+	CategoryID uint    `json:"categoryId"`
 
 	// used for transfers
 	TargetAmount    float64 `json:"targetAmount"`
@@ -118,8 +118,8 @@ func (h *Handler) CreateTx() http.Handler {
 				Notes:       payload.Notes,
 				Date:        payload.Date.Time,
 				Amount:      payload.Amount,
-				AccountID:   payload.AccountId,
-				CategoryID:  payload.CategoryId,
+				AccountID:   payload.AccountID,
+				CategoryID:  payload.CategoryID,
 			}
 		case accounting.ExpenseTransaction:
 			entry = accounting.Expense{
@@ -127,8 +127,8 @@ func (h *Handler) CreateTx() http.Handler {
 				Notes:       payload.Notes,
 				Date:        payload.Date.Time,
 				Amount:      payload.Amount,
-				AccountID:   payload.AccountId,
-				CategoryID:  payload.CategoryId,
+				AccountID:   payload.AccountID,
+				CategoryID:  payload.CategoryID,
 			}
 		case accounting.TransferTransaction:
 			entry = accounting.Transfer{
@@ -171,7 +171,7 @@ func (h *Handler) CreateTx() http.Handler {
 				Description:     payload.Description,
 				Notes:           payload.Notes,
 				Date:            payload.Date.Time,
-				AccountID:       payload.AccountId,
+				AccountID:       payload.AccountID,
 				InstrumentID:    payload.InstrumentID,
 				Quantity:        payload.Quantity,
 				FairMarketValue: payload.FairMarketValue,
@@ -195,7 +195,7 @@ func (h *Handler) CreateTx() http.Handler {
 				TargetAccountID: payload.TargetAccountID,
 				InstrumentID:    payload.InstrumentID,
 				VestingPrice:    payload.VestingPrice,
-				CategoryID:      payload.CategoryId,
+				CategoryID:      payload.CategoryID,
 				LotSelections:   parseLotSelections(payload.LotAllocations),
 			}
 		case accounting.StockForfeitTransaction:
@@ -203,7 +203,7 @@ func (h *Handler) CreateTx() http.Handler {
 				Description:   payload.Description,
 				Notes:         payload.Notes,
 				Date:          payload.Date.Time,
-				AccountID:     payload.AccountId,
+				AccountID:     payload.AccountID,
 				InstrumentID:  payload.InstrumentID,
 				LotSelections: parseLotSelections(payload.LotAllocations),
 			}
@@ -213,7 +213,7 @@ func (h *Handler) CreateTx() http.Handler {
 				Notes:       payload.Notes,
 				Date:        payload.Date.Time,
 				Amount:      payload.Amount,
-				AccountID:   payload.AccountId,
+				AccountID:   payload.AccountID,
 			}
 		case accounting.RevaluationTransaction:
 			entry = accounting.Revaluation{
@@ -222,7 +222,7 @@ func (h *Handler) CreateTx() http.Handler {
 				Date:        payload.Date.Time,
 				Amount:      payload.Amount,
 				Balance:     payload.Balance,
-				AccountID:   payload.AccountId,
+				AccountID:   payload.AccountID,
 			}
 		default:
 			http.Error(w, "unknown entry type: "+payload.Type, http.StatusBadRequest)
@@ -240,7 +240,7 @@ func (h *Handler) CreateTx() http.Handler {
 			}
 		}
 
-		payload.Id = entryID
+		payload.ID = entryID
 		if created, err := h.Store.GetTransaction(r.Context(), entryID); err == nil {
 			if sell, ok := created.(accounting.StockSell); ok {
 				payload.CostBasis = sell.CostBasis
@@ -248,14 +248,14 @@ func (h *Handler) CreateTx() http.Handler {
 				payload.Fees = sell.Fees
 			}
 		}
-		respJson, err := json.Marshal(payload)
+		respJSON, err := json.Marshal(payload)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(respJson)
+		_, _ = w.Write(respJSON)
 	})
 }
 
@@ -301,8 +301,8 @@ type entryUpdatePayload struct {
 
 	// used for income / expense
 	Amount     *float64 `json:"Amount"`
-	AccountId  *uint    `json:"accountId"`
-	CategoryId *uint    `json:"categoryId"`
+	AccountID  *uint    `json:"accountId"`
+	CategoryID *uint    `json:"categoryId"`
 	// used for transfers
 	TargetAmount    *float64 `json:"targetAmount"`
 	TargetAccountID *uint    `json:"targetAccountId"`
@@ -331,7 +331,7 @@ type entryUpdatePayload struct {
 	} `json:"lotAllocations,omitempty"`
 }
 
-func (h *Handler) UpdateTx(Id uint) http.Handler {
+func (h *Handler) UpdateTx(id uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body == nil {
 			http.Error(w, "request had empty body", http.StatusBadRequest)
@@ -345,7 +345,7 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 			return
 		}
 
-		tr, err := h.Store.GetTransaction(r.Context(), Id)
+		tr, err := h.Store.GetTransaction(r.Context(), id)
 		if err != nil {
 			http.Error(w, "unable to retrieve transaction: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -360,8 +360,8 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 				Notes:       payload.Notes,
 				Date:        datePtr,
 				Amount:      payload.Amount,
-				AccountID:   payload.AccountId,
-				CategoryID:  payload.CategoryId,
+				AccountID:   payload.AccountID,
+				CategoryID:  payload.CategoryID,
 			}
 		case accounting.Expense:
 			entry = accounting.ExpenseUpdate{
@@ -369,8 +369,8 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 				Notes:       payload.Notes,
 				Date:        datePtr,
 				Amount:      payload.Amount,
-				AccountID:   payload.AccountId,
-				CategoryID:  payload.CategoryId,
+				AccountID:   payload.AccountID,
+				CategoryID:  payload.CategoryID,
 			}
 		case accounting.Transfer:
 			entry = accounting.TransferUpdate{
@@ -415,7 +415,7 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 				Date:            datePtr,
 				InstrumentID:    payload.InstrumentID,
 				Quantity:        payload.Quantity,
-				AccountID:       payload.AccountId,
+				AccountID:       payload.AccountID,
 				FairMarketValue: payload.FairMarketValue,
 			}
 		case accounting.StockTransfer:
@@ -435,7 +435,7 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 				Date:            datePtr,
 				InstrumentID:    payload.InstrumentID,
 				VestingPrice:    payload.VestingPrice,
-				CategoryID:      payload.CategoryId,
+				CategoryID:      payload.CategoryID,
 				SourceAccountID: payload.OriginAccountID,
 				TargetAccountID: payload.TargetAccountID,
 				LotSelections:   parseLotSelections(payload.LotAllocations),
@@ -445,7 +445,7 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 				Description:   payload.Description,
 				Notes:         payload.Notes,
 				Date:          datePtr,
-				AccountID:     payload.AccountId,
+				AccountID:     payload.AccountID,
 				InstrumentID:  payload.InstrumentID,
 				LotSelections: parseLotSelections(payload.LotAllocations),
 			}
@@ -455,7 +455,7 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 				Notes:       payload.Notes,
 				Date:        datePtr,
 				Amount:      payload.Amount,
-				AccountID:   payload.AccountId,
+				AccountID:   payload.AccountID,
 			}
 		case accounting.Revaluation:
 			entry = accounting.RevaluationUpdate{
@@ -464,14 +464,14 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 				Date:        datePtr,
 				Amount:      payload.Amount,
 				Balance:     payload.Balance,
-				AccountID:   payload.AccountId,
+				AccountID:   payload.AccountID,
 			}
 		default:
 			http.Error(w, fmt.Sprintf("unknown entry type: %T", tr), http.StatusBadRequest)
 			return
 		}
 
-		err = h.Store.UpdateTransaction(r.Context(), entry, Id)
+		err = h.Store.UpdateTransaction(r.Context(), entry, id)
 		if err != nil {
 			if errors.Is(err, accounting.ErrEntryNotFound) {
 				http.Error(w, "entry not found", http.StatusNotFound)
@@ -484,17 +484,17 @@ func (h *Handler) UpdateTx(Id uint) http.Handler {
 	})
 }
 
-func (h *Handler) DeleteTx(Id uint) http.Handler {
+func (h *Handler) DeleteTx(id uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Clean up attachment if exists
-		tx, err := h.Store.GetTransaction(r.Context(), Id)
+		tx, err := h.Store.GetTransaction(r.Context(), id)
 		if err == nil {
 			if attID := transactionAttachmentID(tx); attID != nil && h.FileStore != nil {
 				_ = h.FileStore.Delete(r.Context(), *attID)
 			}
 		}
 
-		err = h.Store.DeleteTransaction(r.Context(), Id)
+		err = h.Store.DeleteTransaction(r.Context(), id)
 		if err != nil {
 			if errors.Is(err, accounting.ErrEntryNotFound) || errors.Is(err, accounting.ErrTransactionNotFound) {
 				http.Error(w, "entry not found", http.StatusNotFound)
@@ -521,31 +521,31 @@ func transactionToPayload(entry accounting.Transaction) transactionPayload {
 	switch entry := entry.(type) {
 	case accounting.Income:
 		return transactionPayload{
-			Id:           entry.Id,
+			ID:           entry.ID,
 			Description:  entry.Description,
 			Notes:        entry.Notes,
 			Date:         dateOnlyTime{Time: entry.Date},
 			Type:         incomeTxStr,
 			Amount:       entry.Amount,
-			AccountId:    entry.AccountID,
-			CategoryId:   entry.CategoryID,
+			AccountID:    entry.AccountID,
+			CategoryID:   entry.CategoryID,
 			AttachmentID: entry.AttachmentID,
 		}
 	case accounting.Expense:
 		return transactionPayload{
-			Id:           entry.Id,
+			ID:           entry.ID,
 			Description:  entry.Description,
 			Notes:        entry.Notes,
 			Date:         dateOnlyTime{Time: entry.Date},
 			Type:         expenseTxStr,
 			Amount:       entry.Amount,
-			AccountId:    entry.AccountID,
-			CategoryId:   entry.CategoryID,
+			AccountID:    entry.AccountID,
+			CategoryID:   entry.CategoryID,
 			AttachmentID: entry.AttachmentID,
 		}
 	case accounting.Transfer:
 		return transactionPayload{
-			Id:              entry.Id,
+			ID:              entry.ID,
 			Description:     entry.Description,
 			Notes:           entry.Notes,
 			Date:            dateOnlyTime{Time: entry.Date},
@@ -558,7 +558,7 @@ func transactionToPayload(entry accounting.Transaction) transactionPayload {
 		}
 	case accounting.StockBuy:
 		return transactionPayload{
-			Id:                  entry.Id,
+			ID:                  entry.ID,
 			Description:         entry.Description,
 			Notes:               entry.Notes,
 			Date:                dateOnlyTime{Time: entry.Date},
@@ -573,7 +573,7 @@ func transactionToPayload(entry accounting.Transaction) transactionPayload {
 		}
 	case accounting.StockSell:
 		payload := transactionPayload{
-			Id:                  entry.Id,
+			ID:                  entry.ID,
 			Description:         entry.Description,
 			Notes:               entry.Notes,
 			Date:                dateOnlyTime{Time: entry.Date},
@@ -598,12 +598,12 @@ func transactionToPayload(entry accounting.Transaction) transactionPayload {
 		return payload
 	case accounting.StockGrant:
 		return transactionPayload{
-			Id:              entry.Id,
+			ID:              entry.ID,
 			Description:     entry.Description,
 			Notes:           entry.Notes,
 			Date:            dateOnlyTime{Time: entry.Date},
 			Type:            stockGrantTxStr,
-			AccountId:       entry.AccountID,
+			AccountID:       entry.AccountID,
 			InstrumentID:    entry.InstrumentID,
 			Quantity:        entry.Quantity,
 			FairMarketValue: entry.FairMarketValue,
@@ -611,7 +611,7 @@ func transactionToPayload(entry accounting.Transaction) transactionPayload {
 		}
 	case accounting.StockTransfer:
 		return transactionPayload{
-			Id:              entry.Id,
+			ID:              entry.ID,
 			Description:     entry.Description,
 			Notes:           entry.Notes,
 			Date:            dateOnlyTime{Time: entry.Date},
@@ -624,7 +624,7 @@ func transactionToPayload(entry accounting.Transaction) transactionPayload {
 		}
 	case accounting.StockVest:
 		payload := transactionPayload{
-			Id:              entry.Id,
+			ID:              entry.ID,
 			Description:     entry.Description,
 			Notes:           entry.Notes,
 			Date:            dateOnlyTime{Time: entry.Date},
@@ -634,7 +634,7 @@ func transactionToPayload(entry accounting.Transaction) transactionPayload {
 			InstrumentID:    entry.InstrumentID,
 			Quantity:        entry.Quantity,
 			VestingPrice:    entry.VestingPrice,
-			CategoryId:      entry.CategoryID,
+			CategoryID:      entry.CategoryID,
 			AttachmentID:    entry.AttachmentID,
 		}
 		for _, ls := range entry.LotSelections {
@@ -646,12 +646,12 @@ func transactionToPayload(entry accounting.Transaction) transactionPayload {
 		return payload
 	case accounting.StockForfeit:
 		payload := transactionPayload{
-			Id:           entry.Id,
+			ID:           entry.ID,
 			Description:  entry.Description,
 			Notes:        entry.Notes,
 			Date:         dateOnlyTime{Time: entry.Date},
 			Type:         stockForfeitTxStr,
-			AccountId:    entry.AccountID,
+			AccountID:    entry.AccountID,
 			InstrumentID: entry.InstrumentID,
 			Quantity:     entry.Quantity,
 			AttachmentID: entry.AttachmentID,
@@ -665,25 +665,25 @@ func transactionToPayload(entry accounting.Transaction) transactionPayload {
 		return payload
 	case accounting.BalanceStatus:
 		return transactionPayload{
-			Id:           entry.Id,
+			ID:           entry.ID,
 			Description:  entry.Description,
 			Notes:        entry.Notes,
 			Date:         dateOnlyTime{Time: entry.Date},
 			Type:         balanceStatusTxStr,
 			Amount:       entry.Amount,
-			AccountId:    entry.AccountID,
+			AccountID:    entry.AccountID,
 			AttachmentID: entry.AttachmentID,
 		}
 	case accounting.Revaluation:
 		return transactionPayload{
-			Id:           entry.Id,
+			ID:           entry.ID,
 			Description:  entry.Description,
 			Notes:        entry.Notes,
 			Date:         dateOnlyTime{Time: entry.Date},
 			Type:         revaluationTxStr,
 			Amount:       entry.Amount,
 			Balance:      entry.Balance,
-			AccountId:    entry.AccountID,
+			AccountID:    entry.AccountID,
 			AttachmentID: entry.AttachmentID,
 		}
 	default:
@@ -781,7 +781,7 @@ func parseStringListParam(r *http.Request, key string) []string {
 
 func (h *Handler) ListTx() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		opts, accountIds, err := parseListTxParams(r)
+		opts, accountIDs, err := parseListTxParams(r)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -795,8 +795,8 @@ func (h *Handler) ListTx() http.Handler {
 
 		// Compute prior-page balance when filtering by a single account
 		var priorBalance float64
-		if len(accountIds) == 1 && accountIds[0] >= 0 {
-			priorBalance, err = h.Store.PriorPageBalance(r.Context(), opts, uint(accountIds[0])) // #nosec G115 -- validated non-negative above
+		if len(accountIDs) == 1 && accountIDs[0] >= 0 {
+			priorBalance, err = h.Store.PriorPageBalance(r.Context(), opts, uint(accountIDs[0])) // #nosec G115 -- validated non-negative above
 			if err != nil {
 				priorBalance = 0
 			}
@@ -811,7 +811,7 @@ func (h *Handler) ListTx() http.Handler {
 			response.Items[i] = transactionToPayload(entry)
 		}
 
-		respJson, err := json.Marshal(response)
+		respJSON, err := json.Marshal(response)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -819,7 +819,7 @@ func (h *Handler) ListTx() http.Handler {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(respJson)
+		_, _ = w.Write(respJSON)
 	})
 }
 
@@ -842,14 +842,14 @@ func parseListTxParams(r *http.Request) (accounting.ListOpts, []int, error) {
 		return accounting.ListOpts{}, nil, err
 	}
 
-	accountIds, err := parseIntListParam(r, "accountIds")
+	accountIDs, err := parseIntListParam(r, "accountIds")
 	if err != nil {
 		return accounting.ListOpts{}, nil, err
 	}
 
 	txTypes := expandTypeGroups(parseStringListParam(r, "types"))
 
-	categoryIds, err := parseUintListParam(r, "categoryIds")
+	categoryIDs, err := parseUintListParam(r, "categoryIds")
 	if err != nil {
 		return accounting.ListOpts{}, nil, err
 	}
@@ -869,14 +869,14 @@ func parseListTxParams(r *http.Request) (accounting.ListOpts, []int, error) {
 		StartDate:     startDate,
 		EndDate:       endDate,
 		Limit:         limit,
-		AccountId:     accountIds,
+		AccountID:     accountIDs,
 		Page:          page,
 		Types:         txTypes,
-		CategoryIds:   categoryIds,
+		CategoryIDs:   categoryIDs,
 		HasAttachment: hasAttachment,
 		Search:        search,
 	}
-	return opts, accountIds, nil
+	return opts, accountIDs, nil
 }
 
 const (

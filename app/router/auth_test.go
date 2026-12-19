@@ -28,15 +28,15 @@ func proxyCfg() AuthCfg {
 	}
 }
 
-// guardedApi attaches the API behind the guard of cfg to a bare router.
-func guardedApi(t *testing.T, cfg AuthCfg) http.Handler {
+// guardedAPI attaches the API behind the guard of cfg to a bare router.
+func guardedAPI(t *testing.T, cfg AuthCfg) http.Handler {
 	t.Helper()
 	guard, err := newAuthGuard(cfg, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
 	root := mux.NewRouter()
-	if err := guardedApp(guard).attachApiV0(root.PathPrefix("/api/v0").Subrouter()); err != nil {
+	if err := guardedApp(guard).attachAPIV0(root.PathPrefix("/api/v0").Subrouter()); err != nil {
 		t.Fatal(err)
 	}
 	return root
@@ -56,7 +56,7 @@ func request(t *testing.T, h http.Handler, method, path, remoteAddr string, head
 }
 
 func TestAuthNone(t *testing.T) {
-	api := guardedApi(t, AuthCfg{Method: AuthNone})
+	api := guardedAPI(t, AuthCfg{Method: AuthNone})
 
 	for name, headers := range map[string]map[string]string{
 		"no header":                 nil,
@@ -79,7 +79,7 @@ func TestAuthNone(t *testing.T) {
 }
 
 func TestAuthProxy(t *testing.T) {
-	api := guardedApi(t, proxyCfg())
+	api := guardedAPI(t, proxyCfg())
 
 	tcs := []struct {
 		name       string

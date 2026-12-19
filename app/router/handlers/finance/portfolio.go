@@ -13,7 +13,7 @@ import (
 )
 
 type positionPayload struct {
-	Id           uint    `json:"id"`
+	ID           uint    `json:"id"`
 	AccountID    uint    `json:"accountId"`
 	InstrumentID uint    `json:"instrumentId"`
 	Quantity     float64 `json:"quantity"`
@@ -22,7 +22,7 @@ type positionPayload struct {
 }
 
 type lotPayload struct {
-	Id           uint    `json:"id"`
+	ID           uint    `json:"id"`
 	TradeID      uint    `json:"tradeId"`
 	AccountID    uint    `json:"accountId"`
 	InstrumentID uint    `json:"instrumentId"`
@@ -36,7 +36,7 @@ type lotPayload struct {
 }
 
 type tradePayload struct {
-	Id            uint    `json:"id"`
+	ID            uint    `json:"id"`
 	TransactionID uint    `json:"transactionId"`
 	AccountID     uint    `json:"accountId"`
 	InstrumentID  uint    `json:"instrumentId"`
@@ -52,8 +52,8 @@ func (h *Handler) ListPositions() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var opts accounting.ListPositionsOpts
 
-		if accountIdStr := r.URL.Query().Get("accountId"); accountIdStr != "" {
-			id, err := strconv.ParseUint(accountIdStr, 10, 64)
+		if accountIDStr := r.URL.Query().Get("accountId"); accountIDStr != "" {
+			id, err := strconv.ParseUint(accountIDStr, 10, 64)
 			if err != nil {
 				http.Error(w, "invalid accountId", http.StatusBadRequest)
 				return
@@ -70,7 +70,7 @@ func (h *Handler) ListPositions() http.Handler {
 		payload := make([]positionPayload, len(positions))
 		for i, p := range positions {
 			payload[i] = positionPayload{
-				Id:           p.Id,
+				ID:           p.ID,
 				AccountID:    p.AccountID,
 				InstrumentID: p.InstrumentID,
 				Quantity:     p.Quantity,
@@ -93,18 +93,18 @@ func (h *Handler) ListPositions() http.Handler {
 func (h *Handler) GetPositionDetail() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		vars := mux.Vars(r)
-		accountId, err := strconv.ParseUint(vars["accountId"], 10, 64)
+		accountID, err := strconv.ParseUint(vars["accountId"], 10, 64)
 		if err != nil {
 			http.Error(w, "invalid accountId", http.StatusBadRequest)
 			return
 		}
-		instrumentId, err := strconv.ParseUint(vars["instrumentId"], 10, 64)
+		instrumentID, err := strconv.ParseUint(vars["instrumentId"], 10, 64)
 		if err != nil {
 			http.Error(w, "invalid instrumentId", http.StatusBadRequest)
 			return
 		}
 
-		pos, err := h.Store.GetPosition(r.Context(), uint(accountId), uint(instrumentId))
+		pos, err := h.Store.GetPosition(r.Context(), uint(accountID), uint(instrumentID))
 		if err != nil {
 			http.Error(w, "error getting position: "+err.Error(), http.StatusNotFound)
 			return
@@ -113,8 +113,8 @@ func (h *Handler) GetPositionDetail() http.Handler {
 		// Also fetch lots for detail
 		openStatus := accounting.LotOpen
 		lots, err := h.Store.ListLots(r.Context(), accounting.ListLotsOpts{
-			AccountID:    uint(accountId),
-			InstrumentID: uint(instrumentId),
+			AccountID:    uint(accountID),
+			InstrumentID: uint(instrumentID),
 			Status:       &openStatus,
 		})
 		if err != nil {
@@ -125,7 +125,7 @@ func (h *Handler) GetPositionDetail() http.Handler {
 		lotPayloads := make([]lotPayload, len(lots))
 		for i, l := range lots {
 			lp := lotPayload{
-				Id:           l.Id,
+				ID:           l.ID,
 				TradeID:      l.TradeID,
 				AccountID:    l.AccountID,
 				InstrumentID: l.InstrumentID,
@@ -145,7 +145,7 @@ func (h *Handler) GetPositionDetail() http.Handler {
 
 		resp := map[string]any{
 			"position": positionPayload{
-				Id:           pos.Id,
+				ID:           pos.ID,
 				AccountID:    pos.AccountID,
 				InstrumentID: pos.InstrumentID,
 				Quantity:     pos.Quantity,
@@ -204,7 +204,7 @@ func (h *Handler) ListLots() http.Handler {
 		payload := make([]lotPayload, len(lots))
 		for i, l := range lots {
 			lp := lotPayload{
-				Id:           l.Id,
+				ID:           l.ID,
 				TradeID:      l.TradeID,
 				AccountID:    l.AccountID,
 				InstrumentID: l.InstrumentID,
@@ -281,7 +281,7 @@ func (h *Handler) ListPortfolioTrades() http.Handler {
 		payload := make([]tradePayload, len(trades))
 		for i, t := range trades {
 			payload[i] = tradePayload{
-				Id:            t.Id,
+				ID:            t.ID,
 				TransactionID: t.TransactionID,
 				AccountID:     t.AccountID,
 				InstrumentID:  t.InstrumentID,

@@ -109,7 +109,7 @@ func (h *ImportHandler) loadExistingTransactions(r *http.Request, accountID uint
 		opts := accounting.ListOpts{
 			StartDate: time.Date(1900, 1, 1, 0, 0, 0, 0, time.UTC),
 			EndDate:   time.Date(3000, 1, 1, 0, 0, 0, 0, time.UTC),
-			AccountId: []int{int(accountID)},
+			AccountID: []int{int(accountID)},
 			Limit:     accounting.MaxSearchResults,
 			Page:      page,
 		}

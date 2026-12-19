@@ -9,7 +9,7 @@ import (
 func TestOrderTransactions(t *testing.T) {
 	const account, other, instrument = 1, 2, 5
 	tx := func(id uint, txType, date string, quantity float64) TransactionV1 {
-		v1 := TransactionV1{Id: id, Type: txType, Date: getDate(date), Quantity: quantity, InstrumentID: instrument}
+		v1 := TransactionV1{ID: id, Type: txType, Date: getDate(date), Quantity: quantity, InstrumentID: instrument}
 		switch txType {
 		case txTypeStockBuy, txTypeStockSell:
 			v1.InvestmentAccountID = account
@@ -146,9 +146,9 @@ func TestOrderTransactions(t *testing.T) {
 			name: "other transactions keep their place",
 			txs: []TransactionV1{
 				order(buy(1, 2), 1),
-				{Id: 2, Type: txTypeIncome, AccountID: account},
+				{ID: 2, Type: txTypeIncome, AccountID: account},
 				order(sell(3, 1), 5),
-				{Id: 4, Type: txTypeRevaluation, AccountID: account},
+				{ID: 4, Type: txTypeRevaluation, AccountID: account},
 				order(sell(5, 1), 3),
 			},
 			want: []uint{1, 2, 5, 4, 3},
@@ -166,7 +166,7 @@ func TestOrderTransactions(t *testing.T) {
 		},
 		{
 			name: "transactions without an account are left out",
-			txs:  []TransactionV1{{Id: 1, Type: txTypeIncome}, {Id: 2, Type: txTypeIncome, AccountID: account}},
+			txs:  []TransactionV1{{ID: 1, Type: txTypeIncome}, {ID: 2, Type: txTypeIncome, AccountID: account}},
 			want: []uint{2},
 		},
 	}
@@ -175,7 +175,7 @@ func TestOrderTransactions(t *testing.T) {
 			ordered, missing := orderTransactions(tc.txs)
 			var got []uint
 			for _, v1 := range ordered {
-				got = append(got, v1.Id)
+				got = append(got, v1.ID)
 			}
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Errorf("unexpected order (-want +got):\n%s", diff)
@@ -185,7 +185,7 @@ func TestOrderTransactions(t *testing.T) {
 				if gotMissing == nil {
 					gotMissing = map[uint]float64{}
 				}
-				gotMissing[m.Transaction.Id] = m.Available
+				gotMissing[m.Transaction.ID] = m.Available
 			}
 			if diff := cmp.Diff(tc.wantMissing, gotMissing); diff != "" {
 				t.Errorf("unexpected missing shares (-want +got):\n%s", diff)

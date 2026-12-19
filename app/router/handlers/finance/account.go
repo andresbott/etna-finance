@@ -22,7 +22,7 @@ type Handler struct {
 }
 
 type accountProviderPayload struct {
-	Id          uint             `json:"id"`
+	ID          uint             `json:"id"`
 	Name        string           `json:"name"`
 	Description string           `json:"description"`
 	Icon        string           `json:"icon"`
@@ -63,14 +63,14 @@ func (h *Handler) CreateAccountProvider() http.Handler {
 		}
 
 		account.ID = accID
-		respJson, err := json.Marshal(account)
+		respJSON, err := json.Marshal(account)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(respJson)
+		_, _ = w.Write(respJSON)
 	})
 }
 
@@ -80,7 +80,7 @@ type accountProviderUpdatePayload struct {
 	Icon        *string `json:"icon"`
 }
 
-func (h *Handler) UpdateAccountProvider(Id uint) http.Handler {
+func (h *Handler) UpdateAccountProvider(id uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body == nil {
 			http.Error(w, "request had empty body", http.StatusBadRequest)
@@ -100,7 +100,7 @@ func (h *Handler) UpdateAccountProvider(Id uint) http.Handler {
 			Icon:        payload.Icon,
 		}
 
-		err = h.Store.UpdateAccountProvider(item, Id)
+		err = h.Store.UpdateAccountProvider(item, id)
 		if err != nil {
 			if errors.As(err, &validationErr) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -119,9 +119,9 @@ func (h *Handler) UpdateAccountProvider(Id uint) http.Handler {
 	})
 }
 
-func (h *Handler) DeleteAccountProvider(Id uint) http.Handler {
+func (h *Handler) DeleteAccountProvider(id uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		err := h.Store.DeleteAccountProvider(r.Context(), Id)
+		err := h.Store.DeleteAccountProvider(r.Context(), id)
 		if err != nil {
 			if errors.Is(err, accounting.ErrAccountProviderNotFound) {
 				http.Error(w, err.Error(), http.StatusNotFound)
@@ -159,19 +159,19 @@ func (h *Handler) ListAccountProviders() http.Handler {
 			for j, account := range b.Accounts {
 				currencyStr := account.Currency.String()
 				accounts[j] = accountPayload{
-					Id:              account.ID,
+					ID:              account.ID,
 					Name:            account.Name,
 					Icon:            account.Icon,
 					Notes:           account.Notes,
 					Currency:        currencyStr,
 					Type:            strings.ToLower(account.Type.String()),
-					ImportProfileId: account.ImportProfileID,
+					ImportProfileID: account.ImportProfileID,
 					Favorite:        account.Favorite,
 				}
 			}
 
 			provider := accountProviderPayload{
-				Id:          b.ID,
+				ID:          b.ID,
 				Name:        b.Name,
 				Description: b.Description,
 				Icon:        b.Icon,
@@ -184,14 +184,14 @@ func (h *Handler) ListAccountProviders() http.Handler {
 			Items: outputItems,
 		}
 
-		respJson, err := json.Marshal(output)
+		respJSON, err := json.Marshal(output)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(respJson)
+		_, _ = w.Write(respJSON)
 
 		w.WriteHeader(http.StatusOK)
 	})
@@ -202,14 +202,14 @@ func (h *Handler) ListAccountProviders() http.Handler {
 // =======================================================================================
 
 type accountPayload struct {
-	Id              uint   `json:"id"`
-	ProviderId      uint   `json:"providerId,omitempty"`
+	ID              uint   `json:"id"`
+	ProviderID      uint   `json:"providerId,omitempty"`
 	Name            string `json:"name"`
 	Icon            string `json:"icon"`
 	Notes           string `json:"notes"`
 	Currency        string `json:"currency"`
 	Type            string `json:"type"` // enum of type
-	ImportProfileId uint   `json:"importProfileId,omitempty"`
+	ImportProfileID uint   `json:"importProfileId,omitempty"`
 	Favorite        bool   `json:"favorite"`
 }
 
@@ -237,9 +237,9 @@ func (h *Handler) CreateAccount() http.Handler {
 			Name:              payload.Name,
 			Icon:              payload.Icon,
 			Notes:             payload.Notes,
-			AccountProviderID: payload.ProviderId,
+			AccountProviderID: payload.ProviderID,
 			Type:              t,
-			ImportProfileID:   payload.ImportProfileId,
+			ImportProfileID:   payload.ImportProfileID,
 			Favorite:          payload.Favorite,
 		}
 		if t.RequiresCurrency() {
@@ -268,40 +268,40 @@ func (h *Handler) CreateAccount() http.Handler {
 			currencyStr = account.Currency.String()
 		}
 		responsePayload := accountPayload{
-			Id:              accID,
+			ID:              accID,
 			Name:            account.Name,
 			Icon:            account.Icon,
 			Notes:           account.Notes,
 			Currency:        currencyStr,
 			Type:            strings.ToLower(account.Type.String()),
-			ImportProfileId: account.ImportProfileID,
+			ImportProfileID: account.ImportProfileID,
 			Favorite:        account.Favorite,
 		}
 
-		respJson, err := json.Marshal(responsePayload)
+		respJSON, err := json.Marshal(responsePayload)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(respJson)
+		_, _ = w.Write(respJSON)
 	})
 }
 
 type accountUpdatePayload struct {
-	Id              uint    `json:"id"`
+	ID              uint    `json:"id"`
 	Name            *string `json:"name"`
 	Icon            *string `json:"icon"`
 	Notes           *string `json:"notes"`
 	Currency        *string `json:"currency"`
 	Type            string  `json:"type"`
-	ProviderId      *uint   `json:"providerId"`
-	ImportProfileId *uint   `json:"importProfileId"`
+	ProviderID      *uint   `json:"providerId"`
+	ImportProfileID *uint   `json:"importProfileId"`
 	Favorite        *bool   `json:"favorite"`
 }
 
-func (h *Handler) UpdateAccount(Id uint) http.Handler {
+func (h *Handler) UpdateAccount(id uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body == nil {
 			http.Error(w, "request had empty body", http.StatusBadRequest)
@@ -327,12 +327,12 @@ func (h *Handler) UpdateAccount(Id uint) http.Handler {
 			account.Notes = payload.Notes
 		}
 
-		if payload.ProviderId != nil {
-			account.ProviderID = payload.ProviderId
+		if payload.ProviderID != nil {
+			account.ProviderID = payload.ProviderID
 		}
 
-		if payload.ImportProfileId != nil {
-			account.ImportProfileID = payload.ImportProfileId
+		if payload.ImportProfileID != nil {
+			account.ImportProfileID = payload.ImportProfileID
 		}
 
 		if payload.Favorite != nil {
@@ -345,7 +345,7 @@ func (h *Handler) UpdateAccount(Id uint) http.Handler {
 			targetType = parseAccountType(payload.Type)
 		}
 		if targetType == accounting.UnknownAccountType && payload.Currency != nil {
-			current, err := h.Store.GetAccount(r.Context(), Id)
+			current, err := h.Store.GetAccount(r.Context(), id)
 			if err != nil {
 				http.Error(w, "unable to get account: "+err.Error(), http.StatusInternalServerError)
 				return
@@ -371,7 +371,7 @@ func (h *Handler) UpdateAccount(Id uint) http.Handler {
 			account.Type = t
 		}
 
-		err = h.Store.UpdateAccount(r.Context(), account, Id)
+		err = h.Store.UpdateAccount(r.Context(), account, id)
 		if err != nil {
 			if errors.As(err, &validationErr) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -387,9 +387,9 @@ func (h *Handler) UpdateAccount(Id uint) http.Handler {
 	})
 }
 
-func (h *Handler) DeleteAccount(Id uint) http.Handler {
+func (h *Handler) DeleteAccount(id uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		err := h.Store.DeleteAccount(r.Context(), Id)
+		err := h.Store.DeleteAccount(r.Context(), id)
 		if err != nil {
 			if errors.Is(err, accounting.ErrAccountNotFound) {
 				http.Error(w, err.Error(), http.StatusNotFound)

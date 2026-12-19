@@ -31,33 +31,33 @@ func TestGetCategoryReport(t *testing.T) {
 			want: CategoryReport{
 				Income: []CategoryReportItem{
 					{
-						Id: 0, Name: "unclassified", Description: "entries without any category",
+						ID: 0, Name: "unclassified", Description: "entries without any category",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1900, Count: 1}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 4, ParentId: 3, Name: "Voo", Icon: "pi-dollar",
+						ID: 4, ParentID: 3, Name: "Voo", Icon: "pi-dollar",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1600, Count: 1}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 3, ParentId: 1, Name: "Stock benefits", Icon: "pi-chart-line",
+						ID: 3, ParentID: 1, Name: "Stock benefits", Icon: "pi-chart-line",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 6700, Count: 5},
 							currency.USD: {Value: 3500, Count: 2}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 1, ParentId: 0, Name: "Salary", Icon: "pi-wallet",
+						ID: 1, ParentID: 0, Name: "Salary", Icon: "pi-wallet",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 9100, Count: 7},
 							currency.USD: {Value: 3500, Count: 2}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 5, ParentId: 3, Name: "MSFT", Icon: "pi-microsoft",
+						ID: 5, ParentID: 3, Name: "MSFT", Icon: "pi-microsoft",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1300, Count: 1},
 							currency.USD: {Value: 3500, Count: 2}, currency.CHF: {},
@@ -66,31 +66,31 @@ func TestGetCategoryReport(t *testing.T) {
 				},
 				Expenses: []CategoryReportItem{
 					{
-						Id: 0, Name: "unclassified", Description: "entries without any category",
+						ID: 0, Name: "unclassified", Description: "entries without any category",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 0, Count: 0}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 2, ParentId: 0, Name: "Home", Icon: "pi-home",
+						ID: 2, ParentID: 0, Name: "Home", Icon: "pi-home",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 4500, Count: 9}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 6, ParentId: 2, Name: "Groceries", Icon: "pi-shopping-cart",
+						ID: 6, ParentID: 2, Name: "Groceries", Icon: "pi-shopping-cart",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 600, Count: 2}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 8, ParentId: 7, Name: "Electricity", Icon: "pi-bolt",
+						ID: 8, ParentID: 7, Name: "Electricity", Icon: "pi-bolt",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1600, Count: 2}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 7, ParentId: 2, Name: "Bills", Icon: "pi-file",
+						ID: 7, ParentID: 2, Name: "Bills", Icon: "pi-file",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 3200, Count: 5}, currency.USD: {}, currency.CHF: {},
 						},
@@ -106,31 +106,31 @@ func TestGetCategoryReport(t *testing.T) {
 			want: CategoryReport{
 				Income: []CategoryReportItem{
 					{
-						Id: 0, Name: "unclassified", Description: "entries without any category",
+						ID: 0, Name: "unclassified", Description: "entries without any category",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 0, Count: 0}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 4, ParentId: 3, Name: "Voo", Icon: "pi-dollar",
+						ID: 4, ParentID: 3, Name: "Voo", Icon: "pi-dollar",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 0, Count: 0}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 3, ParentId: 1, Name: "Stock benefits", Icon: "pi-chart-line",
+						ID: 3, ParentID: 1, Name: "Stock benefits", Icon: "pi-chart-line",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 2500, Count: 2}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 1, ParentId: 0, Name: "Salary", Icon: "pi-wallet",
+						ID: 1, ParentID: 0, Name: "Salary", Icon: "pi-wallet",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 3900, Count: 3}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 5, ParentId: 3, Name: "MSFT", Icon: "pi-microsoft",
+						ID: 5, ParentID: 3, Name: "MSFT", Icon: "pi-microsoft",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1300, Count: 1}, currency.USD: {}, currency.CHF: {},
 						},
@@ -138,31 +138,31 @@ func TestGetCategoryReport(t *testing.T) {
 				},
 				Expenses: []CategoryReportItem{
 					{
-						Id: 0, Name: "unclassified", Description: "entries without any category",
+						ID: 0, Name: "unclassified", Description: "entries without any category",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 0, Count: 0}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 2, ParentId: 0, Name: "Home", Icon: "pi-home",
+						ID: 2, ParentID: 0, Name: "Home", Icon: "pi-home",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1200, Count: 3}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 6, ParentId: 2, Name: "Groceries", Icon: "pi-shopping-cart",
+						ID: 6, ParentID: 2, Name: "Groceries", Icon: "pi-shopping-cart",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 400, Count: 1}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 8, ParentId: 7, Name: "Electricity", Icon: "pi-bolt",
+						ID: 8, ParentID: 7, Name: "Electricity", Icon: "pi-bolt",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 0, Count: 0}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 7, ParentId: 2, Name: "Bills", Icon: "pi-file",
+						ID: 7, ParentID: 2, Name: "Bills", Icon: "pi-file",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 800, Count: 2}, currency.USD: {}, currency.CHF: {},
 						},
@@ -253,34 +253,34 @@ func TestAccountBalanceSingle(t *testing.T) {
 		name      string
 		date      time.Time
 		tenant    string
-		accountId uint
+		accountID uint
 		want      AccountBalance
 		wantErr   string
 	}{
 		{
 			name:      "assert over all time on account 1",
-			accountId: 1,
+			accountID: 1,
 			date:      getDate("2022-01-30"),
 			tenant:    tenant1,
 			want:      AccountBalance{Date: getDate("2022-01-30"), NativeBalance: 604.5, MainCurrencyBalance: 604.5, EntryCount: 5},
 		},
 		{
 			name:      "assert over all time on account 2",
-			accountId: 2,
+			accountID: 2,
 			date:      getDate("2022-01-30"),
 			tenant:    tenant1,
 			want:      AccountBalance{Date: getDate("2022-01-30"), NativeBalance: 247.2, MainCurrencyBalance: 247.2, EntryCount: 5},
 		},
 		{
 			name:      "assert account 1 at day 4",
-			accountId: 1,
+			accountID: 1,
 			date:      getDate("2022-01-04"),
 			tenant:    tenant1,
 			want:      AccountBalance{Date: getDate("2022-01-04"), NativeBalance: 374.5, MainCurrencyBalance: 374.5, EntryCount: 4},
 		},
 		{
 			name:      "initial balance before any action",
-			accountId: 1,
+			accountID: 1,
 			date:      getDate("2021-01-30"),
 			tenant:    tenant1,
 			want:      AccountBalance{Date: getDate("2021-01-30"), NativeBalance: 0, MainCurrencyBalance: 0, EntryCount: 0},
@@ -299,7 +299,7 @@ func TestAccountBalanceSingle(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-					got, err := store.AccountBalanceSingle(t.Context(), tc.accountId, tc.date)
+					got, err := store.AccountBalanceSingle(t.Context(), tc.accountID, tc.date)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)
@@ -343,7 +343,7 @@ func TestAccountBalance(t *testing.T) {
 		name      string
 		startDate time.Time
 		endDate   time.Time
-		accountId uint
+		accountID uint
 		count     int
 		tenant    string
 		want      []AccountBalance
@@ -351,7 +351,7 @@ func TestAccountBalance(t *testing.T) {
 	}{
 		{
 			name:      "get 1 value with all the data",
-			accountId: 1,
+			accountID: 1,
 			endDate:   getDate("2022-01-31"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -360,7 +360,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get 1 value with all the data with count 1",
-			accountId: 1,
+			accountID: 1,
 			endDate:   getDate("2022-01-31"),
 			count:     1,
 			tenant:    tenant1,
@@ -370,7 +370,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "verify different accountId",
-			accountId: 2,
+			accountID: 2,
 			endDate:   getDate("2023-01-31"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -379,7 +379,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "assert initial status",
-			accountId: 1,
+			accountID: 1,
 			endDate:   getDate("2021-01-30"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -388,7 +388,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get balance on specific date",
-			accountId: 1,
+			accountID: 1,
 			endDate:   getDate("2022-01-26"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -397,7 +397,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get 2 start and end on count = 2",
-			accountId: 1,
+			accountID: 1,
 			startDate: getDate("2022-01-02"),
 			endDate:   getDate("2022-01-31"),
 			count:     2,
@@ -409,7 +409,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get 3 items",
-			accountId: 1,
+			accountID: 1,
 			startDate: getDate("2022-01-02"),
 			endDate:   getDate("2022-01-31"),
 			count:     3,
@@ -422,7 +422,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get 3 items no start time",
-			accountId: 1,
+			accountID: 1,
 			endDate:   getDate("2022-01-31"),
 			count:     3,
 			tenant:    tenant1,
@@ -435,7 +435,7 @@ func TestAccountBalance(t *testing.T) {
 
 		{
 			name:      "get 5 items",
-			accountId: 1,
+			accountID: 1,
 			startDate: getDate("2022-01-02"),
 			endDate:   getDate("2022-01-31"),
 			count:     5,
@@ -450,7 +450,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get same result without data",
-			accountId: 1,
+			accountID: 1,
 			startDate: getDate("2022-02-28"),
 			endDate:   getDate("2022-03-05"),
 			count:     4,
@@ -464,7 +464,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "ensure negative balance",
-			accountId: 3,
+			accountID: 3,
 			endDate:   getDate("2024-01-31"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -473,7 +473,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "ensure positive balance",
-			accountId: 4,
+			accountID: 4,
 			endDate:   getDate("2024-01-31"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -494,7 +494,7 @@ func TestAccountBalance(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-					got, err := store.AccountBalance(t.Context(), tc.accountId, tc.count, tc.startDate, tc.endDate)
+					got, err := store.AccountBalance(t.Context(), tc.accountID, tc.count, tc.startDate, tc.endDate)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)

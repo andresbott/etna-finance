@@ -276,36 +276,36 @@ func TestNoneWithTrustedProxiesWarns(t *testing.T) {
 
 func TestBindIp(t *testing.T) {
 	tcs := []struct {
-		bindIp   string
+		bindIP   string
 		wantAddr string // empty: the config is refused
 		wantWarn bool
 	}{
-		{bindIp: "", wantAddr: "127.0.0.1:8085"},
-		{bindIp: " ", wantAddr: "127.0.0.1:8085"},
-		{bindIp: "localhost", wantAddr: "localhost:8085"},
-		{bindIp: "LocalHost", wantAddr: "localhost:8085"},
-		{bindIp: "127.0.0.1", wantAddr: "127.0.0.1:8085"},
-		{bindIp: "127.0.0.2", wantAddr: "127.0.0.2:8085"},
-		{bindIp: "::1", wantAddr: "[::1]:8085"},
-		{bindIp: "[::1]", wantAddr: "[::1]:8085"},
-		{bindIp: "192.168.1.10", wantAddr: "192.168.1.10:8085", wantWarn: true},
-		{bindIp: "fd00::5", wantAddr: "[fd00::5]:8085", wantWarn: true},
-		{bindIp: "0.0.0.0"},
-		{bindIp: " 0.0.0.0 "},
-		{bindIp: "::"},
-		{bindIp: "[::]"},
-		{bindIp: "0:0:0:0:0:0:0:0"},
-		{bindIp: "::0.0.0.0"},
-		{bindIp: "::ffff:0.0.0.0"},
-		{bindIp: "::%lo"},
-		{bindIp: "0"},
-		{bindIp: "0x0"},
-		{bindIp: "etna.local"},
-		{bindIp: "localhost."},
+		{bindIP: "", wantAddr: "127.0.0.1:8085"},
+		{bindIP: " ", wantAddr: "127.0.0.1:8085"},
+		{bindIP: "localhost", wantAddr: "localhost:8085"},
+		{bindIP: "LocalHost", wantAddr: "localhost:8085"},
+		{bindIP: "127.0.0.1", wantAddr: "127.0.0.1:8085"},
+		{bindIP: "127.0.0.2", wantAddr: "127.0.0.2:8085"},
+		{bindIP: "::1", wantAddr: "[::1]:8085"},
+		{bindIP: "[::1]", wantAddr: "[::1]:8085"},
+		{bindIP: "192.168.1.10", wantAddr: "192.168.1.10:8085", wantWarn: true},
+		{bindIP: "fd00::5", wantAddr: "[fd00::5]:8085", wantWarn: true},
+		{bindIP: "0.0.0.0"},
+		{bindIP: " 0.0.0.0 "},
+		{bindIP: "::"},
+		{bindIP: "[::]"},
+		{bindIP: "0:0:0:0:0:0:0:0"},
+		{bindIP: "::0.0.0.0"},
+		{bindIP: "::ffff:0.0.0.0"},
+		{bindIP: "::%lo"},
+		{bindIP: "0"},
+		{bindIP: "0x0"},
+		{bindIP: "etna.local"},
+		{bindIP: "localhost."},
 	}
 	for _, tc := range tcs {
-		t.Run("none on "+tc.bindIp, func(t *testing.T) {
-			cfg, err := loadTestCfg(t, cfgSources{file: fmt.Sprintf("Server: {BindIp: %q}\n", tc.bindIp)})
+		t.Run("none on "+tc.bindIP, func(t *testing.T) {
+			cfg, err := loadTestCfg(t, cfgSources{file: fmt.Sprintf("Server: {BindIp: %q}\n", tc.bindIP)})
 			if tc.wantAddr == "" {
 				if err == nil {
 					t.Fatalf("the config loads with the address %s, want an error", cfg.Server.Addr())
@@ -331,9 +331,9 @@ func TestBindIp(t *testing.T) {
 
 	// the rule is only for the method "none" and the main server
 	t.Run("proxy may listen on all interfaces", func(t *testing.T) {
-		for bindIp, want := range map[string]string{"": ":8085", "0.0.0.0": "0.0.0.0:8085"} {
+		for bindIP, want := range map[string]string{"": ":8085", "0.0.0.0": "0.0.0.0:8085"} {
 			cfg, err := loadTestCfg(t, cfgSources{env: map[string]string{
-				"ETNA_AUTH_METHOD": "proxy", "ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0": "10.0.0.5", "ETNA_SERVER_BINDIP": bindIp,
+				"ETNA_AUTH_METHOD": "proxy", "ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0": "10.0.0.5", "ETNA_SERVER_BINDIP": bindIP,
 			}})
 			if err != nil {
 				t.Fatal(err)

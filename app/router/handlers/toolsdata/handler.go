@@ -197,7 +197,7 @@ func (h *Handler) DeleteCase(toolType string, id uint) http.Handler {
 }
 
 type attachmentPayload struct {
-	Id           uint   `json:"id"`
+	ID           uint   `json:"id"`
 	OriginalName string `json:"originalName"`
 	MimeType     string `json:"mimeType"`
 	FileSize     int64  `json:"fileSize"`
@@ -266,7 +266,7 @@ func (h *Handler) UploadAttachment(toolType string, id uint) http.Handler {
 		}
 
 		respJSON, err := json.Marshal(attachmentPayload{
-			Id:           att.Id,
+			ID:           att.ID,
 			OriginalName: att.OriginalName,
 			MimeType:     att.MimeType,
 			FileSize:     att.FileSize,

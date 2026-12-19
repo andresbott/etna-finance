@@ -125,8 +125,8 @@ func TestSumEntries(t *testing.T) {
 						sumEntriesOpts{
 							startDate:   tc.startDate,
 							endDate:     tc.endDate,
-							categoryIds: tc.categoryID,
-							accountIds:  tc.accountID,
+							categoryIDs: tc.categoryID,
+							accountIDs:  tc.accountID,
 							entryTypes:  tc.entryTypes,
 						},
 					)

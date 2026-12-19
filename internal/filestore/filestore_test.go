@@ -423,7 +423,7 @@ func TestPathTraversal(t *testing.T) {
 				t.Fatalf("failed to insert malicious record: %v", err)
 			}
 
-			_, err = store.GetFilePath(ctx, malicious.Id)
+			_, err = store.GetFilePath(ctx, malicious.ID)
 			if err == nil {
 				t.Fatal("expected error for path traversal, got nil")
 			}
@@ -648,7 +648,7 @@ func TestWriteFileAndAddRecord(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := Attachment{
-				Id: id, OriginalName: "new.jpg", StoragePath: file.StoragePath,
+				ID: id, OriginalName: "new.jpg", StoragePath: file.StoragePath,
 				MimeType: "image/jpeg", FileSize: int64(len(testJpeg)),
 			}
 			if *att != want {

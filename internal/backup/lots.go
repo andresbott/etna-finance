@@ -20,7 +20,7 @@ func addShareSources(ctx context.Context, store *accounting.Store, txs []Transac
 	origins := newLotOrigins(txs)
 	for i := range txs {
 		tx := &txs[i]
-		source := sources[tx.Id]
+		source := sources[tx.ID]
 		tx.StockOrder = source.Order
 		for _, lot := range source.Lots {
 			if lot.Quantity > 0 && origins.has(tx.InstrumentID, lot) {
@@ -49,7 +49,7 @@ func checkLots(txs []TransactionV1) error {
 	origins := newLotOrigins(txs)
 	for _, tx := range txs {
 		if err := origins.check(tx); err != nil {
-			return fmt.Errorf("the lots of transaction %d are invalid: %w", tx.Id, err)
+			return fmt.Errorf("the lots of transaction %d are invalid: %w", tx.ID, err)
 		}
 	}
 	return nil

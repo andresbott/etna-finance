@@ -20,7 +20,7 @@ import (
 // It leaves out the transactions that have lost their account, like the export does.
 func orderTransactions(txs []TransactionV1) (ordered []TransactionV1, missing []MissingShares) {
 	sorted := slices.DeleteFunc(slices.Clone(txs), v1LacksAccount)
-	slices.SortStableFunc(sorted, func(a, b TransactionV1) int { return cmp.Compare(a.Id, b.Id) })
+	slices.SortStableFunc(sorted, func(a, b TransactionV1) int { return cmp.Compare(a.ID, b.ID) })
 	ordered, missing = replay(orderByShares(sorted))
 	if len(missing) == 0 {
 		return ordered, nil
@@ -51,7 +51,7 @@ func orderByShares(byID []TransactionV1) []TransactionV1 {
 	var stock []TransactionV1
 	for _, tx := range taking {
 		bringing = slices.DeleteFunc(bringing, func(b TransactionV1) bool {
-			before := b.Id < tx.Id || b.StockOrder < tx.StockOrder
+			before := b.ID < tx.ID || b.StockOrder < tx.StockOrder
 			if before {
 				stock = append(stock, b)
 			}

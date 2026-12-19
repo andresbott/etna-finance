@@ -183,3 +183,14 @@ func TestDeleteCase_Success(t *testing.T) {
 		t.Errorf("expected 200, got %d", rec2.Code)
 	}
 }
+
+// The web UI reads these names, so a rename of a Go field must not change them.
+func TestAttachmentPayloadJSONNames(t *testing.T) {
+	got, err := json.Marshal(attachmentPayload{ID: 7, OriginalName: "a.pdf", MimeType: "application/pdf", FileSize: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"id":7,"originalName":"a.pdf","mimeType":"application/pdf","fileSize":3}`; string(got) != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}

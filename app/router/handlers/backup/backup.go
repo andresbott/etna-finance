@@ -54,7 +54,7 @@ func (h *Handler) stores() backup.Stores {
 }
 
 type listPayload struct {
-	Id       string    `json:"id"`
+	ID       string    `json:"id"`
 	Filename string    `json:"filename"`
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
@@ -86,7 +86,7 @@ func (h *Handler) List() http.Handler {
 					return
 				}
 				payloads = append(payloads, listPayload{
-					Id:       hashFilename(f.Name()),
+					ID:       hashFilename(f.Name()),
 					Filename: f.Name(),
 					Size:     finfo.Size(),
 					Modified: finfo.ModTime(),

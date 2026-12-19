@@ -41,7 +41,7 @@ var mimeToExt = map[string]string{
 }
 
 type dbAttachment struct {
-	Id           uint   `gorm:"primaryKey"`
+	ID           uint   `gorm:"primaryKey"`
 	OriginalName string `gorm:"size:255;not null"`
 	StoragePath  string `gorm:"size:512;not null"`
 	MimeType     string `gorm:"size:100;not null"`
@@ -53,7 +53,7 @@ type dbAttachment struct {
 
 // Attachment is the public metadata struct returned to callers.
 type Attachment struct {
-	Id           uint
+	ID           uint
 	OriginalName string
 	StoragePath  string
 	MimeType     string
@@ -232,7 +232,7 @@ func (s *Store) AddRecord(ctx context.Context, file StoredFile) (uint, error) {
 	if err := s.db.WithContext(ctx).Create(&record).Error; err != nil {
 		return 0, fmt.Errorf("inserting record: %w", err)
 	}
-	return record.Id, nil
+	return record.ID, nil
 }
 
 // Get returns the attachment metadata for the given ID.
@@ -247,7 +247,7 @@ func (s *Store) Get(ctx context.Context, id uint) (*Attachment, error) {
 	}
 
 	return &Attachment{
-		Id:           record.Id,
+		ID:           record.ID,
 		OriginalName: record.OriginalName,
 		StoragePath:  record.StoragePath,
 		MimeType:     record.MimeType,

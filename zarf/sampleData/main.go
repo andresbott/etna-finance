@@ -39,11 +39,11 @@ func main() {
 
 		for j, acc := range provider.Accounts {
 			acc.ProviderID = providerID
-			accountId, err := createAccount(apiBase, acc)
+			accountID, err := createAccount(apiBase, acc)
 			if err != nil {
 				slog.Error(fmt.Sprintf("Failed to create account: %v", err))
 			}
-			Accounts[i].Accounts[j].ID = accountId
+			Accounts[i].Accounts[j].ID = accountID
 			slog.Info(fmt.Sprintf("✅ Account '%s' created successfully\n", acc.Name))
 		}
 	}

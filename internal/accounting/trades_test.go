@@ -48,7 +48,7 @@ func TestGetTrade(t *testing.T) {
 				t.Fatalf("expected 1 trade, got %d", len(trades))
 			}
 
-			got, err := store.GetTrade(ctx, trades[0].Id)
+			got, err := store.GetTrade(ctx, trades[0].ID)
 			if err != nil {
 				t.Fatalf("GetTrade: %v", err)
 			}
@@ -840,7 +840,7 @@ func TestManualLotAllocation(t *testing.T) {
 				t.Fatalf("expected 2 lots, got %d", len(lots))
 			}
 			// Lots are ordered by open_date ASC: lots[0] = lot1 ($100/share), lots[1] = lot2 ($200/share).
-			lot2ID := lots[1].Id
+			lot2ID := lots[1].ID
 
 			// Sell 5 shares explicitly from lot 2 (cost basis = 5 * $200 = $1000).
 			_, err = store.CreateStockSell(ctx, StockSell{
@@ -866,7 +866,7 @@ func TestManualLotAllocation(t *testing.T) {
 			}
 			var lot2After *Lot
 			for i := range updatedLots {
-				if updatedLots[i].Id == lot2ID {
+				if updatedLots[i].ID == lot2ID {
 					lot2After = &updatedLots[i]
 					break
 				}
@@ -884,7 +884,7 @@ func TestManualLotAllocation(t *testing.T) {
 			// Lot 1 must be untouched (FIFO would have consumed lot 1 first).
 			var lot1After *Lot
 			for i := range updatedLots {
-				if updatedLots[i].Id == lots[0].Id {
+				if updatedLots[i].ID == lots[0].ID {
 					lot1After = &updatedLots[i]
 					break
 				}
@@ -953,7 +953,7 @@ func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore
 	if len(lots) != 1 {
 		t.Fatalf("expected 1 lot, got %d", len(lots))
 	}
-	sourceLotID := lots[0].Id
+	sourceLotID := lots[0].ID
 
 	vestDate = getDate("2025-06-01")
 	vestingPrice := 75.0
@@ -964,7 +964,7 @@ func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore
 			return err
 		}
 		trade := dbTrade{
-			TransactionID: tx.Id, AccountID: investID, InstrumentID: instID,
+			TransactionID: tx.ID, AccountID: investID, InstrumentID: instID,
 			TradeType: TransferInTrade, Quantity: 60, PricePerShare: vestingPrice,
 			TotalAmount: 60 * vestingPrice, Currency: "USD", Date: vestDate,
 		}
@@ -973,7 +973,7 @@ func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore
 		}
 		return store.vestLots(ctx, dbTx, []LotSelection{
 			{LotID: sourceLotID, Quantity: 60},
-		}, LotQtyEpsilon, vestingPrice, vestDate, trade.Id, unvestedID, investID, instID)
+		}, LotQtyEpsilon, vestingPrice, vestDate, trade.ID, unvestedID, investID, instID)
 	})
 	if err != nil {
 		t.Fatalf("vestLots transaction: %v", err)
@@ -1101,7 +1101,7 @@ func TestForfeitLots(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot, got %d", len(lots))
 			}
-			sourceLotID := lots[0].Id
+			sourceLotID := lots[0].ID
 
 			// Create a dbTransaction + dbTrade for FK safety.
 			forfeitDate := getDate("2025-06-01")
@@ -1116,7 +1116,7 @@ func TestForfeitLots(t *testing.T) {
 					return err
 				}
 				trade := dbTrade{
-					TransactionID: tx.Id,
+					TransactionID: tx.ID,
 					AccountID:     unvestedID,
 					InstrumentID:  instID,
 					TradeType:     ForfeitTrade,
@@ -1130,7 +1130,7 @@ func TestForfeitLots(t *testing.T) {
 				// Call forfeitLots: forfeit 40 of the 100 shares.
 				return store.forfeitLots(ctx, dbTx, []LotSelection{
 					{LotID: sourceLotID, Quantity: 40},
-				}, LotQtyEpsilon, forfeitDate, trade.Id, unvestedID, instID)
+				}, LotQtyEpsilon, forfeitDate, trade.ID, unvestedID, instID)
 			})
 			if err != nil {
 				t.Fatalf("forfeitLots transaction: %v", err)
@@ -1234,7 +1234,7 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot, got %d", len(lots))
 			}
-			lotFromA := lots[0].Id
+			lotFromA := lots[0].ID
 
 			// Try to vest the lot from account A but pass account B as the source.
 			vestDate := getDate("2025-06-01")
@@ -1250,7 +1250,7 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 					return err
 				}
 				trade := dbTrade{
-					TransactionID: tx.Id,
+					TransactionID: tx.ID,
 					AccountID:     investID,
 					InstrumentID:  instID,
 					TradeType:     TransferInTrade,
@@ -1265,7 +1265,7 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 				// Pass unvestedB as sourceAccountID, but lotFromA belongs to unvestedA.
 				return store.vestLots(ctx, dbTx, []LotSelection{
 					{LotID: lotFromA, Quantity: 50},
-				}, LotQtyEpsilon, vestingPrice, vestDate, trade.Id, unvestedB, investID, instID)
+				}, LotQtyEpsilon, vestingPrice, vestDate, trade.ID, unvestedB, investID, instID)
 			})
 
 			if err == nil {

@@ -222,14 +222,14 @@ func TestStore_GetTransaction(t *testing.T) {
 			tcs := []struct {
 				name        string
 				checkTenant string
-				checkId     uint
+				checkID     uint
 				want        Transaction
 				wantErr     string
 			}{
 				{
 					name:        "get existing baseTx",
 					checkTenant: tenant1,
-					checkId:     2,
+					checkID:     2,
 					want:        sampleTransactions[2],
 				},
 				{
@@ -247,7 +247,7 @@ func TestStore_GetTransaction(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-					got, err := store.GetTransaction(t.Context(), tc.checkId)
+					got, err := store.GetTransaction(t.Context(), tc.checkID)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)
@@ -343,7 +343,7 @@ func TestStore_UpdateIncome(t *testing.T) {
 		name         string
 		updateTenant string
 		updateInput  IncomeUpdate
-		txId         uint
+		txID         uint
 		want         Transaction
 		wantErr      string
 	}{
@@ -466,7 +466,7 @@ func TestStore_UpdateIncome(t *testing.T) {
 			name:         "non-existing transaction",
 			updateTenant: tenant1,
 			updateInput:  IncomeUpdate{Description: ptr("changed")},
-			txId:         9999,
+			txID:         9999,
 			wantErr:      "error updating transaction: transaction not found",
 		},
 	}
@@ -487,8 +487,8 @@ func TestStore_UpdateIncome(t *testing.T) {
 						t.Fatalf("failed to create baseTx: %v", err)
 					}
 
-					if tc.txId != 0 { // only overwrite if the test case sets the value
-						id = tc.txId
+					if tc.txID != 0 { // only overwrite if the test case sets the value
+						id = tc.txID
 					}
 
 					err = store.UpdateIncome(t.Context(), tc.updateInput, id)
@@ -524,7 +524,7 @@ func TestStore_UpdateExpense(t *testing.T) {
 		name         string
 		updateTenant string
 		updateInput  ExpenseUpdate
-		txId         uint
+		txID         uint
 		want         Transaction
 		wantErr      string
 	}{
@@ -647,7 +647,7 @@ func TestStore_UpdateExpense(t *testing.T) {
 			name:         "non-existing transaction",
 			updateTenant: tenant1,
 			updateInput:  ExpenseUpdate{Description: ptr("changed")},
-			txId:         9999,
+			txID:         9999,
 			wantErr:      "error updating transaction: transaction not found",
 		},
 	}
@@ -671,8 +671,8 @@ func TestStore_UpdateExpense(t *testing.T) {
 						t.Fatalf("failed to create baseTx: %v", err)
 					}
 
-					if tc.txId != 0 { // only overwrite if the test case sets the value
-						id = tc.txId
+					if tc.txID != 0 { // only overwrite if the test case sets the value
+						id = tc.txID
 					}
 
 					err = store.UpdateExpense(t.Context(), tc.updateInput, id)
@@ -735,7 +735,7 @@ func TestStore_UpdateTransfer(t *testing.T) {
 		name         string
 		updateTenant string
 		updateInput  TransferUpdate
-		txId         uint
+		txID         uint
 		want         Transfer
 		wantErr      string
 	}{
@@ -899,7 +899,7 @@ func TestStore_UpdateTransfer(t *testing.T) {
 			name:         "non-existing transaction",
 			updateTenant: tenant1,
 			updateInput:  TransferUpdate{Description: ptr("changed")},
-			txId:         9999,
+			txID:         9999,
 			wantErr:      "error updating transaction: transaction not found",
 		},
 	}
@@ -927,8 +927,8 @@ func TestStore_UpdateTransfer(t *testing.T) {
 						t.Fatalf("failed to create baseTx: %v", err)
 					}
 
-					if tc.txId != 0 { // only overwrite if the test case sets the value
-						id = tc.txId
+					if tc.txID != 0 { // only overwrite if the test case sets the value
+						id = tc.txID
 					}
 
 					err = store.UpdateTransfer(t.Context(), tc.updateInput, id)
@@ -1097,7 +1097,7 @@ func TestStore_ListTransactions(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2025-01-04"),
-				AccountId: []int{2, 3},
+				AccountID: []int{2, 3},
 				Types:     []TxType{IncomeTransaction, ExpenseTransaction},
 			},
 			want: []Transaction{
@@ -1112,7 +1112,7 @@ func TestStore_ListTransactions(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2025-01-04"),
-				AccountId: []int{2},
+				AccountID: []int{2},
 				Types:     []TxType{TransferTransaction},
 			},
 			want: []Transaction{
@@ -1127,7 +1127,7 @@ func TestStore_ListTransactions(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2025-01-04"),
-				AccountId: []int{2},
+				AccountID: []int{2},
 			},
 			want: []Transaction{
 				listTransactionsSampleData[3],
@@ -1143,7 +1143,7 @@ func TestStore_ListTransactions(t *testing.T) {
 			opts: ListOpts{
 				StartDate:   getDate("2021-01-01"),
 				EndDate:     getDate("2021-12-31"),
-				CategoryIds: []uint{1},
+				CategoryIDs: []uint{1},
 			},
 			want: []Transaction{
 				listTransactionsSampleData[32], listTransactionsSampleData[30],
@@ -1155,7 +1155,7 @@ func TestStore_ListTransactions(t *testing.T) {
 			opts: ListOpts{
 				StartDate:   getDate("2021-01-01"),
 				EndDate:     getDate("2021-12-31"),
-				CategoryIds: []uint{1, 2},
+				CategoryIDs: []uint{1, 2},
 			},
 			want: []Transaction{
 				listTransactionsSampleData[32], listTransactionsSampleData[31], listTransactionsSampleData[30],
@@ -1189,7 +1189,7 @@ func TestStore_ListTransactions(t *testing.T) {
 						if err != nil {
 							t.Fatalf("unexpected error: %v", err)
 						}
-						if diff := cmp.Diff(got, tc.want, ignoreUnexportedAndIds...); diff != "" {
+						if diff := cmp.Diff(got, tc.want, ignoreUnexportedAndIDs...); diff != "" {
 							t.Errorf("unexpected result (-got +want):\n%s", diff)
 						}
 					}
@@ -1312,7 +1312,7 @@ func TestStore_PriorPageBalance(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2022-12-31"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     2, Page: 1,
 			},
 			accountID: 1,
@@ -1323,7 +1323,7 @@ func TestStore_PriorPageBalance(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2022-12-31"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     2, Page: 2,
 			},
 			accountID: 1,
@@ -1334,7 +1334,7 @@ func TestStore_PriorPageBalance(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2022-12-31"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     2, Page: 4,
 			},
 			accountID: 1,
@@ -1345,7 +1345,7 @@ func TestStore_PriorPageBalance(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2022-12-31"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     100, Page: 1,
 			},
 			accountID: 1,
@@ -1386,16 +1386,16 @@ var ignoreUnexportedTxFields = []cmp.Option{
 	cmpopts.IgnoreUnexported(StockGrant{}),
 	cmpopts.IgnoreUnexported(StockTransfer{}),
 	cmpopts.IgnoreUnexported(BalanceStatus{}),
-	cmpopts.IgnoreFields(BalanceStatus{}, "Id"),
+	cmpopts.IgnoreFields(BalanceStatus{}, "ID"),
 }
 
-var ignoreUnexportedAndIds = []cmp.Option{
+var ignoreUnexportedAndIDs = []cmp.Option{
 	cmpopts.IgnoreUnexported(Income{}),
 	cmpopts.IgnoreUnexported(Expense{}),
 	cmpopts.IgnoreUnexported(Transfer{}),
-	cmpopts.IgnoreFields(Income{}, "Id"),
-	cmpopts.IgnoreFields(Expense{}, "Id"),
-	cmpopts.IgnoreFields(Transfer{}, "Id"),
+	cmpopts.IgnoreFields(Income{}, "ID"),
+	cmpopts.IgnoreFields(Expense{}, "ID"),
+	cmpopts.IgnoreFields(Transfer{}, "ID"),
 }
 
 // setupStockBuySellTest creates provider, investment account, cash account and instrument for stock buy/sell tests.
@@ -2458,7 +2458,7 @@ func transactionSampleData(t *testing.T, store *Store, data map[int]Transaction)
 	// create accounts providers
 	// =========================================
 
-	accProviderId, err := store.CreateAccountProvider(t.Context(), AccountProvider{Name: "p1"})
+	accProviderID, err := store.CreateAccountProvider(t.Context(), AccountProvider{Name: "p1"})
 	if err != nil {
 		t.Fatalf("error creating provider 1: %v", err)
 	}
@@ -2466,11 +2466,11 @@ func transactionSampleData(t *testing.T, store *Store, data map[int]Transaction)
 	// create accounts
 	// =========================================
 	Accs := []Account{
-		{AccountProviderID: accProviderId, Name: "acc1", Currency: currency.EUR, Type: CashAccountType},
-		{AccountProviderID: accProviderId, Name: "acc2", Currency: currency.USD, Type: CashAccountType},
-		{AccountProviderID: accProviderId, Name: "acc3", Currency: currency.CHF, Type: CashAccountType},
-		{AccountProviderID: accProviderId, Name: "acc4", Currency: currency.CHF, Type: CashAccountType},
-		{AccountProviderID: accProviderId, Name: "acc5", Currency: currency.EUR, Type: InvestmentAccountType},
+		{AccountProviderID: accProviderID, Name: "acc1", Currency: currency.EUR, Type: CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc2", Currency: currency.USD, Type: CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc3", Currency: currency.CHF, Type: CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc4", Currency: currency.CHF, Type: CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc5", Currency: currency.EUR, Type: InvestmentAccountType},
 	}
 	for _, acc := range Accs {
 		_, err = store.CreateAccount(t.Context(), acc)
@@ -2536,8 +2536,8 @@ func TestStore_BalanceStatus_RoundTrip(t *testing.T) {
 				t.Fatalf("expected BalanceStatus, got %T", got)
 			}
 
-			if bs.Id != id {
-				t.Errorf("expected Id=%d, got %d", id, bs.Id)
+			if bs.ID != id {
+				t.Errorf("expected Id=%d, got %d", id, bs.ID)
 			}
 			if bs.Description != input.Description {
 				t.Errorf("expected Description=%q, got %q", input.Description, bs.Description)
@@ -2700,7 +2700,7 @@ func TestStore_PriorPageBalance_ExcludesBalanceStatus(t *testing.T) {
 			opts := ListOpts{
 				StartDate: getDate("2025-01-01"),
 				EndDate:   getDate("2025-12-31"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     2,
 				Page:      1,
 			}
@@ -2745,7 +2745,7 @@ func TestStore_ListTransactions_CombinedFilters(t *testing.T) {
 			got, _, err := store.ListTransactions(t.Context(), ListOpts{
 				StartDate:   getDate("2025-08-01"),
 				EndDate:     getDate("2025-08-31"),
-				CategoryIds: []uint{1},
+				CategoryIDs: []uint{1},
 				Search:      "grocery",
 			})
 			if err != nil {
@@ -2781,7 +2781,7 @@ func TestStore_PriorPageBalance_IgnoresNewFilters(t *testing.T) {
 			baseOpts := ListOpts{
 				StartDate: getDate("2025-09-01"),
 				EndDate:   getDate("2025-09-30"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     1, Page: 1,
 			}
 			basePrior, err := store.PriorPageBalance(t.Context(), baseOpts, 1)
@@ -2792,9 +2792,9 @@ func TestStore_PriorPageBalance_IgnoresNewFilters(t *testing.T) {
 			filteredOpts := ListOpts{
 				StartDate: getDate("2025-09-01"),
 				EndDate:   getDate("2025-09-30"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     1, Page: 1,
-				CategoryIds:   []uint{999},
+				CategoryIDs:   []uint{999},
 				HasAttachment: &hasAttachment,
 				Search:        "nonexistent",
 			}
@@ -2927,7 +2927,7 @@ func TestStore_BalanceConsistentAcrossDateRanges(t *testing.T) {
 					remainder, err := store.sumBalanceEntries(ctx, sumEntriesOpts{
 						startDate:  nextDay,
 						endDate:    endDate,
-						accountIds: []uint{chfCashID},
+						accountIDs: []uint{chfCashID},
 						entryTypes: balanceEntryTypes,
 					})
 					if err != nil {
@@ -2970,7 +2970,7 @@ func setupCreateStockVest(t *testing.T, ctx context.Context, store *Store,
 	if len(lots) != 1 {
 		t.Fatalf("expected 1 lot in unvested account, got %d", len(lots))
 	}
-	lotID := lots[0].Id
+	lotID := lots[0].ID
 
 	categoryID, err = store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
 	if err != nil {
@@ -3082,8 +3082,8 @@ func verifyStockVestListTransactions(t *testing.T, ctx context.Context, store *S
 	if !ok {
 		t.Fatalf("expected StockVest from ListTransactions, got %T", list[0])
 	}
-	if listedVest.Id != vestID {
-		t.Errorf("ListTransactions Id: got %d, want %d", listedVest.Id, vestID)
+	if listedVest.ID != vestID {
+		t.Errorf("ListTransactions Id: got %d, want %d", listedVest.ID, vestID)
 	}
 	if listedVest.Description != "Vest 60 shares" {
 		t.Errorf("ListTransactions Description: got %q, want %q", listedVest.Description, "Vest 60 shares")
@@ -3155,7 +3155,7 @@ func TestStore_UpdateStockVest(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot in unvested account, got %d", len(lots))
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// 3. Create income category
 			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
@@ -3357,7 +3357,7 @@ func TestUpdateStockVest_BlockedWhenSharesSold(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot in unvested account, got %d", len(lots))
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// 3. Create income category
 			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
@@ -3471,7 +3471,7 @@ func TestUpdateStockVest_RejectsInvalidMerge(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot, got %d", len(lots))
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Create an income category.
 			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
@@ -3555,7 +3555,7 @@ func TestCreateStockVest_RejectsZeroQuantity(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot, got %d", len(lots))
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Create an income category.
 			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
@@ -3660,7 +3660,7 @@ func TestRSU_Scenario1_DeleteGrantAfterVest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60 shares at $75
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -3729,7 +3729,7 @@ func TestRSU_Scenario2_UpdateGrantAfterVest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60 shares
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -3797,7 +3797,7 @@ func TestRSU_Scenario3_DeleteVestThenGrant(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			vestID, err := store.CreateStockVest(ctx, StockVest{
 				Description:     "Vest 100",
@@ -3890,7 +3890,7 @@ func TestRSU_Scenario4_DeleteGrantAfterVestAndSell(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60 shares
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -3984,7 +3984,7 @@ func TestRSU_DeleteVestWithOrphanedDisposal(t *testing.T) {
 				InstrumentID:    instrumentID,
 				VestingPrice:    75.0,
 				CategoryID:      categoryID,
-				LotSelections:   []LotSelection{{LotID: srcLots[0].Id, Quantity: 60}},
+				LotSelections:   []LotSelection{{LotID: srcLots[0].ID, Quantity: 60}},
 			})
 			if err != nil {
 				t.Fatalf("CreateStockVest: %v", err)
@@ -3997,7 +3997,7 @@ func TestRSU_DeleteVestWithOrphanedDisposal(t *testing.T) {
 				t.Fatalf("ListLots(target): %v (n=%d)", err, len(tgtLots))
 			}
 			if err := store.db.WithContext(ctx).Create(&dbLotDisposal{
-				LotID:       tgtLots[0].Id,
+				LotID:       tgtLots[0].ID,
 				SellTradeID: 99999, // does not reference any existing trade
 				Quantity:    10,
 				Proceeds:    1000,
@@ -4058,7 +4058,7 @@ func TestRSU_DeleteVestWithDustDisposal(t *testing.T) {
 				Description: "Vest A 30", Date: getDate("2025-06-01"),
 				SourceAccountID: unvestedID, TargetAccountID: investmentID, InstrumentID: instrumentID,
 				VestingPrice: 75.0, CategoryID: categoryID,
-				LotSelections: []LotSelection{{LotID: srcLots[0].Id, Quantity: 30}},
+				LotSelections: []LotSelection{{LotID: srcLots[0].ID, Quantity: 30}},
 			})
 			if err != nil {
 				t.Fatalf("CreateStockVest A: %v", err)
@@ -4067,22 +4067,22 @@ func TestRSU_DeleteVestWithDustDisposal(t *testing.T) {
 			if err != nil || len(lotsAfterA) != 1 {
 				t.Fatalf("ListLots after vest A: %v (n=%d)", err, len(lotsAfterA))
 			}
-			lotA := lotsAfterA[0].Id
+			lotA := lotsAfterA[0].ID
 
 			// Vest B → a separate lot, the one an actual sell will consume.
 			if _, err := store.CreateStockVest(ctx, StockVest{
 				Description: "Vest B 30", Date: getDate("2025-06-15"),
 				SourceAccountID: unvestedID, TargetAccountID: investmentID, InstrumentID: instrumentID,
 				VestingPrice: 80.0, CategoryID: categoryID,
-				LotSelections: []LotSelection{{LotID: srcLots[0].Id, Quantity: 30}},
+				LotSelections: []LotSelection{{LotID: srcLots[0].ID, Quantity: 30}},
 			}); err != nil {
 				t.Fatalf("CreateStockVest B: %v", err)
 			}
 			var lotB uint
 			lotsAfterB, _ := store.ListLots(ctx, ListLotsOpts{AccountID: investmentID, InstrumentID: instrumentID})
 			for _, l := range lotsAfterB {
-				if l.Id != lotA {
-					lotB = l.Id
+				if l.ID != lotA {
+					lotB = l.ID
 				}
 			}
 
@@ -4105,7 +4105,7 @@ func TestRSU_DeleteVestWithDustDisposal(t *testing.T) {
 			// kind of residual FIFO allocation that currently blocks vest deletion.
 			if err := store.db.WithContext(ctx).Create(&dbLotDisposal{
 				LotID:       lotA,
-				SellTradeID: sellTrade.Id,
+				SellTradeID: sellTrade.ID,
 				Quantity:    7.105427357601002e-15,
 				Date:        getDate("2025-07-01"),
 			}).Error; err != nil {
@@ -4147,7 +4147,7 @@ func TestRSU_Scenario5_DeleteSellThenVest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -4270,8 +4270,8 @@ func TestRSU_Scenario7_MultiGrantVest(t *testing.T) {
 				t.Fatalf("expected 2 lots, got %d", len(lots))
 			}
 			// lots are ordered by open_date ASC
-			lotAID := lots[0].Id
-			lotBID := lots[1].Id
+			lotAID := lots[0].ID
+			lotBID := lots[1].ID
 
 			// Vest 70 shares from both grants: 50 from A, 20 from B
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -4313,7 +4313,7 @@ func TestRSU_Scenario7_MultiGrantVest(t *testing.T) {
 			// All target lots should have CostPerShare = 75
 			for _, l := range tgtLots {
 				if l.CostPerShare != 75.0 {
-					t.Errorf("target lot %d CostPerShare: got %v, want 75", l.Id, l.CostPerShare)
+					t.Errorf("target lot %d CostPerShare: got %v, want 75", l.ID, l.CostPerShare)
 				}
 			}
 
@@ -4375,8 +4375,8 @@ func TestRSU_Scenario8_DeleteVestFromMultiGrant(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotAID := lots[0].Id
-			lotBID := lots[1].Id
+			lotAID := lots[0].ID
+			lotBID := lots[1].ID
 
 			// Vest 70 from both
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -4467,7 +4467,7 @@ func TestRSU_Scenario10_DeleteVestAfterSell(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -4550,7 +4550,7 @@ func TestRSU_Scenario11_UpdateVestPrice(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60 at $75 => income = 60 * 75 = $4500
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -4637,7 +4637,7 @@ func TestRSU_Scenario12_DeleteVestCleansIncomeEntry(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			vestID, err := store.CreateStockVest(ctx, StockVest{
 				Description:     "Vest 60",
@@ -4702,7 +4702,7 @@ func TestRSU_Scenario13_TwoVestsFromSameGrant(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 30 shares at $70
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -4977,7 +4977,7 @@ func TestRSU2_VestCategoryMustBeIncome(t *testing.T) {
 			}
 
 			lots, _ := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Try to vest with expense category - should fail
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -5036,7 +5036,7 @@ func TestRSU2_DeleteVestBlockedWhenSharesTransferred(t *testing.T) {
 			}
 
 			lots, _ := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 50 to investment
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -5196,7 +5196,7 @@ func TestRSU2_VestLotInstrumentMismatch(t *testing.T) {
 			}
 
 			lots, _ := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
-			lotIDInst1 := lots[0].Id
+			lotIDInst1 := lots[0].ID
 
 			// Try to vest using instrument 2 but selecting lots from instrument 1
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -5243,7 +5243,7 @@ func TestRSU2_TwoVestsDeleteFirstRestoresCorrectly(t *testing.T) {
 			}
 
 			lots, _ := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest A: 30 shares
 			vestA, err := store.CreateStockVest(ctx, StockVest{
@@ -5343,7 +5343,7 @@ func TestRSU2_GrantTransferVestDelete(t *testing.T) {
 			if len(lots) == 0 || sumLotQuantity(t, lots) != 100 {
 				t.Fatalf("expected 100 unvested shares, got %v", sumLotQuantity(t, lots))
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			_, err = store.CreateStockVest(ctx, StockVest{
 				Description:     "Vest 50",
@@ -5425,7 +5425,7 @@ func TestRSU2_UpdateVestCategoryValidation(t *testing.T) {
 			}
 
 			lots, _ := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Create vest with valid income category
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -5510,7 +5510,7 @@ func TestRSU_PositionConsistency(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -5586,7 +5586,7 @@ func setupCreateStockForfeit(t *testing.T, ctx context.Context, store *Store,
 	if len(lots) != 1 {
 		t.Fatalf("expected 1 lot in unvested account, got %d", len(lots))
 	}
-	lotID = lots[0].Id
+	lotID = lots[0].ID
 
 	forfeitID, err = store.CreateStockForfeit(ctx, StockForfeit{
 		Description:   "Forfeit 40 shares",
@@ -5683,8 +5683,8 @@ func verifyStockForfeitListTransactions(t *testing.T, ctx context.Context, store
 	if !ok {
 		t.Fatalf("expected StockForfeit from ListTransactions, got %T", list[0])
 	}
-	if listedForfeit.Id != forfeitID {
-		t.Errorf("ListTransactions Id: got %d, want %d", listedForfeit.Id, forfeitID)
+	if listedForfeit.ID != forfeitID {
+		t.Errorf("ListTransactions Id: got %d, want %d", listedForfeit.ID, forfeitID)
 	}
 	if listedForfeit.AccountID != unvestedID {
 		t.Errorf("ListTransactions AccountID: got %d, want %d", listedForfeit.AccountID, unvestedID)
@@ -5744,7 +5744,7 @@ func TestStore_CreateStockForfeit_PartialVest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// 3. Create income category
 			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
@@ -5843,7 +5843,7 @@ func TestDeleteStockForfeit_RestoresLots(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// 3. Forfeit 40 shares
 			forfeitID, err := store.CreateStockForfeit(ctx, StockForfeit{
@@ -5926,7 +5926,7 @@ func TestStore_UpdateStockForfeit(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// 3. Forfeit 40 shares
 			forfeitID, err := store.CreateStockForfeit(ctx, StockForfeit{

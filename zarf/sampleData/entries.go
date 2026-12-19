@@ -16,8 +16,8 @@ type Entry struct {
 
 	// used for income / expense
 	Amount     float64 `json:"Amount"`
-	AccountId  uint    `json:"accountId"`
-	CategoryId uint    `json:"categoryId"`
+	AccountID  uint    `json:"accountId"`
+	CategoryID uint    `json:"categoryId"`
 
 	// used for transfers
 	TargetAmount    float64 `json:"targetAmount"`
@@ -44,7 +44,7 @@ type stockEntryPayload struct {
 	StockAmount         float64 `json:"StockAmount,omitempty"`
 	InvestmentAccountID uint    `json:"investmentAccountId,omitempty"`
 	CashAccountID       uint    `json:"cashAccountId,omitempty"`
-	AccountId           uint    `json:"accountId,omitempty"`
+	AccountID           uint    `json:"accountId,omitempty"`
 	OriginAccountID     uint    `json:"originAccountId,omitempty"`
 	TargetAccountID     uint    `json:"targetAccountId,omitempty"`
 }
@@ -114,8 +114,8 @@ func convertEntryDefinitionToEntry(def EntryDefinition, expenseCategoryMap, inco
 		}
 
 		entry.Amount = def.Amount
-		entry.AccountId = accountID
-		entry.CategoryId = categoryID
+		entry.AccountID = accountID
+		entry.CategoryID = categoryID
 
 	case "expense":
 		accountID, err := findAccountID(def.ProviderName, def.AccountName)
@@ -129,8 +129,8 @@ func convertEntryDefinitionToEntry(def EntryDefinition, expenseCategoryMap, inco
 		}
 
 		entry.Amount = def.Amount
-		entry.AccountId = accountID
-		entry.CategoryId = categoryID
+		entry.AccountID = accountID
+		entry.CategoryID = categoryID
 
 	case "transfer":
 		originAccountID, err := findAccountID(def.OriginProvider, def.OriginAccount)
@@ -190,7 +190,7 @@ func convertStockEntryDefinitionToPayload(def StockEntryDefinition) (stockEntryP
 		if err != nil {
 			return stockEntryPayload{}, fmt.Errorf("account: %w", err)
 		}
-		payload.AccountId = accID
+		payload.AccountID = accID
 	case "stocktransfer":
 		originID, err := findAccountID(def.OriginProvider, def.OriginAccount)
 		if err != nil {
@@ -210,7 +210,7 @@ func convertStockEntryDefinitionToPayload(def StockEntryDefinition) (stockEntryP
 }
 
 type stockEntryCreateResponse struct {
-	Id uint `json:"id"`
+	ID uint `json:"id"`
 }
 
 // createStockEntry POSTs a stock transaction to the entries API and returns the created id.
@@ -221,5 +221,5 @@ func createStockEntry(baseURL string, payload stockEntryPayload) (uint, error) {
 	if err != nil {
 		return 0, err
 	}
-	return resp.Id, nil
+	return resp.ID, nil
 }

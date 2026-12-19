@@ -23,8 +23,8 @@ const (
 
 // Common category payloads.
 type categoryPayload struct {
-	Id          uint   `json:"id"`
-	ParentId    uint   `json:"parentId,omitempty"`
+	ID          uint   `json:"id"`
+	ParentID    uint   `json:"parentId,omitempty"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Icon        string `json:"icon"`
@@ -34,11 +34,11 @@ type categoryUpdatePayload struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Icon        string `json:"icon"`
-	ParentId    *uint  `json:"parentId,omitempty"`
+	ParentID    *uint  `json:"parentId,omitempty"`
 }
 
 type categoryMovePayload struct {
-	TargetParentId uint `json:"targetParentId"`
+	TargetParentID uint `json:"targetParentId"`
 }
 
 func (h *CategoryHandler) CreateIncome() http.Handler {
@@ -72,7 +72,7 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 			return
 		}
 
-		var catId uint
+		var catID uint
 		data := accounting.CategoryData{
 			Name:        payload.Name,
 			Description: payload.Description,
@@ -85,7 +85,7 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 			data.Type = accounting.ExpenseCategory
 		}
 
-		catId, err = h.Store.CreateCategory(r.Context(), data, payload.ParentId)
+		catID, err = h.Store.CreateCategory(r.Context(), data, payload.ParentID)
 		if err != nil {
 			if errors.As(err, &validationErr) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -96,15 +96,15 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 			}
 		}
 		category := categoryPayload{
-			Id:          catId,
-			ParentId:    payload.ParentId,
+			ID:          catID,
+			ParentID:    payload.ParentID,
 			Name:        data.Name,
 			Description: data.Description,
 			Icon:        data.Icon,
 		}
 
-		var respJson []byte
-		respJson, err = json.Marshal(category)
+		var respJSON []byte
+		respJSON, err = json.Marshal(category)
 		if err != nil {
 			http.Error(w, "response marshal error: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -112,19 +112,19 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(respJson)
+		_, _ = w.Write(respJSON)
 	})
 }
 
-func (h *CategoryHandler) UpdateIncome(Id uint) http.Handler {
-	return h.updateCategory(Id, IncomeCategoryType)
+func (h *CategoryHandler) UpdateIncome(id uint) http.Handler {
+	return h.updateCategory(id, IncomeCategoryType)
 }
 
-func (h *CategoryHandler) UpdateExpense(Id uint) http.Handler {
-	return h.updateCategory(Id, ExpenseCategoryType)
+func (h *CategoryHandler) UpdateExpense(id uint) http.Handler {
+	return h.updateCategory(id, ExpenseCategoryType)
 }
 
-func (h *CategoryHandler) updateCategory(Id uint, categoryType string) http.Handler {
+func (h *CategoryHandler) updateCategory(id uint, categoryType string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body == nil {
 			http.Error(w, "request had empty body", http.StatusBadRequest)
@@ -143,7 +143,7 @@ func (h *CategoryHandler) updateCategory(Id uint, categoryType string) http.Hand
 			return
 		}
 
-		err = updateCategory(r.Context(), Id, categoryType, payload, h.Store)
+		err = updateCategory(r.Context(), id, categoryType, payload, h.Store)
 		if err != nil {
 			if errors.As(err, &validationErr) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -161,7 +161,7 @@ func (h *CategoryHandler) updateCategory(Id uint, categoryType string) http.Hand
 }
 
 // updateCategory is an internal function taking care of running the update operations and returning an error if anything goes wrong.
-func updateCategory(ctx context.Context, Id uint, categoryType string, payload categoryUpdatePayload, store *accounting.Store) error {
+func updateCategory(ctx context.Context, id uint, categoryType string, payload categoryUpdatePayload, store *accounting.Store) error {
 	var err error
 
 	data := accounting.CategoryData{
@@ -177,13 +177,13 @@ func updateCategory(ctx context.Context, Id uint, categoryType string, payload c
 		data.Type = accounting.ExpenseCategory
 	}
 
-	err = store.UpdateCategory(ctx, Id, data)
+	err = store.UpdateCategory(ctx, id, data)
 	if err != nil {
 		return err
 	}
 
-	if payload.ParentId != nil {
-		err = store.MoveCategory(ctx, Id, *payload.ParentId)
+	if payload.ParentID != nil {
+		err = store.MoveCategory(ctx, id, *payload.ParentID)
 		if err != nil {
 			return err
 		}
@@ -191,15 +191,15 @@ func updateCategory(ctx context.Context, Id uint, categoryType string, payload c
 	return nil
 }
 
-func (h *CategoryHandler) MoveIncome(Id uint) http.Handler {
-	return h.moveCategory(Id, IncomeCategoryType)
+func (h *CategoryHandler) MoveIncome(id uint) http.Handler {
+	return h.moveCategory(id, IncomeCategoryType)
 }
 
-func (h *CategoryHandler) MoveExpense(Id uint) http.Handler {
-	return h.moveCategory(Id, ExpenseCategoryType)
+func (h *CategoryHandler) MoveExpense(id uint) http.Handler {
+	return h.moveCategory(id, ExpenseCategoryType)
 }
 
-func (h *CategoryHandler) moveCategory(Id uint, categoryType string) http.Handler {
+func (h *CategoryHandler) moveCategory(id uint, categoryType string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body == nil {
 			http.Error(w, "request had empty body", http.StatusBadRequest)
@@ -218,7 +218,7 @@ func (h *CategoryHandler) moveCategory(Id uint, categoryType string) http.Handle
 			return
 		}
 
-		err = h.Store.MoveCategory(r.Context(), Id, payload.TargetParentId)
+		err = h.Store.MoveCategory(r.Context(), id, payload.TargetParentID)
 		if err != nil {
 			if errors.As(err, &validationErr) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -235,22 +235,22 @@ func (h *CategoryHandler) moveCategory(Id uint, categoryType string) http.Handle
 	})
 }
 
-func (h *CategoryHandler) DeleteIncome(Id uint) http.Handler {
-	return h.deleteRecurseCategory(Id, IncomeCategoryType)
+func (h *CategoryHandler) DeleteIncome(id uint) http.Handler {
+	return h.deleteRecurseCategory(id, IncomeCategoryType)
 }
 
-func (h *CategoryHandler) DeleteExpense(Id uint) http.Handler {
-	return h.deleteRecurseCategory(Id, ExpenseCategoryType)
+func (h *CategoryHandler) DeleteExpense(id uint) http.Handler {
+	return h.deleteRecurseCategory(id, ExpenseCategoryType)
 }
 
-func (h *CategoryHandler) deleteRecurseCategory(Id uint, categoryType string) http.Handler {
+func (h *CategoryHandler) deleteRecurseCategory(id uint, categoryType string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if categoryType != IncomeCategoryType && categoryType != ExpenseCategoryType {
 			http.Error(w, "invalid category type: "+categoryType, http.StatusBadRequest)
 			return
 		}
 
-		err := h.Store.DeleteCategoryRecursive(r.Context(), Id)
+		err := h.Store.DeleteCategoryRecursive(r.Context(), id)
 		if err != nil {
 			if errors.Is(err, accounting.ErrCategoryNotFound) {
 				http.Error(w, err.Error(), http.StatusNotFound)
@@ -267,16 +267,16 @@ func (h *CategoryHandler) deleteRecurseCategory(Id uint, categoryType string) ht
 	})
 }
 
-func (h *CategoryHandler) ListIncome(Id uint) http.Handler {
-	return h.listCategory(Id, IncomeCategoryType)
+func (h *CategoryHandler) ListIncome(id uint) http.Handler {
+	return h.listCategory(id, IncomeCategoryType)
 }
 
-func (h *CategoryHandler) ListExpense(Id uint) http.Handler {
-	return h.listCategory(Id, ExpenseCategoryType)
+func (h *CategoryHandler) ListExpense(id uint) http.Handler {
+	return h.listCategory(id, ExpenseCategoryType)
 }
 
 // listCategory lists all categories of type categoryType for the given parent id.
-func (h *CategoryHandler) listCategory(Id uint, categoryType string) http.Handler {
+func (h *CategoryHandler) listCategory(id uint, categoryType string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		depth := 4 // TODO expose as parameter
 
@@ -292,35 +292,35 @@ func (h *CategoryHandler) listCategory(Id uint, categoryType string) http.Handle
 		switch categoryType {
 		case IncomeCategoryType:
 
-			items, err := h.Store.ListDescendantCategories(r.Context(), Id, depth, accounting.IncomeCategory)
+			items, err := h.Store.ListDescendantCategories(r.Context(), id, depth, accounting.IncomeCategory)
 			if err != nil {
 				break
 			}
 			outItems = make([]categoryPayload, len(items))
 			for i, item := range items {
 				outItems[i] = categoryPayload{
-					Id:          item.Id,
+					ID:          item.ID,
 					Name:        item.Name,
 					Description: item.Description,
 					Icon:        item.Icon,
-					ParentId:    item.ParentId,
+					ParentID:    item.ParentID,
 				}
 			}
 
 		case ExpenseCategoryType:
 
-			items, err := h.Store.ListDescendantCategories(r.Context(), Id, depth, accounting.ExpenseCategory)
+			items, err := h.Store.ListDescendantCategories(r.Context(), id, depth, accounting.ExpenseCategory)
 			if err != nil {
 				break
 			}
 			outItems = make([]categoryPayload, len(items))
 			for i, item := range items {
 				outItems[i] = categoryPayload{
-					Id:          item.Id,
+					ID:          item.ID,
 					Name:        item.Name,
 					Description: item.Description,
 					Icon:        item.Icon,
-					ParentId:    item.ParentId,
+					ParentID:    item.ParentID,
 				}
 			}
 

@@ -170,7 +170,7 @@ func (b *book) openLots(account uint) []accounting.LotSelection {
 	var all []accounting.LotSelection
 	for _, lot := range lots {
 		if lot.Quantity > 0 {
-			all = append(all, accounting.LotSelection{LotID: lot.Id, Quantity: lot.Quantity})
+			all = append(all, accounting.LotSelection{LotID: lot.ID, Quantity: lot.Quantity})
 		}
 	}
 	return all
@@ -278,7 +278,7 @@ func (s scheduleTestStores) readState(t *testing.T) bookState {
 	categoryList, err := s.accounting.ListDescendantCategories(ctx, 0, -1, accounting.IncomeCategory)
 	check(err)
 	for _, c := range categoryList {
-		categories.known[c.Id] = "category:" + c.Name
+		categories.known[c.ID] = "category:" + c.Name
 	}
 
 	txs, _, err := s.accounting.ListTransactions(ctx, accounting.ListOpts{EndDate: dataFuture(), Limit: 100})
@@ -288,7 +288,7 @@ func (s scheduleTestStores) readState(t *testing.T) bookState {
 	for _, tx := range txs {
 		v1, err := txToV1(tx)
 		check(err)
-		descriptions[v1.Id] = v1.Description
+		descriptions[v1.ID] = v1.Description
 		category := "none" // a deleted category can keep its ID in a row, but the app shows none
 		if name, ok := categories.known[v1.CategoryID]; ok {
 			category = name
@@ -300,7 +300,7 @@ func (s scheduleTestStores) readState(t *testing.T) bookState {
 		if sell, ok := tx.(accounting.StockSell); ok {
 			gain = fmt.Sprintf(", cost %.6f, gain %.6f", sell.CostBasis, sell.RealizedGainLoss)
 		}
-		v1.Id, v1.AccountID, v1.InvestmentAccountID, v1.CashAccountID, v1.SourceAccountID = 0, 0, 0, 0, 0
+		v1.ID, v1.AccountID, v1.InvestmentAccountID, v1.CashAccountID, v1.SourceAccountID = 0, 0, 0, 0, 0
 		v1.TargetAccountID, v1.InstrumentID, v1.CategoryID = 0, 0, 0
 		state.Transactions = append(state.Transactions, fmt.Sprintf("%+v: %s%s", v1, ids, gain))
 	}
@@ -315,7 +315,7 @@ func (s scheduleTestStores) readState(t *testing.T) bookState {
 	check(err)
 	tradeNames := map[uint]string{}
 	for _, trade := range trades {
-		tradeNames[trade.Id] = descriptions[trade.TransactionID]
+		tradeNames[trade.ID] = descriptions[trade.TransactionID]
 		state.Trades = append(state.Trades, fmt.Sprintf("%q type %d %s %s %s: %v shares, price %.6f, total %.6f",
 			descriptions[trade.TransactionID], trade.TradeType, trade.Date.Format("2006-01-02"), accounts.of(trade.AccountID),
 			instruments.of(trade.InstrumentID), trade.Quantity, trade.PricePerShare, trade.TotalAmount))

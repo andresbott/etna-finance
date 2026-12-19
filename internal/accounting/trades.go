@@ -31,7 +31,7 @@ const (
 // Fees are tracked as expense entries in db_entries (same transaction_id).
 // FX rate is not stored — derivable from the data.
 type dbTrade struct {
-	Id            uint      `gorm:"primaryKey"`
+	ID            uint      `gorm:"primaryKey"`
 	TransactionID uint      `gorm:"not null;index"`
 	AccountID     uint      `gorm:"not null;index"`
 	InstrumentID  uint      `gorm:"not null;index"`
@@ -46,7 +46,7 @@ type dbTrade struct {
 }
 
 type Trade struct {
-	Id            uint
+	ID            uint
 	TransactionID uint
 	AccountID     uint
 	InstrumentID  uint
@@ -67,7 +67,7 @@ type ListTradesOpts struct {
 
 func tradeFromDb(t dbTrade) Trade {
 	return Trade{
-		Id:            t.Id,
+		ID:            t.ID,
 		TransactionID: t.TransactionID,
 		AccountID:     t.AccountID,
 		InstrumentID:  t.InstrumentID,
@@ -92,7 +92,7 @@ func (store *Store) createTrade(ctx context.Context, tx *gorm.DB, trade dbTrade)
 			costPerShare = trade.TotalAmount / trade.Quantity
 		}
 		lot := dbLot{
-			TradeID:      trade.Id,
+			TradeID:      trade.ID,
 			AccountID:    trade.AccountID,
 			InstrumentID: trade.InstrumentID,
 			OpenDate:     trade.Date,
@@ -109,7 +109,7 @@ func (store *Store) createTrade(ctx context.Context, tx *gorm.DB, trade dbTrade)
 
 	// For sell, allocate lots via FIFO
 	if trade.TradeType == SellTrade {
-		_, _, err := store.allocateLotsForSell(ctx, tx, trade.AccountID, trade.InstrumentID, trade.Quantity, trade.TotalAmount, trade.Date, trade.Id, FIFO)
+		_, _, err := store.allocateLotsForSell(ctx, tx, trade.AccountID, trade.InstrumentID, trade.Quantity, trade.TotalAmount, trade.Date, trade.ID, FIFO)
 		if err != nil {
 			return 0, fmt.Errorf("failed to allocate lots for sell: %w", err)
 		}
@@ -120,7 +120,7 @@ func (store *Store) createTrade(ctx context.Context, tx *gorm.DB, trade dbTrade)
 		return 0, fmt.Errorf("failed to update position: %w", err)
 	}
 
-	return trade.Id, nil
+	return trade.ID, nil
 }
 
 func (store *Store) GetTrade(ctx context.Context, id uint) (Trade, error) {
@@ -238,7 +238,7 @@ func (store *Store) deleteTradesByTransactionID(ctx context.Context, tx *gorm.DB
 		return err
 	}
 	for _, trade := range trades {
-		if err := store.deleteTrade(ctx, tx, trade.Id); err != nil {
+		if err := store.deleteTrade(ctx, tx, trade.ID); err != nil {
 			return err
 		}
 	}
@@ -262,7 +262,7 @@ const (
 const LotQtyEpsilon = 0.0001
 
 type dbLot struct {
-	Id           uint      `gorm:"primaryKey"`
+	ID           uint      `gorm:"primaryKey"`
 	TradeID      uint      `gorm:"not null;index"`
 	AccountID    uint      `gorm:"not null;index"`
 	InstrumentID uint      `gorm:"not null;index"`
@@ -277,7 +277,7 @@ type dbLot struct {
 }
 
 type dbLotDisposal struct {
-	Id          uint    `gorm:"primaryKey"`
+	ID          uint    `gorm:"primaryKey"`
 	LotID       uint    `gorm:"not null;index"`
 	SellTradeID uint    `gorm:"not null;index"`
 	Quantity    float64 `gorm:"not null"`
@@ -287,7 +287,7 @@ type dbLotDisposal struct {
 }
 
 type Lot struct {
-	Id           uint
+	ID           uint
 	TradeID      uint
 	AccountID    uint
 	InstrumentID uint
@@ -301,7 +301,7 @@ type Lot struct {
 }
 
 type LotDisposal struct {
-	Id          uint
+	ID          uint
 	LotID       uint
 	SellTradeID uint
 	Quantity    float64
@@ -325,7 +325,7 @@ const (
 
 func lotFromDb(l dbLot) Lot {
 	return Lot{
-		Id:           l.Id,
+		ID:           l.ID,
 		TradeID:      l.TradeID,
 		AccountID:    l.AccountID,
 		InstrumentID: l.InstrumentID,
@@ -384,7 +384,7 @@ func (store *Store) allocateLotsForSell(ctx context.Context, tx *gorm.DB, accoun
 
 		// Create disposal record
 		disposal := dbLotDisposal{
-			LotID:       lot.Id,
+			LotID:       lot.ID,
 			SellTradeID: sellTradeID,
 			Quantity:    allocQty,
 			Proceeds:    allocProceeds,
@@ -411,7 +411,7 @@ func (store *Store) allocateLotsForSell(ctx context.Context, tx *gorm.DB, accoun
 		}
 
 		allocations = append(allocations, LotAllocation{
-			LotID:      lot.Id,
+			LotID:      lot.ID,
 			Quantity:   allocQty,
 			CostBasis:  allocCost,
 			RealizedGL: realizedGL,
@@ -481,7 +481,7 @@ func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
 		realizedGL := roundMoney(allocProceeds - allocCost)
 
 		disposal := dbLotDisposal{
-			LotID:       lot.Id,
+			LotID:       lot.ID,
 			SellTradeID: sellTradeID,
 			Quantity:    allocQty,
 			Proceeds:    allocProceeds,
@@ -506,7 +506,7 @@ func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
 		}
 
 		allocations = append(allocations, LotAllocation{
-			LotID:      lot.Id,
+			LotID:      lot.ID,
 			Quantity:   allocQty,
 			CostBasis:  allocCost,
 			RealizedGL: realizedGL,
@@ -540,7 +540,7 @@ func (store *Store) transferLots(ctx context.Context, tx *gorm.DB, sourceAccount
 
 	if len(selections) == 0 {
 		for _, lot := range lots {
-			selections = append(selections, LotSelection{LotID: lot.Id, Quantity: lot.Quantity})
+			selections = append(selections, LotSelection{LotID: lot.ID, Quantity: lot.Quantity})
 		}
 	}
 	for _, sel := range selections {
@@ -548,7 +548,7 @@ func (store *Store) transferLots(ctx context.Context, tx *gorm.DB, sourceAccount
 			break
 		}
 
-		i := slices.IndexFunc(lots, func(lot dbLot) bool { return lot.Id == sel.LotID })
+		i := slices.IndexFunc(lots, func(lot dbLot) bool { return lot.ID == sel.LotID })
 		if i < 0 {
 			return ErrValidation(fmt.Sprintf("lot %d is not an open lot of the source account", sel.LotID))
 		}
@@ -623,12 +623,12 @@ func (store *Store) vestLots(ctx context.Context, tx *gorm.DB,
 		}
 
 		if lot.Status == LotClosed {
-			return ErrValidation(fmt.Sprintf("lot %d is already closed", lot.Id))
+			return ErrValidation(fmt.Sprintf("lot %d is already closed", lot.ID))
 		}
 		if sel.Quantity > lot.Quantity+tolerance {
 			return ErrValidation(fmt.Sprintf(
 				"lot %d has only %.4f shares available, requested %.4f",
-				lot.Id, lot.Quantity, sel.Quantity))
+				lot.ID, lot.Quantity, sel.Quantity))
 		}
 
 		// Reduce source lot
@@ -648,7 +648,7 @@ func (store *Store) vestLots(ctx context.Context, tx *gorm.DB,
 		// Record which source lot was consumed (reuse dbLotDisposal for traceability).
 		// This allows GetTransaction to reconstruct LotSelections with correct source lot IDs.
 		disposal := dbLotDisposal{
-			LotID:       lot.Id,
+			LotID:       lot.ID,
 			SellTradeID: tradeID, // reuse field: points to the vest's InTrade
 			Quantity:    sel.Quantity,
 			Date:        vestDate,
@@ -707,12 +707,12 @@ func (store *Store) forfeitLots(ctx context.Context, tx *gorm.DB,
 		}
 
 		if lot.Status == LotClosed {
-			return ErrValidation(fmt.Sprintf("lot %d is already closed", lot.Id))
+			return ErrValidation(fmt.Sprintf("lot %d is already closed", lot.ID))
 		}
 		if sel.Quantity > lot.Quantity+tolerance {
 			return ErrValidation(fmt.Sprintf(
 				"lot %d has only %.4f shares available, requested %.4f",
-				lot.Id, lot.Quantity, sel.Quantity))
+				lot.ID, lot.Quantity, sel.Quantity))
 		}
 
 		// Reduce source lot
@@ -731,7 +731,7 @@ func (store *Store) forfeitLots(ctx context.Context, tx *gorm.DB,
 
 		// Record disposal so we can restore on delete
 		disposal := dbLotDisposal{
-			LotID:       lot.Id,
+			LotID:       lot.ID,
 			SellTradeID: tradeID, // reuse field: points to the forfeit trade
 			Quantity:    sel.Quantity,
 			Date:        forfeitDate,
@@ -786,7 +786,7 @@ func (store *Store) ListLots(ctx context.Context, opts ListLotsOpts) ([]Lot, err
 // ---------------------------------------------------------------------------
 
 type dbPosition struct {
-	Id           uint    `gorm:"primaryKey"`
+	ID           uint    `gorm:"primaryKey"`
 	AccountID    uint    `gorm:"not null;uniqueIndex:idx_acct_inst"`
 	InstrumentID uint    `gorm:"not null;uniqueIndex:idx_acct_inst"`
 	Quantity     float64 `gorm:"not null;default:0"`
@@ -796,7 +796,7 @@ type dbPosition struct {
 }
 
 type Position struct {
-	Id           uint
+	ID           uint
 	AccountID    uint
 	InstrumentID uint
 	Quantity     float64
@@ -806,7 +806,7 @@ type Position struct {
 
 func positionFromDb(p dbPosition) Position {
 	return Position{
-		Id:           p.Id,
+		ID:           p.ID,
 		AccountID:    p.AccountID,
 		InstrumentID: p.InstrumentID,
 		Quantity:     p.Quantity,

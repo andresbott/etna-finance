@@ -35,7 +35,7 @@ type MarketDataImportersCfg struct {
 
 // MarketDataImporterConfig holds per-importer settings (e.g. API keys).
 type MarketDataImporterConfig struct {
-	ApiKeys []string
+	APIKeys []string `config:"ApiKeys"` // the tag keeps the config key ApiKeys
 }
 
 type AppSettings struct {
@@ -65,13 +65,13 @@ type Env struct {
 }
 
 type serverCfg struct {
-	BindIp string
+	BindIP string `config:"BindIp"` // the tag keeps the config key BindIp
 	Port   int
 }
 
 // Addr returns the address to listen on. BindIp may be an IPv6 address with or without brackets.
 func (c serverCfg) Addr() string {
-	return net.JoinHostPort(trimBrackets(c.BindIp), strconv.Itoa(c.Port))
+	return net.JoinHostPort(trimBrackets(c.BindIP), strconv.Itoa(c.Port))
 }
 
 // trimBrackets turns "[::1]" into "::1" and leaves every other value as it is.
@@ -120,11 +120,11 @@ func (c authConfig) routerCfg() (router.AuthCfg, error) {
 var defaultCfg = AppCfg{
 	DataDir: "./data",
 	Server: serverCfg{
-		BindIp: "", // see normalizeBindIp
+		BindIP: "", // see normalizeBindIP
 		Port:   8085,
 	},
 	Obs: serverCfg{
-		BindIp: "",
+		BindIP: "",
 		Port:   9090,
 	},
 	Auth: authConfig{
@@ -234,7 +234,7 @@ func normalizeAuth(cfg *AppCfg) (warnings []string, err error) {
 			warnings = append(warnings, "Auth.ProxyHeader.TrustedProxies is set, but the auth method \"none\" ignores it: "+
 				"Etna runs without any login, set Auth.Method (ETNA_AUTH_METHOD) to \"proxy\" to let the reverse proxy authenticate the user")
 		}
-		bindWarnings, err := normalizeBindIp(&cfg.Server)
+		bindWarnings, err := normalizeBindIP(&cfg.Server)
 		return append(warnings, bindWarnings...), err
 	case router.AuthProxy:
 		return normalizeProxyHeader(&auth.ProxyHeader)
@@ -306,30 +306,30 @@ func parseTrustedProxies(entries []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
-// normalizeBindIp keeps Etna off the network under the auth method "none", unless the
+// normalizeBindIP keeps Etna off the network under the auth method "none", unless the
 // operator names one address. Empty means 127.0.0.1, and "localhost" is the only host name
 // allowed, because another name can resolve to any address.
-func normalizeBindIp(c *serverCfg) (warnings []string, err error) {
+func normalizeBindIP(c *serverCfg) (warnings []string, err error) {
 	const key = "Server.BindIp (ETNA_SERVER_BINDIP)"
-	host := trimBrackets(strings.TrimSpace(c.BindIp))
+	host := trimBrackets(strings.TrimSpace(c.BindIP))
 	if host == "" {
-		c.BindIp = "127.0.0.1"
+		c.BindIP = "127.0.0.1"
 		return nil, nil
 	}
 	if strings.EqualFold(host, "localhost") {
-		c.BindIp = "localhost"
+		c.BindIP = "localhost"
 		return nil, nil
 	}
 	addr, err := netip.ParseAddr(host)
 	if err != nil {
-		return nil, fmt.Errorf("%s is %q: with the auth method \"none\" it must be an IP address or \"localhost\"", key, c.BindIp)
+		return nil, fmt.Errorf("%s is %q: with the auth method \"none\" it must be an IP address or \"localhost\"", key, c.BindIP)
 	}
 	plain := addr.WithZone("").Unmap()
 	if plain.IsUnspecified() {
 		return nil, fmt.Errorf("%s is %q, which listens on every network interface: "+
-			"the auth method \"none\" has no login, so set one specific IP address or use Auth.Method \"proxy\"", key, c.BindIp)
+			"the auth method \"none\" has no login, so set one specific IP address or use Auth.Method \"proxy\"", key, c.BindIP)
 	}
-	c.BindIp = host
+	c.BindIP = host
 	if !plain.IsLoopback() {
 		warnings = append(warnings, fmt.Sprintf("the auth method \"none\" has no login: every device that reaches %s can read and change all data", host))
 	}

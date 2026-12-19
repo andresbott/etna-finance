@@ -133,7 +133,7 @@ func checkAbsentEntries(files []*zip.File, known, absent []string) error {
 func checkNoAttachmentRefs(data backupData) error {
 	for _, tx := range data.transactions {
 		if tx.AttachmentID != nil {
-			return fmt.Errorf("transaction %d has an attachment, but %s is %w", tx.Id, attachmentsFile, errNotInZip)
+			return fmt.Errorf("transaction %d has an attachment, but %s is %w", tx.ID, attachmentsFile, errNotInZip)
 		}
 	}
 	for _, study := range data.caseStudies {
@@ -157,7 +157,7 @@ func checkTxTypes(txs []TransactionV1) error {
 }
 
 func unknownTxTypeError(tx TransactionV1) error {
-	return fmt.Errorf("transaction %d has the unknown type %q", tx.Id, tx.Type)
+	return fmt.Errorf("transaction %d has the unknown type %q", tx.ID, tx.Type)
 }
 
 // checkCategoryIDs makes sure that the categories form a tree. The import walks down from the parent 0,

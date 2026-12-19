@@ -15,8 +15,8 @@ type CategoryReport struct {
 	Expenses []CategoryReportItem
 }
 type CategoryReportItem struct {
-	Id          uint
-	ParentId    uint
+	ID          uint
+	ParentID    uint
 	Name        string
 	Description string
 	Icon        string
@@ -63,18 +63,18 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 	if err != nil {
 		return nil, err
 	}
-	currencyAccounts := getAccountIdsCurrencyMap(accounts)
+	currencyAccounts := getAccountIDsCurrencyMap(accounts)
 
 	// iterate over all categories
 	i := 0
 	for _, item := range categories {
 		values := map[currency.Unit]CategoryReportValues{}
-		for curr, accountIds := range currencyAccounts {
+		for curr, accountIDs := range currencyAccounts {
 			opts := sumEntriesOpts{
 				startDate:   startDate,
 				endDate:     endDate,
-				categoryIds: item.childrenIds,
-				accountIds:  accountIds,
+				categoryIDs: item.childrenIDs,
+				accountIDs:  accountIDs,
 				entryTypes:  entryTypes,
 			}
 			sum, err := store.sumEntries(ctx, opts)
@@ -91,8 +91,8 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 		}
 
 		reportItems[i] = CategoryReportItem{
-			Id:          item.Id,
-			ParentId:    item.ParentId,
+			ID:          item.ID,
+			ParentID:    item.ParentID,
 			Name:        item.Name,
 			Description: item.Description,
 			Icon:        item.Icon,
@@ -103,12 +103,12 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 
 	// find entries without category (assigned to category 0)
 	values := map[currency.Unit]CategoryReportValues{}
-	for curr, accountIds := range currencyAccounts {
+	for curr, accountIDs := range currencyAccounts {
 		opts := sumEntriesOpts{
 			startDate:   startDate,
 			endDate:     endDate,
-			categoryIds: []uint{0},
-			accountIds:  accountIds,
+			categoryIDs: []uint{0},
+			accountIDs:  accountIDs,
 			entryTypes:  entryTypes,
 		}
 		sum, err := store.sumEntries(ctx, opts)
@@ -124,8 +124,8 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 	}
 
 	reportItems[i] = CategoryReportItem{
-		Id:          0,
-		ParentId:    0,
+		ID:          0,
+		ParentID:    0,
 		Name:        "unclassified",
 		Description: "entries without any category",
 		Values:      values,
@@ -147,8 +147,8 @@ func mustCategory2EntryTypes(catType CategoryType) []entryType {
 	}
 }
 
-// getAccountIdsCurrencyMap takes a list of accounts and organizes them per currency.
-func getAccountIdsCurrencyMap(in []Account) map[currency.Unit][]uint {
+// getAccountIDsCurrencyMap takes a list of accounts and organizes them per currency.
+func getAccountIDsCurrencyMap(in []Account) map[currency.Unit][]uint {
 	accountsByCurrency := make(map[currency.Unit][]uint)
 	for _, got := range in {
 		account := got
@@ -348,7 +348,7 @@ func (store *Store) cashBalanceSteps(ctx context.Context, accountID uint, accoun
 		opts := sumEntriesOpts{
 			startDate:  dateFrom,
 			endDate:    dateTo,
-			accountIds: []uint{accountID},
+			accountIDs: []uint{accountID},
 			entryTypes: balanceEntryTypes,
 		}
 
@@ -412,7 +412,7 @@ func (store *Store) investmentValueAtDate(ctx context.Context, accountID uint, a
 		var disposedQty float64
 		var disposals []dbLotDisposal
 		if err := store.db.WithContext(ctx).
-			Where("lot_id = ? AND date <= ?", lot.Id, endOfDay(date)).
+			Where("lot_id = ? AND date <= ?", lot.ID, endOfDay(date)).
 			Find(&disposals).Error; err != nil {
 			return AccountBalance{}, fmt.Errorf("failed to query disposals: %w", err)
 		}

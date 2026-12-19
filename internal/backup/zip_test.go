@@ -29,7 +29,7 @@ func TestWriteZipFile(t *testing.T) {
 		if got := dirEntries(t, dir); len(got) != 1 || got[0] != "backup.zip.tmp" {
 			t.Errorf("while writing, got files %v, want only backup.zip.tmp", got)
 		}
-		return zw.writeJsonFile(metaInfoFile, metaInfoV1{Version: SchemaV1})
+		return zw.writeJSONFile(metaInfoFile, metaInfoV1{Version: SchemaV1})
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -49,7 +49,7 @@ func TestWriteZipFile(t *testing.T) {
 func TestWriteZipFileErrors(t *testing.T) {
 	errFill := errors.New("fill failed")
 	writeMetaInfo := func(zw *zipWriter) error {
-		return zw.writeJsonFile(metaInfoFile, metaInfoV1{Version: SchemaV1})
+		return zw.writeJSONFile(metaInfoFile, metaInfoV1{Version: SchemaV1})
 	}
 	tcs := []struct {
 		name    string
@@ -109,7 +109,7 @@ func TestWriteZipFileKeepsTmpOfAnotherWriter(t *testing.T) {
 		if !errors.Is(second, fs.ErrExist) {
 			t.Errorf("second writer: got error %v, want %v", second, fs.ErrExist)
 		}
-		return zw.writeJsonFile(metaInfoFile, metaInfoV1{Version: SchemaV1})
+		return zw.writeJSONFile(metaInfoFile, metaInfoV1{Version: SchemaV1})
 	})
 	if err != nil {
 		t.Fatalf("first writer: %v", err)

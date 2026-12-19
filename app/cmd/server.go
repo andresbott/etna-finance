@@ -136,8 +136,8 @@ func runServer(configFile string) error {
 
 	// ——— Router (API, SPA, handlers) ———
 	var referenceClient importer.ReferenceClient
-	if len(cfg.MarketDataImporters.Massive.ApiKeys) > 0 {
-		refPool, err := importer.NewMassiveReferencePool(cfg.MarketDataImporters.Massive.ApiKeys)
+	if len(cfg.MarketDataImporters.Massive.APIKeys) > 0 {
+		refPool, err := importer.NewMassiveReferencePool(cfg.MarketDataImporters.Massive.APIKeys)
 		if err != nil {
 			return fmt.Errorf("reference importer pool (massive): %w", err)
 		}
@@ -417,18 +417,18 @@ func initTaskRunnerAndScheduler(
 	var marketDataClient importer.Client
 	var fxClient importer.FXClient
 	var fundamentalsClient importer.FundamentalsClient
-	if len(cfg.MarketDataImporters.Massive.ApiKeys) > 0 {
-		pool, err := importer.NewMassivePool(cfg.MarketDataImporters.Massive.ApiKeys)
+	if len(cfg.MarketDataImporters.Massive.APIKeys) > 0 {
+		pool, err := importer.NewMassivePool(cfg.MarketDataImporters.Massive.APIKeys)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("market data importer pool (massive): %w", err)
 		}
 		marketDataClient = pool
-		fxPool, err := importer.NewMassiveFXPool(cfg.MarketDataImporters.Massive.ApiKeys)
+		fxPool, err := importer.NewMassiveFXPool(cfg.MarketDataImporters.Massive.APIKeys)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("FX importer pool (massive): %w", err)
 		}
 		fxClient = fxPool
-		fundamentalsPool, err := importer.NewMassiveFundamentalsPool(cfg.MarketDataImporters.Massive.ApiKeys)
+		fundamentalsPool, err := importer.NewMassiveFundamentalsPool(cfg.MarketDataImporters.Massive.APIKeys)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("fundamentals importer pool (massive): %w", err)
 		}

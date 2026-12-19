@@ -65,8 +65,8 @@ func TestHandler_List(t *testing.T) {
 			expectCode:  http.StatusOK,
 			want: listResponse{
 				Files: []listPayload{
-					{Id: hashFilename("file1.zip"), Filename: "file1.zip", Size: 6},
-					{Id: hashFilename("file2.ZIP"), Filename: "file2.ZIP", Size: 6},
+					{ID: hashFilename("file1.zip"), Filename: "file1.zip", Size: 6},
+					{ID: hashFilename("file2.ZIP"), Filename: "file2.ZIP", Size: 6},
 				},
 			},
 		},
@@ -873,4 +873,15 @@ func createMultipartForm(t *testing.T, body io.Writer, filename string, content 
 	}
 
 	return writer
+}
+
+// The web UI reads these names, so a rename of a Go field must not change them.
+func TestListPayloadJSONNames(t *testing.T) {
+	got, err := json.Marshal(listPayload{ID: "abc", Filename: "a.zip", Size: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"id":"abc","filename":"a.zip","size":3,"modified":"0001-01-01T00:00:00Z"}`; string(got) != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
 }

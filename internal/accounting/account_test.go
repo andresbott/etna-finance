@@ -85,13 +85,13 @@ func TestGetAccountProvider(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			tcs := []struct {
 				name    string
-				checkId uint
+				checkID uint
 				want    AccountProvider
 				wantErr string
 			}{
 				{
 					name:    "get existing account provider",
-					checkId: 1,
+					checkID: 1,
 					want:    sampleAccountProviders[0],
 				},
 			}
@@ -107,7 +107,7 @@ func TestGetAccountProvider(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					ctx := t.Context()
 
-					got, err := store.GetAccountProvider(ctx, tc.checkId)
+					got, err := store.GetAccountProvider(ctx, tc.checkID)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)
@@ -444,14 +444,14 @@ func TestGetAccount(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			tcs := []struct {
 				name        string
-				checkId     uint
+				checkID     uint
 				checkTenant string
 				want        Account
 				wantErr     string
 			}{
 				{
 					name:        "get existing account",
-					checkId:     1,
+					checkID:     1,
 					checkTenant: tenant1,
 					want:        sampleAccounts[0],
 				},
@@ -469,7 +469,7 @@ func TestGetAccount(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					ctx := t.Context()
 
-					got, err := store.GetAccount(ctx, tc.checkId)
+					got, err := store.GetAccount(ctx, tc.checkID)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)

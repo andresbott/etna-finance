@@ -57,7 +57,7 @@ func (store *Store) restoreEntries(ctx context.Context, tx dbTransaction) (uint,
 	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
 		return 0, err
 	}
-	return tx.Id, nil
+	return tx.ID, nil
 }
 
 // checkRestoredStock refuses what no change of the data can cause.
@@ -224,7 +224,7 @@ func (store *Store) ListShareSources(ctx context.Context) (map[uint]ShareSource,
 	lotsByID := map[uint]dbLot{}
 	newLots := map[uint][]UsedLot{} // by the ID of the trade that created them
 	for _, lot := range lots {
-		lotsByID[lot.Id] = lot
+		lotsByID[lot.ID] = lot
 		newLots[lot.TradeID] = append(newLots[lot.TradeID], UsedLot{lot.OpenDate, lot.CostPerShare, lot.OriginalQty})
 	}
 	usedLots := map[uint][]UsedLot{} // by the ID of the trade that took the shares
@@ -237,11 +237,11 @@ func (store *Store) ListShareSources(ctx context.Context) (map[uint]ShareSource,
 	sources := map[uint]ShareSource{}
 	for _, trade := range trades {
 		source := sources[trade.TransactionID]
-		source.Order = trade.Id // the highest one, because the trades are sorted
-		source.Lots = append(source.Lots, usedLots[trade.Id]...)
+		source.Order = trade.ID // the highest one, because the trades are sorted
+		source.Lots = append(source.Lots, usedLots[trade.ID]...)
 		if trade.TradeType == TransferInTrade && isTransfer[trade.TransactionID] {
 			// A transfer has no disposals, but its new lots have the date and the cost of the old ones
-			source.Lots = newLots[trade.Id]
+			source.Lots = newLots[trade.ID]
 		}
 		sources[trade.TransactionID] = source
 	}
@@ -412,11 +412,11 @@ func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint
 		lot := lots[shares.Lot]
 		if ok && lot.Status == LotClosed {
 			held[shares.Lot].Quantity = min(shares.Quantity, FloatError)
-			if err := store.reopenLot(ctx, lot.Id, held[shares.Lot].Quantity); err != nil {
+			if err := store.reopenLot(ctx, lot.ID, held[shares.Lot].Quantity); err != nil {
 				return nil, 0, err
 			}
 		}
-		selections = append(selections, LotSelection{LotID: lot.Id, Quantity: shares.Quantity})
+		selections = append(selections, LotSelection{LotID: lot.ID, Quantity: shares.Quantity})
 	}
 	available := 0.0
 	for _, lot := range held {

@@ -161,7 +161,7 @@ func assertImportedCategories(t *testing.T, store *accounting.Store) {
 	}
 	if diff := cmp.Diff(wantExpenses, expenses,
 		cmpopts.EquateComparable(currency.Unit{}),
-		cmpopts.IgnoreFields(accounting.Category{}, "Id", "ParentId"),
+		cmpopts.IgnoreFields(accounting.Category{}, "ID", "ParentID"),
 	); diff != "" {
 		t.Errorf("unexpected result (-want +got):\n%s", diff)
 	}
@@ -187,13 +187,13 @@ func assertImportedTransactions(t *testing.T, store *accounting.Store) {
 	}
 	if diff := cmp.Diff(want, got,
 		cmpopts.EquateComparable(currency.Unit{}),
-		cmpopts.IgnoreFields(accounting.Income{}, "Id", "baseTx"),
-		cmpopts.IgnoreFields(accounting.Expense{}, "Id", "baseTx"),
-		cmpopts.IgnoreFields(accounting.Transfer{}, "Id", "baseTx"),
-		cmpopts.IgnoreFields(accounting.StockGrant{}, "Id", "baseTx"),
-		cmpopts.IgnoreFields(accounting.StockVest{}, "Id", "baseTx", "LotSelections"),
-		cmpopts.IgnoreFields(accounting.StockForfeit{}, "Id", "baseTx", "LotSelections"),
-		cmpopts.IgnoreFields(accounting.BalanceStatus{}, "Id", "baseTx"),
+		cmpopts.IgnoreFields(accounting.Income{}, "ID", "baseTx"),
+		cmpopts.IgnoreFields(accounting.Expense{}, "ID", "baseTx"),
+		cmpopts.IgnoreFields(accounting.Transfer{}, "ID", "baseTx"),
+		cmpopts.IgnoreFields(accounting.StockGrant{}, "ID", "baseTx"),
+		cmpopts.IgnoreFields(accounting.StockVest{}, "ID", "baseTx", "LotSelections"),
+		cmpopts.IgnoreFields(accounting.StockForfeit{}, "ID", "baseTx", "LotSelections"),
+		cmpopts.IgnoreFields(accounting.BalanceStatus{}, "ID", "baseTx"),
 	); diff != "" {
 		t.Errorf("unexpected result (-want +got):\n%s", diff)
 	}
@@ -284,7 +284,7 @@ func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.
 	// =========================================
 	// create accounts providers
 	// =========================================
-	accProviderId, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p1noise", Description: "d1noise"})
+	accProviderID, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p1noise", Description: "d1noise"})
 	if err != nil {
 		t.Fatalf("error creating provider 1: %v", err)
 	}
@@ -293,7 +293,7 @@ func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.
 	// create accounts
 	// =========================================
 	Accs := []accounting.Account{
-		{AccountProviderID: accProviderId, Name: "acc1noise", Description: "dacc1noise", Currency: currency.EUR, Type: accounting.CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc1noise", Description: "dacc1noise", Currency: currency.EUR, Type: accounting.CashAccountType},
 	}
 	for _, acc := range Accs {
 		_, err = store.CreateAccount(t.Context(), acc)

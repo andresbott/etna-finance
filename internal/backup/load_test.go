@@ -252,7 +252,7 @@ func damagedBackups(t *testing.T) []damagedBackup {
 			name: "category that is its own ancestor",
 			content: editJSON(t, oldBackup, expenseCategoriesFile, func(categories []categoryV1) []categoryV1 {
 				loop := categories[0]
-				loop.ParentId = loop.ID
+				loop.ParentID = loop.ID
 				return append(categories, loop)
 			}),
 			wantText: `category "home" has the invalid or duplicate ID 3`,

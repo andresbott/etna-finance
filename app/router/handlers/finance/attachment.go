@@ -12,21 +12,21 @@ import (
 )
 
 type attachmentPayload struct {
-	Id           uint   `json:"id"`
+	ID           uint   `json:"id"`
 	OriginalName string `json:"originalName"`
 	MimeType     string `json:"mimeType"`
 	FileSize     int64  `json:"fileSize"`
 }
 
 // UploadAttachment handles POST /fin/entries/{id}/attachment.
-func (h *Handler) UploadAttachment(txId uint) http.Handler {
+func (h *Handler) UploadAttachment(txID uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.FileStore == nil {
 			http.Error(w, "attachments not configured", http.StatusServiceUnavailable)
 			return
 		}
 
-		tx, err := h.Store.GetTransaction(r.Context(), txId)
+		tx, err := h.Store.GetTransaction(r.Context(), txID)
 		if err != nil {
 			if errors.Is(err, accounting.ErrTransactionNotFound) {
 				http.Error(w, "transaction not found", http.StatusNotFound)
@@ -72,7 +72,7 @@ func (h *Handler) UploadAttachment(txId uint) http.Handler {
 		}
 
 		// Update the transaction's AttachmentID
-		if err := h.Store.SetAttachmentID(r.Context(), txId, &attID); err != nil {
+		if err := h.Store.SetAttachmentID(r.Context(), txID, &attID); err != nil {
 			// Cleanup: delete the just-saved file
 			_ = h.FileStore.Delete(r.Context(), attID)
 			http.Error(w, fmt.Sprintf("failed to update transaction: %v", err), http.StatusInternalServerError)
@@ -86,7 +86,7 @@ func (h *Handler) UploadAttachment(txId uint) http.Handler {
 		}
 
 		payload := attachmentPayload{
-			Id:           att.Id,
+			ID:           att.ID,
 			OriginalName: att.OriginalName,
 			MimeType:     att.MimeType,
 			FileSize:     att.FileSize,
@@ -103,14 +103,14 @@ func (h *Handler) UploadAttachment(txId uint) http.Handler {
 }
 
 // GetAttachment handles GET /fin/entries/{id}/attachment.
-func (h *Handler) GetAttachment(txId uint) http.Handler {
+func (h *Handler) GetAttachment(txID uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.FileStore == nil {
 			http.Error(w, "attachments not configured", http.StatusServiceUnavailable)
 			return
 		}
 
-		tx, err := h.Store.GetTransaction(r.Context(), txId)
+		tx, err := h.Store.GetTransaction(r.Context(), txID)
 		if err != nil {
 			if errors.Is(err, accounting.ErrTransactionNotFound) {
 				http.Error(w, "transaction not found", http.StatusNotFound)
@@ -149,14 +149,14 @@ func (h *Handler) GetAttachment(txId uint) http.Handler {
 }
 
 // DeleteAttachment handles DELETE /fin/entries/{id}/attachment.
-func (h *Handler) DeleteAttachment(txId uint) http.Handler {
+func (h *Handler) DeleteAttachment(txID uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.FileStore == nil {
 			http.Error(w, "attachments not configured", http.StatusServiceUnavailable)
 			return
 		}
 
-		tx, err := h.Store.GetTransaction(r.Context(), txId)
+		tx, err := h.Store.GetTransaction(r.Context(), txID)
 		if err != nil {
 			if errors.Is(err, accounting.ErrTransactionNotFound) {
 				http.Error(w, "transaction not found", http.StatusNotFound)
@@ -177,7 +177,7 @@ func (h *Handler) DeleteAttachment(txId uint) http.Handler {
 			return
 		}
 
-		if err := h.Store.SetAttachmentID(r.Context(), txId, nil); err != nil {
+		if err := h.Store.SetAttachmentID(r.Context(), txID, nil); err != nil {
 			http.Error(w, fmt.Sprintf("failed to update transaction: %v", err), http.StatusInternalServerError)
 			return
 		}

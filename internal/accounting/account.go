@@ -58,9 +58,9 @@ func (store *Store) RestoreAccountProvider(ctx context.Context, item AccountProv
 	return payload.ID, nil
 }
 
-func (store *Store) GetAccountProvider(ctx context.Context, Id uint) (AccountProvider, error) {
+func (store *Store) GetAccountProvider(ctx context.Context, id uint) (AccountProvider, error) {
 	var payload dbAccountProvider
-	d := store.db.WithContext(ctx).Where("id = ?", Id).First(&payload)
+	d := store.db.WithContext(ctx).Where("id = ?", id).First(&payload)
 	if d.Error != nil {
 		if errors.Is(d.Error, gorm.ErrRecordNotFound) {
 			return AccountProvider{}, ErrAccountProviderNotFound
@@ -77,7 +77,7 @@ type AccountProviderUpdatePayload struct {
 	Icon        *string
 }
 
-func (store *Store) UpdateAccountProvider(item AccountProviderUpdatePayload, Id uint) error {
+func (store *Store) UpdateAccountProvider(item AccountProviderUpdatePayload, id uint) error {
 	updateStruct := dbAccountProvider{}
 	var selectedFields []string
 
@@ -99,7 +99,7 @@ func (store *Store) UpdateAccountProvider(item AccountProviderUpdatePayload, Id 
 
 	// Perform the update
 	q := store.db.Model(&dbAccountProvider{}).
-		Where("id = ?", Id).
+		Where("id = ?", id).
 		Select(selectedFields).
 		Updates(updateStruct)
 
@@ -350,9 +350,9 @@ func (store *Store) CreateDeletedAccount(ctx context.Context) (uint, error) {
 	return payload.ID, nil
 }
 
-func (store *Store) GetAccount(ctx context.Context, Id uint) (Account, error) {
+func (store *Store) GetAccount(ctx context.Context, id uint) (Account, error) {
 	var payload dbAccount
-	d := store.db.WithContext(ctx).Where("id = ?", Id).First(&payload)
+	d := store.db.WithContext(ctx).Where("id = ?", id).First(&payload)
 	if d.Error != nil {
 		if errors.Is(d.Error, gorm.ErrRecordNotFound) {
 			return Account{}, ErrAccountNotFound
@@ -375,11 +375,11 @@ type AccountUpdatePayload struct {
 	Favorite        *bool
 }
 
-func (store *Store) UpdateAccount(ctx context.Context, item AccountUpdatePayload, Id uint) error {
+func (store *Store) UpdateAccount(ctx context.Context, item AccountUpdatePayload, id uint) error {
 	// Resolve target account type for currency rules: use payload type if set, else current account type
 	targetType := item.Type
 	if targetType == UnknownAccountType && item.Currency != nil {
-		current, err := store.GetAccount(ctx, Id)
+		current, err := store.GetAccount(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -445,7 +445,7 @@ func (store *Store) UpdateAccount(ctx context.Context, item AccountUpdatePayload
 	// Perform the update
 	q := store.db.Model(&dbAccount{}).
 		WithContext(ctx).
-		Where("id = ?", Id).
+		Where("id = ?", id).
 		Select(selectedFields).
 		Updates(updateStruct)
 
@@ -460,13 +460,13 @@ func (store *Store) UpdateAccount(ctx context.Context, item AccountUpdatePayload
 	return nil
 }
 
-func (store *Store) DeleteAccount(ctx context.Context, Id uint) error {
+func (store *Store) DeleteAccount(ctx context.Context, id uint) error {
 	db := store.db.WithContext(ctx)
 
 	// Check if any entries reference this account
 	var count int64
 	if err := db.Model(&dbEntry{}).
-		Where("account_id = ?", Id).
+		Where("account_id = ?", id).
 		Count(&count).Error; err != nil {
 		return fmt.Errorf("failed to check account entries: %w", err)
 	}
@@ -474,7 +474,7 @@ func (store *Store) DeleteAccount(ctx context.Context, Id uint) error {
 		return fmt.Errorf("unable to delete account: %w", ErrAccountContainsEntries)
 	}
 
-	d := store.db.Where("id = ?", Id).Delete(&dbAccount{})
+	d := store.db.Where("id = ?", id).Delete(&dbAccount{})
 	if d.Error != nil {
 		return d.Error
 	}

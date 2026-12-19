@@ -610,7 +610,7 @@ func TestImportSkipsTransactionWithoutAccount(t *testing.T) {
 }
 
 func TestV1ToBasicTxUnknownType(t *testing.T) {
-	if tx, err := v1ToBasicTx(TransactionV1{Id: 7, Type: "loan"}, importMaps{}, nil); err == nil || tx != nil {
+	if tx, err := v1ToBasicTx(TransactionV1{ID: 7, Type: "loan"}, importMaps{}, nil); err == nil || tx != nil {
 		t.Errorf("got transaction %v and error %v, want only an error", tx, err)
 	}
 }

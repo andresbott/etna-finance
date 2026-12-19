@@ -8,11 +8,11 @@ import (
 )
 
 //go:embed files/ui/*
-var UiFiles embed.FS
+var UIFiles embed.FS
 
 func App(path string) (http.Handler, error) {
 	return handlers.NewSpaHAndler(
-		UiFiles,
+		UIFiles,
 		"files/ui",
 		path,
 	)

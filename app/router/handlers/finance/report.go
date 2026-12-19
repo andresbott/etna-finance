@@ -17,8 +17,8 @@ type incomeExpenseResponse struct {
 	Expenses []incomeExpenseEntry `json:"expenses"`
 }
 type incomeExpenseEntry struct {
-	Id          uint                           `json:"id"`
-	ParentId    uint                           `json:"ParentId"`
+	ID          uint                           `json:"id"`
+	ParentID    uint                           `json:"ParentId"`
 	Name        string                         `json:"name"`
 	Description string                         `json:"description"`
 	Icon        string                         `json:"icon"`
@@ -67,8 +67,8 @@ func (h *Handler) IncomeExpenseReport() http.Handler {
 				}
 			}
 			response.Incomes[i] = incomeExpenseEntry{
-				Id:          income.Id,
-				ParentId:    income.ParentId,
+				ID:          income.ID,
+				ParentID:    income.ParentID,
 				Name:        income.Name,
 				Description: income.Description,
 				Icon:        income.Icon,
@@ -85,8 +85,8 @@ func (h *Handler) IncomeExpenseReport() http.Handler {
 				}
 			}
 			response.Expenses[i] = incomeExpenseEntry{
-				Id:          expense.Id,
-				ParentId:    expense.ParentId,
+				ID:          expense.ID,
+				ParentID:    expense.ParentID,
 				Name:        expense.Name,
 				Description: expense.Description,
 				Icon:        expense.Icon,
@@ -94,7 +94,7 @@ func (h *Handler) IncomeExpenseReport() http.Handler {
 			}
 		}
 
-		respJson, err := json.Marshal(response)
+		respJSON, err := json.Marshal(response)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -102,7 +102,7 @@ func (h *Handler) IncomeExpenseReport() http.Handler {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(respJson)
+		_, _ = w.Write(respJSON)
 	})
 }
 
@@ -169,14 +169,14 @@ func (h *Handler) AccountBalance() http.Handler {
 			}
 		}
 
-		accountIds := r.URL.Query().Get("accountIds")
-		ids := strings.Split(accountIds, ",")
+		accountIDs := r.URL.Query().Get("accountIds")
+		ids := strings.Split(accountIDs, ",")
 
 		response := accountBalancesResponse{
 			Accounts: map[uint][]accountBalance{},
 		}
-		for _, accountId := range ids {
-			id, err := strconv.ParseUint(accountId, 10, 64)
+		for _, accountID := range ids {
+			id, err := strconv.ParseUint(accountID, 10, 64)
 			if err != nil {
 				http.Error(w, "unable to parse query parameter 'accountIds': "+err.Error(), http.StatusBadRequest)
 				return
@@ -195,7 +195,7 @@ func (h *Handler) AccountBalance() http.Handler {
 			response.Accounts[uint(id)] = transformAccountBalance(data)
 		}
 
-		respJson, err := json.Marshal(response)
+		respJSON, err := json.Marshal(response)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -203,7 +203,7 @@ func (h *Handler) AccountBalance() http.Handler {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(respJson)
+		_, _ = w.Write(respJSON)
 	})
 }
 

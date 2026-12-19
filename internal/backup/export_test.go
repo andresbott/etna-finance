@@ -90,22 +90,22 @@ func TestExport(t *testing.T) {
 			{ID: 6, AccountProviderID: 1, Name: "rsu1", Description: "drsu1", Currency: "USD", Type: "RestrictedStock"},
 		},
 		IncomeCategories: []categoryV1{
-			{ID: 1, ParentId: 0, Name: "in1", Description: "din1", Icon: "income-icon"},
-			{ID: 2, ParentId: 1, Name: "in2", Description: "din2"},
-			{ID: 4, ParentId: 0, Name: "in3", Description: "din3"},
+			{ID: 1, ParentID: 0, Name: "in1", Description: "din1", Icon: "income-icon"},
+			{ID: 2, ParentID: 1, Name: "in2", Description: "din2"},
+			{ID: 4, ParentID: 0, Name: "in3", Description: "din3"},
 		},
 		ExpenseCategories: []categoryV1{
-			{ID: 3, ParentId: 0, Name: "ex1", Description: "dex1", Icon: "expense-icon"},
+			{ID: 3, ParentID: 0, Name: "ex1", Description: "dex1", Icon: "expense-icon"},
 		},
 		Transactions: []TransactionV1{
-			{Id: 1, Description: "i1", Amount: 12.5, AccountID: 1, CategoryID: 1, Date: getDate("2022-01-20"), Type: txTypeIncome, AttachmentID: uintPtr(1)},
-			{Id: 2, Description: "e1", Amount: 22.6, AccountID: 1, CategoryID: 3, Date: getDate("2022-01-19"), Type: txTypeExpense},
-			{Id: 3, Description: "tr1", OriginAmount: 36.6, OriginAccountID: 1, TargetAmount: 1.5, TargetAccountID: 2, Date: getDate("2022-01-18"), Type: txTypeTransfer},
-			{Id: 4, Description: "i1", Amount: 10.5, AccountID: 4, CategoryID: 0, Date: getDate("2022-01-17"), Type: txTypeIncome},
-			{Id: 7, Description: "forfeit1", AccountID: 6, InstrumentID: 1, Quantity: 10, Date: getDate("2022-01-12"), Type: txTypeStockForfeit, StockOrder: 4, Lots: []usedLotV1{{OpenDate: getDate("2022-01-10"), CostPerShare: 150, Quantity: 10}}},
-			{Id: 6, Description: "vest1", SourceAccountID: 6, TargetAccountID: 5, InstrumentID: 1, Quantity: 60, VestingPrice: 180.0, CategoryID: 1, Date: getDate("2022-01-11"), Type: txTypeStockVest, StockOrder: 3, Lots: []usedLotV1{{OpenDate: getDate("2022-01-10"), CostPerShare: 150, Quantity: 60}}},
-			{Id: 5, Description: "grant1", AccountID: 6, InstrumentID: 1, Quantity: 100, FairMarketValue: 150.0, Date: getDate("2022-01-10"), Type: txTypeStockGrant, StockOrder: 1},
-			{Id: 8, Description: "bs1", Amount: 500.0, AccountID: 1, Date: getDate("2022-01-09"), Type: txTypeBalanceStatus},
+			{ID: 1, Description: "i1", Amount: 12.5, AccountID: 1, CategoryID: 1, Date: getDate("2022-01-20"), Type: txTypeIncome, AttachmentID: uintPtr(1)},
+			{ID: 2, Description: "e1", Amount: 22.6, AccountID: 1, CategoryID: 3, Date: getDate("2022-01-19"), Type: txTypeExpense},
+			{ID: 3, Description: "tr1", OriginAmount: 36.6, OriginAccountID: 1, TargetAmount: 1.5, TargetAccountID: 2, Date: getDate("2022-01-18"), Type: txTypeTransfer},
+			{ID: 4, Description: "i1", Amount: 10.5, AccountID: 4, CategoryID: 0, Date: getDate("2022-01-17"), Type: txTypeIncome},
+			{ID: 7, Description: "forfeit1", AccountID: 6, InstrumentID: 1, Quantity: 10, Date: getDate("2022-01-12"), Type: txTypeStockForfeit, StockOrder: 4, Lots: []usedLotV1{{OpenDate: getDate("2022-01-10"), CostPerShare: 150, Quantity: 10}}},
+			{ID: 6, Description: "vest1", SourceAccountID: 6, TargetAccountID: 5, InstrumentID: 1, Quantity: 60, VestingPrice: 180.0, CategoryID: 1, Date: getDate("2022-01-11"), Type: txTypeStockVest, StockOrder: 3, Lots: []usedLotV1{{OpenDate: getDate("2022-01-10"), CostPerShare: 150, Quantity: 60}}},
+			{ID: 5, Description: "grant1", AccountID: 6, InstrumentID: 1, Quantity: 100, FairMarketValue: 150.0, Date: getDate("2022-01-10"), Type: txTypeStockGrant, StockOrder: 1},
+			{ID: 8, Description: "bs1", Amount: 500.0, AccountID: 1, Date: getDate("2022-01-09"), Type: txTypeBalanceStatus},
 		},
 		Instruments: []instrumentV1{
 			{ID: 1, Symbol: "AAPL", Name: "Apple Inc", Currency: "USD"},
@@ -266,11 +266,11 @@ func sampleData(t *testing.T, store *accounting.Store, mdStore *marketdata.Store
 	// create accounts providers
 	// =========================================
 
-	accProviderId, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p1", Description: "d1", Icon: "bank"})
+	accProviderID, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p1", Description: "d1", Icon: "bank"})
 	if err != nil {
 		t.Fatalf("error creating provider 1: %v", err)
 	}
-	accProviderId2, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p2", Description: "d2"})
+	accProviderID2, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p2", Description: "d2"})
 	if err != nil {
 		t.Fatalf("error creating provider 1: %v", err)
 	}
@@ -278,9 +278,9 @@ func sampleData(t *testing.T, store *accounting.Store, mdStore *marketdata.Store
 	// create accounts
 	// =========================================
 	Accs := []accounting.Account{
-		{AccountProviderID: accProviderId, Name: "acc1", Description: "dacc1", Icon: "wallet", Currency: currency.EUR, Type: accounting.CashAccountType},
-		{AccountProviderID: accProviderId, Name: "acc2", Description: "dacc2", Currency: currency.USD, Type: accounting.CheckinAccountType},
-		{AccountProviderID: accProviderId, Name: "acc3", Description: "dacc3", Currency: currency.CHF, Type: accounting.SavingsAccountType},
+		{AccountProviderID: accProviderID, Name: "acc1", Description: "dacc1", Icon: "wallet", Currency: currency.EUR, Type: accounting.CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc2", Description: "dacc2", Currency: currency.USD, Type: accounting.CheckinAccountType},
+		{AccountProviderID: accProviderID, Name: "acc3", Description: "dacc3", Currency: currency.CHF, Type: accounting.SavingsAccountType},
 	}
 	for _, acc := range Accs {
 		_, err = store.CreateAccount(t.Context(), acc)
@@ -289,19 +289,19 @@ func sampleData(t *testing.T, store *accounting.Store, mdStore *marketdata.Store
 		}
 	}
 
-	acc := accounting.Account{AccountProviderID: accProviderId2, Name: "acc4", Description: "dacc4", Currency: currency.EUR, Type: accounting.CheckinAccountType}
+	acc := accounting.Account{AccountProviderID: accProviderID2, Name: "acc4", Description: "dacc4", Currency: currency.EUR, Type: accounting.CheckinAccountType}
 	_, err = store.CreateAccount(t.Context(), acc)
 	if err != nil {
 		t.Fatalf("error creating account 1: %v", err)
 	}
 
 	// investment and restricted stock accounts for vest/forfeit tests
-	investAcc := accounting.Account{AccountProviderID: accProviderId, Name: "invest1", Description: "dinvest1", Currency: currency.USD, Type: accounting.InvestmentAccountType}
+	investAcc := accounting.Account{AccountProviderID: accProviderID, Name: "invest1", Description: "dinvest1", Currency: currency.USD, Type: accounting.InvestmentAccountType}
 	investAccID, err := store.CreateAccount(t.Context(), investAcc)
 	if err != nil {
 		t.Fatalf("error creating investment account: %v", err)
 	}
-	rsAcc := accounting.Account{AccountProviderID: accProviderId, Name: "rsu1", Description: "drsu1", Currency: currency.USD, Type: accounting.RestrictedStockAccountType}
+	rsAcc := accounting.Account{AccountProviderID: accProviderID, Name: "rsu1", Description: "drsu1", Currency: currency.USD, Type: accounting.RestrictedStockAccountType}
 	rsAccID, err := store.CreateAccount(t.Context(), rsAcc)
 	if err != nil {
 		t.Fatalf("error creating restricted stock account: %v", err)
@@ -383,7 +383,7 @@ func sampleStockAndBalanceData(t *testing.T, store *accounting.Store, rsAccID, i
 	if len(lots) != 1 {
 		t.Fatalf("expected 1 lot, got %d", len(lots))
 	}
-	lotID := lots[0].Id
+	lotID := lots[0].ID
 
 	_, err = store.CreateTransaction(t.Context(), accounting.StockVest{
 		Description: "vest1", SourceAccountID: rsAccID, TargetAccountID: investAccID,
@@ -403,7 +403,7 @@ func sampleStockAndBalanceData(t *testing.T, store *accounting.Store, rsAccID, i
 	var forfeitLotID uint
 	for _, l := range lots {
 		if l.Quantity > 0 {
-			forfeitLotID = l.Id
+			forfeitLotID = l.ID
 			break
 		}
 	}
@@ -586,8 +586,8 @@ func TestRoundTrip(t *testing.T) {
 		cmpopts.IgnoreFields(metaInfoV1{}, "Date"),
 		cmpopts.IgnoreFields(accountProviderV1{}, "ID"),
 		cmpopts.IgnoreFields(accountV1{}, "ID", "AccountProviderID", "ImportProfileID"),
-		cmpopts.IgnoreFields(categoryV1{}, "ID", "ParentId"),
-		cmpopts.IgnoreFields(TransactionV1{}, "Id", "AccountID", "CategoryID", "OriginAccountID", "TargetAccountID", "InvestmentAccountID", "CashAccountID", "SourceAccountID", "InstrumentID", "AttachmentID"),
+		cmpopts.IgnoreFields(categoryV1{}, "ID", "ParentID"),
+		cmpopts.IgnoreFields(TransactionV1{}, "ID", "AccountID", "CategoryID", "OriginAccountID", "TargetAccountID", "InvestmentAccountID", "CashAccountID", "SourceAccountID", "InstrumentID", "AttachmentID"),
 		cmpopts.IgnoreFields(instrumentV1{}, "ID", "InstrumentProviderID"),
 		cmpopts.IgnoreFields(importProfileV1{}, "ID"),
 		cmpopts.IgnoreFields(categoryRuleGroupV1{}, "ID", "CategoryID"),

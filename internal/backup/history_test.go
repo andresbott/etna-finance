@@ -64,7 +64,7 @@ func (h *history) chosenLots(account uint) (selections []accounting.LotSelection
 			lot.Quantity = min(lot.Quantity, h.quantity())
 		}
 		if lot.Quantity > 0 {
-			selections = append(selections, accounting.LotSelection{LotID: lot.Id, Quantity: lot.Quantity})
+			selections = append(selections, accounting.LotSelection{LotID: lot.ID, Quantity: lot.Quantity})
 			sum += lot.Quantity
 		}
 	}

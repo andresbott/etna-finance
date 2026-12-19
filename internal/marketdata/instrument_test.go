@@ -131,20 +131,20 @@ func TestGetInstrument(t *testing.T) {
 
 			tcs := []struct {
 				name        string
-				checkId     uint
+				checkID     uint
 				checkTenant string
 				want        Instrument
 				wantErr     string
 			}{
 				{
 					name:        "get existing security",
-					checkId:     id,
+					checkID:     id,
 					checkTenant: tenant1,
 					want:        Instrument{Symbol: "TEST", Name: "Test Instrument", Currency: currency.CHF},
 				},
 				{
 					name:        "want error when security does not exist",
-					checkId:     99999,
+					checkID:     99999,
 					checkTenant: tenant1,
 					wantErr:     ErrInstrumentNotFound.Error(),
 				},
@@ -152,7 +152,7 @@ func TestGetInstrument(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-					got, err := store.GetInstrument(ctx, tc.checkId)
+					got, err := store.GetInstrument(ctx, tc.checkID)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)

@@ -39,7 +39,7 @@ type MissingShares struct {
 func (m MissingShares) String() string {
 	tx := m.Transaction
 	return fmt.Sprintf("transaction %d (%s, %s, %q) needs %g shares, but there are only %g",
-		tx.Id, tx.Type, tx.Date.Format(time.DateOnly), tx.Description, tx.Quantity, m.Available)
+		tx.ID, tx.Type, tx.Date.Format(time.DateOnly), tx.Description, tx.Quantity, m.Available)
 }
 
 // IncompleteError says that ExportToFile wrote the zip file, but something is missing. At least one list has

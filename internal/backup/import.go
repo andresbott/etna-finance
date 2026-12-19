@@ -233,11 +233,11 @@ func importAccountProviders(ctx context.Context, store *accounting.Store, provid
 	providersMap := map[uint]uint{}
 	for _, provider := range providers {
 		item := accounting.AccountProvider{Name: provider.Name, Description: provider.Description, Icon: provider.Icon}
-		prId, err := store.RestoreAccountProvider(ctx, item)
+		prID, err := store.RestoreAccountProvider(ctx, item)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create account provider: %w", err)
 		}
-		providersMap[provider.ID] = prId
+		providersMap[provider.ID] = prID
 	}
 	return providersMap, nil
 }
@@ -264,11 +264,11 @@ func importAccounts(ctx context.Context, store *accounting.Store, accounts []acc
 		}
 		item.Type = t
 
-		accId, err := store.RestoreAccount(ctx, item)
+		accID, err := store.RestoreAccount(ctx, item)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create account: %w", err)
 		}
-		accountsMap[account.ID] = accId
+		accountsMap[account.ID] = accID
 	}
 	return accountsMap, nil
 }
@@ -307,7 +307,7 @@ func importCategories(ctx context.Context, store *accounting.Store, categories [
 // Recursive function to create categories.
 func createCategoriesRecursive(ctx context.Context, store *accounting.Store, categories []categoryV1, parentID uint, t accounting.CategoryType, categoriesMap *map[uint]uint) error {
 	for _, cat := range categories {
-		if cat.ParentId == parentID {
+		if cat.ParentID == parentID {
 			data := accounting.CategoryData{
 				Name:        cat.Name,
 				Description: cat.Description,
@@ -501,7 +501,7 @@ func importTransactions(ctx context.Context, store *accounting.Store, txs []Tran
 		}
 		newTxID, err := store.RestoreTransaction(ctx, item, usedLots(tx))
 		if err != nil {
-			return fmt.Errorf("failed to create transaction %d: %w", tx.Id, err)
+			return fmt.Errorf("failed to create transaction %d: %w", tx.ID, err)
 		}
 		if remappedAttID != nil {
 			if err := store.SetAttachmentID(ctx, newTxID, remappedAttID); err != nil {

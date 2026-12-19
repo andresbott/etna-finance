@@ -63,8 +63,8 @@ func createZipFile(dest string) (*zipWriter, error) {
 	return zw, nil
 }
 
-// writeJsonFile writes a JSON file into the provided zip.Writer.
-func (zw *zipWriter) writeJsonFile(filename string, data any) error {
+// writeJSONFile writes a JSON file into the provided zip.Writer.
+func (zw *zipWriter) writeJSONFile(filename string, data any) error {
 	jsonData, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to marshal JSON: %w", err)

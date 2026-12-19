@@ -117,7 +117,7 @@ func TestWithTx(t *testing.T) {
 			if len(after.Categories) != 2 || len(after.Positions) != 1 || after.Positions[0].Quantity != 7 {
 				t.Errorf("unexpected data after the commit: %+v", after)
 			}
-			if _, err := store.CreateCategory(ctx, CategoryData{Name: "later", Type: ExpenseCategory}, after.Categories[0].Id); err != nil {
+			if _, err := store.CreateCategory(ctx, CategoryData{Name: "later", Type: ExpenseCategory}, after.Categories[0].ID); err != nil {
 				t.Errorf("the original store cannot write after the commit: %v", err)
 			}
 		})
