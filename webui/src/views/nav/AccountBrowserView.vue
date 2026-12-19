@@ -545,6 +545,7 @@ function editImportProfile(account: any) {
 <style scoped>
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
 }
