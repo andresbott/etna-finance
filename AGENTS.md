@@ -34,6 +34,7 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | Full verification suite | `make verify` (every gate of `VERIFY_TARGETS`: tidy-check, mod-verify, vendor-check, test, license-check, lint, lint-sh, spell, secrets, coverage, ui-lint, ui-fmt-check, ui-type-check, ui-coverage, ui-build) |
 | Known vulnerabilities that the Go code reaches, per release platform | `make vuln` (the pinned `govulncheck`) |
 | High and critical advisories of the production npm packages | `make ui-audit` (`npm audit`) |
+| Fuzz the parsers of untrusted input | `make fuzz` (10 seconds per target, `FUZZTIME=5m` for more) |
 | Download the pinned tools into `bin/` | `make tools` (optional: each target fetches the tool it needs) |
 | Seed sample data into a running instance | `make sampledata` |
 
@@ -56,6 +57,11 @@ For a word that `make spell` flags wrongly, add an entry with a comment to `_typ
 `make vuln` and `make ui-audit` are not in `make verify`, because their databases change over time;
 `.github/workflows/vuln.yml` runs both daily. `make vuln` scans the Go of the `toolchain` line of `go.mod`: raise that
 line to fix a finding in the standard library. Keep `VULN_PLATFORMS` in sync with `.goreleaser.yaml`.
+
+`make fuzz` is not in `make verify`, because fuzzing is random; `.github/workflows/fuzz.yml` runs it daily. `make test`
+runs the seeds. Fuzzing writes a failing input to `testdata/fuzz/` of its package, and the workflow uploads it as an
+artifact: commit it with its fix. A new parser of untrusted input needs a fuzz target; `make fuzz` finds it by its name,
+`FuzzXxx`.
 
 Run a single Go test: `go test ./internal/accounting -run TestName`.
 Run a single frontend test: `cd webui && npx vitest run path/to/file.test.ts`.

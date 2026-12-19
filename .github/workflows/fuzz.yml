@@ -1,0 +1,68 @@
+# Fuzzing of the parsers of untrusted input (make fuzz). It is random, so the same commit can pass today and fail tomorrow:
+# this is a daily run, not a pull request check and not part of `make verify`. `make test` runs the seeds, and the failing
+# inputs that are committed in testdata/fuzz/.
+name: fuzz
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # No build cache: the inputs that fuzzing explored live in GOCACHE and have their own cache below.
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # An assignment first: bash -e stops on a failing gocache=$(...), but not on a failing $(...) inside echo.
+      - name: Locate the explored inputs
+        id: corpus
+        run: |
+          gocache=$(go env GOCACHE)
+          echo "dir=$gocache/fuzz" >> "$GITHUB_OUTPUT"
+
+      # Each run continues where the last one stopped: a new key saves the grown set, the prefix restores the latest one.
+      - name: Restore the explored inputs
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-
+
+      - name: Fuzz every target
+        run: make fuzz FUZZTIME=1m
+
+      # Also after a failed run. A failing input is not in here: Go writes it to testdata/fuzz/.
+      - name: Save the explored inputs
+        if: ${{ !cancelled() && steps.corpus.outputs.dir != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Only the files this run wrote, with their paths, so the artifact unpacks onto the repository root.
+      - name: Collect the failing inputs
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/fuzz-failures"
+          git ls-files -z --others --exclude-standard -- '*/testdata/fuzz/*' |
+            xargs -0 -r cp --parents -t "$RUNNER_TEMP/fuzz-failures"
+
+      - name: Upload the failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failing-inputs
+          path: ${{ runner.temp }}/fuzz-failures
+          if-no-files-found: warn

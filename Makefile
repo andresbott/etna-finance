@@ -148,6 +148,27 @@ coverage: ## gate package and total coverage (.testcoverage.yml) on the cover pr
 benchmark: ## run go benchmarks
 	@go test -run=^$$ -bench=. ./...
 
+# go test -fuzz takes one package and one target per run, so this lists the targets per package (go test -list prints the
+# names of a package, then its "ok" line), runs each one, then fails if any failed. The inputs that fuzzing explored stay
+# in the Go build cache. A failing input goes to testdata/fuzz/ of its package, where make test runs it too, and the target
+# names every new file there: commit it with its fix. Not part of verify: fuzzing is random. fuzz.yml runs it daily.
+FUZZTIME ?= 10s
+.PHONY: fuzz
+fuzz: ## run every fuzz target for FUZZTIME (10s) each (random, so not in verify)
+	@list=$$(go test -list '^Fuzz' ./...) || { printf '%s\n' "$$list"; exit 1; }; \
+	set -- $$(printf '%s\n' "$$list" | awk '/^Fuzz/ { names[n++] = $$1; next } $$1 == "ok" { for (i = 0; i < n; i++) print $$2, names[i]; n = 0 }'); \
+	if [ $$# -eq 0 ]; then echo "❌ no fuzz target found"; exit 1; fi; \
+	failed=; \
+	while [ $$# -gt 0 ]; do \
+		echo "==================== fuzz $$2 in $$1 ===================="; \
+		go test "$$1" -run='^$$' -fuzz="^$$2$$" -fuzztime=$(FUZZTIME) || failed="$$failed $$2"; \
+		shift 2; \
+	done; \
+	new=$$(git ls-files --others --exclude-standard -- '*/testdata/fuzz/*'); \
+	if [ -n "$$new" ]; then printf '⚠️  failing inputs that are not committed yet:\n%s\n' "$$new"; fi; \
+	if [ -n "$$failed" ]; then echo "❌ fuzz failed:$$failed"; exit 1; fi; \
+	echo "✅ fuzz found no failing input"
+
 # go mod tidy -diff changes nothing: it prints the diff tidy would make and fails when there is one. tools/go.mod is a
 # module of its own. Both are checked, then the target fails if either is not tidy.
 .PHONY: tidy-check
