@@ -33,39 +33,39 @@ default: help
 #==========================================================================================
 ##@ Testing
 #==========================================================================================
-test: ## run fast go tests
-	@go test ./... -cover
+# Cover profile written by `make test` and read by `make coverage`, so verify runs the tests once.
+COVER_PROFILE ?= coverage.out
+# Test order seed: a fixed seed makes every run use the same order, so an order-dependent test fails every time, not
+# by chance. TEST_SHUFFLE=on picks a random seed (printed as -test.shuffle) to explore other orders locally.
+TEST_SHUFFLE ?= 1
+
+# -race needs cgo (CGO_ENABLED=1 and a C compiler); -covermode=atomic is the mode -race requires. go test writes a profile
+# also when a test fails, so the profile gets its final name only after a passing run: make coverage never reads the
+# profile of a failed or interrupted run.
+.PHONY: test
+test: ## run go tests with -race and -shuffle, writing the cover profile make coverage reads
+	@rm -f $(COVER_PROFILE)
+	@go test ./... -race -shuffle=$(TEST_SHUFFLE) -covermode=atomic -coverprofile=$(COVER_PROFILE).partial
+	@mv $(COVER_PROFILE).partial $(COVER_PROFILE)
 
 ui-test: webui/node_modules/.installed ## run webui unit tests
 	@cd webui && npm test
-
-it-test: ## run db IT tests
-	@cd internal/accounting && go test -v --alldbs
-	@cd internal/backup && go test -v --alldbs
 
 # golangci-lint (https://github.com/golangci/golangci-lint) is the pinned release binary of bin/, fetched on first use.
 lint: $(GOLANGCI_LINT) ## run go linter
 	@$(GOLANGCI_LINT) run
 
-COVERAGE_THRESHOLD ?= 70
+# go-test-coverage (https://github.com/vladopajic/go-test-coverage) is pinned in tools/go.mod. It reads the profile of
+# `make test` (no test run of its own) and checks it against the thresholds and exclusions of COVERAGE_CONFIG.
+COVERAGE_CONFIG ?= .testcoverage.yml
 .PHONY: coverage
-coverage:
-	@fail=0; \
-	for pkg in $$(go list ./internal/...); do \
-		go test -coverprofile=coverage.out -covermode=atomic $$pkg > /dev/null; \
-		if [ -f coverage.out ]; then \
-			coverage=$$(go tool cover -func=coverage.out | grep total: | awk '{print $$3}' | sed 's/%//'); \
-			if [ $$(echo "$$coverage < $(COVERAGE_THRESHOLD)" | bc -l) -eq 1 ]; then \
-				echo "❌ Coverage in $$pkg is below $(COVERAGE_THRESHOLD)!"; \
-				fail=1; \
-			fi; \
-			rm -f coverage.out; \
-		else \
-			echo "⚠️ No coverage data for $$pkg"; \
-			fail=1; \
-		fi; \
-	done; \
-	exit $$fail
+coverage: ## gate package and total coverage (.testcoverage.yml) on the cover profile of make test
+	@if [ ! -f $(COVER_PROFILE) ]; then \
+		echo "❌ $(COVER_PROFILE) not found: run make test first, it writes the profile when every test passes"; \
+		exit 1; \
+	fi
+	@coverage=$$($(GO_TOOL_PATH) go-test-coverage) || exit 1; \
+	"$$coverage" --config=$(COVERAGE_CONFIG) --profile=$(COVER_PROFILE)
 
 benchmark: ## run go benchmarks
 	@go test -run=^$$ -bench=. ./...
@@ -116,6 +116,7 @@ ui-audit: ## find high and critical advisories in the production npm packages (n
 	@echo "✅ npm audit found no high or critical advisories"
 
 # The gates of `make verify`. To add a gate, write a target that exits non-zero on failure and add its name here.
+# coverage reads the cover profile of test, so it comes after it.
 VERIFY_TARGETS := test ui-test license-check lint coverage
 
 # run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
