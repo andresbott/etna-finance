@@ -18,6 +18,9 @@ export const useUiStore = defineStore('ui', () => {
         isNarrow.value ? !expandedOnNarrow.value : !expandedOnWide.value
     )
 
+    // True while the expanded sidebar covers the page, which only happens on narrow screens.
+    const sidebarOverPage = computed(() => isNarrow.value && !sidebarCollapsed.value)
+
     const setExpanded = (expanded: boolean) => {
         const state = isNarrow.value ? expandedOnNarrow : expandedOnWide
         state.value = expanded
@@ -50,6 +53,7 @@ export const useUiStore = defineStore('ui', () => {
     return {
         isNarrow,
         sidebarCollapsed,
+        sidebarOverPage,
         expandSidebar,
         collapseSidebar,
         toggleSidebar,

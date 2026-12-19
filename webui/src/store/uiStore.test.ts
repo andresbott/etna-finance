@@ -90,6 +90,23 @@ describe('uiStore', () => {
     })
   })
 
+  it.each([
+    { width: 390, expanded: true, overPage: true },
+    { width: 390, expanded: false, overPage: false },
+    { width: 1400, expanded: true, overPage: false },
+    { width: 1400, expanded: false, overPage: false }
+  ])(
+    'sidebarOverPage is $overPage at $width px (expanded: $expanded)',
+    ({ width, expanded, overPage }) => {
+      setWidth(width)
+      const store = useUiStore()
+      if (expanded) store.expandSidebar()
+      else store.collapseSidebar()
+
+      expect(store.sidebarOverPage).toBe(overPage)
+    }
+  )
+
   describe('resize', () => {
     it.each([
       { name: 'wide', from: 1400, to: 1100 },

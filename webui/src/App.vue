@@ -32,7 +32,9 @@ onUnmounted(() => {
             <template #default>
                 <div class="content">
                     <SidebarMenu id="sidebar-menu" />
-                    <router-view />
+                    <div class="page" :inert="uiStore.sidebarOverPage || undefined">
+                        <router-view />
+                    </div>
                 </div>
             </template>
         </VerticalLayout>
@@ -58,5 +60,12 @@ onUnmounted(() => {
     position: relative;
     display: flex;
     height: 100%;
+}
+
+/* Only carries "inert", so the keyboard focus cannot go behind the sidebar's backdrop.
+   The router view cannot carry it: an attribute on a page with several root elements
+   is lost. */
+.page {
+    display: contents;
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
     <div class="sidebar-wrapper" :class="{ narrow: uiStore.isNarrow }">
         <Transition name="fade">
-            <div v-if="isOverPage" class="sidebar-backdrop" @click="uiStore.collapseSidebar()"></div>
+            <div v-if="uiStore.sidebarOverPage" class="sidebar-backdrop" @click="uiStore.collapseSidebar()"></div>
         </Transition>
         <div class="sidebar-panel" :class="{ collapsed: uiStore.sidebarCollapsed }">
             <ul class="menu-list" @click="onMenuClick">
@@ -161,10 +161,8 @@ const entryTooltip = (value) => ({ value, disabled: !uiStore.sidebarCollapsed })
 
 // On narrow screens the expanded sidebar lies over the page. It closes after a click on
 // an entry, a click outside (the backdrop), or Escape.
-const isOverPage = computed(() => uiStore.isNarrow && !uiStore.sidebarCollapsed)
-
 const onMenuClick = (event) => {
-    if (isOverPage.value && event.target.closest('a')) {
+    if (uiStore.sidebarOverPage && event.target.closest('a')) {
         uiStore.collapseSidebar()
     }
 }
@@ -176,7 +174,7 @@ const onKeydown = (event) => {
 }
 
 watch(
-    isOverPage,
+    () => uiStore.sidebarOverPage,
     (overPage, _, onCleanup) => {
         if (!overPage) return
         window.addEventListener('keydown', onKeydown)
