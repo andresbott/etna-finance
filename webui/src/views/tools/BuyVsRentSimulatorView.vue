@@ -128,8 +128,8 @@ function importFromRealEstate(cs: CaseStudy<RealEstateSimulatorParams>) {
     renovationFund.value = p.renovationFund
     incidentalPct.value = p.incidentalPct
     housingPriceIncreasePct.value = p.housingPriceIncreasePct
-    // An own-use case keeps its old rent hidden; don't import it
-    if (p.monthlyRent && p.isRental) currentMonthlyRent.value = p.monthlyRent
+    // The rent a rental earns, or the rent a home you live in saves: what living there costs a tenant
+    if (p.monthlyRent) currentMonthlyRent.value = p.monthlyRent
     showImportDialog.value = false
     toast.add({ severity: 'success', summary: `Imported from "${cs.name}"`, life: 2000 })
 }

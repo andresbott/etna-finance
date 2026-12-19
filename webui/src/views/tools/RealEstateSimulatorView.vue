@@ -82,10 +82,6 @@ const costInflationPct = ref(defaults.costInflationPct)
 const incomeTaxPct = ref(defaults.incomeTaxPct)
 const gainsTaxPct = ref(defaults.gainsTaxPct)
 const imputedRentalValue = ref(defaults.imputedRentalValue)
-const opportunityCostPct = ref(defaults.opportunityCostPct)
-const bankImputedRatePct = ref(defaults.bankImputedRatePct)
-const bankUpkeepPct = ref(defaults.bankUpkeepPct)
-const bankRentUpkeepPct = ref(defaults.bankRentUpkeepPct)
 const holdingYears = ref(defaults.holdingYears)
 const sellingCostPct = ref(defaults.sellingCostPct)
 
@@ -170,22 +166,25 @@ const swissReferenceHelp = computed(() => {
 })
 
 // ── Affordability and LTV display ───────────────────────────────────
-const affordabilityHelp = '<p>The share of your gross income that the property actually costs you: mortgage payments plus recurring costs at today\'s interest rates, minus the rent if you rent it out.</p>'
-    + '<p>Banks do not check this number: they recompute the costs at an imputed rate (see <strong>Affordability (Bank Check)</strong>), so do not compare it with their 33% limit.</p>'
-
-const bankAffordabilityHelp = computed(() => {
+const affordabilityHelp = computed(() => {
     const r = swissRules.value
-    const upkeep = isRental.value
-        ? `<li><strong>Upkeep</strong> — ${bankRentUpkeepPct.value ?? 0}% of the rent.</li>`
-        : `<li><strong>Upkeep</strong> — ${bankUpkeepPct.value ?? 0}% of the market value a year.</li>`
-    const rental = isRental.value
-        ? '<p><strong>Rental:</strong> the rent pays these costs first and only the rest counts against your income. Banks differ here: some want the rent alone to cover them (see <strong>Rent the Bank Needs</strong>), others count only part of the rent as income.</p>'
-        : ''
-    return '<p>How a Swiss bank checks affordability: it ignores today\'s low rates and charges the mortgage at an imputed rate. The costs must not take more than <strong>33%</strong> of your gross income.</p>'
-        + `<ul><li><strong>Imputed interest</strong> — ${bankImputedRatePct.value ?? 0}% on the whole mortgage.</li>`
+    const use = isRental.value
+        ? '<p><strong>Rental:</strong> the rent pays these costs first and only the rest counts against your income.</p>'
+        : '<p><strong>Own use:</strong> the rent the home saves you is not subtracted: it never reaches your account.</p>'
+    return '<p>The share of your gross income the property takes, counted the way a Swiss bank checks it, but with your mortgages\' own interest rates and your own costs. Banks want it below <strong>33%</strong>.</p>'
+        + '<ul><li><strong>Interest</strong> — each mortgage at its own rate, on the whole mortgage. The rate shown is their average.</li>'
         + `<li><strong>Amortization</strong> — the part of the mortgage above 2/3 of the lending value, paid off in ${r.amortizationYears} years.</li>`
-        + `${upkeep}</ul>${rental}`
-        + '<p>The imputed rate and the upkeep are set in the Income section of the Financing tab; banks use about 4.5–5% and 0.7–1% of the value.</p>'
+        + '<li><strong>Recurring Costs</strong> — the yearly costs set in the Cash Flow tab: the incidental percentage and the other costs in the simplified mode, or the detailed costs.</li></ul>'
+        + use
+        + '<p>A bank charges the interest at an imputed rate of about 5% instead, whatever the mortgage costs, and its own estimate of the upkeep, so it can turn down a case that passes here.</p>'
+})
+
+const averageHousingCostHelp = computed(() => {
+    const firstYear = snapshot.value.totalAnnualMortgagePayments + snapshot.value.totalRecurringCosts
+    return `<p>What owning the property costs you in a typical year while you hold it: the mortgage payments plus the recurring costs, before any rent comes in. It is the average of the ${formatYears(investmentReturn.value.years)} until you sell.</p>`
+        + `<p>Each year counts what you actually pay that year. Once a mortgage is paid off it stops costing anything, and the recurring costs rise with the cost inflation. The first year costs <strong>${formatCurrency(firstYear)}</strong>.</p>`
+        + '<p>It includes the part of the payments that pays back the mortgage. That money isn\'t lost: it lowers your debt, and you get it back when you sell.</p>'
+        + '<p>Set how long you hold the property in the Sale section of the Cash Flow tab.</p>'
 })
 
 // ── Taxes and ROI display ───────────────────────────────────────────
@@ -204,13 +203,13 @@ const year1AfterTaxHelp = '<p>The total year-1 return on the cash you put in aft
 const returnHelp = computed(() => {
     const ownUse = isRental.value
         ? ''
-        : '<p><strong>Own use:</strong> not computed. A home you live in saves you rent, and without that saving its return would only count the costs.</p>'
+        : '<p><strong>Own use:</strong> the rent you would pay to live there counts as what the home pays you, untaxed. The IRR is then the return of buying instead of renting: buying wins if it beats what the same money would earn if you rented and invested it instead, e.g. in an ETF.</p>'
     return `<p>The yearly return on the cash you put in if you buy the property, hold it ${formatYears(investmentReturn.value.years)} and then sell it, after taxes. It is the ROI saved with the case and shown in the list of simulations, so it compares with a portfolio or a bond.</p>`
         + '<ul><li><strong>Put in:</strong> the equity and the purchase costs, and whatever the rent doesn\'t cover in a year.</li>'
         + '<li><strong>Taken out:</strong> each year\'s cash flow after income tax, and at the end the market value minus the selling costs, the remaining mortgage and the gains tax.</li></ul>'
         + '<p><strong>Without appreciation</strong> is the same with the value flat: the part of the return that doesn\'t depend on prices rising.</p>'
         + '<p><strong>Equity multiple</strong> is everything you get back for every 1 you put in.</p>'
-        + '<p>Set the holding period and the selling costs in the Sale section of the Property tab.</p>'
+        + '<p>Set the holding period and the selling costs in the Sale section of the Cash Flow tab.</p>'
         + ownUse
 })
 
@@ -226,11 +225,12 @@ const dscrHelp = '<p>How many times the NOI covers the year-1 mortgage payments,
 const cashOnCashHelp = '<p>The year-1 cash flow before tax as a share of the cash you put in (equity and purchase costs): what the property pays you each year for your money, without the equity buildup or the appreciation.</p>'
     + '<p><strong>Formula:</strong> Net Cash Flow / Cash Put In (Equity + Purchase Costs)</p>'
 
-const rateStressHelp = '<p>What happens to the year-1 cash flow before tax if interest rates rise, with every mortgage rate moving by the same points. An annuity\'s payment is recomputed at the new rate.</p>'
+const rateStressHelp = computed(() => '<p>What happens to the year-1 cash flow before tax if interest rates rise, with every mortgage rate moving by the same points. An annuity\'s payment is recomputed at the new rate.</p>'
     + '<ul><li><strong>Average Interest Rate</strong> — the mortgages\' rates today, weighted by principal.</li>'
     + '<li><strong>Break-even Interest Rate</strong> — the average rate at which the cash flow is zero: above it you pay the difference out of your income. There is none (—) when the cash flow stays negative even at 0%, because the principal repaid alone takes more than the NOI, or when there is no mortgage.</li>'
     + '<li><strong>Cash Flow at +1 / +2 pts</strong> — the cash flow with every rate 1 or 2 points higher.</li></ul>'
     + '<p>A fixed-rate mortgage only feels a rise when it is renewed; a SARON mortgage feels it right away.</p>'
+    + (isRental.value ? '' : '<p><strong>Own use:</strong> the cash flow counts the rent the home saves you, so above the break-even rate owning costs more than renting.</p>'))
 
 function affordabilityColor(ratio: number): string {
     if (ratio < 25) return 'var(--c-green-500)'
@@ -465,10 +465,6 @@ function getCurrentParams(): RealEstateSimulatorParams {
         incomeTaxPct: incomeTaxPct.value,
         gainsTaxPct: gainsTaxPct.value,
         imputedRentalValue: imputedRentalValue.value,
-        opportunityCostPct: opportunityCostPct.value,
-        bankImputedRatePct: bankImputedRatePct.value,
-        bankUpkeepPct: bankUpkeepPct.value,
-        bankRentUpkeepPct: bankRentUpkeepPct.value,
         holdingYears: holdingYears.value,
         sellingCostPct: sellingCostPct.value
     }
@@ -569,10 +565,6 @@ function loadCaseData(cs: { name: string; description?: string; params: RealEsta
         incomeTaxPct.value = p.incomeTaxPct
         gainsTaxPct.value = p.gainsTaxPct
         imputedRentalValue.value = p.imputedRentalValue
-        opportunityCostPct.value = p.opportunityCostPct
-        bankImputedRatePct.value = p.bankImputedRatePct
-        bankUpkeepPct.value = p.bankUpkeepPct
-        bankRentUpkeepPct.value = p.bankRentUpkeepPct
         holdingYears.value = p.holdingYears
         sellingCostPct.value = p.sellingCostPct
     }
@@ -646,13 +638,12 @@ function formatPct(value: number): string {
     return value.toFixed(2) + '%'
 }
 
-// There is no such rent when vacancy and management, or the bank's upkeep, take all of it
+// There is no such rent when vacancy and management take all of it
 function formatMonthlyRent(value: number | null): string {
     return value === null ? '—' : formatCurrency(value) + ' / mo'
 }
 
-// A home you live in, or a case that never earns back its cash, has no IRR, and a case without a
-// mortgage no interest rate
+// A case that never earns back its cash has no IRR, and a case without a mortgage no interest rate
 function formatOptionalPct(value: number | null): string {
     return value === null ? '—' : formatPct(value)
 }
@@ -782,29 +773,6 @@ function formatYears(years: number): string {
                                             <div class="field">
                                                 <span class="text-color-secondary text-sm font-semibold">Total Purchase Cost: {{ formatCurrency(snapshot.totalPurchaseCost) }}</span>
                                             </div>
-
-                                            <Divider />
-                                            <div class="section-header">Sale</div>
-                                            <div class="field">
-                                                <label>Holding Period (years)
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Holding Period', '<p>How many years you keep the property before you sell it.</p><p>The IRR, the ROI saved with the case, counts every year up to that sale, and the Projection tab ends with it.</p>')" />
-                                                </label>
-                                                <div class="field-controls">
-                                                    <InputNumber v-model="holdingYears" :min="1" :max="50" showButtons class="field-input" />
-                                                    <Slider v-model="holdingYears" :min="1" :max="50" :step="1" class="field-slider" />
-                                                </div>
-                                            </div>
-                                            <div class="field">
-                                                <label>Selling Costs (%)
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Selling Costs', '<p>What selling costs, as a share of the sale price: the agent, the notary and any other fees.</p><p>They come off the sale before the gains tax, in the Projection tab, the IRR and the comparison chart.</p>')" />
-                                                </label>
-                                                <div class="field-controls">
-                                                    <InputNumber v-model="sellingCostPct" :min="0" :max="15" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
-                                                    <Slider v-model="sellingCostPct" :min="0" :max="10" :step="0.1" class="field-slider" />
-                                                </div>
-                                            </div>
                                         </div>
                                     </TabPanel>
 
@@ -817,36 +785,6 @@ function formatYears(years: number): string {
                                                 <div class="field-controls">
                                                     <InputNumber v-model="grossAnnualIncome" :min="0" :max="1000000" :step="1000" mode="decimal" :maxFractionDigits="0" class="field-input" />
                                                     <Slider v-model="grossAnnualIncome" :min="0" :max="300000" :step="1000" class="field-slider" />
-                                                </div>
-                                            </div>
-                                            <div class="field">
-                                                <label>Bank Imputed Rate (%)
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Bank Imputed Rate', '<p>The interest rate a bank charges in its affordability check, whatever the mortgage really costs. Swiss banks use about <strong>4.5–5%</strong>.</p>')" />
-                                                </label>
-                                                <div class="field-controls">
-                                                    <InputNumber v-model="bankImputedRatePct" :min="0" :max="15" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
-                                                    <Slider v-model="bankImputedRatePct" :min="0" :max="10" :step="0.1" class="field-slider" />
-                                                </div>
-                                            </div>
-                                            <div class="field" v-if="isRental">
-                                                <label>Bank Upkeep (% of rent)
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Bank Upkeep (% of rent)', '<p>The share of the rent a bank sets aside for upkeep and running costs when it checks a rental, typically about <strong>15%</strong>.</p>')" />
-                                                </label>
-                                                <div class="field-controls">
-                                                    <InputNumber v-model="bankRentUpkeepPct" :min="0" :max="100" :step="1" :maxFractionDigits="1" suffix="%" class="field-input" />
-                                                    <Slider v-model="bankRentUpkeepPct" :min="0" :max="40" :step="1" class="field-slider" />
-                                                </div>
-                                            </div>
-                                            <div class="field" v-else>
-                                                <label>Bank Upkeep (% of value)
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Bank Upkeep (% of value)', '<p>What a bank counts each year for upkeep and running costs, as a share of the market value: about <strong>0.7–1%</strong>.</p>')" />
-                                                </label>
-                                                <div class="field-controls">
-                                                    <InputNumber v-model="bankUpkeepPct" :min="0" :max="5" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
-                                                    <Slider v-model="bankUpkeepPct" :min="0" :max="3" :step="0.1" class="field-slider" />
                                                 </div>
                                             </div>
 
@@ -874,17 +812,6 @@ function formatYears(years: number): string {
                                             <Button label="Add Equity Source" icon="ti ti-plus" size="small" text @click="addEquitySource" />
                                             <div class="field-summary">
                                                 Total Equity: <strong>{{ formatCurrency(snapshot.totalEquity) }}</strong>
-                                            </div>
-                                            <div class="field">
-                                                <label>Opportunity Cost (%/yr)
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Opportunity Cost', '<p>What the cash you put in (equity and purchase costs) would earn if you invested it elsewhere instead, e.g. in a balanced portfolio.</p><p>It is a real cost of owning, so it is part of the <strong>Rent Equivalent</strong>.</p>')" />
-                                                </label>
-                                                <div class="field-controls">
-                                                    <InputNumber v-model="opportunityCostPct" :min="0" :max="20" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
-                                                    <Slider v-model="opportunityCostPct" :min="0" :max="10" :step="0.1" class="field-slider" />
-                                                </div>
-                                                <span class="text-color-secondary text-sm">= {{ formatCurrency(snapshot.monthlyOpportunityCost) }} / mo on {{ formatCurrency(snapshot.totalInvested) }}</span>
                                             </div>
 
                                             <Divider />
@@ -1050,11 +977,15 @@ function formatYears(years: number): string {
                                                 <ToggleSwitch v-model="isRental" />
                                                 <label>Rented out
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Rented Out', '<p>Turn this on if you rent the property out, off if you live in it yourself.</p><p><strong>Rented out:</strong> the monthly rent counts as income, and banks are stricter than for a home you live in: they usually want at least 25% equity, none of it from pension funds, and the mortgage paid down to 2/3 of the lending value within 10 years.</p><p><strong>Lived in:</strong> there is no rent income, so the rent, vacancy and management fields are hidden. Banks usually want at least 20% equity, and the part above 2/3 paid down within 15 years.</p><p>The Swiss Mortgage Reference and the Loan-to-Value thresholds follow this setting.</p>')" />
+                                                       @click="openHelp('Rented Out', '<p>Turn this on if you rent the property out, off if you live in it yourself.</p><p><strong>Rented out:</strong> the monthly rent counts as income, and banks are stricter than for a home you live in: they usually want at least 25% equity, none of it from pension funds, and the mortgage paid down to 2/3 of the lending value within 10 years.</p><p><strong>Lived in:</strong> the rent becomes the rent you would pay to live there, which owning saves: the returns count it, the affordability checks don\'t. There is no tenant, so the vacancy and management fields are hidden. Banks usually want at least 20% equity, and the part above 2/3 paid down within 15 years.</p><p>The Swiss Mortgage Reference and the Loan-to-Value thresholds follow this setting.</p>')" />
                                                 </label>
                                             </div>
-                                            <div class="field" v-if="isRental">
-                                                <label>Monthly Rent</label>
+                                            <div class="field">
+                                                <label v-if="isRental">Monthly Rent</label>
+                                                <label v-else>Monthly Rent Saved
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Monthly Rent Saved', '<p>The rent you would pay to live in this home, or one like it, if you rented instead. Owning saves it, so it counts as the home\'s rent: in the IRR, the yields, the cash flow and the projection.</p><p>It is not taxed (the imputed rental value is), it has no vacancy or management, and the affordability checks leave it out: it never reaches your account.</p>')" />
+                                                </label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="monthlyRent" :min="0" :max="20000" :step="100" mode="decimal" :maxFractionDigits="0" class="field-input" />
                                                     <Slider v-model="monthlyRent" :min="0" :max="10000" :step="100" class="field-slider" />
@@ -1063,7 +994,7 @@ function formatYears(years: number): string {
                                             <div class="field">
                                                 <label>Rent Growth (%/yr)
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Rent Growth', '<p>How much the rent rises each year. For a home you live in, it raises the imputed rental value.</p><p>It changes the Projection tab, the IRR and the comparison chart, not the year-1 numbers.</p>')" />
+                                                       @click="openHelp('Rent Growth', '<p>How much the rent rises each year. For a home you live in, it raises the rent it saves and the imputed rental value.</p><p>It changes the Projection tab, the IRR and the comparison chart, not the year-1 numbers.</p>')" />
                                                 </label>
                                                 <div class="field-controls">
                                                     <InputNumber v-model="rentIncreasePct" :min="-10" :max="15" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
@@ -1113,6 +1044,29 @@ function formatYears(years: number): string {
                                                     <Slider v-model="gainsTaxPct" :min="0" :max="60" :step="1" class="field-slider" />
                                                 </div>
                                             </div>
+
+                                            <Divider />
+                                            <div class="section-header">Sale</div>
+                                            <div class="field">
+                                                <label>Holding Period (years)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Holding Period', '<p>How many years you keep the property before you sell it.</p><p>The IRR, the ROI saved with the case, counts every year up to that sale, and the Projection tab ends with it.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="holdingYears" :min="1" :max="50" showButtons class="field-input" />
+                                                    <Slider v-model="holdingYears" :min="1" :max="50" :step="1" class="field-slider" />
+                                                </div>
+                                            </div>
+                                            <div class="field">
+                                                <label>Selling Costs (%)
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Selling Costs', '<p>What selling costs, as a share of the sale price: the agent, the notary and any other fees.</p><p>They come off the sale before the gains tax, in the Projection tab, the IRR and the comparison chart.</p>')" />
+                                                </label>
+                                                <div class="field-controls">
+                                                    <InputNumber v-model="sellingCostPct" :min="0" :max="15" :step="0.1" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
+                                                    <Slider v-model="sellingCostPct" :min="0" :max="10" :step="0.1" class="field-slider" />
+                                                </div>
+                                            </div>
                                         </div>
                                     </TabPanel>
                                 </TabView>
@@ -1132,17 +1086,10 @@ function formatYears(years: number): string {
                                             <h4>Financing</h4>
                                             <div class="result-row">
                                                 <span class="result-label flex align-items-center gap-2">
-                                                    Affordability (Bank Check)
+                                                    Affordability
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Affordability (Bank Check)', bankAffordabilityHelp)" />
-                                                    <ProgressBar :value="Math.min(snapshot.bankAffordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.bankAffordabilityRatio) } } }" />
-                                                </span>
-                                                <span class="result-value">{{ formatPct(snapshot.bankAffordabilityRatio) }}</span>
-                                            </div>
-                                            <div class="result-row">
-                                                <span class="result-label">Affordability (Actual Cost)
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Affordability (Actual Cost)', affordabilityHelp)" />
+                                                       @click="openHelp('Affordability', affordabilityHelp)" />
+                                                    <ProgressBar :value="Math.min(snapshot.affordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.affordabilityRatio) } } }" />
                                                 </span>
                                                 <span class="result-value">{{ formatPct(snapshot.affordabilityRatio) }}</span>
                                             </div>
@@ -1160,20 +1107,19 @@ function formatYears(years: number): string {
                                                 <span class="result-value">{{ formatCurrency(snapshot.totalInvested) }}</span>
                                             </div>
                                             <div class="result-row">
-                                                <span class="result-label">Total Housing Cost</span>
-                                                <span class="result-value">{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }} / yr</span>
+                                                <span class="result-label">Average Housing Cost
+                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                       @click="openHelp('Average Housing Cost', averageHousingCostHelp)" />
+                                                </span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.averageHousingCost) }} / yr</span>
                                             </div>
                                             <h4>Buy vs Rent</h4>
                                             <div class="result-row">
                                                 <span class="result-label">Rent Equivalent
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Rent Equivalent', '<p>What owning costs each month without building any equity — the rent to compare it with.</p><p><strong>Includes:</strong> the mortgage interest (all tranches, on the full principal), the recurring costs (maintenance, incidentals, etc.) and the <strong>opportunity cost</strong>: what the cash you put in would earn elsewhere. Vacancy and management are left out: only a landlord pays them.</p><p>The expected appreciation is not subtracted: it is uncertain, and you only get it when you sell.</p>')" />
+                                                       @click="openHelp('Rent Equivalent', '<p>What owning costs each month without building any equity — the rent to compare it with.</p><p><strong>Includes:</strong> the mortgage interest (all tranches, on the full principal) and the recurring costs (maintenance, incidentals, etc.). Vacancy and management are left out: only a landlord pays them.</p><p>The expected appreciation is not subtracted: it is uncertain, and you only get it when you sell.</p>')" />
                                                 </span>
                                                 <span class="result-value">{{ formatCurrency(snapshot.monthlyRentEquivalent) }} / mo</span>
-                                            </div>
-                                            <div class="result-row">
-                                                <span class="result-label result-label-indent">of which Opportunity Cost ({{ opportunityCostPct ?? 0 }}%)</span>
-                                                <span class="result-value">{{ formatCurrency(snapshot.monthlyOpportunityCost) }} / mo</span>
                                             </div>
                                             <div class="result-row">
                                                 <span class="result-label">Monthly Principal
@@ -1195,6 +1141,10 @@ function formatYears(years: number): string {
                                                 <span class="result-value">{{ formatMonthlyRent(snapshot.breakevenMonthlyRent) }}</span>
                                             </div>
                                             <h4>Investment Returns</h4>
+                                            <div class="result-row" v-if="!isRental">
+                                                <span class="result-label">Rent Saved</span>
+                                                <span class="result-value">{{ formatCurrency(snapshot.annualRent / 12) }} / mo</span>
+                                            </div>
                                             <div class="result-row">
                                                 <span class="result-label">Monthly Cash Flow (before tax)</span>
                                                 <span class="result-value">{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo</span>
@@ -1238,57 +1188,9 @@ function formatYears(years: number): string {
                                     <!-- Tab 2: Affordability -->
                                     <TabPanel header="Affordability" value="affordability">
                                         <div class="report-section">
-                                            <h4>Total Housing Cost</h4>
-                                            <div class="cost-table">
-                                                <div class="cost-table-header">
-                                                    <span></span>
-                                                    <span class="cost-col-header">Month</span>
-                                                    <span class="cost-col-header">Year</span>
-                                                </div>
-                                                <div class="cost-table-row">
-                                                    <span class="cost-table-label">Mortgage Payments</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalMonthlyMortgagePayments) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalAnnualMortgagePayments) }}</span>
-                                                </div>
-                                                <div class="cost-table-row">
-                                                    <span class="cost-table-label">Recurring Costs</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalRecurringCosts / 12) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalRecurringCosts) }}</span>
-                                                </div>
-                                                <div class="cost-table-row" :class="{ 'font-bold': !isRental }">
-                                                    <span class="cost-table-label">Total</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalMonthlyHousingCost) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }}</span>
-                                                </div>
-                                                <template v-if="isRental">
-                                                    <div class="cost-table-row">
-                                                        <span class="cost-table-label">Rent Income</span>
-                                                        <span class="cost-table-value">−{{ formatCurrency(snapshot.annualRent / 12) }}</span>
-                                                        <span class="cost-table-value">−{{ formatCurrency(snapshot.annualRent) }}</span>
-                                                    </div>
-                                                    <div class="cost-table-row font-bold">
-                                                        <span class="cost-table-label">Paid From Your Income</span>
-                                                        <span class="cost-table-value">{{ formatCurrency(snapshot.monthlyPaidFromIncome) }}</span>
-                                                        <span class="cost-table-value">{{ formatCurrency(snapshot.monthlyPaidFromIncome * 12) }}</span>
-                                                    </div>
-                                                </template>
-                                            </div>
-                                        </div>
-
-                                        <div class="report-section">
-                                            <div class="result-row">
-                                                <span class="result-label">Affordability (Actual Cost)
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Affordability (Actual Cost)', affordabilityHelp)" />
-                                                </span>
-                                                <span class="result-value">{{ formatPct(snapshot.affordabilityRatio) }}</span>
-                                            </div>
-                                        </div>
-
-                                        <div class="report-section">
-                                            <h4>Bank Check
+                                            <h4>Affordability
                                                 <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                   @click="openHelp('Affordability (Bank Check)', bankAffordabilityHelp)" />
+                                                   @click="openHelp('Affordability', affordabilityHelp)" />
                                             </h4>
                                             <div class="cost-table">
                                                 <div class="cost-table-header">
@@ -1297,24 +1199,24 @@ function formatYears(years: number): string {
                                                     <span class="cost-col-header">Year</span>
                                                 </div>
                                                 <div class="cost-table-row">
-                                                    <span class="cost-table-label">Imputed Interest ({{ bankImputedRatePct ?? 0 }}%)</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankImputedInterest / 12) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankImputedInterest) }}</span>
+                                                    <span class="cost-table-label">Interest ({{ formatOptionalPct(snapshot.averageInterestRate) }})</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.affordabilityInterest / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.affordabilityInterest) }}</span>
                                                 </div>
                                                 <div class="cost-table-row">
                                                     <span class="cost-table-label">Amortization above 2/3 ({{ swissRules.amortizationYears }} years)</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankAmortization / 12) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankAmortization) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.affordabilityAmortization / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.affordabilityAmortization) }}</span>
                                                 </div>
                                                 <div class="cost-table-row">
-                                                    <span class="cost-table-label">Upkeep ({{ isRental ? `${bankRentUpkeepPct ?? 0}% of rent` : `${bankUpkeepPct ?? 0}% of value` }})</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankUpkeep / 12) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankUpkeep) }}</span>
+                                                    <span class="cost-table-label">Recurring Costs</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalRecurringCosts / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.totalRecurringCosts) }}</span>
                                                 </div>
                                                 <div class="cost-table-row" :class="{ 'font-bold': !isRental }">
                                                     <span class="cost-table-label">Total</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankCost / 12) }}</span>
-                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.bankCost) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.affordabilityCost / 12) }}</span>
+                                                    <span class="cost-table-value">{{ formatCurrency(snapshot.affordabilityCost) }}</span>
                                                 </div>
                                                 <template v-if="isRental">
                                                     <div class="cost-table-row">
@@ -1324,24 +1226,17 @@ function formatYears(years: number): string {
                                                     </div>
                                                     <div class="cost-table-row font-bold">
                                                         <span class="cost-table-label">Paid From Your Income</span>
-                                                        <span class="cost-table-value">{{ formatCurrency(snapshot.bankPaidFromIncome / 12) }}</span>
-                                                        <span class="cost-table-value">{{ formatCurrency(snapshot.bankPaidFromIncome) }}</span>
+                                                        <span class="cost-table-value">{{ formatCurrency(snapshot.paidFromIncome / 12) }}</span>
+                                                        <span class="cost-table-value">{{ formatCurrency(snapshot.paidFromIncome) }}</span>
                                                     </div>
                                                 </template>
                                             </div>
                                             <div class="result-row mt-2">
                                                 <span class="result-label flex align-items-center gap-2">
-                                                    Affordability (Bank Check)
-                                                    <ProgressBar :value="Math.min(snapshot.bankAffordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.bankAffordabilityRatio) } } }" />
+                                                    Affordability
+                                                    <ProgressBar :value="Math.min(snapshot.affordabilityRatio, 100)" :showValue="false" :pt="{ root: { style: { width: '5rem', height: '0.5rem' } }, value: { style: { background: affordabilityColor(snapshot.affordabilityRatio) } } }" />
                                                 </span>
-                                                <span class="result-value">{{ formatPct(snapshot.bankAffordabilityRatio) }}</span>
-                                            </div>
-                                            <div class="result-row" v-if="isRental">
-                                                <span class="result-label">Rent the Bank Needs
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('Rent the Bank Needs', '<p>The monthly rent that pays the imputed interest and the amortization on its own, after the bank\'s upkeep share. Banks that want the rent alone to carry a rental compare it with the actual rent.</p>')" />
-                                                </span>
-                                                <span class="result-value">{{ formatMonthlyRent(snapshot.bankRequiredMonthlyRent) }} (rent: {{ formatCurrency(monthlyRent ?? 0) }})</span>
+                                                <span class="result-value">{{ formatPct(snapshot.affordabilityRatio) }}</span>
                                             </div>
                                         </div>
 
@@ -1464,7 +1359,7 @@ function formatYears(years: number): string {
                                                     <span class="cost-col-header">Year</span>
                                                 </div>
                                                 <div class="cost-table-row">
-                                                    <span class="cost-table-label">Rent Income</span>
+                                                    <span class="cost-table-label">{{ isRental ? 'Rent Income' : 'Rent Saved' }}</span>
                                                     <span class="cost-table-value">{{ formatCurrency(snapshot.annualRent / 12) }}</span>
                                                     <span class="cost-table-value">{{ formatCurrency(snapshot.annualRent) }}</span>
                                                 </div>
@@ -1623,7 +1518,7 @@ function formatYears(years: number): string {
                                                     <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
                                                        @click="openHelp('Projection', projectionHelp)" />
                                                 </label>
-                                                <span class="text-color-secondary text-sm">Set the holding period in the Sale section of the Property tab</span>
+                                                <span class="text-color-secondary text-sm">Set the holding period in the Sale section of the Cash Flow tab</span>
                                             </div>
                                             <div class="chart-wrap">
                                                 <VChart :option="projectionChartOption" autoresize class="chart" />
@@ -1633,7 +1528,7 @@ function formatYears(years: number): string {
                                             <div class="projection-table">
                                                 <div class="projection-row projection-header">
                                                     <span>Year</span>
-                                                    <span>Rent</span>
+                                                    <span>{{ isRental ? 'Rent' : 'Rent Saved' }}</span>
                                                     <span>Cash Flow after Tax</span>
                                                     <span>Market Value</span>
                                                     <span>Debt</span>
@@ -1733,12 +1628,11 @@ function formatYears(years: number): string {
             <h2>Overview</h2>
             <table class="print-table">
                 <tbody>
-                <tr><td>Affordability (Bank Check)</td><td>{{ formatPct(snapshot.bankAffordabilityRatio) }}</td><td class="print-note">Costs at the bank's imputed {{ bankImputedRatePct ?? 0 }}% rate the rent doesn't cover, as % of gross income — should be below 33%</td></tr>
-                <tr><td>Affordability (Actual Cost)</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost the rent doesn't cover at today's rates, as % of gross income</td></tr>
+                <tr><td>Affordability</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Interest at the mortgages' rates, amortization and recurring costs the rent doesn't cover, as % of gross income — should be below 33%</td></tr>
                 <tr><td>Loan-to-Value (LTV)</td><td>{{ formatPct(snapshot.loanToValuePct) }}</td><td class="print-note">Mortgage as % of the lending value (lower of purchase price and market value) — typically {{ swissRules.maxLtvPct }}% maximum ({{ propertyUseLabel }})</td></tr>
                 <tr><td>Total Invested (Equity + Costs)</td><td>{{ formatCurrency(snapshot.totalInvested) }}</td><td class="print-note">Total cash outlay at closing</td></tr>
-                <tr><td>Total Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }} / yr</td><td class="print-note">Mortgage payments + recurring costs</td></tr>
-                <tr><td>Rent Equivalent</td><td>{{ formatCurrency(snapshot.monthlyRentEquivalent) }} / mo</td><td class="print-note">Interest + recurring costs + {{ formatCurrency(snapshot.monthlyOpportunityCost) }} opportunity cost ({{ opportunityCostPct ?? 0 }}% on the cash put in)</td></tr>
+                <tr><td>Average Housing Cost</td><td>{{ formatCurrency(snapshot.averageHousingCost) }} / yr</td><td class="print-note">Mortgage payments + recurring costs, on average over the {{ formatYears(investmentReturn.years) }} held</td></tr>
+                <tr><td>Rent Equivalent</td><td>{{ formatCurrency(snapshot.monthlyRentEquivalent) }} / mo</td><td class="print-note">Interest + recurring costs</td></tr>
                 <tr><td>Price / m²</td><td>{{ snapshot.pricePerSquareMeter === null ? '—' : formatCurrency(snapshot.pricePerSquareMeter) }}</td><td class="print-note">Useful for comparing with local market averages</td></tr>
                 <tr><td>Breakeven Rent</td><td>{{ formatMonthlyRent(snapshot.breakevenMonthlyRent) }}</td><td class="print-note">Minimum rent to cover all costs with zero cash flow</td></tr>
                 <tr><td>Monthly Cash Flow</td><td>{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo</td><td class="print-note">Net income after all expenses and mortgage payments, before tax</td></tr>
@@ -1847,18 +1741,14 @@ function formatYears(years: number): string {
         <!-- Section: Affordability -->
         <div class="print-section">
             <h2>Affordability</h2>
-            <p class="print-hint">Can you comfortably carry this property? Total housing cost vs. income, and equity position.</p>
+            <p class="print-hint">Can you comfortably carry this property? What it takes from your income, and equity position.</p>
             <table class="print-table">
                 <tbody>
-                <tr><td>Monthly Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost) }} / mo</td><td class="print-note">Mortgage payments + recurring costs</td></tr>
-                <tr><td>Annual Housing Cost</td><td>{{ formatCurrency(snapshot.totalMonthlyHousingCost * 12) }} / yr</td><td class="print-note"></td></tr>
-                <tr v-if="isRental"><td>Paid From Your Income</td><td>{{ formatCurrency(snapshot.monthlyPaidFromIncome) }} / mo</td><td class="print-note">Housing cost minus the rent income</td></tr>
-                <tr><td>Affordability (Actual Cost)</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">Housing cost the rent doesn't cover, as % of gross income</td></tr>
-                <tr><td>Bank: Imputed Interest ({{ bankImputedRatePct ?? 0 }}%)</td><td>{{ formatCurrency(snapshot.bankImputedInterest) }} / yr</td><td class="print-note">On the whole mortgage, whatever it really costs</td></tr>
-                <tr><td>Bank: Amortization</td><td>{{ formatCurrency(snapshot.bankAmortization) }} / yr</td><td class="print-note">The part above 2/3 of the lending value, in {{ swissRules.amortizationYears }} years</td></tr>
-                <tr><td>Bank: Upkeep</td><td>{{ formatCurrency(snapshot.bankUpkeep) }} / yr</td><td class="print-note">{{ isRental ? `${bankRentUpkeepPct ?? 0}% of the rent` : `${bankUpkeepPct ?? 0}% of the market value` }}</td></tr>
-                <tr class="print-total"><td>Affordability (Bank Check)</td><td>{{ formatPct(snapshot.bankAffordabilityRatio) }}</td><td class="print-note">{{ formatCurrency(snapshot.bankPaidFromIncome) }} / yr {{ isRental ? 'the rent doesn\'t cover' : '' }}, as % of gross income — should be below 33%</td></tr>
-                <tr v-if="isRental"><td>Rent the Bank Needs</td><td>{{ formatMonthlyRent(snapshot.bankRequiredMonthlyRent) }}</td><td class="print-note">The rent that pays the imputed interest and the amortization on its own</td></tr>
+                <tr><td>Interest ({{ formatOptionalPct(snapshot.averageInterestRate) }})</td><td>{{ formatCurrency(snapshot.affordabilityInterest) }} / yr</td><td class="print-note">At the mortgages' rates, on the whole mortgage</td></tr>
+                <tr><td>Amortization</td><td>{{ formatCurrency(snapshot.affordabilityAmortization) }} / yr</td><td class="print-note">The part above 2/3 of the lending value, in {{ swissRules.amortizationYears }} years</td></tr>
+                <tr><td>Recurring Costs</td><td>{{ formatCurrency(snapshot.totalRecurringCosts) }} / yr</td><td class="print-note">All operating expenses</td></tr>
+                <tr v-if="isRental"><td>Paid From Your Income</td><td>{{ formatCurrency(snapshot.paidFromIncome) }} / yr</td><td class="print-note">The costs minus the rent income</td></tr>
+                <tr class="print-total"><td>Affordability</td><td>{{ formatPct(snapshot.affordabilityRatio) }}</td><td class="print-note">{{ formatCurrency(snapshot.paidFromIncome) }} / yr {{ isRental ? 'the rent doesn\'t cover' : '' }}, as % of gross income — should be below 33%</td></tr>
                 <tr><td>Loan-to-Value (LTV)</td><td>{{ formatPct(snapshot.loanToValuePct) }}</td><td class="print-note">Mortgage as % of the lending value (lower of purchase price and market value) — typically {{ swissRules.maxLtvPct }}% maximum allowed ({{ propertyUseLabel }})</td></tr>
                 </tbody>
             </table>
@@ -1867,10 +1757,10 @@ function formatYears(years: number): string {
         <!-- Section: Income vs Expenses -->
         <div class="print-section">
             <h2>Income vs Expenses</h2>
-            <p class="print-hint">Annual cash flow from the rental property — what comes in vs. what goes out.</p>
+            <p class="print-hint">{{ isRental ? 'Annual cash flow from the rental property — what comes in vs. what goes out.' : 'The rent the home saves you vs. what owning it costs.' }}</p>
             <table class="print-table">
                 <tbody>
-                <tr><td>Gross Rent Income</td><td>{{ formatCurrency(snapshot.annualRent) }} / yr</td><td class="print-note">{{ formatCurrency(snapshot.annualRent / 12) }} / mo</td></tr>
+                <tr><td>{{ isRental ? 'Gross Rent Income' : 'Rent Saved' }}</td><td>{{ formatCurrency(snapshot.annualRent) }} / yr</td><td class="print-note">{{ formatCurrency(snapshot.annualRent / 12) }} / mo</td></tr>
                 <tr><td>Recurring Costs</td><td>−{{ formatCurrency(snapshot.totalRecurringCosts) }} / yr</td><td class="print-note">All operating expenses</td></tr>
                 <tr><td>Mortgage Payments</td><td>−{{ formatCurrency(snapshot.totalAnnualMortgagePayments) }} / yr</td><td class="print-note">Interest + principal repayment</td></tr>
                 <tr class="print-total"><td>Net Cash Flow</td><td>{{ formatCurrency(snapshot.leveragedCashFlow) }} / yr</td><td class="print-note">{{ formatCurrency(snapshot.leveragedCashFlow / 12) }} / mo — money left after all costs</td></tr>
@@ -1954,12 +1844,11 @@ function formatYears(years: number): string {
             <table class="print-table">
                 <tbody>
                 <tr><td>Property Appreciation</td><td>{{ housingPriceIncreasePct ?? 0 }}% / yr</td><td class="print-note">Compounded in the projection</td></tr>
-                <tr><td>Rent Growth</td><td>{{ rentIncreasePct ?? 0 }}% / yr</td><td class="print-note">{{ isRental ? 'The rent' : 'The imputed rental value' }}</td></tr>
+                <tr><td>Rent Growth</td><td>{{ rentIncreasePct ?? 0 }}% / yr</td><td class="print-note">{{ isRental ? 'The rent' : 'The rent saved and the imputed rental value' }}</td></tr>
                 <tr><td>Cost Inflation</td><td>{{ costInflationPct ?? 0 }}% / yr</td><td class="print-note">The recurring costs, maintenance included</td></tr>
                 <tr><td>Marginal Income Tax Rate</td><td>{{ incomeTaxPct ?? 0 }}%</td><td class="print-note"></td></tr>
                 <tr v-if="!isRental"><td>Imputed Rental Value</td><td>{{ formatCurrency(imputedRentalValue ?? 0) }} / yr</td><td class="print-note">Taxed net of the interest and the costs</td></tr>
                 <tr><td>Property Gains Tax</td><td>{{ gainsTaxPct ?? 0 }}%</td><td class="print-note">On the gain over the price and the purchase costs, after the selling costs</td></tr>
-                <tr><td>Opportunity Cost</td><td>{{ opportunityCostPct ?? 0 }}% / yr</td><td class="print-note">What the cash put in would earn elsewhere</td></tr>
                 <tr><td>Holding Period</td><td>{{ formatYears(investmentReturn.years) }}</td><td class="print-note">Then sold: the IRR and the projection end with the sale</td></tr>
                 <tr><td>Selling Costs</td><td>{{ sellingCostPct ?? 0 }}%</td><td class="print-note">Of the sale price, before the gains tax</td></tr>
                 </tbody>

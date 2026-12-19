@@ -60,10 +60,6 @@ const CASE: RealEstateSimulatorParams = {
     incomeTaxPct: 32,
     gainsTaxPct: 18,
     imputedRentalValue: 21000,
-    opportunityCostPct: 3.5,
-    bankImputedRatePct: 4.5,
-    bankUpkeepPct: 0.9,
-    bankRentUpkeepPct: 18,
     holdingYears: 12,
     sellingCostPct: 2,
 }
@@ -124,6 +120,13 @@ function shownValue(wrapper: VueWrapper, label: string): string {
     return row?.find('.result-value').text() ?? `no row "${label}"`
 }
 
+// The value in the input of the form field whose label starts with this text
+function inputValue(wrapper: VueWrapper, label: string): string {
+    const field = wrapper.findAll('.field').find(f => f.find('label').exists() && f.find('label').text().startsWith(label))
+    const input = field?.find('input')
+    return input?.exists() ? (input.element as HTMLInputElement).value : `no field "${label}"`
+}
+
 // The value the print view shows next to the label that starts with this text
 function printedValue(wrapper: VueWrapper, label: string): string {
     const row = wrapper.findAll('.print-view tr').find(r => r.find('td').exists() && r.find('td').text().startsWith(label))
@@ -159,9 +162,24 @@ describe('RealEstateSimulatorView', () => {
         expect(wrapper.text()).toContain('2.20×')
     })
 
-    it('saves 0 for a home you live in, which has no IRR', async () => {
+    it('saves the IRR of a home you live in, counting the rent it saves', async () => {
+        // The 24,000 rent saved leaves 13,000, less 25% tax on the 21,000 imputed rental value net of
+        // 6,000 interest and 5,000 costs; held a year, the sale leaves 510,000 − 300,000 on the
+        // 200,000 put in
+        const wrapper = await mountWithCase({ ...SIMPLE_RENTAL, isRental: false, incomeTaxPct: 25, holdingYears: 1 })
+        expect((await save(wrapper)).expectedAnnualReturn).toBeCloseTo(10.25, 6)
+    })
+
+    it('asks a home you live in for the rent it saves', async () => {
         const wrapper = await mountWithCase({ ...CASE, isRental: false })
-        expect((await save(wrapper)).expectedAnnualReturn).toBe(0)
+        expect(inputValue(wrapper, 'Monthly Rent Saved')).toBe('3,100')
+    })
+
+    it('shows the rent a home you live in saves above the cash flow that counts it', async () => {
+        // 2,000 saved, less 5,000 / 12 of costs and 6,000 / 12 of interest
+        const wrapper = await mountWithCase({ ...SIMPLE_RENTAL, isRental: false })
+        expect(shownValue(wrapper, 'Rent Saved')).toBe('2,000 / mo')
+        expect(shownValue(wrapper, 'Monthly Cash Flow (before tax)')).toBe('1,083 / mo')
     })
 
     it('saves a mortgage switched to a linear repayment', async () => {
@@ -204,10 +222,19 @@ describe('RealEstateSimulatorView', () => {
         expect(shownValue(wrapper, 'Debt Service Coverage (DSCR)')).toBe('—')
     })
 
-    it('shows the bank check next to the actual cost', async () => {
-        // Own use: 630,000 borrowed at 4.5%, the 30,000 above 2/3 of the 900,000 lending value over
-        // 15 years and 0.9% of the 950,000 value: 38,900 on a 170,000 income
+    it('shows and prints the average housing cost until the sale', async () => {
+        // 6,000 of interest and 5,000 of costs every year
+        const wrapper = await mountWithCase(SIMPLE_RENTAL)
+        expect(shownValue(wrapper, 'Average Housing Cost')).toBe('11,000 / yr')
+        expect(printedValue(wrapper, 'Average Housing Cost')).toBe('11,000 / yr')
+    })
+
+    it('shows and prints the affordability at the mortgages\' own rates and the case\'s costs', async () => {
+        // Own use: 441,000 at 1.6% and 189,000 at 1.9%, the 30,000 above 2/3 of the 900,000 lending
+        // value over 15 years and 9,050 of detailed costs: 21,697 on a 170,000 income
         const wrapper = await mountWithCase({ ...CASE, isRental: false })
-        expect(wrapper.text()).toContain('22.88%')
+        expect(wrapper.text()).toContain('Interest (1.69%)')
+        expect(shownValue(wrapper, 'Affordability')).toBe('12.76%')
+        expect(printedValue(wrapper, 'Affordability')).toBe('12.76%')
     })
 })

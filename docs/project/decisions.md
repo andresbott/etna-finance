@@ -35,3 +35,21 @@
 1. ~~Copy the whole auth stack of the reference app~~ — rejected because it adds tenants and user tables that nothing in Etna reads. Separate data per user would need a data migration later
 2. ~~Add `proxy` next to the login~~ — rejected because it keeps password and session code, and needs a header check of our own that `go-bumbu/userauth` already has
 3. **Replace the login** — chosen. It is the least code, and the config keys match the reference app. Etna is stricter in two points: the reference app trusts every peer when `TrustedProxies` is empty, and it wraps each route. With one guard, a forgotten route stays closed. Trade-off: an old config with a login no longer starts, and an install without `BindIp` is no longer reachable from other devices. The "Upgrading" section of `README.md` covers both.
+
+## A Home You Live In Counts the Rent It Saves
+**Date:** 2026-10-21
+**Context:** The real-estate simulator gave a home you live in no rent, so its IRR would only have counted the costs. The page and the list showed "—" and Save stored 0, while the comparison chart and the year-1 yields still showed costs-only figures. Such a home couldn't be compared with a portfolio or a bond, whose owner still pays rent somewhere.
+**Decision:** For a home you live in, `monthlyRent` is the rent you would pay to live there, and it counts as the home's rent everywhere: the IRR, the projection, the chart, the year-1 yields, the NOI, the cash flow, the DSCR and the rate stress test. Only what comes out of the owner's income leaves it out: Affordability. It is never taxed (the imputed rental value is), and it has no vacancy or management.
+**Rationale:** Three approaches were considered:
+1. ~~Keep no IRR for a home you live in~~ — rejected because the case couldn't be compared with anything, and the chart and the yields stayed costs-only
+2. ~~Count the saving only in the IRR, the projection and the chart~~ — rejected because the Overview would show a costs-only year-1 yield right above an IRR that counts the rent
+3. **The rent saved is the home's rent, but never received** — chosen. Every return on the page agrees, and the IRR becomes the buy-vs-rent break-even: buying wins when it beats what renting and investing the same money would earn. The checks of what you pay from your income stay cash-only.
+
+## Affordability Uses the Case's Own Rates and Costs
+**Date:** 2026-10-23
+**Context:** The real-estate simulator showed two affordability figures: Affordability (Actual Cost), the mortgage payments and the recurring costs less the rent, and Affordability (Bank Check), a Swiss bank's check with the interest at an imputed rate (5% by default) and the bank's upkeep share (1% of the value, or 15% of the rent). For the default case they read 36.66% and 55.24%.
+**Decision:** One Affordability figure, counted like the bank's check (interest on the whole mortgage and the part above 2/3 of the lending value amortized within the Swiss term, plus costs, less the rent a rental receives), but with each mortgage at its own rate and the recurring costs of the Cash Flow tab as the costs. The imputed rate (`bankImputedRatePct`), the upkeep shares (`bankUpkeepPct`, `bankRentUpkeepPct`) and Rent the Bank Needs are gone; a stored case keeps the old fields until it is saved again, and nothing reads them.
+**Rationale:** Three approaches were considered:
+1. ~~Keep both figures~~ — rejected because one figure was wanted, and the two could differ by 20 points
+2. ~~Keep only the actual cost~~ — rejected because it counts an annuity's whole principal, which builds equity, as a cost, where the bank's check counts only the amortization the rules require
+3. **The bank's check with the case's own rates and costs** — chosen. One figure, in the shape banks check, from the numbers the case already has. Trade-off: banks charge about 5% and their own upkeep estimate, so a case below 33% here can still fail at a bank; the help text says so.

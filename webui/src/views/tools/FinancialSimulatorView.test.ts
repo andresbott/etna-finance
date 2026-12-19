@@ -87,6 +87,13 @@ describe('FinancialSimulatorView comparison chart', () => {
         expect(growth[2]).toBeCloseTo(23.1, 6)
     })
 
+    it('plots a home you live in with the rent it saves', async () => {
+        // Year 1: the 24,000 rent saved leaves 13,000, and 510,000 − 300,000 on the 200,000 put in.
+        // Counting only the 11,000 of costs and interest made it −0.5%.
+        const growth = await chartedGrowth(storedCase('real-estate-simulator', { ...RENTAL, isRental: false }, 0))
+        expect(growth[1]).toBeCloseTo(11.5, 6)
+    })
+
     it('charts a legacy case with its mortgage', async () => {
         // The mortgage is stored as a principal, without a split
         const legacy = { ...RENTAL, mortgages: [{ name: '1st Mortgage', principal: 300000, interestRate: 2, termYears: 25, amortize: false }] }
@@ -111,8 +118,11 @@ describe('FinancialSimulatorView ROI column', () => {
         expect(await listedRoi(storedCase('real-estate-simulator', { ...RENTAL, sellingCostPct: undefined }, 11.5))).toBe('8.72%')
     })
 
-    it('shows no IRR for a home you live in', async () => {
-        expect(await listedRoi(storedCase('real-estate-simulator', { ...RENTAL, isRental: false }, 5))).toBe('—')
+    it('computes the IRR of a home you live in from the rent it saves', async () => {
+        // Held a year: the 24,000 rent saved leaves 13,000, untaxed without an imputed rental value
+        // (a rental would pay 25% on it), then 510,000 − 300,000 back on the 200,000 put in
+        const ownUse = { ...RENTAL, isRental: false, holdingYears: 1, incomeTaxPct: 25 }
+        expect(await listedRoi(storedCase('real-estate-simulator', ownUse, 0))).toBe('11.50%')
     })
 
     it('computes a new portfolio case\'s IRR from the defaults', async () => {

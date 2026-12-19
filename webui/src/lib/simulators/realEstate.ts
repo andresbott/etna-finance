@@ -84,6 +84,7 @@ export interface RealEstateSnapshot {
     vacancyCost: number
     managementCost: number
     totalRecurringCosts: number
+    // What a rental earns, or the rent a home you live in saves
     annualRent: number
     // Year-1 taxes, as in the projection
     taxableIncome: number
@@ -114,24 +115,20 @@ export interface RealEstateSnapshot {
     // After the income tax, and with the appreciation net of the gains tax
     afterTaxTotalLeveredYield: number
     avgTotalLeveredYield: number
-    // Cost of owning; the opportunity cost is what the cash put in would earn elsewhere
-    monthlyOpportunityCost: number
+    // Cost of owning
     monthlyRentEquivalent: number
     monthlyLinearPrincipal: number
-    totalMonthlyHousingCost: number
-    // The part of the housing cost the rent doesn't cover
-    monthlyPaidFromIncome: number
+    // What owning costs a year on average until the sale: the mortgage payments, principal
+    // included, and the recurring costs, before any rent
+    averageHousingCost: number
+    // Affordability: a bank's check at the mortgages' own rates (yearly)
+    affordabilityInterest: number
+    affordabilityAmortization: number
+    affordabilityCost: number
+    // The part of it the rent doesn't cover; all of it for a home you live in, whose rent is
+    // saved, not received
+    paidFromIncome: number
     affordabilityRatio: number
-    // The bank's affordability check, with costs at the imputed rate (yearly)
-    bankImputedInterest: number
-    bankAmortization: number
-    bankUpkeep: number
-    bankCost: number
-    // The part of the bank's cost the rent doesn't cover
-    bankPaidFromIncome: number
-    bankAffordabilityRatio: number
-    // The rent that covers the bank's costs; null when the upkeep takes the whole rent
-    bankRequiredMonthlyRent: number | null
     pricePerSquareMeter: number | null
     // Swiss limits on the lending value, at the minimum down payment
     swissFirstMortgage: number
@@ -165,7 +162,7 @@ export function defaultRealEstateParams(): CompleteRealEstateParams {
         marketValue: 1000000,
         squareMeters: 80,
         monthlyRent: 1500,
-        isRental: true,
+        isRental: false,
         propertyTax: 1000,
         insurance: 500,
         maintenancePct: 0.7,
@@ -190,11 +187,6 @@ export function defaultRealEstateParams(): CompleteRealEstateParams {
         incomeTaxPct: 0,
         gainsTaxPct: 0,
         imputedRentalValue: 0,
-        opportunityCostPct: 4,
-        // What Swiss banks typically assume
-        bankImputedRatePct: 5,
-        bankUpkeepPct: 1,
-        bankRentUpkeepPct: 15,
         // Held as long as the comparison chart's default, then sold with agent and notary fees
         holdingYears: 20,
         sellingCostPct: 3,
@@ -206,12 +198,15 @@ export function defaultRealEstateParams(): CompleteRealEstateParams {
 // and gets the default one; a case saved with none keeps none, and the page warns.
 export function normalizeRealEstateParams(stored: StoredRealEstateParams): CompleteRealEstateParams {
     const d = defaultRealEstateParams()
+    // A new case is stored empty and starts as a home you live in. A saved case without the
+    // Rented out switch was saved before it existed, when every case was a rental.
+    const isNew = Object.keys(stored).length === 0
     return {
         purchasePrice: stored.purchasePrice ?? d.purchasePrice,
         marketValue: stored.marketValue ?? d.marketValue,
         squareMeters: stored.squareMeters ?? d.squareMeters,
         monthlyRent: stored.monthlyRent ?? d.monthlyRent,
-        isRental: stored.isRental ?? d.isRental,
+        isRental: stored.isRental ?? (isNew ? d.isRental : true),
         propertyTax: stored.propertyTax ?? d.propertyTax,
         insurance: stored.insurance ?? d.insurance,
         maintenancePct: stored.maintenancePct ?? d.maintenancePct,
@@ -236,10 +231,6 @@ export function normalizeRealEstateParams(stored: StoredRealEstateParams): Compl
         incomeTaxPct: stored.incomeTaxPct ?? d.incomeTaxPct,
         gainsTaxPct: stored.gainsTaxPct ?? d.gainsTaxPct,
         imputedRentalValue: stored.imputedRentalValue ?? d.imputedRentalValue,
-        opportunityCostPct: stored.opportunityCostPct ?? d.opportunityCostPct,
-        bankImputedRatePct: stored.bankImputedRatePct ?? d.bankImputedRatePct,
-        bankUpkeepPct: stored.bankUpkeepPct ?? d.bankUpkeepPct,
-        bankRentUpkeepPct: stored.bankRentUpkeepPct ?? d.bankRentUpkeepPct,
         holdingYears: stored.holdingYears ?? d.holdingYears,
         sellingCostPct: stored.sellingCostPct ?? d.sellingCostPct,
     }
@@ -284,16 +275,23 @@ function deriveMortgagePrincipal(params: RealEstateSimulatorParams, m: { splitPc
     return calcMortgagePrincipal(deriveTotalMortgageNeeded(params), m.splitPct)
 }
 
+// What a rental earns, or for a home you live in the rent you'd pay to live there, which owning
+// saves. It counts as the home's rent everywhere but in what comes out of the owner's income.
 function deriveAnnualRent(params: RealEstateSimulatorParams): number {
-    // A home the owner lives in earns no rent
-    if (params.isRental === false) return 0
     return (params.monthlyRent ?? 0) * 12
 }
 
+// The rent that reaches the owner: a home you live in saves its rent but never receives it
+function deriveRentReceived(params: RealEstateSimulatorParams): number {
+    return params.isRental === false ? 0 : deriveAnnualRent(params)
+}
+
 // Maintenance is a share of what the property is worth now, the incidental reserve a share of
-// the price paid, and vacancy and management a share of the rent
+// the price paid, and vacancy and management a share of the rent. A home you live in has no
+// tenant, so no vacancy or management.
 function deriveRecurringCosts(params: RealEstateSimulatorParams): RecurringCosts {
-    return calcRecurringCosts(params, {
+    const costs = params.isRental === false ? { ...params, vacancyPct: 0, managementPct: 0 } : params
+    return calcRecurringCosts(costs, {
         purchasePrice: params.purchasePrice ?? 0,
         maintenanceBase: params.marketValue ?? 0,
         annualRent: deriveAnnualRent(params),
@@ -458,8 +456,8 @@ export interface RealEstateProjectionYear {
     // Before tax
     cashFlow: number
     // A rental is taxed on the rent net of the costs and the interest; a home you live in on its
-    // imputed rental value net of them, or not at all without one. A loss lowers the tax on the
-    // other income.
+    // imputed rental value net of them, or not at all without one, never on the rent it saves. A
+    // loss lowers the tax on the other income.
     taxableIncome: number
     incomeTax: number
     afterTaxCashFlow: number
@@ -542,8 +540,9 @@ export interface RealEstateReturn {
     // The years held before the sale
     years: number
     // The after-tax IRR, %: the cash put in at the start, each year's cash flow after tax, and the
-    // sale at the end. It is the saved ROI. Null when the flows never earn back what was put in,
-    // and for a home you live in: without the rent it saves, its return means little.
+    // sale at the end. It is the saved ROI. Null when the flows never earn back what was put in.
+    // A home you live in counts the rent it saves, so its IRR is the return of buying instead of
+    // renting.
     irr: number | null
     // The same with the value flat, to show how much of the return is appreciation
     irrWithoutAppreciation: number | null
@@ -573,7 +572,6 @@ function holdingCashFlows(params: RealEstateSimulatorParams, years: number): Cas
 // The return of buying the case, holding it for its holding period and then selling it
 export function computeRealEstateReturn(params: RealEstateSimulatorParams): RealEstateReturn {
     const years = holdingPeriod(params)
-    if (params.isRental === false) return { years, irr: null, irrWithoutAppreciation: null, equityMultiple: null }
     const flows = holdingCashFlows(params, years)
     const paidIn = flows.reduce((sum, f) => sum + Math.max(0, -f.amount), 0)
     const paidOut = flows.reduce((sum, f) => sum + Math.max(0, f.amount), 0)
@@ -625,20 +623,18 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
     const oneTimeCosts = deriveOneTimeCosts(params)
     const totalOneTimeCosts = oneTimeCosts.total
     const totalInvested = totalEquity + totalOneTimeCosts
-    const monthlyOpportunityCost = totalInvested * (params.opportunityCostPct ?? 0) / 100 / 12
 
     const costs = deriveRecurringCosts(params)
     const annualRent = deriveAnnualRent(params)
     const noi = annualRent - costs.total
     const leveragedCashFlow = noi - totalAnnualMortgagePayments
-    // The taxes are the projection's first year
-    const [projected] = computeRealEstateProjection(params, 1)
-    // Vacancy and management take this share of any rent charged; a home the owner lives in has neither
-    const rentShare = params.isRental === false ? 0 : costs.rentShare
+    // The projection until the sale; the taxes are its first year
+    const held = computeRealEstateProjection(params, holdingPeriod(params))
+    const projected = held[0]
     const appreciation = deriveAnnualAppreciation(params)
-    const totalMonthlyHousingCost = totalMonthlyMortgagePayments + costs.total / 12
-    // What the rent doesn't cover comes out of the owner's income; without rent, that is the whole housing cost
-    const monthlyPaidFromIncome = Math.max(0, -leveragedCashFlow) / 12
+    // Each year pays what the mortgages ask that year, so a mortgage paid off before the sale stops
+    // counting, and the costs grow at their own rates
+    const averageHousingCost = held.reduce((sum, y) => sum + y.interest + y.principal + y.recurringCosts, 0) / held.length
     const monthlyIncome = (params.grossAnnualIncome ?? 0) / 12
     // Banks lend against the lower of purchase price and market value
     const lendingValue = Math.min(price, marketValue)
@@ -646,17 +642,14 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
     const swissFirstMortgage = lendingValue * 2 / 3
     const swissMaxMortgage = lendingValue * swiss.maxLtvPct / 100
     const borrowed = mortgageDetails.reduce((sum, m) => sum + m.principal, 0)
-    // The bank's check charges interest at an imputed rate, the part above 2/3 of the lending value
-    // amortized within the Swiss term, and upkeep: a share of the value, or of the rent for a rental
-    const bankImputedInterest = borrowed * (params.bankImputedRatePct ?? 0) / 100
-    const bankAmortization = Math.max(0, borrowed - swissFirstMortgage) / swiss.amortizationYears
-    const bankRentUpkeepShare = (params.bankRentUpkeepPct ?? 0) / 100
-    const bankUpkeep = params.isRental === false
-        ? marketValue * (params.bankUpkeepPct ?? 0) / 100
-        : annualRent * bankRentUpkeepShare
-    const bankCost = bankImputedInterest + bankAmortization + bankUpkeep
-    // As for the actual cost, the rent pays first and only the rest comes out of the income
-    const bankPaidFromIncome = Math.max(0, bankCost - annualRent)
+    // Affordability charges what a bank's check does, but with the case's own rates and costs
+    // instead of an imputed rate and upkeep: interest on the whole mortgage, the part above 2/3 of
+    // the lending value amortized within the Swiss term, and the recurring costs
+    const affordabilityAmortization = Math.max(0, borrowed - swissFirstMortgage) / swiss.amortizationYears
+    const affordabilityCost = annualInterestOnly + affordabilityAmortization + costs.total
+    // The rent pays first and only the rest comes out of the owner's income; for a home you live
+    // in, that is all of it
+    const paidFromIncome = Math.max(0, affordabilityCost - deriveRentReceived(params))
     const pctOfInvested = (amount: number) => totalInvested > 0 ? (amount / totalInvested) * 100 : 0
     const pctOfMarketValue = (amount: number) => marketValue > 0 ? (amount / marketValue) * 100 : 0
     const pctOfIncome = (yearly: number) => monthlyIncome > 0 ? (yearly / 12 / monthlyIncome) * 100 : 0
@@ -696,9 +689,10 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
         capRate: pctOfMarketValue(noi),
         leveragedCashFlow,
         // The rent that leaves no cash flow. Vacancy and management are a share of that rent too,
-        // so there is none when they take all of it.
-        breakevenMonthlyRent: rentShare < 1
-            ? (costs.fixed + totalAnnualMortgagePayments) / (12 * (1 - rentShare))
+        // so there is none when they take all of it. For a home you live in, owning then costs as
+        // much as renting.
+        breakevenMonthlyRent: costs.rentShare < 1
+            ? (costs.fixed + totalAnnualMortgagePayments) / (12 * (1 - costs.rentShare))
             : null,
         debtServiceCoverageRatio: totalAnnualMortgagePayments > 0 ? noi / totalAnnualMortgagePayments : null,
         cashOnCashReturn: pctOfInvested(leveragedCashFlow),
@@ -717,23 +711,16 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
         afterTaxTotalLeveredYield: pctOfInvested(noi - year1.totalInterest - projected.incomeTax
             + appreciation * (1 - (params.gainsTaxPct ?? 0) / 100)),
         avgTotalLeveredYield: pctOfInvested(leveragedCashFlow + linearPrincipal + appreciation),
-        monthlyOpportunityCost,
-        // Interest, the recurring costs of living there (no vacancy or management) and what the
-        // cash put in would earn elsewhere: what owning costs before any equity is built
-        monthlyRentEquivalent: (annualInterestOnly + costs.fixed) / 12 + monthlyOpportunityCost,
+        // Interest and the recurring costs of living there (no vacancy or management): what
+        // owning costs before any equity is built
+        monthlyRentEquivalent: (annualInterestOnly + costs.fixed) / 12,
         monthlyLinearPrincipal: linearPrincipal / 12,
-        totalMonthlyHousingCost,
-        monthlyPaidFromIncome,
-        affordabilityRatio: monthlyIncome > 0 ? (monthlyPaidFromIncome / monthlyIncome) * 100 : 0,
-        bankImputedInterest,
-        bankAmortization,
-        bankUpkeep,
-        bankCost,
-        bankPaidFromIncome,
-        bankAffordabilityRatio: pctOfIncome(bankPaidFromIncome),
-        bankRequiredMonthlyRent: bankRentUpkeepShare < 1
-            ? (bankImputedInterest + bankAmortization) / (12 * (1 - bankRentUpkeepShare))
-            : null,
+        averageHousingCost,
+        affordabilityInterest: annualInterestOnly,
+        affordabilityAmortization,
+        affordabilityCost,
+        paidFromIncome,
+        affordabilityRatio: pctOfIncome(paidFromIncome),
         pricePerSquareMeter: (params.squareMeters ?? 0) > 0 ? price / params.squareMeters : null,
         swissFirstMortgage,
         swissSecondMortgage: Math.max(0, swissMaxMortgage - swissFirstMortgage),

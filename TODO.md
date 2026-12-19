@@ -50,7 +50,7 @@ and `todo list --json` cover the common actions — run `todo --help`.
 
 ### ROI
 
-- [ ] **Own-use IRR** — A home you live in shows no IRR ("—", saved as 0): without the rent it saves, its return would only count the costs. Count the rent saved (show the rent field for own use, as the rent you'd pay to live there); see the buy vs rent analysis under NEW.
+- [x] **Own-use IRR** — A home you live in shows no IRR ("—", saved as 0): without the rent it saves, its return would only count the costs. Count the rent saved (show the rent field for own use, as the rent you'd pay to live there); see the buy vs rent analysis under NEW.
 
 ### Missing metrics
 

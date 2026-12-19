@@ -29,7 +29,8 @@ export interface RealEstateSimulatorParams {
     marketValue: number
     squareMeters: number
     monthlyRent: number
-    // false when the owner lives in it (no rent income); older cases lack it and are rentals
+    // false when the owner lives in it, and monthlyRent is the rent it saves; older cases lack it
+    // and are rentals
     isRental?: boolean
     propertyTax: number
     insurance: number
@@ -65,13 +66,6 @@ export interface RealEstateSimulatorParams {
     gainsTaxPct?: number
     // Own use: the yearly imputed rental value taxed as income (the Swiss Eigenmietwert)
     imputedRentalValue?: number
-    // What the cash put in (equity and purchase costs) would earn elsewhere, %/yr
-    opportunityCostPct?: number
-    // The bank's affordability check: an imputed interest rate, and upkeep as a share of the
-    // market value for a home you live in, or of the rent for a rental
-    bankImputedRatePct?: number
-    bankUpkeepPct?: number
-    bankRentUpkeepPct?: number
     // The years the case is held before it's sold, and the selling costs (agent, notary), % of the
     // sale price: the saved ROI is the return of buying, holding and selling
     holdingYears?: number
