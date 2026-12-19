@@ -61,7 +61,11 @@ const onLogoClick = () => {
 </template>
 
 <style scoped lang="scss">
+/* Above the sidebar's backdrop (899), so it stays bright and clickable, and below
+   PrimeVue's overlays, which start at 1000 */
 .topbar {
+    position: relative;
+    z-index: 900;
     background-color: var(--c-primary-600);
     padding: 5px 0;
 }

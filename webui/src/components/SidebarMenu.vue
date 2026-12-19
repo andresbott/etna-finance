@@ -216,9 +216,10 @@ watch(
     z-index: 900;
 }
 
-/* Fills .content (App.vue), the nearest positioned parent: the page, not the top bar */
+/* Fixed, because a page wider than the window can scroll sideways, out of a backdrop that
+   is only as wide as .content. The top bar lies above it (TopBar.vue). */
 .sidebar-backdrop {
-    position: absolute;
+    position: fixed;
     inset: 0;
     z-index: 899;
     background: var(--c-mask-background);
