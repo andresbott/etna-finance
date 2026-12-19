@@ -7,9 +7,11 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/text/currency"
 )
@@ -134,6 +136,7 @@ type columnProfile struct {
 	header      string
 	dateRatio   float64 // fraction of non-empty values that parse as dates
 	numRatio    float64 // fraction of non-empty values that parse as amounts
+	textRatio   float64 // fraction of non-empty values that are text, not a date, amount or code
 	emptyRatio  float64 // fraction of values that are empty
 	avgTextLen  float64 // average length of non-empty string values
 	nonEmpty    int     // count of non-empty values in the sample
@@ -224,8 +227,8 @@ func detectAmountColumns(numericCols []columnProfile, sample [][]string, result 
 	}
 }
 
-// detectDescriptionColumn picks the text column with the longest average text length. Date columns are not text, also
-// those that are not the picked date column.
+// detectDescriptionColumn picks the text column with the longest average text length. Columns of dates, amounts and codes
+// are not text, also those that are not the picked date or amount column.
 func detectDescriptionColumn(profiles []columnProfile, numericCols []columnProfile, dateIdx int, result *DetectedColumns) {
 	usedCols := map[int]bool{}
 	if dateIdx >= 0 {
@@ -238,7 +241,7 @@ func detectDescriptionColumn(profiles []columnProfile, numericCols []columnProfi
 	bestDescIdx := -1
 	var bestDescLen float64
 	for i, p := range profiles {
-		if usedCols[i] || p.emptyRatio > 0.5 || p.dateRatio > 0.5 {
+		if usedCols[i] || p.emptyRatio > 0.5 || p.textRatio < 0.5 {
 			continue
 		}
 		if p.avgTextLen > bestDescLen {
@@ -255,7 +258,7 @@ func detectDescriptionColumn(profiles []columnProfile, numericCols []columnProfi
 func profileColumn(index int, header string, sample [][]string) columnProfile {
 	p := columnProfile{index: index, header: header}
 
-	var dateCount, numCount, emptyCount int
+	var dateCount, numCount, textCount, emptyCount int
 	var totalTextLen int
 	var nonEmptyCount int
 
@@ -278,6 +281,10 @@ func profileColumn(index int, header string, sample [][]string) columnProfile {
 			dateCount++
 		}
 
+		if isText(v) {
+			textCount++
+		}
+
 		// Check if it's a numeric amount
 		if amt, err := parseAmount(v); err == nil {
 			numCount++
@@ -297,11 +304,54 @@ func profileColumn(index int, header string, sample [][]string) columnProfile {
 	if nonEmptyCount > 0 {
 		p.dateRatio = float64(dateCount) / float64(nonEmptyCount)
 		p.numRatio = float64(numCount) / float64(nonEmptyCount)
+		p.textRatio = float64(textCount) / float64(nonEmptyCount)
 		p.avgTextLen = float64(totalTextLen) / float64(nonEmptyCount)
 	}
 	p.nonEmpty = nonEmptyCount
 
 	return p
+}
+
+// wordPattern matches a run of letters, and digitPattern one digit.
+var (
+	wordPattern  = regexp.MustCompile(`\p{L}+`)
+	digitPattern = regexp.MustCompile(`[0-9]`)
+)
+
+// codePatterns lists the values that are not text, whatever the number of their letters.
+var codePatterns = []*regexp.Regexp{
+	// 13:58:16, 12-345678-9 and 4123 45XX XXXX 1234; no letters, but for the mask of a card number
+	regexp.MustCompile(`^(?:\P{L}|[xX])+$`),
+	// GB29 NWBK 6016 1331 9268 19; an IBAN
+	regexp.MustCompile(`^[A-Z]{2}[0-9]{2}(?: ?[0-9A-Z]){11,30}$`),
+	// 31 JAN and 31. März 2026; a day and one word, in any language
+	regexp.MustCompile(`^[0-9]{1,2}[. /-]{0,2}\p{L}{3,10}\P{L}*$`),
+}
+
+// isText reports whether v reads as text, such as "Migros 1234 Basel". Dates, times, amounts, account numbers and
+// reference numbers are not text: they have no word of 4 letters, and not more letters than digits.
+func isText(v string) bool {
+	for _, p := range codePatterns {
+		if p.MatchString(v) {
+			return false
+		}
+	}
+
+	words := wordPattern.FindAllString(v, -1)
+	digits := len(digitPattern.FindAllString(v, -1))
+	if len(words) == 1 && digits > 0 && isCurrencyUnit(words[0]) {
+		return false // an amount that parseAmount may not read, such as "EUR 5,00"
+	}
+
+	letters := 0
+	for _, word := range words {
+		n := utf8.RuneCountInString(word)
+		if n >= 4 {
+			return true
+		}
+		letters += n
+	}
+	return letters > digits
 }
 
 // detectSplitPair looks for two numeric columns that form a credit/debit split:
@@ -941,10 +991,34 @@ func MatchCategory(description string, groups []CategoryRuleGroup) uint {
 // which a float64 always keeps.
 const maxAmount = 1e13
 
-// amountPattern splits an amount into its leading sign, number, trailing sign or dash, and currency code. A currency
-// symbol is matched but not captured.
+// amountPattern splits an amount into its leading sign, number, trailing sign or dash, and unit.
 var amountPattern = regexp.MustCompile(
-	`^([+-]?)[\s\p{Zs}]*([0-9.,]+(?:[eE][+-]?[0-9]+)?)(\+|--?)?[\s\p{Zs}]*(?:\p{Sc}|([A-Z]{3}))?$`)
+	`^([+-]?)[\s\p{Zs}]*([0-9.,]+(?:[eE][+-]?[0-9]+)?)(\+|--?)?[\s\p{Zs}]*(\p{Sc}|\p{L}+\.?)?$`)
+
+// currencySymbol matches a currency symbol, but for the cent sign and its full-width form: 50 ¢ is not 50.
+var currencySymbol = regexp.MustCompile(`^[^\P{Sc}¢￠]$`)
+
+// currencyCode matches the ways to write a currency code. GBp is none of them: it means pence.
+var currencyCode = regexp.MustCompile(`^(?:[A-Z]{3}|[a-z]{3}|[A-Z][a-z]{2})$`)
+
+// newCurrencyCodes lists the ISO 4217 codes that are newer than the table of golang.org/x/text/currency.
+var newCurrencyCodes = []string{"MRU", "SLE", "VED", "VES", "XCG", "ZWG"}
+
+// localUnits lists the currency units that banks write in place of the code, in small letters.
+var localUnits = []string{"fr", "sfr", "kr", "zł", "kč", "ft", "lei", "лв", "euro"}
+
+// isCurrencyUnit reports whether unit is a currency symbol, a currency code, or a local unit with an optional final dot.
+// All other text can change the meaning of the number: 45.60 DR is a debit, and 50 Rp. are cents.
+func isCurrencyUnit(unit string) bool {
+	if currencySymbol.MatchString(unit) || slices.Contains(localUnits, strings.ToLower(strings.TrimSuffix(unit, "."))) {
+		return true
+	}
+	if !currencyCode.MatchString(unit) {
+		return false
+	}
+	_, err := currency.ParseISO(unit)
+	return err == nil || slices.Contains(newCurrencyCodes, strings.ToUpper(unit))
+}
 
 // numberFormats lists the ways to write a number that parseAmount reads, with the thousands separator of each. A number
 // matches at most one of them.
@@ -967,7 +1041,7 @@ var numberFormats = []struct {
 // parseAmount reads an amount and rounds it to 2 decimals. The number is in one of numberFormats, and can have:
 //   - a sign before or after it: "-45.60", "45.60-"
 //   - a dash in place of the cents: "5.-", "100,-"
-//   - an ISO 4217 code or a currency symbol at the end: "100.00 CHF", "100.00 €"
+//   - a currency symbol, code or local unit at the end: "100.00 €", "100.00 CHF", "100 Fr."
 //
 // The whole text must match. Anything else is an error: a guess could import a wrong amount unnoticed.
 func parseAmount(s string) (float64, error) {
@@ -980,12 +1054,10 @@ func parseAmount(s string) (float64, error) {
 	if m == nil {
 		return 0, fmt.Errorf("unsupported number format")
 	}
-	sign, number, suffix, currencyCode := m[1], m[2], m[3], m[4]
+	sign, number, suffix, unit := m[1], m[2], m[3], m[4]
 
-	if currencyCode != "" {
-		if _, err := currency.ParseISO(currencyCode); err != nil {
-			return 0, fmt.Errorf("unknown currency %q", currencyCode)
-		}
+	if unit != "" && !isCurrencyUnit(unit) {
+		return 0, fmt.Errorf("unknown currency %q", unit)
 	}
 
 	// A dash after the decimal separator means "no cents". Any other suffix is a trailing sign.

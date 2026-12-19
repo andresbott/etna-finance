@@ -326,6 +326,26 @@ func TestParseAmount(t *testing.T) {
 		{name: "currency symbol without a space", input: "100.00€", want: 100},
 		{name: "currency after a no-break space", input: "100.00\u00a0€", want: 100},
 		{name: "dash for no cents and currency", input: "5.- CHF", want: 5},
+		{name: "currency code in small letters", input: "100 chf", want: 100},
+		{name: "currency code with a capital", input: "100 Chf", want: 100},
+		{name: "currency code missing in x/text, VES", input: "100 VES", want: 100},
+		{name: "currency code missing in x/text, VED", input: "100 VED", want: 100},
+		{name: "currency code missing in x/text, SLE", input: "100 SLE", want: 100},
+		{name: "currency code missing in x/text, MRU", input: "100 MRU", want: 100},
+		{name: "currency code missing in x/text, XCG", input: "100 XCG", want: 100},
+		{name: "currency code missing in x/text, ZWG", input: "100 zwg", want: 100},
+		{name: "local unit fr", input: "100 Fr.", want: 100},
+		{name: "local unit fr after a dash for no cents", input: "5.-Fr.", want: 5},
+		{name: "local unit sfr", input: "100 SFr.", want: 100},
+		{name: "local unit kr", input: "100,00 kr", want: 100},
+		{name: "local unit zł", input: "100 zł", want: 100},
+		{name: "local unit zł in capitals", input: "100 ZŁ", want: 100},
+		{name: "local unit kč", input: "100 Kč", want: 100},
+		{name: "local unit ft", input: "1.234,- Ft", want: 1234},
+		{name: "local unit lei", input: "100 lei", want: 100},
+		{name: "local unit лв", input: "100 лв.", want: 100},
+		{name: "local unit euro", input: "-45,60 Euro", want: -45.60},
+		{name: "local unit without a space", input: "100kr", want: 100},
 		{name: "space after the sign", input: "- 45.60", want: -45.60},
 		{name: "plus sign", input: "+45.60", want: 45.60},
 		{name: "largest amount", input: "9999999999999.99", want: 9999999999999.99},
@@ -359,7 +379,16 @@ func TestParseAmount(t *testing.T) {
 		{name: "two leading signs", input: "--45.60", wantErr: true},
 		{name: "double trailing minus", input: "45.60--", wantErr: true},
 		{name: "debit marker", input: "45.60 DR", wantErr: true},
+		{name: "credit marker", input: "45.60 CR", wantErr: true},
+		{name: "debit marker in small letters", input: "45.60 dr", wantErr: true},
 		{name: "unknown currency code", input: "45.60 DEB", wantErr: true},
+		{name: "cents", input: "50 ¢", wantErr: true},
+		{name: "full-width cents", input: "50 ￠", wantErr: true},
+		{name: "rappen", input: "50 Rp.", wantErr: true},
+		{name: "pence", input: "100 GBp", wantErr: true},
+		{name: "currency code with a dot", input: "100 CHF.", wantErr: true},
+		{name: "two units", input: "100 CHF Fr.", wantErr: true},
+		{name: "unit before the number", input: "CHF 100", wantErr: true},
 		{name: "hexadecimal", input: "0x10", wantErr: true},
 		{name: "separators only", input: ".,", wantErr: true},
 		{name: "sign only", input: "-", wantErr: true},
@@ -1254,6 +1283,92 @@ func TestDetectColumns_SecondDateColumn(t *testing.T) {
 			dataRows := [][]string{
 				{tt.dates[0], tt.dates[0], "Salary", "1500.00"},
 				{tt.dates[1], tt.dates[1], "Coffee", "-3.50"},
+			}
+			cols := DetectColumns(headers, dataRows)
+			want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text", AmountMode: "single", AmountColumn: "Total"}
+			if cols == nil || *cols != want {
+				t.Errorf("got %+v, want %+v", cols, want)
+			}
+		})
+	}
+}
+
+// A column of codes is no description, even when its text is the longest and it cannot be read as an amount.
+func TestDetectColumns_CodesAreNoDescription(t *testing.T) {
+	tests := []struct {
+		name  string
+		codes [2]string
+	}{
+		{name: "time", codes: [2]string{"13:58:16", "08:00:00"}},
+		{name: "time with am and pm", codes: [2]string{"01:58:16 PM", "08:00:00 AM"}},
+		{name: "account number", codes: [2]string{"12-345678-9", "98-765432-1"}},
+		{name: "iban", codes: [2]string{"CH93 0076 2011 6238 5295 7", "DE89370400440532013000"}},
+		{name: "iban with a bank code in letters", codes: [2]string{"GB29 NWBK 6016 1331 9268 19", "NL91ABNA0417164300"}},
+		{name: "masked card", codes: [2]string{"4123 45XX XXXX 1234", "xxxxxxxxxxxx1234"}},
+		{name: "date with a short year", codes: [2]string{"01.03.26", "02.03.26"}},
+		{name: "date without a year", codes: [2]string{"01.03.", "02.03."}},
+		{name: "date with a short month name", codes: [2]string{"31 JAN", "1 Feb 26"}},
+		{name: "date with a long month name", codes: [2]string{"31. März 2026", "1 February 26"}},
+		{name: "long reference", codes: [2]string{"20260301000012345", "20260302000067890"}},
+		{name: "reference with letters", codes: [2]string{"REF-12345678", "TRX-87654321"}},
+		{name: "punctuation", codes: [2]string{"----------", "**********"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			headers := []string{"Booked", "Code", "Text", "Total"}
+			dataRows := [][]string{
+				{"2026-03-01", tt.codes[0], "Coffee", "-3.50"},
+				{"2026-03-02", tt.codes[1], "Salary", "1500.00"},
+			}
+			cols := DetectColumns(headers, dataRows)
+			want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text", AmountMode: "single", AmountColumn: "Total"}
+			if cols == nil || *cols != want {
+				t.Errorf("got %+v, want %+v", cols, want)
+			}
+		})
+	}
+}
+
+// An amount column that cannot be read is no description. The user picks the amount column then.
+func TestDetectColumns_UnreadableAmountIsNoDescription(t *testing.T) {
+	for _, amounts := range [][2]string{
+		{"-5'000.00", "12'345.60"},
+		{"1 234 567,89", "12 345,60"},
+		{"CHF 5.00", "EUR 5'000.00"},
+		{"5'000.00 euro", "1'234.00 Euro"},
+		{"5'000.00 Fr.", "1'234.00 CHF"},
+		{"45.60 DR", "8.00 CR"},
+	} {
+		t.Run(amounts[0], func(t *testing.T) {
+			headers := []string{"Booked", "Text", "Total"}
+			dataRows := [][]string{
+				{"2026-03-01", "Rent", amounts[0]},
+				{"2026-03-02", "Cafe", amounts[1]},
+			}
+			cols := DetectColumns(headers, dataRows)
+			want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text"}
+			if cols == nil || *cols != want {
+				t.Errorf("got %+v, want %+v", cols, want)
+			}
+		})
+	}
+}
+
+// Digits in a description do not make it a code.
+func TestDetectColumns_DescriptionWithDigits(t *testing.T) {
+	for _, texts := range [][2]string{
+		{"Migros 1234 Basel", "Coop 4321 Bern"},
+		{"1234 Migros Basel", "4321 Coop Bern"},
+		{"TWINT +41791234567", "Visa 4123 4567 8901 2345"},
+		{"Top-up by *9509", "PAYPAL *4029357733"},
+		{"Café 24", "7-Eleven Zürich 1234"},
+		{"Мигрос 12345678", "Кафе 12345678"},
+	} {
+		t.Run(texts[0], func(t *testing.T) {
+			headers := []string{"Booked", "Code", "Text", "Total"}
+			dataRows := [][]string{
+				{"2026-03-01", "20260301000012345000000000", texts[0], "-3.50"},
+				{"2026-03-02", "20260302000067890000000000", texts[1], "1500.00"},
 			}
 			cols := DetectColumns(headers, dataRows)
 			want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text", AmountMode: "single", AmountColumn: "Total"}

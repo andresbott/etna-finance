@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 )
 
 // The fuzz targets of the parser of uploaded bank files. `make test` runs the seeds below and the inputs in
@@ -123,6 +124,8 @@ func FuzzParseAmount(f *testing.F) {
 		"-45.60", "45.60-", "-45.60-", "+45.60", "- 45.60", "1,5", "45.125", ".5", "5.", "5.-", "100,-", "-5.-", "100,--",
 		"100.00 CHF", "100,00 EUR", "100.00 €", "100.00€", "45.60 DR", "12abc", "31 JAN", "2024-01-31", "31.01.2024",
 		"1'234.56", "1 234,56", "1e3", "1e-3", "1e308", "1e400", "Inf", "NaN", "0x10", "0,125", "9999999999999.99",
+		"9999999999999.985", "1840098039467.575", // float rounding moves these by more than half a cent
+		"100 eur", "100 Fr.", "100,00 kr", "100 zł", "5.- лв.", "-45,60 Euro", "100 VES", "50 ¢", "100 GBp", "CHF 100",
 		"-", ".", ",", "",
 	} {
 		f.Add(seed)
@@ -141,7 +144,7 @@ func FuzzParseAmount(f *testing.F) {
 			t.Fatalf("parseAmount(%q) = %v, but parsing %s gives %v, %v", text, amount, cents, again, err)
 		}
 
-		number := strings.TrimRight(text, "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+		number := strings.TrimRightFunc(text, func(r rune) bool { return r == '.' || unicode.IsLetter(r) || unicode.IsSpace(r) })
 		if strings.ContainsAny(number, "eE") || len(number) > 100 {
 			return // the digits of an exponent are not digits of the amount, and a long text makes the check slow
 		}
@@ -151,11 +154,12 @@ func FuzzParseAmount(f *testing.F) {
 	})
 }
 
-// usesDigits reports whether amount is digits with a decimal point somewhere, rounded to 2 decimals.
+// usesDigits reports whether amount is digits with a decimal point somewhere, rounded to 2 decimals. The rounding moves a
+// value by half a cent, and near maxAmount the precision of a float64 adds up to 0.002 to that.
 func usesDigits(amount float64, digits string) bool {
 	for point := 0; point <= len(digits); point++ {
 		want, err := strconv.ParseFloat(digits[:point]+"."+digits[point:], 64)
-		if err == nil && math.Abs(math.Abs(amount)-want) <= 0.0051 {
+		if err == nil && math.Abs(math.Abs(amount)-want) <= 0.01 {
 			return true
 		}
 	}
