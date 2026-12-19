@@ -434,8 +434,8 @@ type LotSelection struct {
 // Returns allocations, total cost basis, and error.
 func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
 	selections []LotSelection, proceeds float64, sellQty float64,
-	sellDate time.Time, sellTradeID uint) ([]LotAllocation, float64, error) {
-
+	sellDate time.Time, sellTradeID uint,
+) ([]LotAllocation, float64, error) {
 	// Validate total allocated quantity equals sellQty
 	totalAllocated := 0.0
 	for _, sel := range selections {
@@ -595,8 +595,8 @@ func (store *Store) transferLots(ctx context.Context, tx *gorm.DB, sourceAccount
 // sets the new lot's CostPerShare to vestingPrice and OpenDate to vestDate.
 func (store *Store) vestLots(ctx context.Context, tx *gorm.DB,
 	selections []LotSelection, vestingPrice float64, vestDate time.Time,
-	tradeID, sourceAccountID, targetAccountID, instrumentID uint) error {
-
+	tradeID, sourceAccountID, targetAccountID, instrumentID uint,
+) error {
 	for _, sel := range selections {
 		if sel.Quantity <= 0 {
 			continue
@@ -678,8 +678,8 @@ func (store *Store) vestLots(ctx context.Context, tx *gorm.DB,
 // are created so that the operation can be reversed on delete.
 func (store *Store) forfeitLots(ctx context.Context, tx *gorm.DB,
 	selections []LotSelection, forfeitDate time.Time,
-	tradeID, sourceAccountID, instrumentID uint) error {
-
+	tradeID, sourceAccountID, instrumentID uint,
+) error {
 	for _, sel := range selections {
 		if sel.Quantity <= 0 {
 			continue

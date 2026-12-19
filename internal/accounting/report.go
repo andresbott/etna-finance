@@ -68,7 +68,7 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 	// iterate over all categories
 	i := 0
 	for _, item := range categories {
-		var values = map[currency.Unit]CategoryReportValues{}
+		values := map[currency.Unit]CategoryReportValues{}
 		for curr, accountIds := range currencyAccounts {
 			opts := sumEntriesOpts{
 				startDate:   startDate,
@@ -102,7 +102,7 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 	}
 
 	// find entries without category (assigned to category 0)
-	var values = map[currency.Unit]CategoryReportValues{}
+	values := map[currency.Unit]CategoryReportValues{}
 	for curr, accountIds := range currencyAccounts {
 		opts := sumEntriesOpts{
 			startDate:   startDate,
@@ -181,7 +181,6 @@ var balanceEntryTypes = []entryType{incomeEntry, expenseEntry, transferInEntry, 
 
 // AccountBalanceSingle get the balance of a single account on a given point in time
 func (store *Store) AccountBalanceSingle(ctx context.Context, accountID uint, endDate time.Time) (AccountBalance, error) {
-
 	// NOTE: it is intentional to call AccountBalance with modified props, this is done to align the behavior
 	// of a caller using the same props on AccountBalance instead of AccountBalanceSingle.
 	// in this sense, AccountBalanceSingle is just a convenience wrapper
@@ -201,7 +200,6 @@ func (store *Store) AccountBalanceSingle(ctx context.Context, accountID uint, en
 // value uses the FX rate at the step's end date. If no FX rate is available for a step, the unconverted value
 // is used and AccountBalance.HasUnconvertedAmounts is set to true.
 func (store *Store) AccountBalance(ctx context.Context, accountID uint, steps int, startDate, endDate time.Time) ([]AccountBalance, error) {
-
 	if endDate.Before(startDate) {
 		return nil, fmt.Errorf("end date must be after start date")
 	}

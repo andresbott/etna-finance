@@ -7,9 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-bumbu/tempo"
+
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
-	"github.com/go-bumbu/tempo"
 )
 
 const FinancialImportTaskName = "financial-import"

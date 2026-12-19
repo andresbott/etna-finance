@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/go-bumbu/testdbs"
 	"github.com/google/go-cmp/cmp"
 	"golang.org/x/text/currency"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 func TestGetCategoryReport(t *testing.T) {
@@ -38,7 +39,8 @@ func TestGetCategoryReport(t *testing.T) {
 					{
 						Id: 4, ParentId: 3, Name: "Voo", Icon: "pi-dollar",
 						Values: map[currency.Unit]CategoryReportValues{
-							currency.EUR: {Value: 1600, Count: 1}, currency.USD: {}, currency.CHF: {}},
+							currency.EUR: {Value: 1600, Count: 1}, currency.USD: {}, currency.CHF: {},
+						},
 					},
 					{
 						Id: 3, ParentId: 1, Name: "Stock benefits", Icon: "pi-chart-line",
@@ -172,7 +174,6 @@ func TestGetCategoryReport(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("TestGetCategoryReport")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
@@ -184,7 +185,6 @@ func TestGetCategoryReport(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					got, err := store.ReportInOutByCategory(t.Context(), tc.startDate, tc.endDate)
 					if tc.wantErr != "" {
 						if err == nil {
@@ -217,7 +217,6 @@ func TestGetCategoryReport(t *testing.T) {
 }
 
 var categoryReportSamples = map[int]Transaction{
-
 	// A bunch of expenses
 	100: Expense{Description: "e1", Date: getDateTime("2022-01-01 00:00:00"), Amount: 100, AccountID: 1, CategoryID: 2},
 	101: Expense{Description: "e2", Date: getDateTime("2022-01-02 00:00:00"), Amount: 200, AccountID: 1, CategoryID: 6},
@@ -290,7 +289,6 @@ func TestAccountBalanceSingle(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("storeCreateEntry")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
@@ -301,7 +299,6 @@ func TestAccountBalanceSingle(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					got, err := store.AccountBalanceSingle(t.Context(), tc.accountId, tc.date)
 					if tc.wantErr != "" {
 						if err == nil {
@@ -326,7 +323,6 @@ func TestAccountBalanceSingle(t *testing.T) {
 }
 
 var balanceSampleData = map[int]Transaction{
-
 	// series of transactions
 	// income
 	1: Income{Description: "i1", Date: getDateTime("2022-01-01 00:00:00"), Amount: 1000, AccountID: 1},
@@ -488,7 +484,6 @@ func TestAccountBalance(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("TestAccountBalance")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
@@ -499,7 +494,6 @@ func TestAccountBalance(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					got, err := store.AccountBalance(t.Context(), tc.accountId, tc.count, tc.startDate, tc.endDate)
 					if tc.wantErr != "" {
 						if err == nil {

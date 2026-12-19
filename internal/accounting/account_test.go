@@ -467,7 +467,6 @@ func TestGetAccount(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					ctx := t.Context()
 
 					got, err := store.GetAccount(ctx, tc.checkId)
@@ -709,7 +708,6 @@ func TestListAccounts(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					ctx := t.Context()
 					got, err := store.ListAccounts(ctx)
 

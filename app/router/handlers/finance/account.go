@@ -4,16 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
-	"net/http"
+	"golang.org/x/text/currency"
 
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
-
-	"golang.org/x/text/currency"
 )
 
 type Handler struct {
@@ -135,7 +134,6 @@ func (h *Handler) DeleteAccountProvider(Id uint) http.Handler {
 				http.Error(w, fmt.Sprintf("unable to delete account provider: %s", err.Error()), http.StatusInternalServerError)
 				return
 			}
-
 		}
 		w.WriteHeader(http.StatusOK)
 	})
@@ -396,7 +394,6 @@ func (h *Handler) DeleteAccount(Id uint) http.Handler {
 		if err != nil {
 			if errors.Is(err, accounting.ErrAccountNotFound) {
 				http.Error(w, err.Error(), http.StatusNotFound)
-
 			} else if errors.Is(err, accounting.ErrAccountContainsEntries) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 			} else {
@@ -409,14 +406,14 @@ func (h *Handler) DeleteAccount(Id uint) http.Handler {
 }
 
 const (
-	cashAccountStr       = "cash"
-	checkinAccountStr    = "checkin"
-	savingsAccountStr    = "savings"
-	investmentAccountStr = "investment"
+	cashAccountStr            = "cash"
+	checkinAccountStr         = "checkin"
+	savingsAccountStr         = "savings"
+	investmentAccountStr      = "investment"
 	restrictedstockAccountStr = "restrictedstock"
-	lentAccountStr       = "lent"
-	pensionAccountStr          = "pension"
-	prepaidexpenseAccountStr   = "prepaidexpense"
+	lentAccountStr            = "lent"
+	pensionAccountStr         = "pension"
+	prepaidexpenseAccountStr  = "prepaidexpense"
 )
 
 func parseAccountType(in string) accounting.AccountType {

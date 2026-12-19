@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"fmt"
-	"github.com/andresbott/etna/app/metainfo"
-	"github.com/spf13/cobra"
 	"os"
 	"runtime"
+
+	"github.com/spf13/cobra"
+
+	"github.com/andresbott/etna/app/metainfo"
 )
 
 // Execute is the entry point for the command line
@@ -17,7 +19,6 @@ func Execute() {
 }
 
 func newRootCommand() *cobra.Command {
-
 	cmd := &cobra.Command{
 		Use:   "etna",
 		Short: "etna: personal finance app",

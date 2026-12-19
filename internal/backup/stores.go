@@ -3,13 +3,14 @@ package backup
 import (
 	"errors"
 
+	"gorm.io/gorm"
+
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"gorm.io/gorm"
 )
 
 // Stores holds the stores that are part of a backup, and the database that all of them use.

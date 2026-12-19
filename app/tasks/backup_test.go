@@ -8,6 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-bumbu/tempo"
+	"github.com/go-bumbu/testdbs"
+	"golang.org/x/text/currency"
+	"gorm.io/gorm"
+
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/backup"
 	"github.com/andresbott/etna/internal/csvimport"
@@ -15,10 +20,6 @@ import (
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/go-bumbu/tempo"
-	"github.com/go-bumbu/testdbs"
-	"golang.org/x/text/currency"
-	"gorm.io/gorm"
 )
 
 func TestBackupFileName(t *testing.T) {

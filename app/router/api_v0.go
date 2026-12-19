@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/gorilla/mux"
+
 	handlrs "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/app/router/handlers/backup"
 	csvimportHandler "github.com/andresbott/etna/app/router/handlers/csvimport"
@@ -14,7 +16,6 @@ import (
 	statsHandler "github.com/andresbott/etna/app/router/handlers/stats"
 	taskHandler "github.com/andresbott/etna/app/router/handlers/tasks"
 	toolsDataHandler "github.com/andresbott/etna/app/router/handlers/toolsdata"
-	"github.com/gorilla/mux"
 )
 
 // attachApiV0 attaches every API route behind the one guard. A route needs no check of its
@@ -55,19 +56,20 @@ func (h *MainAppHandler) statsApi(r *mux.Router) {
 	r.Path(statsPath).Methods(http.MethodGet).Handler(statsHndlr.Stats())
 }
 
-const finProviderPath = "/fin/provider"
-const finAccountPath = "/fin/account"
-const finEntries = "/fin/entries"
-const finCategoryIncome = "/fin/category/income"
-const finCategoryExpense = "/fin/category/expense"
-const finInstrumentPath = "/fin/instrument"
-const finPortfolio = "/fin/portfolio"
-const finReport = "/fin/report"
+const (
+	finProviderPath    = "/fin/provider"
+	finAccountPath     = "/fin/account"
+	finEntries         = "/fin/entries"
+	finCategoryIncome  = "/fin/category/income"
+	finCategoryExpense = "/fin/category/expense"
+	finInstrumentPath  = "/fin/instrument"
+	finPortfolio       = "/fin/portfolio"
+	finReport          = "/fin/report"
+)
 
 // this api surface is quite inconsistent, I know....
 // I haven't put too much thought into it for now and I will change it in the future
 func (h *MainAppHandler) accountingAPI(r *mux.Router) {
-
 	finHndlr := finHandler.Handler{Store: h.finStore, InstrumentStore: h.marketStore, FileStore: h.attachmentStore, Reference: h.referenceClient}
 
 	// ==========================================================================
@@ -310,15 +312,16 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	r.Path(fmt.Sprintf("%s/income-expense", finReport)).Methods(http.MethodGet).Handler(finHndlr.IncomeExpenseReport())
 
 	r.Path(fmt.Sprintf("%s/balance", finReport)).Methods(http.MethodGet).Handler(finHndlr.AccountBalance())
-
 }
 
 // ==========================================================================
 // Market Data
 // ==========================================================================
 
-const finMarketDataPath = "/fin/marketdata"
-const finFXPath = "/fin/fx"
+const (
+	finMarketDataPath = "/fin/marketdata"
+	finFXPath         = "/fin/fx"
+)
 
 func (h *MainAppHandler) marketDataAPI(r *mux.Router) {
 	mktHndlr := mktHandler.Handler{
@@ -445,8 +448,10 @@ func (h *MainAppHandler) marketDataAPI(r *mux.Router) {
 	})
 }
 
-const tasksPath = "/tasks"
-const tasksExecutionsPath = "/tasks/executions"
+const (
+	tasksPath           = "/tasks"
+	tasksExecutionsPath = "/tasks/executions"
+)
 
 func (h *MainAppHandler) tasksApi(r *mux.Router) {
 	if h.taskRunner == nil {
@@ -471,13 +476,15 @@ func (h *MainAppHandler) tasksApi(r *mux.Router) {
 	r.Path(fmt.Sprintf("%s/{name}", tasksPath)).Methods(http.MethodDelete).Handler(th.DeleteTaskSchedule())
 }
 
-const importProfilePath = "/import/profiles"
-const importCategoryRuleGroupPath = "/import/category-rule-groups"
-const importParsePath = "/import/parse"
-const importSubmitPath = "/import/submit"
-const importPreviewPath = "/import/preview"
-const importCategoryRulesPreviewPath = "/import/category-rules-preview"
-const importCategoryRulesSubmitPath = "/import/category-rules-submit"
+const (
+	importProfilePath              = "/import/profiles"
+	importCategoryRuleGroupPath    = "/import/category-rule-groups"
+	importParsePath                = "/import/parse"
+	importSubmitPath               = "/import/submit"
+	importPreviewPath              = "/import/preview"
+	importCategoryRulesPreviewPath = "/import/category-rules-preview"
+	importCategoryRulesSubmitPath  = "/import/category-rules-submit"
+)
 
 func (h *MainAppHandler) csvImportAPI(r *mux.Router) {
 	profileHndlr := csvimportHandler.ProfileHandler{Store: h.csvImportStore}
@@ -587,11 +594,12 @@ func (h *MainAppHandler) csvImportReapplyRoutes(r *mux.Router, importHndlr csvim
 	r.Path(importCategoryRulesSubmitPath).Methods(http.MethodPost).Handler(importHndlr.CategoryRulesSubmit())
 }
 
-const backupPath = "/backup"
-const restorePath = "/restore"
+const (
+	backupPath  = "/backup"
+	restorePath = "/restore"
+)
 
 func (h *MainAppHandler) backupApi(r *mux.Router) {
-
 	backupHndl := backup.Handler{
 		Destination:    h.backupDestination,
 		DB:             h.db,
@@ -648,7 +656,6 @@ func (h *MainAppHandler) backupApi(r *mux.Router) {
 		}
 		backupHndl.RestoreFromExisting(itemId).ServeHTTP(w, r)
 	})
-
 }
 
 // Extract the id from the request url. based on gorilla url path vars

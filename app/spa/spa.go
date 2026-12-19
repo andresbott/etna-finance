@@ -2,9 +2,9 @@ package spa
 
 import (
 	"embed"
-	handlers "github.com/go-bumbu/http/handlers/spa"
-
 	"net/http"
+
+	handlers "github.com/go-bumbu/http/handlers/spa"
 )
 
 //go:embed files/ui/*

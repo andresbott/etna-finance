@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 // The export lists the transactions in pages. Without one read transaction, a delete between two pages

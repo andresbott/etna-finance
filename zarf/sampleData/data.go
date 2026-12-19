@@ -6,7 +6,6 @@ var Accounts = []Provider{
 		Description: "Stored in Cash",
 		Accounts: []Account{
 			{
-
 				Name:        "Wallet",
 				Description: "Physical wallet",
 				Currency:    "CHF",
@@ -19,7 +18,6 @@ var Accounts = []Provider{
 		Description: "Sample provider",
 		Accounts: []Account{
 			{
-
 				Name:        "Main Account",
 				Description: "Primary checking",
 				Currency:    "CHF",

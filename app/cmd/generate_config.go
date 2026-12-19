@@ -129,7 +129,7 @@ MarketDataImporters:
 `
 
 func generateConfigCmd() *cobra.Command {
-	var outputFile = "./config.yaml"
+	outputFile := "./config.yaml"
 
 	cmd := &cobra.Command{
 		Use:   "config",
@@ -139,7 +139,7 @@ func generateConfigCmd() *cobra.Command {
 			if _, err := os.Stat(outputFile); err == nil {
 				return fmt.Errorf("file %s already exists, not overwriting", outputFile)
 			}
-			if err := os.WriteFile(outputFile, []byte(defaultConfigYAML), 0600); err != nil {
+			if err := os.WriteFile(outputFile, []byte(defaultConfigYAML), 0o600); err != nil {
 				return fmt.Errorf("failed to write config file: %w", err)
 			}
 			fmt.Printf("Configuration written to %s\n", outputFile)

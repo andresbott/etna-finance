@@ -10,8 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andresbott/etna/internal/accounting"
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/andresbott/etna/internal/accounting"
 )
 
 func TestFinanceHandler_CreateTx(t *testing.T) {

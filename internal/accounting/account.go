@@ -59,7 +59,6 @@ func (store *Store) RestoreAccountProvider(ctx context.Context, item AccountProv
 }
 
 func (store *Store) GetAccountProvider(ctx context.Context, Id uint) (AccountProvider, error) {
-
 	var payload dbAccountProvider
 	d := store.db.WithContext(ctx).Where("id = ?", Id).First(&payload)
 	if d.Error != nil {
@@ -113,11 +112,9 @@ func (store *Store) UpdateAccountProvider(item AccountProviderUpdatePayload, Id 
 	}
 
 	return nil
-
 }
 
 func (store *Store) ListAccountsProvider(ctx context.Context, fetchAccounts bool) ([]AccountProvider, error) {
-
 	// NOTE I don't foresee the need of pagination for private usage
 	db := store.db.WithContext(ctx)
 	db = db.Order("db_account_providers.id ASC")
@@ -142,11 +139,9 @@ func (store *Store) ListAccountsProvider(ctx context.Context, fetchAccounts bool
 	}
 
 	return items, nil
-
 }
 
 func (store *Store) DeleteAccountProvider(ctx context.Context, id uint) error {
-
 	// using a manual constraint check instead of sql since we can't ensure that constraints are available on sqlite
 	var count int64
 	err := store.db.WithContext(ctx).Model(&dbAccount{}).
@@ -186,16 +181,20 @@ func dbToAccountProvider(in dbAccountProvider) AccountProvider {
 	}
 }
 
-var ErrAccountProviderNotFound = errors.New("account provider not found")
-var ErrAccountConstraintViolation = errors.New("account constraint violation")
-var ErrNoChanges = errors.New("no changes were performed")
+var (
+	ErrAccountProviderNotFound    = errors.New("account provider not found")
+	ErrAccountConstraintViolation = errors.New("account constraint violation")
+	ErrNoChanges                  = errors.New("no changes were performed")
+)
 
 // =======================================================================================
 // Account
 // =======================================================================================
 
-var ErrAccountNotFound = errors.New("account not found")
-var ErrAccountContainsEntries = errors.New("account still contains referenced transactions")
+var (
+	ErrAccountNotFound        = errors.New("account not found")
+	ErrAccountContainsEntries = errors.New("account still contains referenced transactions")
+)
 
 type AccountType int
 
@@ -486,7 +485,6 @@ func (store *Store) DeleteAccount(ctx context.Context, Id uint) error {
 }
 
 func (store *Store) ListAccounts(ctx context.Context) ([]Account, error) {
-
 	db := store.db.WithContext(ctx)
 	// NOTE I don't foresee the need of pagination for private usage
 	db = db.Order("id ASC")

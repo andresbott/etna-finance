@@ -9,11 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+	"golang.org/x/text/currency"
+
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/marketdata"
-	"github.com/google/go-cmp/cmp"
-	"golang.org/x/text/currency"
 )
 
 func ptr[T any](v T) *T { return &v }

@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/go-bumbu/testdbs"
 	"golang.org/x/text/currency"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 func TestMain(m *testing.M) {

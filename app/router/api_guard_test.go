@@ -7,11 +7,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/gorilla/mux"
+
 	handlrs "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/gorilla/mux"
 )
 
 // refuseAll is a guard that lets no request through.

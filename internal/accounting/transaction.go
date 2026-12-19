@@ -9,9 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 type TxType int
@@ -33,11 +34,11 @@ const (
 )
 
 type dbTransaction struct {
-	Id          uint      `gorm:"primaryKey"`
-	Date        time.Time `gorm:"not null"`
-	Description string    `gorm:"size:255"`
-	Notes       string    `gorm:"size:1024"`
-	Type        TxType
+	Id           uint      `gorm:"primaryKey"`
+	Date         time.Time `gorm:"not null"`
+	Description  string    `gorm:"size:255"`
+	Notes        string    `gorm:"size:1024"`
+	Type         TxType
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	AttachmentID *uint
@@ -131,11 +132,11 @@ type StockSell struct {
 	CashAccountID       uint
 	InstrumentID        uint
 	Quantity            float64
-	PricePerShare       float64  // user-supplied sale price per share
-	TotalAmount         float64  // gross proceeds (positive)
-	Fees                float64  // sell-side fees (optional, default 0)
-	CostBasis           float64  // allocated cost from replay (computed)
-	RealizedGainLoss    float64  // P&L = totalAmount - costBasis - fees (computed)
+	PricePerShare       float64        // user-supplied sale price per share
+	TotalAmount         float64        // gross proceeds (positive)
+	Fees                float64        // sell-side fees (optional, default 0)
+	CostBasis           float64        // allocated cost from replay (computed)
+	RealizedGainLoss    float64        // P&L = totalAmount - costBasis - fees (computed)
 	LotSelections       []LotSelection // nil/empty → FIFO; non-nil → manual allocation
 	AttachmentID        *uint
 	baseTx
@@ -179,8 +180,8 @@ type StockVest struct {
 	Description     string
 	Notes           string
 	Date            time.Time
-	SourceAccountID uint           // Restricted Stock account
-	TargetAccountID uint           // Investment account
+	SourceAccountID uint // Restricted Stock account
+	TargetAccountID uint // Investment account
 	InstrumentID    uint
 	Quantity        float64        // total shares vested (derived from trades, authoritative)
 	VestingPrice    float64        // market price per share at vesting
@@ -198,9 +199,9 @@ type StockForfeit struct {
 	Description   string
 	Notes         string
 	Date          time.Time
-	AccountID     uint           // restricted stock account
+	AccountID     uint // restricted stock account
 	InstrumentID  uint
-	Quantity      float64        // total forfeited (derived from trade)
+	Quantity      float64 // total forfeited (derived from trade)
 	LotSelections []LotSelection
 	AttachmentID  *uint
 	baseTx
@@ -429,7 +430,6 @@ func revaluationToDb(item Revaluation) dbTransaction {
 }
 
 func (store *Store) CreateTransfer(ctx context.Context, item Transfer) (uint, error) {
-
 	if item.OriginAccountID == 0 || item.TargetAccountID == 0 {
 		return 0, ErrValidation("origin and target account IDs are required")
 	}
@@ -1296,9 +1296,11 @@ func validateTransaction(tx dbTransaction) error {
 	return nil
 }
 
-var ErrTransactionNotFound = errors.New("transaction not found")
-var ErrTransactionTypeNotFound = errors.New("transaction type not found")
-var ErrEntryNotFound = errors.New("transaction entry not found")
+var (
+	ErrTransactionNotFound     = errors.New("transaction not found")
+	ErrTransactionTypeNotFound = errors.New("transaction type not found")
+	ErrEntryNotFound           = errors.New("transaction entry not found")
+)
 
 // GetTransaction Returns a transaction after reading it from the DB
 // Note that type assertion needs to be used to transform the Transaction into a specific type
@@ -3582,8 +3584,10 @@ type ListOpts struct {
 	Page          int
 }
 
-const MaxSearchResults = 300
-const DefaultSearchResults = 30
+const (
+	MaxSearchResults     = 300
+	DefaultSearchResults = 30
+)
 
 // ListTransactions returns a paginated list of transactions matching the filter criteria,
 // along with the total count of matching transactions (before pagination).
@@ -3647,7 +3651,6 @@ type intermediate struct {
 }
 
 func (store *Store) ListTransactions(ctx context.Context, opts ListOpts) ([]Transaction, int64, error) {
-
 	db := store.db.WithContext(ctx).Table("db_transactions")
 
 	startDate := toDate(opts.StartDate)
@@ -3866,17 +3869,17 @@ func intermediateToTransaction(item intermediate) Transaction {
 			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
 			Date: item.Date, SourceAccountID: item.TradeTransferSourceId,
 			TargetAccountID: item.TradeTransferTargetId,
-			InstrumentID: item.TradeTransferInstrumentId,
-			Quantity: item.TradeTransferQuantity, AttachmentID: item.AttachmentID,
+			InstrumentID:    item.TradeTransferInstrumentId,
+			Quantity:        item.TradeTransferQuantity, AttachmentID: item.AttachmentID,
 		}
 	case StockVestTransaction:
 		return StockVest{
 			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
 			Date: item.Date, SourceAccountID: item.TradeTransferSourceId,
 			TargetAccountID: item.TradeTransferTargetId,
-			InstrumentID: item.TradeTransferInstrumentId,
-			Quantity: item.TradeTransferQuantity,
-			VestingPrice: item.VestingPrice, CategoryID: item.VestCategoryId,
+			InstrumentID:    item.TradeTransferInstrumentId,
+			Quantity:        item.TradeTransferQuantity,
+			VestingPrice:    item.VestingPrice, CategoryID: item.VestCategoryId,
 			AttachmentID: item.AttachmentID,
 		}
 	case StockForfeitTransaction:
@@ -3884,7 +3887,7 @@ func intermediateToTransaction(item intermediate) Transaction {
 			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
 			Date: item.Date, AccountID: item.ForfeitAccountId,
 			InstrumentID: item.ForfeitInstrumentId,
-			Quantity: item.ForfeitQuantity,
+			Quantity:     item.ForfeitQuantity,
 			AttachmentID: item.AttachmentID,
 		}
 	case BalanceStatusTransaction:
@@ -3960,7 +3963,6 @@ func (store *Store) PriorPageBalance(ctx context.Context, opts ListOpts, account
 		Where("NOT (db_entries.entry_type IN (?) AND pbt.type = ?)",
 			[]entryType{incomeEntry, expenseEntry}, StockSellTransaction).
 		Scan(&result).Error
-
 	if err != nil {
 		return 0, fmt.Errorf("prior page balance: %w", err)
 	}

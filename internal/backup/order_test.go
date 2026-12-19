@@ -133,8 +133,11 @@ func TestOrderTransactions(t *testing.T) {
 		{
 			name: "other transactions keep their place",
 			txs: []TransactionV1{
-				order(buy(1, 2), 1), {Id: 2, Type: txTypeIncome, AccountID: account}, order(sell(3, 1), 5),
-				{Id: 4, Type: txTypeRevaluation, AccountID: account}, order(sell(5, 1), 3),
+				order(buy(1, 2), 1),
+				{Id: 2, Type: txTypeIncome, AccountID: account},
+				order(sell(3, 1), 5),
+				{Id: 4, Type: txTypeRevaluation, AccountID: account},
+				order(sell(5, 1), 3),
 			},
 			want: []uint{1, 2, 5, 4, 3},
 		},

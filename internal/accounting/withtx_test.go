@@ -6,11 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/go-bumbu/testdbs"
 	"github.com/google/go-cmp/cmp"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 // storeContent is the part of the data that TestWithTx compares.

@@ -106,7 +106,6 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 
 		var respJson []byte
 		respJson, err = json.Marshal(category)
-
 		if err != nil {
 			http.Error(w, fmt.Sprintf("response marshal error: %s", err.Error()), http.StatusInternalServerError)
 			return
@@ -344,6 +343,5 @@ func (h *CategoryHandler) listCategory(Id uint, categoryType string) http.Handle
 		if err := json.NewEncoder(w).Encode(payload{Items: outItems}); err != nil {
 			http.Error(w, fmt.Sprintf("Error encoding JSON: %s", err.Error()), http.StatusInternalServerError)
 		}
-
 	})
 }

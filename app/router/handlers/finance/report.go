@@ -107,7 +107,6 @@ func (h *Handler) IncomeExpenseReport() http.Handler {
 }
 
 func getDateRange(startDateStr, endDateStr string, defaultStart, defaultEnd time.Time) (time.Time, time.Time, error) {
-
 	startDate, err := parseDateOrDefault(startDateStr, defaultStart)
 	if err != nil {
 		return time.Time{}, time.Time{}, fmt.Errorf("unable to parse start date: %w", err)

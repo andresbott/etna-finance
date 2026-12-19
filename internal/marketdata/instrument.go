@@ -52,9 +52,11 @@ func dbToInstrument(in dbInstrument) Instrument {
 	}
 }
 
-var ErrInstrumentNotFound = errors.New("instrument not found")
-var ErrInstrumentSymbolDuplicate = errors.New("instrument symbol already exists")
-var ErrNoChanges = errors.New("no changes applied")
+var (
+	ErrInstrumentNotFound        = errors.New("instrument not found")
+	ErrInstrumentSymbolDuplicate = errors.New("instrument symbol already exists")
+	ErrNoChanges                 = errors.New("no changes applied")
+)
 
 // ErrValidation is a validation error that can be matched with errors.As.
 type ErrValidation string

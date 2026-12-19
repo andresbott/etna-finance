@@ -28,11 +28,11 @@ func TestServerCfgAddr(t *testing.T) {
 
 func TestValidateSettings(t *testing.T) {
 	valid := AppSettings{
-		DateFormat:           "YYYY-MM-DD",
-		MainCurrency:         "CHF",
-		AdditionalCurrencies: nil,
+		DateFormat:            "YYYY-MM-DD",
+		MainCurrency:          "CHF",
+		AdditionalCurrencies:  nil,
 		InvestmentInstruments: false,
-		Rsu:                  false,
+		Rsu:                   false,
 	}
 
 	tests := []struct {

@@ -6,9 +6,10 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/go-bumbu/tempo"
+
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
-	"github.com/go-bumbu/tempo"
 )
 
 // TaskDef describes an available task for the API (list and trigger).

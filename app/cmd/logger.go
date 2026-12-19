@@ -1,14 +1,15 @@
 package cmd
 
 import (
-	"github.com/mattn/go-isatty"
-	"github.com/phsym/console-slog"
-	slogformatter "github.com/samber/slog-formatter"
 	"io"
 	"log/slog"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/mattn/go-isatty"
+	"github.com/phsym/console-slog"
+	slogformatter "github.com/samber/slog-formatter"
 )
 
 func GetLogLevel(in string) slog.Level {
@@ -26,7 +27,6 @@ func GetLogLevel(in string) slog.Level {
 }
 
 func defaultLogger(level slog.Level) (*slog.Logger, error) {
-
 	useTty := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 	//useTty = false
 
@@ -34,7 +34,7 @@ func defaultLogger(level slog.Level) (*slog.Logger, error) {
 	if useTty {
 		consoleHan := console.NewHandler(os.Stdout, &console.HandlerOptions{
 			Level: level,
-			//AddSource:  true,
+			// AddSource:  true,
 			TimeFormat: time.Kitchen,
 		})
 
@@ -44,7 +44,7 @@ func defaultLogger(level slog.Level) (*slog.Logger, error) {
 		errFmt := slogformatter.ErrorFormatter("error")
 		fmts = append(fmts, errFmt)
 
-		//Print time.Time in other format
+		// Print time.Time in other format
 		timeFmt := slogformatter.TimeFormatter(time.RFC3339, time.Now().Location())
 		fmts = append(fmts, timeFmt)
 

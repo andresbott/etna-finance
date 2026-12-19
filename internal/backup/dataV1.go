@@ -40,8 +40,10 @@ type accountV1 struct {
 	Favorite          bool   `json:"favorite,omitempty"`
 }
 
-const incomeCategoriesFile = "income_categories.json"
-const expenseCategoriesFile = "expense_categories.json"
+const (
+	incomeCategoriesFile  = "income_categories.json"
+	expenseCategoriesFile = "expense_categories.json"
+)
 
 type categoryV1 struct {
 	ID          uint   `json:"id"`
@@ -53,17 +55,19 @@ type categoryV1 struct {
 
 const transactionsFile = "transactions.json"
 
-const txTypeIncome = "income"
-const txTypeExpense = "expense"
-const txTypeTransfer = "transfer"
-const txTypeStockBuy = "stockbuy"
-const txTypeStockSell = "stocksell"
-const txTypeStockGrant = "stockgrant"
-const txTypeStockTransfer = "stocktransfer"
-const txTypeStockVest = "stockvest"
-const txTypeStockForfeit = "stockforfeit"
-const txTypeBalanceStatus = "balancestatus"
-const txTypeRevaluation = "revaluation"
+const (
+	txTypeIncome        = "income"
+	txTypeExpense       = "expense"
+	txTypeTransfer      = "transfer"
+	txTypeStockBuy      = "stockbuy"
+	txTypeStockSell     = "stocksell"
+	txTypeStockGrant    = "stockgrant"
+	txTypeStockTransfer = "stocktransfer"
+	txTypeStockVest     = "stockvest"
+	txTypeStockForfeit  = "stockforfeit"
+	txTypeBalanceStatus = "balancestatus"
+	txTypeRevaluation   = "revaluation"
+)
 
 type TransactionV1 struct {
 	Id          uint   `json:"id"`
@@ -119,11 +123,13 @@ type usedLotV1 struct {
 	Quantity     float64   `json:"quantity"`
 }
 
-const instrumentsFile = "instruments.json"
-const priceHistoryFile = "price_history.json"
-const fxRatesFile = "fx_rates.json"
-const importProfilesFile = "import_profiles.json"
-const categoryRulesFile = "category_rules.json"
+const (
+	instrumentsFile    = "instruments.json"
+	priceHistoryFile   = "price_history.json"
+	fxRatesFile        = "fx_rates.json"
+	importProfilesFile = "import_profiles.json"
+	categoryRulesFile  = "category_rules.json"
+)
 
 type instrumentV1 struct {
 	ID                   uint   `json:"id"`
@@ -210,8 +216,10 @@ type scheduleV1 struct {
 	Enabled        bool   `json:"enabled"`
 }
 
-const attachmentsFile = "attachments.json"
-const attachmentsDir = "attachments/"
+const (
+	attachmentsFile = "attachments.json"
+	attachmentsDir  = "attachments/"
+)
 
 type attachmentV1 struct {
 	ID           uint   `json:"id"`

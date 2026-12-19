@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata/importer"
 	"github.com/go-bumbu/timeseries"
+
+	"github.com/andresbott/etna/internal/marketdata/importer"
 )
 
 // PricePoint is a single OHLCV candle at a point in time.

@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata/importer"
 	"github.com/go-bumbu/testdbs"
+
+	"github.com/andresbott/etna/internal/marketdata/importer"
 )
 
 //nolint:gocyclo // table-driven test with many independent sub-cases; complexity is inherent and readable

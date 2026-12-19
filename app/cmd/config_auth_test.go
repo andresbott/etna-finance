@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andresbott/etna/app/router"
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/andresbott/etna/app/router"
 )
 
 // cfgSources are the places getAppCfg reads, next to the defaults.

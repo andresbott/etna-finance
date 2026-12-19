@@ -4,9 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	closuretree "github.com/go-bumbu/closure-tree"
 	"gorm.io/gorm"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 type Store struct {

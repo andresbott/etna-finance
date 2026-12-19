@@ -10,11 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andresbott/etna/internal/accounting"
 	"github.com/glebarez/sqlite"
 	"github.com/google/go-cmp/cmp"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/internal/accounting"
 )
 
 func TestCreateCategory(t *testing.T) {
@@ -495,7 +496,6 @@ func SampleCategoryHandler(t *testing.T) (*CategoryHandler, func()) {
 
 // addTask helper functions to create test categories
 func createTestCategories(t *testing.T, store *accounting.Store) {
-
 	// Create some income categories with icons
 	incomeCategory1 := accounting.CategoryData{Name: "Salary", Icon: "salary-icon", Type: accounting.IncomeCategory}
 	_, err := store.CreateCategory(t.Context(), incomeCategory1, 0)

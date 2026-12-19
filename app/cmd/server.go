@@ -14,6 +14,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/glebarez/sqlite"
+	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
+
 	"github.com/andresbott/etna/app/metainfo"
 	"github.com/andresbott/etna/app/router"
 	handlers "github.com/andresbott/etna/app/router/handlers"
@@ -26,19 +32,16 @@ import (
 	"github.com/andresbott/etna/internal/marketdata/importer"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/glebarez/sqlite"
-	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
-	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 )
 
-const dbFile = "carbon.db"
-const backupsDir = "backup"
-const attachmentsDir = "attachments"
+const (
+	dbFile         = "carbon.db"
+	backupsDir     = "backup"
+	attachmentsDir = "attachments"
+)
 
 func serverCmd() *cobra.Command {
-	var configFile = "./config.yaml"
+	configFile := "./config.yaml"
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "start a web server",
@@ -270,14 +273,18 @@ func decideFeatureSettings(rsu, instruments bool, facts dbFeatureFacts) (effRsu,
 		switch {
 		case facts.hasRestrictedStock:
 			effRsu = true
-			autoEnabled = append(autoEnabled, featureAutoEnable{"rsu",
+			autoEnabled = append(autoEnabled, featureAutoEnable{
+				"rsu",
 				"config discrepancy: Settings.Rsu is false but database contains restricted-stock accounts; enabling Rsu",
-				"db_has_restricted_stock_accounts"})
+				"db_has_restricted_stock_accounts",
+			})
 		case facts.hasVestForfeit:
 			effRsu = true
-			autoEnabled = append(autoEnabled, featureAutoEnable{"rsu",
+			autoEnabled = append(autoEnabled, featureAutoEnable{
+				"rsu",
 				"config discrepancy: Settings.Rsu is false but database contains vest/forfeit transactions; enabling Rsu",
-				"db_has_vest_forfeit_transactions"})
+				"db_has_vest_forfeit_transactions",
+			})
 		}
 	}
 
@@ -285,14 +292,18 @@ func decideFeatureSettings(rsu, instruments bool, facts dbFeatureFacts) (effRsu,
 		switch {
 		case effRsu:
 			effInstruments = true
-			autoEnabled = append(autoEnabled, featureAutoEnable{"investmentInstruments",
+			autoEnabled = append(autoEnabled, featureAutoEnable{
+				"investmentInstruments",
 				"config discrepancy: Settings.Rsu is true but Settings.InvestmentInstruments is false; enabling InvestmentInstruments (required by RSU)",
-				"rsu_requires_instruments"})
+				"rsu_requires_instruments",
+			})
 		case facts.hasInvestment:
 			effInstruments = true
-			autoEnabled = append(autoEnabled, featureAutoEnable{"investmentInstruments",
+			autoEnabled = append(autoEnabled, featureAutoEnable{
+				"investmentInstruments",
 				"config discrepancy: Settings.InvestmentInstruments is false but database contains investment or restricted-stock accounts; enabling InvestmentInstruments",
-				"db_has_investment_accounts"})
+				"db_has_investment_accounts",
+			})
 		}
 	}
 	return effRsu, effInstruments, autoEnabled
@@ -501,7 +512,7 @@ func initDataDir(path string) error {
 	info, err := os.Stat(absPath)
 	if os.IsNotExist(err) {
 		// Create the directory (and any missing parents)
-		if err := os.MkdirAll(absPath, 0750); err != nil {
+		if err := os.MkdirAll(absPath, 0o750); err != nil {
 			return fmt.Errorf("failed to create directory: %w", err)
 		}
 	} else if err != nil {
@@ -514,7 +525,7 @@ func initDataDir(path string) error {
 	backupInfo, err := os.Stat(filepath.Join(absPath, backupsDir))
 	if os.IsNotExist(err) {
 		// Create the directory (and any missing parents)
-		if err := os.MkdirAll(filepath.Join(absPath, backupsDir), 0750); err != nil {
+		if err := os.MkdirAll(filepath.Join(absPath, backupsDir), 0o750); err != nil {
 			return fmt.Errorf("failed to create directory: %w", err)
 		}
 	} else if err != nil {
@@ -526,7 +537,7 @@ func initDataDir(path string) error {
 	// create attachments dir
 	attachmentsDirInfo, err := os.Stat(filepath.Join(absPath, attachmentsDir))
 	if os.IsNotExist(err) {
-		if err := os.MkdirAll(filepath.Join(absPath, attachmentsDir), 0750); err != nil {
+		if err := os.MkdirAll(filepath.Join(absPath, attachmentsDir), 0o750); err != nil {
 			return fmt.Errorf("failed to create directory: %w", err)
 		}
 	} else if err != nil {

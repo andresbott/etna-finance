@@ -7,8 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/andresbott/etna/internal/accounting"
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/andresbott/etna/internal/accounting"
 )
 
 // history makes random stock transactions of one instrument, and edits and deletes some of them. All quantities are

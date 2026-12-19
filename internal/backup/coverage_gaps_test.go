@@ -5,9 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"golang.org/x/text/currency"
+
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"golang.org/x/text/currency"
 )
 
 // TestInstrumentNotesRoundTrip verifies the instrument Notes field survives export -> import.

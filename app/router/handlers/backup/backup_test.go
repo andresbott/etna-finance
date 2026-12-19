@@ -2,6 +2,7 @@ package backup
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,7 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"context"
+	"github.com/glebarez/sqlite"
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/backup"
@@ -23,11 +28,6 @@ import (
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/glebarez/sqlite"
-	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 func TestHandler_List(t *testing.T) {
@@ -39,10 +39,10 @@ func TestHandler_List(t *testing.T) {
 	tmpFile := filepath.Join(tempDir, "file4.zip.tmp") // a backup that is not complete
 
 	// Create fake files
-	_ = os.WriteFile(zipFile1, []byte("dummy1"), 0600)
-	_ = os.WriteFile(zipFile2, []byte("dummy2"), 0600)
-	_ = os.WriteFile(txtFile, []byte("dummy3"), 0600)
-	_ = os.WriteFile(tmpFile, []byte("dummy4"), 0600)
+	_ = os.WriteFile(zipFile1, []byte("dummy1"), 0o600)
+	_ = os.WriteFile(zipFile2, []byte("dummy2"), 0o600)
+	_ = os.WriteFile(txtFile, []byte("dummy3"), 0o600)
+	_ = os.WriteFile(tmpFile, []byte("dummy4"), 0o600)
 
 	// Make file1 newer than file2 so the date sort yields [file1, file2].
 	now := time.Now()
@@ -127,8 +127,8 @@ func TestHandler_List_SortedByDate(t *testing.T) {
 	tempDir := t.TempDir()
 	older := filepath.Join(tempDir, "aaa.zip") // alphabetically first but older
 	newer := filepath.Join(tempDir, "zzz.zip") // alphabetically last but newer
-	_ = os.WriteFile(older, []byte("x"), 0600)
-	_ = os.WriteFile(newer, []byte("y"), 0600)
+	_ = os.WriteFile(older, []byte("x"), 0o600)
+	_ = os.WriteFile(newer, []byte("y"), 0o600)
 
 	now := time.Now()
 	_ = os.Chtimes(older, now.Add(-time.Hour), now.Add(-time.Hour))
@@ -166,8 +166,8 @@ func TestHandler_Delete(t *testing.T) {
 	zipFile := filepath.Join(tempDir, "file1.zip")
 	nonZipFile := filepath.Join(tempDir, "file2.txt")
 
-	_ = os.WriteFile(zipFile, []byte("dummy"), 0600)
-	_ = os.WriteFile(nonZipFile, []byte("dummy"), 0600)
+	_ = os.WriteFile(zipFile, []byte("dummy"), 0o600)
+	_ = os.WriteFile(nonZipFile, []byte("dummy"), 0o600)
 
 	validID := hashFilename("file1.zip")
 	invalidID := "nonexistent"
@@ -263,7 +263,7 @@ func TestHandler_Download(t *testing.T) {
 
 			fileName := "backup.zip"
 			filePath := filepath.Join(tempDir, fileName)
-			if err := os.WriteFile(filePath, []byte("test content"), 0600); err != nil {
+			if err := os.WriteFile(filePath, []byte("test content"), 0o600); err != nil {
 				t.Fatalf("failed to create test file: %v", err)
 			}
 			fileID := hashFilename(tc.filename)
@@ -467,7 +467,7 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 				content := generateTestBackup(t)
 				filename := "backup-existing.zip"
 				filePath := filepath.Join(dir, filename)
-				if err := os.WriteFile(filePath, content, 0600); err != nil {
+				if err := os.WriteFile(filePath, content, 0o600); err != nil {
 					t.Fatalf("failed to create test file: %v", err)
 				}
 				return filename, hashFilename(filename)
@@ -513,7 +513,7 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 			setupFile: func(t *testing.T, dir string) (string, string) {
 				filename := "corrupt-backup.zip"
 				filePath := filepath.Join(dir, filename)
-				if err := os.WriteFile(filePath, []byte("not a valid zip"), 0600); err != nil {
+				if err := os.WriteFile(filePath, []byte("not a valid zip"), 0o600); err != nil {
 					t.Fatalf("failed to create test file: %v", err)
 				}
 				return filename, hashFilename(filename)

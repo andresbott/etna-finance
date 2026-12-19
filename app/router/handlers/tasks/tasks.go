@@ -6,10 +6,11 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/andresbott/etna/app/tasks"
-	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
+
+	"github.com/andresbott/etna/app/tasks"
+	"github.com/andresbott/etna/internal/taskrunner"
 )
 
 // Handler serves task list, trigger, executions, and schedules API using the task runner and app task definitions.

@@ -6,17 +6,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/csvimport"
-	"github.com/andresbott/etna/internal/filestore"
-	"github.com/andresbott/etna/internal/marketdata"
-	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/glebarez/sqlite"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/csvimport"
+	"github.com/andresbott/etna/internal/filestore"
+	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/toolsdata"
 )
 
 type testStores struct {
@@ -117,7 +118,8 @@ func assertImportedAccounts(t *testing.T, store *accounting.Store) {
 				{ID: 7, AccountProviderID: 2, Name: "rsu1", Description: "drsu1", Currency: currency.USD, Type: accounting.RestrictedStockAccountType},
 			},
 		},
-		{ID: 3, Name: "p2", Description: "d2",
+		{
+			ID: 3, Name: "p2", Description: "d2",
 			Accounts: []accounting.Account{
 				{ID: 5, AccountProviderID: 3, Name: "acc4", Description: "dacc4", Currency: currency.EUR, Type: accounting.CheckinAccountType},
 			},
@@ -279,7 +281,6 @@ func assertImportedCategoryRules(t *testing.T, csvStore *csvimport.Store) {
 // sampleDataNoise is used to generate some entries in the store before running an import
 // this should generate noise before wiping data
 func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store) {
-
 	// =========================================
 	// create accounts providers
 	// =========================================
@@ -331,7 +332,6 @@ func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.
 		Name: "noise-profile", DateColumn: "d", DateFormat: "2006-01-02",
 		DescriptionColumn: "desc", AmountColumn: "amt", AmountMode: "single",
 	})
-
 }
 
 func assertImportedAttachments(t *testing.T, fileStore *filestore.Store) {

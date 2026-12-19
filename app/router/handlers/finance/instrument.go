@@ -7,9 +7,10 @@ import (
 	"net/http"
 	"strconv"
 
+	"golang.org/x/text/currency"
+
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
-	"golang.org/x/text/currency"
 )
 
 // ---------------------------------------------------------------------------

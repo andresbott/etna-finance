@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata/importer"
 	"github.com/go-bumbu/testdbs"
 	"github.com/go-bumbu/timeseries"
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/andresbott/etna/internal/marketdata/importer"
 )
 
 func TestIngestPricesBulk(t *testing.T) {

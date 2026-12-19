@@ -6,6 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/go-bumbu/http/middleware"
+	"github.com/gorilla/mux"
+	"gorm.io/gorm"
+
 	handlrs "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/app/spa"
 	"github.com/andresbott/etna/internal/accounting"
@@ -15,9 +19,6 @@ import (
 	"github.com/andresbott/etna/internal/marketdata/importer"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/go-bumbu/http/middleware"
-	"github.com/gorilla/mux"
-	"gorm.io/gorm"
 )
 
 type Cfg struct {
@@ -143,6 +144,7 @@ func StatusErr(status int) func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, http.StatusText(status), status)
 	}
 }
+
 func StatusErrText(status int, text string) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, text, status)

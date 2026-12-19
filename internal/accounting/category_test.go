@@ -15,7 +15,6 @@ func TestStore_CategorySmoke(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		// test on all DBs
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			categoryTypes := map[string]CategoryType{
 				"income":  IncomeCategory,
 				"expense": ExpenseCategory,
@@ -193,7 +192,6 @@ func TestStore_CreateCategoryErrors(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		// test on all DBs
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			tcs := []struct {
 				name    string
 				input   CategoryData
@@ -250,7 +248,6 @@ func TestStore_UpdateCategoryErrors(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		// test on all DBs
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			tcs := []struct {
 				name    string
 				input   CategoryData
@@ -307,7 +304,6 @@ func TestStore_MoveCategoryErrors(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		// test on all DBs
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			tcs := []struct {
 				name    string
 				input   CategoryData
@@ -335,7 +331,6 @@ func TestStore_MoveCategoryErrors(t *testing.T) {
 			// test all category Types
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					testCatId, err := store.CreateCategory(t.Context(), tc.input, 0)
 					if err != nil {
 						t.Fatalf("unexpected error: %v", err)
@@ -366,23 +361,26 @@ func TestGetCategory(t *testing.T) {
 			name:   "get a child income",
 			tenant: tenant1,
 			id:     5,
-			want: Category{Id: 5,
+			want: Category{
+				Id:           5,
 				ParentId:     3,
-				CategoryData: CategoryData{Name: "MSFT", Icon: "pi-microsoft", Type: IncomeCategory}},
+				CategoryData: CategoryData{Name: "MSFT", Icon: "pi-microsoft", Type: IncomeCategory},
+			},
 		},
 		{
 			name:   "get a child expense",
 			tenant: tenant1,
 			id:     6,
-			want: Category{Id: 6,
+			want: Category{
+				Id:           6,
 				ParentId:     2,
-				CategoryData: CategoryData{Name: "Groceries", Icon: "pi-shopping-cart", Type: ExpenseCategory}},
+				CategoryData: CategoryData{Name: "Groceries", Icon: "pi-shopping-cart", Type: ExpenseCategory},
+			},
 		},
 	}
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("storeGetCategory")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
@@ -393,7 +391,6 @@ func TestGetCategory(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					got, err := store.GetCategory(t.Context(), tc.id)
 					if tc.wantErr != "" {
 						if err == nil {
@@ -454,7 +451,6 @@ func TestGetCategoryChildren(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("storeGetDescendants")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
@@ -465,7 +461,6 @@ func TestGetCategoryChildren(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					ctx := t.Context()
 
 					got, err := store.getCategoryChildren(ctx, tc.catType)
@@ -508,7 +503,6 @@ var sampleCategories = []Category{
 }
 
 func categorySampleData(t *testing.T, store *Store, categories []Category) {
-
 	// =========================================
 	// create accounts
 	// =========================================
@@ -519,5 +513,4 @@ func categorySampleData(t *testing.T, store *Store, categories []Category) {
 			t.Fatalf("error creating account 1: %v", err)
 		}
 	}
-
 }

@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"net/http"
 
+	"gorm.io/gorm"
+
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
-	"gorm.io/gorm"
 )
 
 // Handler serves aggregate application statistics (storage volume) and

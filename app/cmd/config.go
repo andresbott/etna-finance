@@ -11,9 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/andresbott/etna/app/router"
 	"github.com/go-bumbu/config"
 	"golang.org/x/text/currency"
+
+	"github.com/andresbott/etna/app/router"
 )
 
 type AppCfg struct {
@@ -38,13 +39,13 @@ type MarketDataImporterConfig struct {
 }
 
 type AppSettings struct {
-	DateFormat           string
-	MainCurrency         string
-	AdditionalCurrencies []string // currencies to track; main currency is implicit, do not repeat
-	InvestmentInstruments          bool
-	Rsu                  bool
-	FinancialSimulator                bool
-	MaxAttachmentSizeMB  float64 // max upload size in MB; 0 = default (10 MB)
+	DateFormat            string
+	MainCurrency          string
+	AdditionalCurrencies  []string // currencies to track; main currency is implicit, do not repeat
+	InvestmentInstruments bool
+	Rsu                   bool
+	FinancialSimulator    bool
+	MaxAttachmentSizeMB   float64 // max upload size in MB; 0 = default (10 MB)
 }
 
 // AllCurrencies returns MainCurrency plus AdditionalCurrencies (main is implicit, not repeated in config).
@@ -135,12 +136,12 @@ var defaultCfg = AppCfg{
 		Production: false,
 	},
 	Settings: AppSettings{
-		DateFormat:           "YYYY-MM-DD",
-		MainCurrency:         "CHF",
-		AdditionalCurrencies: nil, // empty = main currency only
-		InvestmentInstruments:          false,
-		Rsu:                  false,
-		FinancialSimulator:                false,
+		DateFormat:            "YYYY-MM-DD",
+		MainCurrency:          "CHF",
+		AdditionalCurrencies:  nil, // empty = main currency only
+		InvestmentInstruments: false,
+		Rsu:                   false,
+		FinancialSimulator:    false,
 	},
 	MarketDataImporters: MarketDataImportersCfg{}, // set Massive with ApiKeys in YAML to enable backfill
 }

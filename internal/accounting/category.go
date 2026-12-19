@@ -96,11 +96,9 @@ func (store *Store) RestoreCategory(ctx context.Context, cat CategoryData, paren
 		return 0, handleErr(err)
 	}
 	return payload.Id(), nil
-
 }
 
 func (store *Store) UpdateCategory(ctx context.Context, Id uint, cat CategoryData) error {
-
 	// TODO refactor to use a struct with pointers for the update
 	var err error
 	if cat.Type != IncomeCategory && cat.Type != ExpenseCategory {
@@ -225,7 +223,6 @@ func (store *Store) ListDescendantCategories(ctx context.Context, parent uint, d
 		items = append(items, add)
 	}
 	return items, nil
-
 }
 
 type categoryIds struct {

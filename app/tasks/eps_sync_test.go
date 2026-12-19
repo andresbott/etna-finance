@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
-	"github.com/andresbott/etna/internal/marketdata/importer"
 	"github.com/go-bumbu/testdbs"
 	"golang.org/x/text/currency"
+
+	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/marketdata/importer"
 )
 
 func TestMain(m *testing.M) {

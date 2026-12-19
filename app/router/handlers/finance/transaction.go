@@ -87,7 +87,8 @@ type transactionPayload struct {
 func parseLotSelections(allocations []struct {
 	LotID    uint    `json:"lotId"`
 	Quantity float64 `json:"quantity"`
-}) []accounting.LotSelection {
+},
+) []accounting.LotSelection {
 	var selections []accounting.LotSelection
 	for _, a := range allocations {
 		selections = append(selections, accounting.LotSelection{LotID: a.LotID, Quantity: a.Quantity})
@@ -309,16 +310,16 @@ type entryUpdatePayload struct {
 	OriginAccountID *uint    `json:"originAccountId"`
 
 	// used for stock buy / sell / grant / transfer
-	InstrumentID        *uint    `json:"instrumentId"`
-	Quantity            *float64 `json:"quantity"`
-	PricePerShare       *float64 `json:"pricePerShare"`
-	TotalAmount         *float64 `json:"totalAmount"`
-	FairMarketValue     *float64 `json:"fairMarketValue"`
+	InstrumentID    *uint    `json:"instrumentId"`
+	Quantity        *float64 `json:"quantity"`
+	PricePerShare   *float64 `json:"pricePerShare"`
+	TotalAmount     *float64 `json:"totalAmount"`
+	FairMarketValue *float64 `json:"fairMarketValue"`
 	// used for stock vest
 	VestingPrice *float64 `json:"vestingPrice"`
 
 	InvestmentAccountID *uint `json:"investmentAccountId"`
-	CashAccountID       *uint    `json:"cashAccountId"`
+	CashAccountID       *uint `json:"cashAccountId"`
 
 	// used for revaluation (informative target balance)
 	Balance *float64 `json:"balance"`
@@ -887,10 +888,10 @@ const (
 	stockSellTxStr     = "stocksell"
 	stockGrantTxStr    = "stockgrant"
 	stockTransferTxStr = "stocktransfer"
-	balanceStatusTxStr  = "balancestatus"
-	stockVestTxStr      = "stockvest"
-	stockForfeitTxStr   = "stockforfeit"
-	revaluationTxStr    = "revaluation"
+	balanceStatusTxStr = "balancestatus"
+	stockVestTxStr     = "stockvest"
+	stockForfeitTxStr  = "stockforfeit"
+	revaluationTxStr   = "revaluation"
 )
 
 const investmentGroupStr = "investment"

@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/csvimport"
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/glebarez/sqlite"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/csvimport"
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 func TestCategoryRulesPreview(t *testing.T) {

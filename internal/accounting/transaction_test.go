@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/go-bumbu/testdbs"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 // newAccountingStoreWithMarketData creates an accounting store with a marketdata store for tests that need instruments.
@@ -175,7 +176,6 @@ func TestStore_CreateTransaction(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("storeCreateEntry")
 			store, _ := newAccountingStoreWithMarketData(t, dbCon)
 
@@ -184,7 +184,6 @@ func TestStore_CreateTransaction(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					id, err := store.CreateTransaction(t.Context(), tc.input)
 					if tc.wantErr != "" {
 						if err == nil {
@@ -248,7 +247,6 @@ func TestStore_GetTransaction(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					got, err := store.GetTransaction(t.Context(), tc.checkId)
 					if tc.wantErr != "" {
 						if err == nil {
@@ -307,7 +305,6 @@ func TestStore_DeleteTransaction(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					err := store.DeleteTransaction(t.Context(), tc.deleteID)
 					if tc.wantErr != "" {
 						if err == nil {
@@ -476,7 +473,6 @@ func TestStore_UpdateIncome(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("TestUpdateEntry")
 			store, _ := newAccountingStoreWithMarketData(t, dbCon)
 
@@ -485,7 +481,6 @@ func TestStore_UpdateIncome(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					in := Income{Description: "description", Amount: 10, AccountID: 1, CategoryID: 1, Date: getDate("2025-01-02")}
 					id, err := store.CreateTransaction(t.Context(), in)
 					if err != nil {
@@ -523,6 +518,7 @@ func TestStore_UpdateIncome(t *testing.T) {
 		})
 	}
 }
+
 func TestStore_UpdateExpense(t *testing.T) {
 	tcs := []struct {
 		name         string
@@ -658,7 +654,6 @@ func TestStore_UpdateExpense(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("TestUpdateEntry")
 			store, _ := newAccountingStoreWithMarketData(t, dbCon)
 
@@ -667,9 +662,10 @@ func TestStore_UpdateExpense(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
-					in := Expense{Description: "description", Amount: 10, AccountID: 1, CategoryID: 2,
-						Date: getDate("2025-01-02")}
+					in := Expense{
+						Description: "description", Amount: 10, AccountID: 1, CategoryID: 2,
+						Date: getDate("2025-01-02"),
+					}
 					id, err := store.CreateTransaction(t.Context(), in)
 					if err != nil {
 						t.Fatalf("failed to create baseTx: %v", err)
@@ -959,7 +955,6 @@ func TestStore_UpdateTransfer(t *testing.T) {
 							t.Errorf("unexpected result (-want +got):\n%s", diff)
 						}
 					}
-
 				})
 			}
 		})
@@ -1180,7 +1175,6 @@ func TestStore_ListTransactions(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					got, _, err := store.ListTransactions(t.Context(), tc.opts)
 
 					if tc.wantErr != "" {
@@ -1199,7 +1193,6 @@ func TestStore_ListTransactions(t *testing.T) {
 							t.Errorf("unexpected result (-got +want):\n%s", diff)
 						}
 					}
-
 				})
 			}
 		})
@@ -1395,6 +1388,7 @@ var ignoreUnexportedTxFields = []cmp.Option{
 	cmpopts.IgnoreUnexported(BalanceStatus{}),
 	cmpopts.IgnoreFields(BalanceStatus{}, "Id"),
 }
+
 var ignoreUnexportedAndIds = []cmp.Option{
 	cmpopts.IgnoreUnexported(Income{}),
 	cmpopts.IgnoreUnexported(Expense{}),
@@ -2431,20 +2425,29 @@ func TestStore_CreateStockBuy_validationErrors(t *testing.T) {
 }
 
 var sampleTransactions = map[int]Transaction{
-	1: Income{Description: "First Income", Amount: 1.1, AccountID: 1, CategoryID: 1,
-		Date: getDate("2025-01-01")},
-	2: Expense{Description: "First expense", Amount: 2.2, AccountID: 1, CategoryID: 2,
-		Date: getDate("2025-01-02")},
-	3: Transfer{Description: "First transfer", OriginAmount: 3.3, OriginAccountID: 1,
-		TargetAmount: 4.4, TargetAccountID: 2, Date: getDate("2025-01-03")},
-	4: Income{Description: "income without category", Amount: 1.1, AccountID: 1, CategoryID: 0,
-		Date: getDate("2025-01-04")},
-	5: Expense{Description: "expense without category", Amount: 1.1, AccountID: 1, CategoryID: 0,
-		Date: getDate("2025-01-05")},
+	1: Income{
+		Description: "First Income", Amount: 1.1, AccountID: 1, CategoryID: 1,
+		Date: getDate("2025-01-01"),
+	},
+	2: Expense{
+		Description: "First expense", Amount: 2.2, AccountID: 1, CategoryID: 2,
+		Date: getDate("2025-01-02"),
+	},
+	3: Transfer{
+		Description: "First transfer", OriginAmount: 3.3, OriginAccountID: 1,
+		TargetAmount: 4.4, TargetAccountID: 2, Date: getDate("2025-01-03"),
+	},
+	4: Income{
+		Description: "income without category", Amount: 1.1, AccountID: 1, CategoryID: 0,
+		Date: getDate("2025-01-04"),
+	},
+	5: Expense{
+		Description: "expense without category", Amount: 1.1, AccountID: 1, CategoryID: 0,
+		Date: getDate("2025-01-05"),
+	},
 }
 
 func transactionSampleData(t *testing.T, store *Store, data map[int]Transaction) {
-
 	// =========================================
 	// create accounts providers
 	// =========================================
@@ -2480,7 +2483,7 @@ func transactionSampleData(t *testing.T, store *Store, data map[int]Transaction)
 	}
 	sort.Ints(dataKeys)
 
-	var dataAr = make([]Transaction, len(data))
+	dataAr := make([]Transaction, len(data))
 	for i, k := range dataKeys {
 		dataAr[i] = data[k]
 	}
@@ -2781,10 +2784,10 @@ func TestStore_PriorPageBalance_IgnoresNewFilters(t *testing.T) {
 			}
 
 			filteredOpts := ListOpts{
-				StartDate:     getDate("2025-09-01"),
-				EndDate:       getDate("2025-09-30"),
-				AccountId:     []int{1},
-				Limit:         1, Page: 1,
+				StartDate: getDate("2025-09-01"),
+				EndDate:   getDate("2025-09-30"),
+				AccountId: []int{1},
+				Limit:     1, Page: 1,
 				CategoryIds:   []uint{999},
 				HasAttachment: &hasAttachment,
 				Search:        "nonexistent",

@@ -8,11 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/go-bumbu/testdbs"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 type restoreFixture struct {

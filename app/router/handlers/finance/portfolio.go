@@ -8,8 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
 	"github.com/gorilla/mux"
+
+	"github.com/andresbott/etna/internal/accounting"
 )
 
 type positionPayload struct {

@@ -12,10 +12,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/google/go-cmp/cmp"
 	"golang.org/x/text/currency"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/toolsdata"
 )
 
 var testJpeg = append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, make([]byte, 50)...)

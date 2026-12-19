@@ -12,14 +12,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/glebarez/sqlite"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 func TestCreateAccountProvider(t *testing.T) {
@@ -244,7 +245,6 @@ func TestDeleteAccountProvider(t *testing.T) {
 }
 
 func TestListAccountProvider(t *testing.T) {
-
 	allProviders := []accountProviderPayload{
 		{Id: 1, Name: "provider1", Description: "provider1", Icon: "bank", Accounts: []accountPayload{
 			{Id: 1, Name: "acc1", Icon: "euro", Currency: "EUR", Type: "cash"},
@@ -597,13 +597,11 @@ func getTime(timeStr string) time.Time {
 	parsedTime, err := time.Parse("2006-01-02 15:04:05", timeStr)
 	if err != nil {
 		panic(fmt.Errorf("unable to parse time: %v", err))
-
 	}
 	return parsedTime
 }
 
 func SampleHandler(t *testing.T) (*Handler, func()) {
-
 	db, err := gorm.Open(sqlite.Open(inMemorySqlite), &gorm.Config{
 		Logger: logger.Discard,
 	})
@@ -688,6 +686,7 @@ var sampleEntries = []accounting.Transaction{
 var sampleAccounts2 = []accounting.Account{
 	{ID: 6, Name: "acc1tenant2", Icon: "foreign", Currency: currency.EUR, Type: accounting.CashAccountType, AccountProviderID: 4},
 }
+
 var sampleEntries2 = []accounting.Transaction{
 	accounting.Expense{Description: "t2e13", Amount: 10, AccountID: 6, Date: getTime("2025-01-13 00:00:00")},
 	accounting.Expense{Description: "t2e14", Amount: 10, AccountID: 6, Date: getTime("2025-01-14 00:00:00")},
@@ -799,5 +798,4 @@ func sampleData(t *testing.T, store *accounting.Store) {
 			t.Fatal(err)
 		}
 	}
-
 }

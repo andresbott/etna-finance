@@ -16,13 +16,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/filestore"
-	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/glebarez/sqlite"
 	"github.com/google/go-cmp/cmp"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/filestore"
+	"github.com/andresbott/etna/internal/taskrunner"
 )
 
 // newRestoreTarget returns stores with data in every table, in a database file as in a running etna. The
@@ -312,7 +313,7 @@ func TestImportAttachmentLimit(t *testing.T) {
 		name         string
 		storeLimit   int64
 		declaredSize uint64 // 0 keeps the attachment of 64 bytes
-		wantLimit    int64 // 0 when the backup restores
+		wantLimit    int64  // 0 when the backup restores
 	}{
 		{name: "the file store accepts less than the backup has", storeLimit: 30},
 		{name: "the fixed limit counts when the file store has a smaller one", storeLimit: 30, declaredSize: maxAttachmentSize + 1, wantLimit: maxAttachmentSize},

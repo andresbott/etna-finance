@@ -11,21 +11,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/csvimport"
-	"github.com/andresbott/etna/internal/filestore"
-	"github.com/andresbott/etna/internal/marketdata"
-	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/glebarez/sqlite"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/csvimport"
+	"github.com/andresbott/etna/internal/filestore"
+	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/toolsdata"
 )
 
 func TestExport(t *testing.T) {
-
 	db, err := gorm.Open(sqlite.Open("file:exportDb?mode=memory&cache=shared"), &gorm.Config{
 		Logger: logger.Discard,
 	})
@@ -148,7 +148,6 @@ func TestExport(t *testing.T) {
 	); diff != "" {
 		t.Errorf("unexpected result (-want +got):\n%s", diff)
 	}
-
 }
 
 // copyFile copies the generated backup file into the test folder;
@@ -263,7 +262,6 @@ func readFromZip(zipPath string) (backupPayload, error) {
 }
 
 func sampleData(t *testing.T, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store) {
-
 	// =========================================
 	// create accounts providers
 	// =========================================
@@ -411,7 +409,7 @@ func sampleStockAndBalanceData(t *testing.T, store *accounting.Store, rsAccID, i
 	}
 
 	_, err = store.CreateTransaction(t.Context(), accounting.StockForfeit{
-		Description:   "forfeit1", AccountID: rsAccID, InstrumentID: 1,
+		Description: "forfeit1", AccountID: rsAccID, InstrumentID: 1,
 		Date:          getDate("2022-01-12"),
 		LotSelections: []accounting.LotSelection{{LotID: forfeitLotID, Quantity: 10}},
 	})
@@ -497,6 +495,7 @@ func sampleExtraData(t *testing.T, store *accounting.Store, mdStore *marketdata.
 		}
 	}
 }
+
 func TestRoundTrip(t *testing.T) {
 	// Source DB
 	db1, err := gorm.Open(sqlite.Open("file:rtSource?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Discard})

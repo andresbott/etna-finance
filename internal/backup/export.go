@@ -9,13 +9,14 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"gorm.io/gorm"
 )
 
 const timeFormat = "2006-01-02_15-04-05"
@@ -33,7 +34,6 @@ func verifyZipPath(zipFile string) error {
 	if _, err := os.Stat(zipFile); err == nil {
 		return errors.New("file already exists: " + zipFile)
 	} else if !os.IsNotExist(err) {
-
 		return err
 	}
 	return nil

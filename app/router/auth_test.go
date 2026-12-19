@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gorilla/mux"
+
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/marketdata"
-	"github.com/gorilla/mux"
 )
 
 const userHeader = "Remote-User"

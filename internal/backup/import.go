@@ -11,15 +11,16 @@ import (
 	"slices"
 	"time"
 
+	"github.com/go-bumbu/tempo"
+	"golang.org/x/text/currency"
+	"gorm.io/gorm"
+
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/go-bumbu/tempo"
-	"golang.org/x/text/currency"
-	"gorm.io/gorm"
 )
 
 // Import replaces the data of all stores with the backup in the zip file. It either restores everything or

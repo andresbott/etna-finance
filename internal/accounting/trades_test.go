@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/go-bumbu/testdbs"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 // ---------------------------------------------------------------------------
@@ -653,11 +654,11 @@ func TestPosition_AfterGrant(t *testing.T) {
 			grantAccID, _, instID := setupStockGrantTransferTest(t, ctx, store, mktStore)
 
 			_, err := store.CreateStockGrant(ctx, StockGrant{
-				Description:    "RSU vest",
-				Date:           getDate("2025-03-01"),
-				AccountID:      grantAccID,
-				InstrumentID:   instID,
-				Quantity:       100,
+				Description:     "RSU vest",
+				Date:            getDate("2025-03-01"),
+				AccountID:       grantAccID,
+				InstrumentID:    instID,
+				Quantity:        100,
 				FairMarketValue: 50,
 			})
 			if err != nil {
@@ -723,11 +724,11 @@ func TestPosition_AfterTransfer(t *testing.T) {
 
 			// Grant 100 shares @ FMV $50 into investment A.
 			_, err = store.CreateStockGrant(ctx, StockGrant{
-				Description:    "RSU grant",
-				Date:           getDate("2025-03-01"),
-				AccountID:      invA,
-				InstrumentID:   instID,
-				Quantity:       100,
+				Description:     "RSU grant",
+				Date:            getDate("2025-03-01"),
+				AccountID:       invA,
+				InstrumentID:    instID,
+				Quantity:        100,
 				FairMarketValue: 50,
 			})
 			if err != nil {

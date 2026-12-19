@@ -8,9 +8,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/go-bumbu/http/middleware"
 	"github.com/gorilla/mux"
+
+	"github.com/andresbott/etna/internal/taskrunner"
 )
 
 // TestTriggerTask_ResponseNotWrappedByMiddleware verifies that the trigger endpoint's

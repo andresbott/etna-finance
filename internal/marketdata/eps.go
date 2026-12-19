@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata/importer"
 	"github.com/go-bumbu/timeseries"
+
+	"github.com/andresbott/etna/internal/marketdata/importer"
 )
 
 // EPSPoint is a single quarterly EPS observation to write to the store.

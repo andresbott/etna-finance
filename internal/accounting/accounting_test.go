@@ -29,6 +29,7 @@ const (
 func ptr[T any](v T) *T {
 	return &v
 }
+
 func getDate(timeStr string) time.Time {
 	// Parse the string based on the provided layout
 	parsedTime, err := time.Parse("2006-01-02", timeStr)
@@ -37,12 +38,12 @@ func getDate(timeStr string) time.Time {
 	}
 	return parsedTime
 }
+
 func getDateTime(timeStr string) time.Time {
 	// Parse the string based on the provided layout
 	parsedTime, err := time.Parse("2006-01-02 15:04:05", timeStr)
 	if err != nil {
 		panic(fmt.Errorf("unable to parse time: %v", err))
-
 	}
 	return parsedTime
 }
@@ -50,7 +51,6 @@ func getDateTime(timeStr string) time.Time {
 func TestWipeData(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbConn := db.ConnDbName("TestWipeData")
 			store, err := NewStore(dbConn, nil)
 			if err != nil {
@@ -99,7 +99,6 @@ func TestWipeData(t *testing.T) {
 			if transactions != nil {
 				t.Errorf("expected no transactions, found %d transactions", len(transactions))
 			}
-
 		})
 	}
 }

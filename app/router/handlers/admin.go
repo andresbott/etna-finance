@@ -2,8 +2,9 @@ package handlrs
 
 import (
 	"fmt"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"net/http"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // Admin handler adds an /metrics endpoint for prometheus
@@ -15,7 +16,6 @@ func Admin() http.Handler {
 <a href="/metrics">/metrics</a>
 `
 		_, _ = fmt.Fprint(writer, content)
-
 	})
 	mux.Handle("/metrics", promhttp.Handler())
 	return mux
