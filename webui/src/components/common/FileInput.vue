@@ -61,14 +61,7 @@ const clearFile = () => {
                 <i class="ti ti-file"></i>
                 {{ fileName }}
             </span>
-            <Button
-                icon="ti ti-x"
-                text
-                rounded
-                severity="danger"
-                size="small"
-                @click="clearFile"
-            />
+            <Button icon="ti ti-x" text rounded severity="danger" size="small" @click="clearFile" />
         </div>
         <Button
             v-else
@@ -80,7 +73,9 @@ const clearFile = () => {
             @click="triggerFileInput"
             class="file-input-button"
         />
-        <Message v-if="sizeError" severity="error" size="small" :closable="false" class="mt-1">{{ sizeError }}</Message>
+        <Message v-if="sizeError" severity="error" size="small" :closable="false" class="mt-1">{{
+            sizeError
+        }}</Message>
     </div>
 </template>
 

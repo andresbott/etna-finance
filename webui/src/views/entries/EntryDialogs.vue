@@ -38,7 +38,13 @@ const emit = defineEmits(['update:deleteDialogVisible', 'confirmDelete', 'transf
         :amount="selectedEntry?.Amount"
         :account-id="selectedEntry?.accountId"
         :stock-amount="selectedEntry?.targetStockAmount"
-        :date="isDuplicateMode ? new Date() : (selectedEntry?.date ? parseLocalDate(selectedEntry.date) : new Date())"
+        :date="
+            isDuplicateMode
+                ? new Date()
+                : selectedEntry?.date
+                  ? parseLocalDate(selectedEntry.date)
+                  : new Date()
+        "
         :entry-id="selectedEntry?.id"
         :category-id="selectedEntry?.categoryId"
         :autofocus-amount="isDuplicateMode"
@@ -56,7 +62,13 @@ const emit = defineEmits(['update:deleteDialogVisible', 'confirmDelete', 'transf
         :origin-amount="selectedEntry?.originAmount"
         :target-stock-amount="selectedEntry?.targetStockAmount"
         :origin-stock-amount="selectedEntry?.originStockAmount"
-        :date="isDuplicateMode ? new Date() : (selectedEntry?.date ? parseLocalDate(selectedEntry.date) : new Date())"
+        :date="
+            isDuplicateMode
+                ? new Date()
+                : selectedEntry?.date
+                  ? parseLocalDate(selectedEntry.date)
+                  : new Date()
+        "
         :target-account-id="selectedEntry?.targetAccountId"
         :origin-account-id="selectedEntry?.originAccountId"
         :autofocus-amount="isDuplicateMode"
@@ -73,9 +85,19 @@ const emit = defineEmits(['update:deleteDialogVisible', 'confirmDelete', 'transf
         :instrument-id="selectedEntry?.instrumentId"
         :description="selectedEntry?.description"
         :quantity="selectedEntry?.quantity"
-        :price-per-share="selectedEntry?.StockAmount && selectedEntry?.quantity ? selectedEntry.StockAmount / selectedEntry.quantity : undefined"
+        :price-per-share="
+            selectedEntry?.StockAmount && selectedEntry?.quantity
+                ? selectedEntry.StockAmount / selectedEntry.quantity
+                : undefined
+        "
         :cash-amount="selectedEntry?.totalAmount"
-        :date="isDuplicateMode ? new Date() : (selectedEntry?.date ? parseLocalDate(selectedEntry.date) : new Date())"
+        :date="
+            isDuplicateMode
+                ? new Date()
+                : selectedEntry?.date
+                  ? parseLocalDate(selectedEntry.date)
+                  : new Date()
+        "
         :investment-account-id="selectedEntry?.investmentAccountId"
         :cash-account-id="selectedEntry?.cashAccountId"
         :notes="selectedEntry?.notes ?? ''"
@@ -92,7 +114,13 @@ const emit = defineEmits(['update:deleteDialogVisible', 'confirmDelete', 'transf
         :price-per-share="selectedEntry?.pricePerShare || undefined"
         :cash-amount="(selectedEntry?.totalAmount ?? 0) - (selectedEntry?.fees ?? 0)"
         :fees="selectedEntry?.fees ?? 0"
-        :date="isDuplicateMode ? new Date() : (selectedEntry?.date ? parseLocalDate(selectedEntry.date) : new Date())"
+        :date="
+            isDuplicateMode
+                ? new Date()
+                : selectedEntry?.date
+                  ? parseLocalDate(selectedEntry.date)
+                  : new Date()
+        "
         :investment-account-id="selectedEntry?.investmentAccountId"
         :cash-account-id="selectedEntry?.cashAccountId"
         :notes="selectedEntry?.notes ?? ''"
@@ -108,7 +136,13 @@ const emit = defineEmits(['update:deleteDialogVisible', 'confirmDelete', 'transf
         :description="selectedEntry?.description"
         :quantity="selectedEntry?.quantity"
         :fair-market-value="selectedEntry?.fairMarketValue ?? 0"
-        :date="isDuplicateMode ? new Date() : (selectedEntry?.date ? parseLocalDate(selectedEntry.date) : new Date())"
+        :date="
+            isDuplicateMode
+                ? new Date()
+                : selectedEntry?.date
+                  ? parseLocalDate(selectedEntry.date)
+                  : new Date()
+        "
         :account-id="selectedEntry?.accountId"
         :notes="selectedEntry?.notes ?? ''"
         @update:visible="dialogs.grantStock.value = $event"
@@ -120,7 +154,13 @@ const emit = defineEmits(['update:deleteDialogVisible', 'confirmDelete', 'transf
         :instrument-id="selectedEntry?.instrumentId"
         :description="selectedEntry?.description"
         :quantity="selectedEntry?.quantity"
-        :date="isDuplicateMode ? new Date() : (selectedEntry?.date ? parseLocalDate(selectedEntry.date) : new Date())"
+        :date="
+            isDuplicateMode
+                ? new Date()
+                : selectedEntry?.date
+                  ? parseLocalDate(selectedEntry.date)
+                  : new Date()
+        "
         :origin-account-id="selectedEntry?.originAccountId"
         :target-account-id="selectedEntry?.targetAccountId"
         :notes="selectedEntry?.notes ?? ''"
@@ -133,7 +173,13 @@ const emit = defineEmits(['update:deleteDialogVisible', 'confirmDelete', 'transf
         :instrument-id="selectedEntry?.instrumentId"
         :description="selectedEntry?.description"
         :vesting-price="selectedEntry?.vestingPrice"
-        :date="isDuplicateMode ? new Date() : (selectedEntry?.date ? parseLocalDate(selectedEntry.date) : new Date())"
+        :date="
+            isDuplicateMode
+                ? new Date()
+                : selectedEntry?.date
+                  ? parseLocalDate(selectedEntry.date)
+                  : new Date()
+        "
         :origin-account-id="selectedEntry?.originAccountId"
         :target-account-id="selectedEntry?.targetAccountId"
         :category-id="selectedEntry?.categoryId"
@@ -147,7 +193,13 @@ const emit = defineEmits(['update:deleteDialogVisible', 'confirmDelete', 'transf
         :entry-id="selectedEntry?.id"
         :instrument-id="selectedEntry?.instrumentId"
         :description="selectedEntry?.description"
-        :date="isDuplicateMode ? new Date() : (selectedEntry?.date ? parseLocalDate(selectedEntry.date) : new Date())"
+        :date="
+            isDuplicateMode
+                ? new Date()
+                : selectedEntry?.date
+                  ? parseLocalDate(selectedEntry.date)
+                  : new Date()
+        "
         :account-id="selectedEntry?.accountId"
         :notes="selectedEntry?.notes ?? ''"
         :initial-lot-allocations="isEditMode ? (selectedEntry?.lotAllocations ?? []) : []"
@@ -160,7 +212,13 @@ const emit = defineEmits(['update:deleteDialogVisible', 'confirmDelete', 'transf
         :entry-id="selectedEntry?.id"
         :description="selectedEntry?.description"
         :amount="selectedEntry?.Amount"
-        :date="isDuplicateMode ? new Date() : (selectedEntry?.date ? parseLocalDate(selectedEntry.date) : new Date())"
+        :date="
+            isDuplicateMode
+                ? new Date()
+                : selectedEntry?.date
+                  ? parseLocalDate(selectedEntry.date)
+                  : new Date()
+        "
         :account-id="selectedEntry?.accountId"
         :attachment-id="isDuplicateMode ? undefined : selectedEntry?.attachmentId"
         :notes="selectedEntry?.notes ?? ''"
@@ -173,7 +231,13 @@ const emit = defineEmits(['update:deleteDialogVisible', 'confirmDelete', 'transf
         :description="selectedEntry?.description"
         :amount="selectedEntry?.Amount"
         :balance="selectedEntry?.balance ?? 0"
-        :date="isDuplicateMode ? new Date() : (selectedEntry?.date ? parseLocalDate(selectedEntry.date) : new Date())"
+        :date="
+            isDuplicateMode
+                ? new Date()
+                : selectedEntry?.date
+                  ? parseLocalDate(selectedEntry.date)
+                  : new Date()
+        "
         :account-id="selectedEntry?.accountId"
         :attachment-id="isDuplicateMode ? undefined : selectedEntry?.attachmentId"
         :notes="selectedEntry?.notes ?? ''"

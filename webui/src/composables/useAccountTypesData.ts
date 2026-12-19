@@ -57,7 +57,7 @@ export function useAccountTypesData() {
         ACCOUNT_TYPES.PREPAID_EXPENSE,
         ACCOUNT_TYPES.PENSION,
         ACCOUNT_TYPES.INVESTMENT,
-        ACCOUNT_TYPES.RESTRICTED_STOCK,
+        ACCOUNT_TYPES.RESTRICTED_STOCK
     ]
 
     // mainCurrencyBalance is already converted to the main currency by the backend,

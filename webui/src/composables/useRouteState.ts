@@ -17,7 +17,10 @@ function parseDate(s: string): Date | null {
 
 function parseIds(s: string): number[] {
     if (!s) return []
-    return s.split(',').map(Number).filter((n) => !isNaN(n) && n >= 0)
+    return s
+        .split(',')
+        .map(Number)
+        .filter((n) => !isNaN(n) && n >= 0)
 }
 
 function parseStrings(s: string): string[] {
@@ -71,7 +74,7 @@ export function useRouteState(defaults: {
         }
 
         const query: Record<string, string> = {
-            ...route.query as Record<string, string>,
+            ...(route.query as Record<string, string>),
             from: formatDate(startDate.value),
             to: formatDate(endDate.value),
             page: String(page.value),
@@ -99,15 +102,22 @@ export function useRouteState(defaults: {
             delete query.search
         }
 
-        router.replace({ query }).catch(() => {}).finally(() => {
-            updating = false
-            if (needsResync) {
-                syncToRoute()
-            }
-        })
+        router
+            .replace({ query })
+            .catch(() => {})
+            .finally(() => {
+                updating = false
+                if (needsResync) {
+                    syncToRoute()
+                }
+            })
     }
 
-    watch([startDate, endDate, page, limit, categoryIds, types, hasAttachment, search], syncToRoute, { immediate: true })
+    watch(
+        [startDate, endDate, page, limit, categoryIds, types, hasAttachment, search],
+        syncToRoute,
+        { immediate: true }
+    )
 
     watch(
         () => route.query,
@@ -124,7 +134,8 @@ export function useRouteState(defaults: {
             if (qLimit && qLimit > 0 && qLimit !== limit.value) limit.value = qLimit
 
             const qCategoryIds = parseIds(q.categoryIds as string)
-            if (JSON.stringify(qCategoryIds) !== JSON.stringify(categoryIds.value)) categoryIds.value = qCategoryIds
+            if (JSON.stringify(qCategoryIds) !== JSON.stringify(categoryIds.value))
+                categoryIds.value = qCategoryIds
 
             const qTypes = parseStrings(q.types as string)
             if (JSON.stringify(qTypes) !== JSON.stringify(types.value)) types.value = qTypes

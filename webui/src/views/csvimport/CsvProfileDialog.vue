@@ -22,7 +22,7 @@ import { useCsvProfileSave } from '@/composables/useCsvProfileSave'
 const props = defineProps({
     visible: { type: Boolean, default: false },
     accountId: { type: Number, required: true },
-    profileId: { type: Number, default: 0 }, // 0 => create mode
+    profileId: { type: Number, default: 0 } // 0 => create mode
 })
 const emit = defineEmits(['update:visible'])
 
@@ -54,7 +54,7 @@ const isLoadingPreview = ref(false)
 
 const isEdit = computed(() => props.profileId > 0)
 const hasHeaders = computed(() => detectedHeaders.value.length > 0)
-const headerOptions = computed(() => detectedHeaders.value.map(h => ({ label: h, value: h })))
+const headerOptions = computed(() => detectedHeaders.value.map((h) => ({ label: h, value: h })))
 
 const separatorOptions = [
     { label: 'Comma (,)', value: ',' },
@@ -104,19 +104,27 @@ const populateFromProfile = (profile) => {
 }
 
 // Load form contents whenever the dialog opens.
-watch(() => props.visible, async (v) => {
-    if (!v) return
-    resetForm()
-    if (isEdit.value) {
-        try {
-            const profiles = await getProfiles()
-            const profile = profiles.find(p => p.id === props.profileId)
-            if (profile) populateFromProfile(profile)
-        } catch (error) {
-            toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load profile: ' + error.message, life: 3000 })
+watch(
+    () => props.visible,
+    async (v) => {
+        if (!v) return
+        resetForm()
+        if (isEdit.value) {
+            try {
+                const profiles = await getProfiles()
+                const profile = profiles.find((p) => p.id === props.profileId)
+                if (profile) populateFromProfile(profile)
+            } catch (error) {
+                toast.add({
+                    severity: 'error',
+                    summary: 'Error',
+                    detail: 'Failed to load profile: ' + error.message,
+                    life: 3000
+                })
+            }
         }
     }
-})
+)
 
 // File selection — triggers auto-detection
 watch(sampleFile, async (file) => {
@@ -143,10 +151,20 @@ watch(sampleFile, async (file) => {
             }
         }
         if (detectedHeaders.value.length === 0) {
-            toast.add({ severity: 'warn', summary: 'No headers', detail: 'No headers detected in the file.', life: 3000 })
+            toast.add({
+                severity: 'warn',
+                summary: 'No headers',
+                detail: 'No headers detected in the file.',
+                life: 3000
+            })
         }
     } catch (error) {
-        toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to analyze CSV: ' + error.message, life: 3000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Failed to analyze CSV: ' + error.message,
+            life: 3000
+        })
     } finally {
         isLoadingFile.value = false
     }
@@ -168,15 +186,21 @@ const refreshPreview = () => {
                 dateFormat: formDateFormat.value,
                 descriptionColumn: formDescriptionColumn.value,
                 amountMode: formAmountMode.value,
-                amountColumn: formAmountMode.value === 'single' ? formAmountColumn.value : undefined,
+                amountColumn:
+                    formAmountMode.value === 'single' ? formAmountColumn.value : undefined,
                 creditColumn: formAmountMode.value === 'split' ? formCreditColumn.value : undefined,
-                debitColumn: formAmountMode.value === 'split' ? formDebitColumn.value : undefined,
+                debitColumn: formAmountMode.value === 'split' ? formDebitColumn.value : undefined
             })
             previewRows.value = result.rows || []
             previewTotalRows.value = result.totalRows
             if (result.detectedDateFormat) formDateFormat.value = result.detectedDateFormat
         } catch (e) {
-            toast.add({ severity: 'error', summary: 'Preview Error', detail: e.message, life: 3000 })
+            toast.add({
+                severity: 'error',
+                summary: 'Preview Error',
+                detail: e.message,
+                life: 3000
+            })
         } finally {
             isLoadingPreview.value = false
         }
@@ -189,13 +213,18 @@ const onSettingsChange = async () => {
     try {
         const result = await previewCSV(sampleFile.value, {
             csvSeparator: formCsvSeparator.value,
-            skipRows: formSkipRows.value ?? 0,
+            skipRows: formSkipRows.value ?? 0
         })
         detectedHeaders.value = result.headers || []
         previewTotalRows.value = result.totalRows
         previewRows.value = []
     } catch (error) {
-        toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to reload headers: ' + error.message, life: 3000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Failed to reload headers: ' + error.message,
+            life: 3000
+        })
     } finally {
         isLoadingFile.value = false
     }
@@ -207,7 +236,7 @@ watch(formDateColumn, async (newVal) => {
         const result = await previewCSV(sampleFile.value, {
             csvSeparator: formCsvSeparator.value,
             skipRows: formSkipRows.value ?? 0,
-            dateColumn: newVal,
+            dateColumn: newVal
         })
         if (result.detectedDateFormat) formDateFormat.value = result.detectedDateFormat
     } catch (_) {
@@ -215,33 +244,73 @@ watch(formDateColumn, async (newVal) => {
     }
 })
 
-watch([formDateColumn, formDateFormat, formDescriptionColumn, formAmountMode,
-       formAmountColumn, formCreditColumn, formDebitColumn], refreshPreview)
+watch(
+    [
+        formDateColumn,
+        formDateFormat,
+        formDescriptionColumn,
+        formAmountMode,
+        formAmountColumn,
+        formCreditColumn,
+        formDebitColumn
+    ],
+    refreshPreview
+)
 
 const handleSaveProfile = async () => {
     if (!formName.value.trim()) {
-        toast.add({ severity: 'warn', summary: 'Validation', detail: 'Profile name is required', life: 3000 })
+        toast.add({
+            severity: 'warn',
+            summary: 'Validation',
+            detail: 'Profile name is required',
+            life: 3000
+        })
         return
     }
     if (!formDateColumn.value.trim()) {
-        toast.add({ severity: 'warn', summary: 'Validation', detail: 'Date column is required', life: 3000 })
+        toast.add({
+            severity: 'warn',
+            summary: 'Validation',
+            detail: 'Date column is required',
+            life: 3000
+        })
         return
     }
     if (!formDescriptionColumn.value.trim()) {
-        toast.add({ severity: 'warn', summary: 'Validation', detail: 'Description column is required', life: 3000 })
+        toast.add({
+            severity: 'warn',
+            summary: 'Validation',
+            detail: 'Description column is required',
+            life: 3000
+        })
         return
     }
     if (formAmountMode.value === 'single' && !formAmountColumn.value.trim()) {
-        toast.add({ severity: 'warn', summary: 'Validation', detail: 'Amount column is required', life: 3000 })
+        toast.add({
+            severity: 'warn',
+            summary: 'Validation',
+            detail: 'Amount column is required',
+            life: 3000
+        })
         return
     }
     if (formAmountMode.value === 'split') {
         if (!formCreditColumn.value.trim()) {
-            toast.add({ severity: 'warn', summary: 'Validation', detail: 'Credit column is required', life: 3000 })
+            toast.add({
+                severity: 'warn',
+                summary: 'Validation',
+                detail: 'Credit column is required',
+                life: 3000
+            })
             return
         }
         if (!formDebitColumn.value.trim()) {
-            toast.add({ severity: 'warn', summary: 'Validation', detail: 'Debit column is required', life: 3000 })
+            toast.add({
+                severity: 'warn',
+                summary: 'Validation',
+                detail: 'Debit column is required',
+                life: 3000
+            })
             return
         }
     }
@@ -256,7 +325,7 @@ const handleSaveProfile = async () => {
         amountMode: formAmountMode.value,
         amountColumn: formAmountMode.value === 'single' ? formAmountColumn.value.trim() : '',
         creditColumn: formAmountMode.value === 'split' ? formCreditColumn.value.trim() : '',
-        debitColumn: formAmountMode.value === 'split' ? formDebitColumn.value.trim() : '',
+        debitColumn: formAmountMode.value === 'split' ? formDebitColumn.value.trim() : ''
     }
 
     isSaving.value = true
@@ -266,11 +335,16 @@ const handleSaveProfile = async () => {
             severity: 'success',
             summary: 'Success',
             detail: isEdit.value ? 'Profile updated successfully' : 'Profile created successfully',
-            life: 3000,
+            life: 3000
         })
         emit('update:visible', false)
     } catch (error) {
-        toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to save profile: ' + error.message, life: 3000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Failed to save profile: ' + error.message,
+            life: 3000
+        })
     } finally {
         isSaving.value = false
     }
@@ -291,7 +365,13 @@ const handleSaveProfile = async () => {
                 <Tab value="settings">Settings</Tab>
                 <Tab value="preview" :disabled="previewRows.length === 0">
                     Preview
-                    <Tag v-if="previewRows.length > 0" :value="String(previewRows.length)" severity="info" rounded class="ml-2" />
+                    <Tag
+                        v-if="previewRows.length > 0"
+                        :value="String(previewRows.length)"
+                        severity="info"
+                        rounded
+                        class="ml-2"
+                    />
                 </Tab>
             </TabList>
             <TabPanels>
@@ -299,16 +379,31 @@ const handleSaveProfile = async () => {
                     <div class="profile-dialog-content">
                         <div class="field">
                             <label for="profileName">Profile Name *</label>
-                            <InputText id="profileName" v-model="formName" placeholder="e.g., Bank Statement Import" class="w-full" />
+                            <InputText
+                                id="profileName"
+                                v-model="formName"
+                                placeholder="e.g., Bank Statement Import"
+                                class="w-full"
+                            />
                         </div>
 
                         <div class="field">
                             <label for="sampleFile">Sample CSV File</label>
-                            <FileInput v-model="sampleFile" accept=".csv,.txt" label="Choose CSV file" />
-                            <small class="text-color-secondary">Upload a sample to auto-detect separator, skip rows, and column headers</small>
+                            <FileInput
+                                v-model="sampleFile"
+                                accept=".csv,.txt"
+                                label="Choose CSV file"
+                            />
+                            <small class="text-color-secondary"
+                                >Upload a sample to auto-detect separator, skip rows, and column
+                                headers</small
+                            >
                         </div>
 
-                        <div v-if="isLoadingFile" class="flex align-items-center gap-2 text-color-secondary">
+                        <div
+                            v-if="isLoadingFile"
+                            class="flex align-items-center gap-2 text-color-secondary"
+                        >
                             <i class="ti ti-loader-2 spin-icon"></i>
                             <span>Analyzing CSV file...</span>
                         </div>
@@ -316,15 +411,36 @@ const handleSaveProfile = async () => {
                         <div class="settings-row">
                             <div class="field field--inline">
                                 <label for="csvSeparator">Separator</label>
-                                <Select id="csvSeparator" v-model="formCsvSeparator" :options="separatorOptions" optionLabel="label" optionValue="value" class="w-full" @change="onSettingsChange" />
+                                <Select
+                                    id="csvSeparator"
+                                    v-model="formCsvSeparator"
+                                    :options="separatorOptions"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    class="w-full"
+                                    @change="onSettingsChange"
+                                />
                             </div>
                             <div class="field field--inline">
                                 <label for="skipRows">Skip Rows</label>
-                                <InputNumber id="skipRows" v-model="formSkipRows" :min="0" class="w-full" @input="onSettingsChange" />
+                                <InputNumber
+                                    id="skipRows"
+                                    v-model="formSkipRows"
+                                    :min="0"
+                                    class="w-full"
+                                    @input="onSettingsChange"
+                                />
                             </div>
                             <div class="field field--inline">
                                 <label for="dateFormat">Date Format</label>
-                                <Select id="dateFormat" v-model="formDateFormat" :options="dateFormatOptions" optionLabel="label" optionValue="value" class="w-full" />
+                                <Select
+                                    id="dateFormat"
+                                    v-model="formDateFormat"
+                                    :options="dateFormatOptions"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    class="w-full"
+                                />
                             </div>
                         </div>
 
@@ -333,25 +449,63 @@ const handleSaveProfile = async () => {
 
                             <div class="field">
                                 <label for="dateColumn">Date Column *</label>
-                                <Select v-if="hasHeaders" id="dateColumn" v-model="formDateColumn" :options="headerOptions" optionLabel="label" optionValue="value" placeholder="Select date column" class="w-full" />
-                                <InputText v-else id="dateColumn" v-model="formDateColumn" placeholder="CSV header name, e.g. Date" class="w-full" />
+                                <Select
+                                    v-if="hasHeaders"
+                                    id="dateColumn"
+                                    v-model="formDateColumn"
+                                    :options="headerOptions"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    placeholder="Select date column"
+                                    class="w-full"
+                                />
+                                <InputText
+                                    v-else
+                                    id="dateColumn"
+                                    v-model="formDateColumn"
+                                    placeholder="CSV header name, e.g. Date"
+                                    class="w-full"
+                                />
                             </div>
 
                             <div class="field">
                                 <label for="descriptionColumn">Description Column *</label>
-                                <Select v-if="hasHeaders" id="descriptionColumn" v-model="formDescriptionColumn" :options="headerOptions" optionLabel="label" optionValue="value" placeholder="Select description column" class="w-full" />
-                                <InputText v-else id="descriptionColumn" v-model="formDescriptionColumn" placeholder="CSV header name, e.g. Description" class="w-full" />
+                                <Select
+                                    v-if="hasHeaders"
+                                    id="descriptionColumn"
+                                    v-model="formDescriptionColumn"
+                                    :options="headerOptions"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    placeholder="Select description column"
+                                    class="w-full"
+                                />
+                                <InputText
+                                    v-else
+                                    id="descriptionColumn"
+                                    v-model="formDescriptionColumn"
+                                    placeholder="CSV header name, e.g. Description"
+                                    class="w-full"
+                                />
                             </div>
 
                             <div class="field">
                                 <label>Amount Mode</label>
                                 <div class="flex gap-3 align-items-center">
                                     <div class="flex align-items-center gap-1">
-                                        <RadioButton v-model="formAmountMode" inputId="amountModeSingle" value="single" />
+                                        <RadioButton
+                                            v-model="formAmountMode"
+                                            inputId="amountModeSingle"
+                                            value="single"
+                                        />
                                         <label for="amountModeSingle">Single column</label>
                                     </div>
                                     <div class="flex align-items-center gap-1">
-                                        <RadioButton v-model="formAmountMode" inputId="amountModeSplit" value="split" />
+                                        <RadioButton
+                                            v-model="formAmountMode"
+                                            inputId="amountModeSplit"
+                                            value="split"
+                                        />
                                         <label for="amountModeSplit">Split credit/debit</label>
                                     </div>
                                 </div>
@@ -359,46 +513,116 @@ const handleSaveProfile = async () => {
 
                             <div v-if="formAmountMode === 'single'" class="field">
                                 <label for="amountColumn">Amount Column *</label>
-                                <Select v-if="hasHeaders" id="amountColumn" v-model="formAmountColumn" :options="headerOptions" optionLabel="label" optionValue="value" placeholder="Select amount column" class="w-full" />
-                                <InputText v-else id="amountColumn" v-model="formAmountColumn" placeholder="CSV header name, e.g. Amount" class="w-full" />
+                                <Select
+                                    v-if="hasHeaders"
+                                    id="amountColumn"
+                                    v-model="formAmountColumn"
+                                    :options="headerOptions"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    placeholder="Select amount column"
+                                    class="w-full"
+                                />
+                                <InputText
+                                    v-else
+                                    id="amountColumn"
+                                    v-model="formAmountColumn"
+                                    placeholder="CSV header name, e.g. Amount"
+                                    class="w-full"
+                                />
                             </div>
 
                             <div v-if="formAmountMode === 'split'" class="field">
                                 <label for="creditColumn">Credit Column *</label>
-                                <Select v-if="hasHeaders" id="creditColumn" v-model="formCreditColumn" :options="headerOptions" optionLabel="label" optionValue="value" placeholder="Select credit column" class="w-full" />
-                                <InputText v-else id="creditColumn" v-model="formCreditColumn" placeholder="CSV header name, e.g. Credit" class="w-full" />
+                                <Select
+                                    v-if="hasHeaders"
+                                    id="creditColumn"
+                                    v-model="formCreditColumn"
+                                    :options="headerOptions"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    placeholder="Select credit column"
+                                    class="w-full"
+                                />
+                                <InputText
+                                    v-else
+                                    id="creditColumn"
+                                    v-model="formCreditColumn"
+                                    placeholder="CSV header name, e.g. Credit"
+                                    class="w-full"
+                                />
                             </div>
 
                             <div v-if="formAmountMode === 'split'" class="field">
                                 <label for="debitColumn">Debit Column *</label>
-                                <Select v-if="hasHeaders" id="debitColumn" v-model="formDebitColumn" :options="headerOptions" optionLabel="label" optionValue="value" placeholder="Select debit column" class="w-full" />
-                                <InputText v-else id="debitColumn" v-model="formDebitColumn" placeholder="CSV header name, e.g. Debit" class="w-full" />
+                                <Select
+                                    v-if="hasHeaders"
+                                    id="debitColumn"
+                                    v-model="formDebitColumn"
+                                    :options="headerOptions"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    placeholder="Select debit column"
+                                    class="w-full"
+                                />
+                                <InputText
+                                    v-else
+                                    id="debitColumn"
+                                    v-model="formDebitColumn"
+                                    placeholder="CSV header name, e.g. Debit"
+                                    class="w-full"
+                                />
                             </div>
                         </div>
 
                         <div class="flex justify-content-end gap-2 mt-3">
-                            <Button label="Cancel" severity="secondary" text @click="$emit('update:visible', false)" />
-                            <Button :label="isEdit ? 'Update' : 'Create'" icon="ti ti-check" :loading="isSaving" @click="handleSaveProfile" />
+                            <Button
+                                label="Cancel"
+                                severity="secondary"
+                                text
+                                @click="$emit('update:visible', false)"
+                            />
+                            <Button
+                                :label="isEdit ? 'Update' : 'Create'"
+                                icon="ti ti-check"
+                                :loading="isSaving"
+                                @click="handleSaveProfile"
+                            />
                         </div>
                     </div>
                 </TabPanel>
                 <TabPanel value="preview">
                     <div v-if="previewRows.length > 0" class="mt-2">
-                        <h4 class="text-base font-semibold mb-2">Preview ({{ previewRows.length }} of {{ previewTotalRows }} rows)</h4>
-                        <DataTable :value="previewRows" :loading="isLoadingPreview" stripedRows size="small">
+                        <h4 class="text-base font-semibold mb-2">
+                            Preview ({{ previewRows.length }} of {{ previewTotalRows }} rows)
+                        </h4>
+                        <DataTable
+                            :value="previewRows"
+                            :loading="isLoadingPreview"
+                            stripedRows
+                            size="small"
+                        >
                             <Column field="rowNumber" header="#" style="width: 50px" />
                             <Column field="date" header="Date" />
                             <Column field="description" header="Description" />
                             <Column field="amount" header="Amount">
                                 <template #body="{ data }">
-                                    <span :class="data.amount >= 0 ? 'text-green-500' : 'text-red-500'">
-                                        {{ data.amount >= 0 ? '+' : '' }}{{ data.amount.toFixed(2) }}
+                                    <span
+                                        :class="
+                                            data.amount >= 0 ? 'text-green-500' : 'text-red-500'
+                                        "
+                                    >
+                                        {{ data.amount >= 0 ? '+' : ''
+                                        }}{{ data.amount.toFixed(2) }}
                                     </span>
                                 </template>
                             </Column>
                             <Column field="type" header="Type" style="width: 80px">
                                 <template #body="{ data }">
-                                    <Tag :value="data.type" :severity="data.type === 'income' ? 'success' : 'danger'" />
+                                    <Tag
+                                        :value="data.type"
+                                        :severity="data.type === 'income' ? 'success' : 'danger'"
+                                    />
                                 </template>
                             </Column>
                             <Column field="error" header="Status">
@@ -411,7 +635,10 @@ const handleSaveProfile = async () => {
                     </div>
                     <div v-else class="empty-preview">
                         <i class="ti ti-table"></i>
-                        <p>No preview available yet. Upload a CSV file and configure column mappings in the Settings tab.</p>
+                        <p>
+                            No preview available yet. Upload a CSV file and configure column
+                            mappings in the Settings tab.
+                        </p>
                     </div>
                 </TabPanel>
             </TabPanels>

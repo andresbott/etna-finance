@@ -1,6 +1,11 @@
 import axios from 'axios'
 import { apiClient } from '@/lib/api/client'
-import type { Instrument, CreateInstrumentDTO, UpdateInstrumentDTO, InstrumentLookup } from '@/types/instrument'
+import type {
+    Instrument,
+    CreateInstrumentDTO,
+    UpdateInstrumentDTO,
+    InstrumentLookup
+} from '@/types/instrument'
 
 const INSTRUMENT_PATH = '/fin/instrument'
 
@@ -25,10 +30,7 @@ export const createInstrument = async (payload: CreateInstrumentDTO): Promise<In
     return data
 }
 
-export const updateInstrument = async (
-    id: number,
-    payload: UpdateInstrumentDTO
-): Promise<void> => {
+export const updateInstrument = async (id: number, payload: UpdateInstrumentDTO): Promise<void> => {
     await apiClient.put(`${INSTRUMENT_PATH}/${id}`, payload)
 }
 

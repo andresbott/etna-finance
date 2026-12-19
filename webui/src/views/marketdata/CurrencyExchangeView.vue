@@ -73,7 +73,10 @@ const calculatorVisible = ref(false)
 const addDialogCurrency = ref('')
 const addDialogVisible = ref(false)
 const addDialogForm = ref({ date: '', rate: 0 })
-const { createRate: createRateMutation, isCreating } = useFXMutations(mainCurrency, computed(() => addDialogCurrency.value || ''))
+const { createRate: createRateMutation, isCreating } = useFXMutations(
+    mainCurrency,
+    computed(() => addDialogCurrency.value || '')
+)
 
 function openAddDialog(row) {
     addDialogCurrency.value = row.currency
@@ -94,7 +97,10 @@ async function saveAddDialog() {
 }
 
 function onRowClick(event) {
-    router.push({ name: 'currency-detail', params: { currency: event.data.currency, tab: 'overview' } })
+    router.push({
+        name: 'currency-detail',
+        params: { currency: event.data.currency, tab: 'overview' }
+    })
 }
 </script>
 
@@ -112,7 +118,9 @@ function onRowClick(event) {
                             Exchange rates and trends
                             <i
                                 class="ti ti-help-circle"
-                                v-tooltip.bottom="'Use Tasks to update and schedule currency rate ingestion'"
+                                v-tooltip.bottom="
+                                    'Use Tasks to update and schedule currency rate ingestion'
+                                "
                                 style="cursor: help"
                             />
                         </p>
@@ -141,7 +149,13 @@ function onRowClick(event) {
                     <div class="flex align-items-center gap-2 flex-wrap">
                         <i class="ti ti-alert-triangle"></i>
                         <span>{{ error?.message ?? 'Failed to load currency data.' }}</span>
-                        <Button label="Retry" icon="ti ti-refresh" text size="small" @click="refetch" />
+                        <Button
+                            label="Retry"
+                            icon="ti ti-refresh"
+                            text
+                            size="small"
+                            @click="refetch"
+                        />
                     </div>
                 </Message>
 
@@ -176,12 +190,20 @@ function onRowClick(event) {
                             <Column field="pair" header="Pair" />
                             <Column :header="`1 ${mainCurrency} =`" class="rate-direction-column">
                                 <template #body="{ data }">
-                                    <span class="font-semibold">{{ data.rate != null && data.rate !== 0 ? `${data.rate.toFixed(4)} ${data.currency}` : '-' }}</span>
+                                    <span class="font-semibold">{{
+                                        data.rate != null && data.rate !== 0
+                                            ? `${data.rate.toFixed(4)} ${data.currency}`
+                                            : '-'
+                                    }}</span>
                                 </template>
                             </Column>
                             <Column :header="`1 → ${mainCurrency}`" class="rate-direction-column">
                                 <template #body="{ data }">
-                                    <span class="font-semibold">{{ data.rate != null && data.rate !== 0 ? `${(1 / data.rate).toFixed(4)} ${mainCurrency}` : '-' }}</span>
+                                    <span class="font-semibold">{{
+                                        data.rate != null && data.rate !== 0
+                                            ? `${(1 / data.rate).toFixed(4)} ${mainCurrency}`
+                                            : '-'
+                                    }}</span>
                                 </template>
                             </Column>
                             <Column field="change" header="Change">
@@ -192,12 +214,21 @@ function onRowClick(event) {
                                     />
                                 </template>
                             </Column>
-                            <Column field="lastUpdate" header="Last update" bodyClass="last-update-cell" headerClass="last-update-cell">
+                            <Column
+                                field="lastUpdate"
+                                header="Last update"
+                                bodyClass="last-update-cell"
+                                headerClass="last-update-cell"
+                            >
                                 <template #body="{ data }">
                                     {{ data.lastUpdate ? formatDate(data.lastUpdate) : '-' }}
                                 </template>
                             </Column>
-                            <Column header="Actions" class="actions-column" style="width: 4rem; min-width: 4rem">
+                            <Column
+                                header="Actions"
+                                class="actions-column"
+                                style="width: 4rem; min-width: 4rem"
+                            >
                                 <template #body="{ data }">
                                     <div class="flex gap-2 justify-content-end">
                                         <Button
@@ -206,7 +237,9 @@ function onRowClick(event) {
                                             rounded
                                             class="p-1"
                                             v-tooltip.bottom="'Add rate'"
-                                            :loading="isCreating && addDialogCurrency === data.currency"
+                                            :loading="
+                                                isCreating && addDialogCurrency === data.currency
+                                            "
                                             @click.stop="openAddDialog(data)"
                                         />
                                     </div>
@@ -234,8 +267,16 @@ function onRowClick(event) {
                             <label for="add-fx-date">Date</label>
                             <DatePicker
                                 id="add-fx-date"
-                                :modelValue="addDialogForm.date ? new Date(addDialogForm.date + 'T12:00:00') : null"
-                                @update:modelValue="(d) => { addDialogForm.date = d ? toLocalDateString(d) : '' }"
+                                :modelValue="
+                                    addDialogForm.date
+                                        ? new Date(addDialogForm.date + 'T12:00:00')
+                                        : null
+                                "
+                                @update:modelValue="
+                                    (d) => {
+                                        addDialogForm.date = d ? toLocalDateString(d) : ''
+                                    }
+                                "
                                 :dateFormat="pickerDateFormat"
                                 showIcon
                                 class="w-full"
@@ -255,8 +296,18 @@ function onRowClick(event) {
                         </div>
                     </div>
                     <template #footer>
-                        <Button label="Cancel" text severity="secondary" @click="addDialogVisible = false" />
-                        <Button label="Save" icon="ti ti-check" :loading="isCreating" @click="saveAddDialog" />
+                        <Button
+                            label="Cancel"
+                            text
+                            severity="secondary"
+                            @click="addDialogVisible = false"
+                        />
+                        <Button
+                            label="Save"
+                            icon="ti ti-check"
+                            :loading="isCreating"
+                            @click="saveAddDialog"
+                        />
                     </template>
                 </Dialog>
 

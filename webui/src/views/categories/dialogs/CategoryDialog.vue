@@ -115,10 +115,7 @@ const showParentSelector = computed(() => {
             <!-- Description -->
             <div class="field">
                 <label for="category-description" class="form-label">Description</label>
-                <InputText
-                    id="category-description"
-                    v-model="localCategory.description"
-                />
+                <InputText id="category-description" v-model="localCategory.description" />
             </div>
 
             <!-- Icon -->

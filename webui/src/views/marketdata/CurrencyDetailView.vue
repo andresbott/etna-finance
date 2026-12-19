@@ -18,11 +18,7 @@ import VChart from 'vue-echarts'
 import { format, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
-import {
-    GridComponent,
-    TooltipComponent,
-    LegendComponent
-} from 'echarts/components'
+import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { useSettingsStore } from '@/store/settingsStore'
 import { useDateFormat } from '@/composables/useDateFormat'
@@ -36,7 +32,6 @@ import {
 import type { RateRecord } from '@/lib/api/CurrencyRates'
 import type { RateHistoryRange } from '@/composables/useCurrencyRates'
 
-
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent])
 
 const route = useRoute()
@@ -49,7 +44,7 @@ const TAB_NAMES = ['overview', 'raw-data']
 const leftSidebarCollapsed = ref(true)
 const activeTabIndex = ref(0)
 
-const currency = computed(() => (String(route.params.currency || '')).toUpperCase())
+const currency = computed(() => String(route.params.currency || '').toUpperCase())
 
 function tabFromRoute() {
     const tab = String(route.params.tab || '')
@@ -58,7 +53,9 @@ function tabFromRoute() {
 
 watch(
     () => route.params.tab,
-    () => { activeTabIndex.value = tabFromRoute() },
+    () => {
+        activeTabIndex.value = tabFromRoute()
+    },
     { immediate: true }
 )
 
@@ -110,8 +107,10 @@ const currentChange = computed(() => {
     return first !== 0 ? ((curr - first) / first) * 100 : 0
 })
 
-const getTextColor = () => getComputedStyle(document.documentElement).getPropertyValue('--text-color') || '#495057'
-const getSurfaceColor = () => getComputedStyle(document.documentElement).getPropertyValue('--surface-border') || '#dfe7ef'
+const getTextColor = () =>
+    getComputedStyle(document.documentElement).getPropertyValue('--text-color') || '#495057'
+const getSurfaceColor = () =>
+    getComputedStyle(document.documentElement).getPropertyValue('--surface-border') || '#dfe7ef'
 
 const chartOption = computed(() => {
     const d = priceHistory.value?.dates ?? []
@@ -151,14 +150,16 @@ const chartOption = computed(() => {
             axisLine: { lineStyle: { color: surfaceColor } },
             splitLine: { lineStyle: { color: surfaceColor } }
         },
-        series: [{
-            type: 'line',
-            data: p,
-            smooth: 0.3,
-            showSymbol: false,
-            lineStyle: { color: lineColor, width: 2 },
-            itemStyle: { color: lineColor }
-        }]
+        series: [
+            {
+                type: 'line',
+                data: p,
+                smooth: 0.3,
+                showSymbol: false,
+                lineStyle: { color: lineColor, width: 2 },
+                itemStyle: { color: lineColor }
+            }
+        ]
     }
 })
 
@@ -251,9 +252,16 @@ function goBack() {
                     <Card>
                         <template #content>
                             <div class="text-center p-4">
-                                <i class="ti ti-alert-triangle" style="font-size: 2rem; color: var(--p-text-muted-color)"></i>
+                                <i
+                                    class="ti ti-alert-triangle"
+                                    style="font-size: 2rem; color: var(--p-text-muted-color)"
+                                ></i>
                                 <p class="mt-3">Currency not specified.</p>
-                                <Button label="Back to Currency Exchange" @click="goBack" class="mt-2" />
+                                <Button
+                                    label="Back to Currency Exchange"
+                                    @click="goBack"
+                                    class="mt-2"
+                                />
                             </div>
                         </template>
                     </Card>
@@ -264,7 +272,9 @@ function goBack() {
                         <template #title>
                             <div class="flex align-items-center gap-2">
                                 <span class="font-bold">{{ currency }}</span>
-                                <span class="text-color-secondary font-normal">{{ pairLabel }}</span>
+                                <span class="text-color-secondary font-normal">{{
+                                    pairLabel
+                                }}</span>
                             </div>
                         </template>
                         <template #content>
@@ -272,7 +282,9 @@ function goBack() {
                                 <TabPanel header="Overview" value="overview">
                                     <div class="instrument-content">
                                         <div class="price-row">
-                                            <span class="current-price">{{ currentRate.toFixed(4) }}</span>
+                                            <span class="current-price">{{
+                                                currentRate.toFixed(4)
+                                            }}</span>
                                             <span class="currency-label">{{ pairLabel }}</span>
                                             <Tag
                                                 :value="formatPct(currentChange)"
@@ -305,7 +317,12 @@ function goBack() {
 
                                 <TabPanel header="Raw data" value="raw-data">
                                     <div class="raw-data-toolbar mb-3">
-                                        <Button label="Add" icon="ti ti-plus" :loading="isCreating" @click="openAddDataDialog" />
+                                        <Button
+                                            label="Add"
+                                            icon="ti ti-plus"
+                                            :loading="isCreating"
+                                            @click="openAddDataDialog"
+                                        />
                                     </div>
                                     <DataTable
                                         :value="rawDataRows"
@@ -347,7 +364,8 @@ function goBack() {
                                         </Column>
                                     </DataTable>
                                     <p class="text-color-secondary text-sm mt-2 mb-0">
-                                        <i class="ti ti-info-circle"></i> Use + to add a rate. Edit or delete from the row actions.
+                                        <i class="ti ti-info-circle"></i> Use + to add a rate. Edit
+                                        or delete from the row actions.
                                     </p>
                                 </TabPanel>
                             </TabView>
@@ -356,7 +374,9 @@ function goBack() {
 
                     <Dialog
                         v-model:visible="dataDialogVisible"
-                        :header="dataDialogMode === 'add' ? 'Add exchange rate' : 'Edit exchange rate'"
+                        :header="
+                            dataDialogMode === 'add' ? 'Add exchange rate' : 'Edit exchange rate'
+                        "
                         modal
                         class="entry-dialog"
                         @hide="dataDialogVisible = false"
@@ -366,14 +386,25 @@ function goBack() {
                                 <label for="fx-data-date">Date</label>
                                 <DatePicker
                                     id="fx-data-date"
-                                    :modelValue="dataDialogForm.date ? new Date(dataDialogForm.date + 'T12:00:00') : null"
-                                    @update:modelValue="(d: any) => { dataDialogForm.date = d ? toLocalDateString(d) : '' }"
+                                    :modelValue="
+                                        dataDialogForm.date
+                                            ? new Date(dataDialogForm.date + 'T12:00:00')
+                                            : null
+                                    "
+                                    @update:modelValue="
+                                        (d: any) => {
+                                            dataDialogForm.date = d ? toLocalDateString(d) : ''
+                                        }
+                                    "
                                     :dateFormat="pickerDateFormat"
                                     :disabled="dataDialogMode === 'edit'"
                                     showIcon
                                     class="w-full"
                                 />
-                                <small v-if="dataDialogMode === 'edit'" class="text-color-secondary">
+                                <small
+                                    v-if="dataDialogMode === 'edit'"
+                                    class="text-color-secondary"
+                                >
                                     To change the date, delete this record and add a new one.
                                 </small>
                             </div>
@@ -391,8 +422,18 @@ function goBack() {
                             </div>
                         </div>
                         <template #footer>
-                            <Button label="Cancel" text severity="secondary" @click="dataDialogVisible = false" />
-                            <Button label="Save" icon="ti ti-check" :loading="isCreating || isUpdating" @click="saveDataDialog" />
+                            <Button
+                                label="Cancel"
+                                text
+                                severity="secondary"
+                                @click="dataDialogVisible = false"
+                            />
+                            <Button
+                                label="Save"
+                                icon="ti ti-check"
+                                :loading="isCreating || isUpdating"
+                                @click="saveDataDialog"
+                            />
                         </template>
                     </Dialog>
 

@@ -4,11 +4,11 @@ import {
     uploadAttachment,
     getAttachmentUrl,
     deleteAttachment,
-    type AttachmentMeta,
+    type AttachmentMeta
 } from './Attachment'
 
 vi.mock('./client', () => ({
-    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }
 }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -17,12 +17,12 @@ const mockMeta: AttachmentMeta = {
     id: 1,
     originalName: 'receipt.pdf',
     mimeType: 'application/pdf',
-    fileSize: 12345,
+    fileSize: 12345
 }
 
 describe('uploadAttachment', () => {
     it('calls POST /fin/entries/:txId/attachment with FormData and returns metadata', async () => {
-        (apiClient.post as Mock).mockResolvedValue({ data: mockMeta })
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockMeta })
 
         const file = new File(['content'], 'receipt.pdf', { type: 'application/pdf' })
         const result = await uploadAttachment(42, file)
@@ -37,8 +37,8 @@ describe('uploadAttachment', () => {
     })
 
     it('propagates errors from apiClient', async () => {
-        const error = new Error('upload failed');
-        (apiClient.post as Mock).mockRejectedValue(error)
+        const error = new Error('upload failed')
+        ;(apiClient.post as Mock).mockRejectedValue(error)
 
         const file = new File(['x'], 'bad.txt')
         await expect(uploadAttachment(1, file)).rejects.toThrow('upload failed')
@@ -60,7 +60,7 @@ describe('getAttachmentUrl', () => {
 
 describe('deleteAttachment', () => {
     it('calls DELETE /fin/entries/:txId/attachment', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         await deleteAttachment(42)
 
@@ -69,7 +69,7 @@ describe('deleteAttachment', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         const result = await deleteAttachment(42)
 
@@ -77,8 +77,8 @@ describe('deleteAttachment', () => {
     })
 
     it('propagates errors from apiClient', async () => {
-        const error = new Error('delete failed');
-        (apiClient.delete as Mock).mockRejectedValue(error)
+        const error = new Error('delete failed')
+        ;(apiClient.delete as Mock).mockRejectedValue(error)
 
         await expect(deleteAttachment(1)).rejects.toThrow('delete failed')
     })

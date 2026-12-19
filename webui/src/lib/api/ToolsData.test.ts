@@ -3,7 +3,7 @@ import { apiClient } from './client'
 import { listCases, getCase, createCase, updateCase, deleteCase, type CaseStudy } from './ToolsData'
 
 vi.mock('./client', () => ({
-    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }
 }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -14,15 +14,21 @@ const mockCase: CaseStudy = {
     name: 'Conservative',
     description: 'Low risk',
     expectedAnnualReturn: 4.5,
-    params: { initialContribution: 10000, growthRatePct: 7, expenseRatioPct: 0.2, capitalGainTaxPct: 19, taxModel: 'exit' },
+    params: {
+        initialContribution: 10000,
+        growthRatePct: 7,
+        expenseRatioPct: 0.2,
+        capitalGainTaxPct: 19,
+        taxModel: 'exit'
+    },
     createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z'
 }
 
 describe('listCases', () => {
     it('calls GET /tools/{toolType}/cases and returns items', async () => {
-        const items = [mockCase];
-        (apiClient.get as Mock).mockResolvedValue({ data: items })
+        const items = [mockCase]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: items })
 
         const result = await listCases('portfolio-simulator')
 
@@ -31,7 +37,7 @@ describe('listCases', () => {
     })
 
     it('returns empty array when data is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: null })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: null })
 
         const result = await listCases('portfolio-simulator')
 
@@ -41,7 +47,7 @@ describe('listCases', () => {
 
 describe('getCase', () => {
     it('calls GET /tools/{toolType}/cases/{id}', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: mockCase })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: mockCase })
 
         const result = await getCase('portfolio-simulator', 1)
 
@@ -52,8 +58,13 @@ describe('getCase', () => {
 
 describe('createCase', () => {
     it('calls POST /tools/{toolType}/cases with payload', async () => {
-        const payload = { name: 'New', description: 'desc', expectedAnnualReturn: 5.0, params: { x: 1 } };
-        (apiClient.post as Mock).mockResolvedValue({ data: mockCase })
+        const payload = {
+            name: 'New',
+            description: 'desc',
+            expectedAnnualReturn: 5.0,
+            params: { x: 1 }
+        }
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockCase })
 
         const result = await createCase('portfolio-simulator', payload)
 
@@ -64,8 +75,8 @@ describe('createCase', () => {
 
 describe('updateCase', () => {
     it('calls PUT /tools/{toolType}/cases/{id} with payload', async () => {
-        const payload = { name: 'Updated' };
-        (apiClient.put as Mock).mockResolvedValue({ data: { ...mockCase, name: 'Updated' } })
+        const payload = { name: 'Updated' }
+        ;(apiClient.put as Mock).mockResolvedValue({ data: { ...mockCase, name: 'Updated' } })
 
         const result = await updateCase('portfolio-simulator', 1, payload)
 
@@ -76,7 +87,7 @@ describe('updateCase', () => {
 
 describe('deleteCase', () => {
     it('calls DELETE /tools/{toolType}/cases/{id}', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         await deleteCase('portfolio-simulator', 1)
 
@@ -84,7 +95,7 @@ describe('deleteCase', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         const result = await deleteCase('portfolio-simulator', 1)
 

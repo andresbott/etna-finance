@@ -120,42 +120,58 @@ async function fetchBalance() {
 
 // Reset form when dialog opens
 const formKey = ref(0)
-watch(() => props.visible, async (visible) => {
-    if (!visible) return
-    formValues.value = {
-        description: props.description || (props.isEdit ? '' : defaultDescription(props.date)),
-        notes: props.notes,
-        targetBalance: 0,
-        AccountId: getFormattedAccountId(props.accountId),
-        date: getDateOnly(props.date)
-    }
-    existingAttachmentId.value = props.attachmentId || null
-    selectedFile.value = null
-    attachmentPendingDelete.value = false
-    currentBalance.value = 0
-    balanceFetched.value = false
-    balanceTouched.value = false
-    formKey.value++
+watch(
+    () => props.visible,
+    async (visible) => {
+        if (!visible) return
+        formValues.value = {
+            description: props.description || (props.isEdit ? '' : defaultDescription(props.date)),
+            notes: props.notes,
+            targetBalance: 0,
+            AccountId: getFormattedAccountId(props.accountId),
+            date: getDateOnly(props.date)
+        }
+        existingAttachmentId.value = props.attachmentId || null
+        selectedFile.value = null
+        attachmentPendingDelete.value = false
+        currentBalance.value = 0
+        balanceFetched.value = false
+        balanceTouched.value = false
+        formKey.value++
 
-    await fetchBalance()
-    if (props.isEdit) {
-        formValues.value.targetBalance = recordedBalance.value ?? currentBalance.value
-        balanceTouched.value = true
+        await fetchBalance()
+        if (props.isEdit) {
+            formValues.value.targetBalance = recordedBalance.value ?? currentBalance.value
+            balanceTouched.value = true
+        }
     }
-})
+)
 
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
 // Re-fetch balance when account or date changes
-watch(() => formValues.value.AccountId, () => fetchBalance())
-watch(() => formValues.value.date, () => fetchBalance())
+watch(
+    () => formValues.value.AccountId,
+    () => fetchBalance()
+)
+watch(
+    () => formValues.value.date,
+    () => fetchBalance()
+)
 
 const resolver = computed(() => {
-    return zodResolver(z.object({
-        date: dateValidation.value,
-        targetBalance: z.number({ message: 'Target balance is required' }),
-        AccountId: accountValidation
-    }))
+    return zodResolver(
+        z.object({
+            date: dateValidation.value,
+            targetBalance: z.number({ message: 'Target balance is required' }),
+            AccountId: accountValidation
+        })
+    )
 })
 
 const dialogTitle = computed(() => {
@@ -211,10 +227,20 @@ const handleSubmit = async (e) => {
 
         let attachmentChanged = false
         if (shouldDeleteAttachment) {
-            try { await deleteAttachment(savedId); attachmentChanged = true } catch (e) { console.error('Failed to delete attachment:', e) }
+            try {
+                await deleteAttachment(savedId)
+                attachmentChanged = true
+            } catch (e) {
+                console.error('Failed to delete attachment:', e)
+            }
         }
         if (fileToUpload) {
-            try { await uploadAttachment(savedId, fileToUpload); attachmentChanged = true } catch (e) { console.error('Failed to upload attachment:', e) }
+            try {
+                await uploadAttachment(savedId, fileToUpload)
+                attachmentChanged = true
+            } catch (e) {
+                console.error('Failed to upload attachment:', e)
+            }
         }
         if (attachmentChanged) {
             queryClient.invalidateQueries({ queryKey: ['entries'] })
@@ -253,7 +279,9 @@ const emit = defineEmits(['update:visible'])
             :validateOnBlur="false"
             @submit="handleSubmit"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div class="flex flex-column gap-3">
                 <!-- Description Field -->
                 <div>
@@ -265,7 +293,6 @@ const emit = defineEmits(['update:visible'])
                         placeholder="e.g. Q1 pension revaluation"
                     />
                 </div>
-
 
                 <!-- Target Balance Field -->
                 <div>
@@ -287,7 +314,12 @@ const emit = defineEmits(['update:visible'])
                 <!-- Computed Delta (info) -->
                 <div v-if="computedDelta !== null" class="delta-info">
                     <label class="form-label">Change</label>
-                    <div :class="['text-lg font-semibold', computedDelta >= 0 ? 'text-green-500' : 'text-red-500']">
+                    <div
+                        :class="[
+                            'text-lg font-semibold',
+                            computedDelta >= 0 ? 'text-green-500' : 'text-red-500'
+                        ]"
+                    >
                         {{ computedDelta >= 0 ? '+' : '' }}{{ formatCurrency(computedDelta) }}
                     </div>
                 </div>
@@ -337,7 +369,10 @@ const emit = defineEmits(['update:visible'])
 
                 <div>
                     <label class="form-label">Attachment</label>
-                    <div v-if="existingAttachmentId && !attachmentPendingDelete && !selectedFile" class="flex align-items-center gap-2">
+                    <div
+                        v-if="existingAttachmentId && !attachmentPendingDelete && !selectedFile"
+                        class="flex align-items-center gap-2"
+                    >
                         <Button
                             icon="ti ti-paperclip"
                             label="View attachment"

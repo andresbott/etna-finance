@@ -21,9 +21,7 @@ export function parseLocalDate(d: string): Date {
  * Prefer this over toISOString().slice(0,10) which uses UTC and can shift the calendar day.
  */
 export function toLocalDateString(d: Date | string | null | undefined): string {
-    const date = d == null
-        ? new Date()
-        : typeof d === 'string' ? parseLocalDate(d) : d
+    const date = d == null ? new Date() : typeof d === 'string' ? parseLocalDate(d) : d
     if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
         const now = new Date()
         return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`

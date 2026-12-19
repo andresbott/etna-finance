@@ -18,10 +18,22 @@ import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import { listCases, createCase, deleteCase, getCaseAttachmentUrl } from '@/lib/api/ToolsData'
 import type { CaseStudy, PortfolioSimulatorParams } from '@/lib/api/ToolsData'
-import { computePortfolioExpectedReturn, normalizePortfolioParams } from '@/lib/simulators/portfolio'
-import { computeRealEstateProjection, computeRealEstateReturn, normalizeRealEstateParams } from '@/lib/simulators/realEstate'
+import {
+    computePortfolioExpectedReturn,
+    normalizePortfolioParams
+} from '@/lib/simulators/portfolio'
+import {
+    computeRealEstateProjection,
+    computeRealEstateReturn,
+    normalizeRealEstateParams
+} from '@/lib/simulators/realEstate'
 import type { StoredRealEstateParams } from '@/lib/simulators/realEstate'
-import { computeBondsExpectedReturn, monthsToMaturity, normalizeBondsParams, parseMaturityDate } from '@/lib/simulators/bonds'
+import {
+    computeBondsExpectedReturn,
+    monthsToMaturity,
+    normalizeBondsParams,
+    parseMaturityDate
+} from '@/lib/simulators/bonds'
 import type { StoredBondsParams } from '@/lib/simulators/bonds'
 import DeleteDialog from '@/components/common/ConfirmDialog.vue'
 
@@ -41,27 +53,36 @@ const allCases = computed(() => {
     return merged
 })
 
-const chartCases = computed(() => allCases.value.filter(cs => cs.toolType !== 'buy-vs-rent-simulator'))
+const chartCases = computed(() =>
+    allCases.value.filter((cs) => cs.toolType !== 'buy-vs-rent-simulator')
+)
 
 // The yearly return each case shows and the chart compounds, computed from the case's inputs so it
 // can't go stale or read 0 before the first save. A bond's YTM runs from today to its maturity, as
 // on its page. Null when there is none.
 function caseReturn(cs: CaseStudy): number | null {
     if (cs.toolType === 'real-estate-simulator') {
-        return computeRealEstateReturn(normalizeRealEstateParams(cs.params as unknown as StoredRealEstateParams)).irr
+        return computeRealEstateReturn(
+            normalizeRealEstateParams(cs.params as unknown as StoredRealEstateParams)
+        ).irr
     }
     if (cs.toolType === 'portfolio-simulator') {
-        return computePortfolioExpectedReturn(normalizePortfolioParams(cs.params as unknown as Partial<PortfolioSimulatorParams>))
+        return computePortfolioExpectedReturn(
+            normalizePortfolioParams(cs.params as unknown as Partial<PortfolioSimulatorParams>)
+        )
     }
     if (cs.toolType === 'bonds-simulator') {
         const today = new Date()
         const params = normalizeBondsParams(cs.params as unknown as StoredBondsParams, today)
-        return computeBondsExpectedReturn(params, monthsToMaturity(parseMaturityDate(params.maturityDate), today) / 12)
+        return computeBondsExpectedReturn(
+            params,
+            monthsToMaturity(parseMaturityDate(params.maturityDate), today) / 12
+        )
     }
     return cs.expectedAnnualReturn
 }
 
-const caseReturns = computed(() => new Map(allCases.value.map(cs => [cs, caseReturn(cs)])))
+const caseReturns = computed(() => new Map(allCases.value.map((cs) => [cs, caseReturn(cs)])))
 
 function formatReturn(cs: CaseStudy): string {
     if (cs.toolType === 'buy-vs-rent-simulator') return '—'
@@ -78,7 +99,7 @@ const typeOptions = [
     { label: 'Portfolio Simulator', value: 'portfolio-simulator' },
     { label: 'Real Estate Simulator', value: 'real-estate-simulator' },
     { label: 'Buy vs Rent', value: 'buy-vs-rent-simulator' },
-    { label: 'Bonds Simulator', value: 'bonds-simulator' },
+    { label: 'Bonds Simulator', value: 'bonds-simulator' }
 ]
 
 function openAddDialog() {
@@ -95,7 +116,7 @@ async function handleCreate() {
             name: newName.value,
             description: newDescription.value,
             expectedAnnualReturn: 0,
-            params: {},
+            params: {}
         })
         showAddDialog.value = false
         router.push(`/financial-simulator/${cs.toolType}/${cs.id}`)
@@ -109,10 +130,22 @@ async function loadAll() {
     loading.value = true
     try {
         const [p, r, b, bonds] = await Promise.all([
-            listCases('portfolio-simulator').catch((e) => { console.error('Failed to load portfolio simulations:', e); return [] }),
-            listCases('real-estate-simulator').catch((e) => { console.error('Failed to load real-estate simulations:', e); return [] }),
-            listCases('buy-vs-rent-simulator').catch((e) => { console.error('Failed to load buy-vs-rent simulations:', e); return [] }),
-            listCases('bonds-simulator').catch((e) => { console.error('Failed to load bonds simulations:', e); return [] }),
+            listCases('portfolio-simulator').catch((e) => {
+                console.error('Failed to load portfolio simulations:', e)
+                return []
+            }),
+            listCases('real-estate-simulator').catch((e) => {
+                console.error('Failed to load real-estate simulations:', e)
+                return []
+            }),
+            listCases('buy-vs-rent-simulator').catch((e) => {
+                console.error('Failed to load buy-vs-rent simulations:', e)
+                return []
+            }),
+            listCases('bonds-simulator').catch((e) => {
+                console.error('Failed to load bonds simulations:', e)
+                return []
+            })
         ])
         portfolioCases.value = p
         realEstateCases.value = [...r, ...b]
@@ -176,7 +209,7 @@ async function handleConfirmDuplicate() {
             name: duplicateName.value,
             description: duplicateDescription.value,
             expectedAnnualReturn: cs.expectedAnnualReturn,
-            params: cs.params,
+            params: cs.params
         })
         showDuplicateDialog.value = false
         duplicateSource.value = null
@@ -219,12 +252,13 @@ function applyChartSettings() {
 function computeCumulativeGrowth(cs: CaseStudy, years: number, inflation: number): number[] {
     // Cumulative growth %, adjusted for inflation
     const inflationFactor = 1 + inflation / 100
-    const real = (growthPct: number, year: number) => ((1 + growthPct / 100) / Math.pow(inflationFactor, year) - 1) * 100
+    const real = (growthPct: number, year: number) =>
+        ((1 + growthPct / 100) / Math.pow(inflationFactor, year) - 1) * 100
     if (cs.toolType === 'real-estate-simulator') {
         // Read stored cases the way the simulator page does, so old cases chart the same
         const params = normalizeRealEstateParams(cs.params as unknown as StoredRealEstateParams)
         // What owning the property has made so far, against the cash put in
-        return computeRealEstateProjection(params, years).map(y => real(y.growthPct, y.year))
+        return computeRealEstateProjection(params, years).map((y) => real(y.growthPct, y.year))
     }
     // Portfolio and bonds: the yearly return, compounded
     const annualReturn = caseReturns.value.get(cs) ?? 0
@@ -253,10 +287,16 @@ const chartOption = computed(() => {
         return {
             type: 'line' as const,
             name: cs.name,
-            data: [[0, startVal], ...years.map((y, i) => [y, money ? base * (1 + growthData[i] / 100) : growthData[i]])],
+            data: [
+                [0, startVal],
+                ...years.map((y, i) => [
+                    y,
+                    money ? base * (1 + growthData[i] / 100) : growthData[i]
+                ])
+            ],
             smooth: 0.2,
             showSymbol: false,
-            lineStyle: { width: 2 },
+            lineStyle: { width: 2 }
         }
     })
 
@@ -265,26 +305,33 @@ const chartOption = computed(() => {
         legend: {
             type: 'scroll',
             bottom: 0,
-            data: cases.map((cs) => cs.name),
+            data: cases.map((cs) => cs.name)
         },
         grid: { left: '3%', right: '4%', bottom: '18%', top: '6%', containLabel: true },
         tooltip: {
             trigger: 'axis',
-            formatter: (params: Array<{ seriesName: string; data: [number, number]; color: string }>) => {
+            formatter: (
+                params: Array<{ seriesName: string; data: [number, number]; color: string }>
+            ) => {
                 if (!params || params.length === 0) return ''
                 const year = params[0].data[0]
                 const lines = [`<strong>Year ${year}</strong>`]
                 for (const p of params) {
                     const val = p.data[1]
                     const formatted = money
-                        ? val.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })
-                        : (Math.abs(val) >= 100 ? Math.round(val) + '%' : val.toFixed(2) + '%')
+                        ? val.toLocaleString(undefined, {
+                              minimumFractionDigits: 0,
+                              maximumFractionDigits: 0
+                          })
+                        : Math.abs(val) >= 100
+                          ? Math.round(val) + '%'
+                          : val.toFixed(2) + '%'
                     lines.push(
                         `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p.color};margin-right:4px"></span>${format.encodeHTML(p.seriesName)}: ${formatted}`
                     )
                 }
                 return lines.join('<br/>')
-            },
+            }
         },
         xAxis: {
             type: 'value',
@@ -292,7 +339,7 @@ const chartOption = computed(() => {
             nameLocation: 'middle',
             nameGap: 25,
             axisLabel: { formatter: (v: number) => v + 'y' },
-            splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } },
+            splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } }
         },
         yAxis: {
             type: 'value',
@@ -300,11 +347,11 @@ const chartOption = computed(() => {
             axisLabel: {
                 formatter: money
                     ? (v: number) => v.toLocaleString()
-                    : (v: number) => (Math.abs(v) >= 100 ? Math.round(v) + '%' : v.toFixed(1) + '%'),
+                    : (v: number) => (Math.abs(v) >= 100 ? Math.round(v) + '%' : v.toFixed(1) + '%')
             },
-            splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } },
+            splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } }
         },
-        series: seriesList,
+        series: seriesList
     }
 })
 
@@ -335,8 +382,20 @@ function typeIcon(toolType: string): string {
                 <Card class="mb-3">
                     <template #title>
                         <div class="flex align-items-center justify-content-between">
-                            <span>{{ comparisonYears }}-Year {{ isMoneyMode ? 'Investment Value' : 'Cumulative Growth' }} Comparison{{ inflationRate > 0 ? ` (${inflationRate}% inflation adj.)` : '' }}</span>
-                            <Button icon="ti ti-settings" text rounded @click="openChartSettings" v-tooltip.bottom="'Chart settings'" />
+                            <span
+                                >{{ comparisonYears }}-Year
+                                {{ isMoneyMode ? 'Investment Value' : 'Cumulative Growth' }}
+                                Comparison{{
+                                    inflationRate > 0 ? ` (${inflationRate}% inflation adj.)` : ''
+                                }}</span
+                            >
+                            <Button
+                                icon="ti ti-settings"
+                                text
+                                rounded
+                                @click="openChartSettings"
+                                v-tooltip.bottom="'Chart settings'"
+                            />
                         </div>
                     </template>
                     <template #content>
@@ -354,11 +413,21 @@ function typeIcon(toolType: string): string {
                     <template #title>
                         <div class="flex align-items-center justify-content-between">
                             <span>Simulations</span>
-                            <Button label="Add Simulation" icon="ti ti-plus" size="small" @click="openAddDialog" />
+                            <Button
+                                label="Add Simulation"
+                                icon="ti ti-plus"
+                                size="small"
+                                @click="openAddDialog"
+                            />
                         </div>
                     </template>
                     <template #content>
-                        <DataTable :value="allCases" :loading="loading" size="small" v-if="allCases.length > 0">
+                        <DataTable
+                            :value="allCases"
+                            :loading="loading"
+                            size="small"
+                            v-if="allCases.length > 0"
+                        >
                             <Column field="name" header="Name" />
                             <Column header="Type">
                                 <template #body="{ data }">
@@ -375,15 +444,42 @@ function typeIcon(toolType: string): string {
                             </Column>
                             <Column header="Attachment" style="width: 6rem">
                                 <template #body="{ data }">
-                                    <i v-if="data.attachmentId" class="ti ti-paperclip attachment-icon" @click="openAttachment(data)" v-tooltip.bottom="'View Attachment'" />
+                                    <i
+                                        v-if="data.attachmentId"
+                                        class="ti ti-paperclip attachment-icon"
+                                        @click="openAttachment(data)"
+                                        v-tooltip.bottom="'View Attachment'"
+                                    />
                                 </template>
                             </Column>
                             <Column header="Actions" style="width: 120px">
                                 <template #body="{ data }">
                                     <div class="flex gap-2 justify-content-start">
-                                        <Button icon="ti ti-pencil" text rounded class="p-1" @click="handleEdit(data)" v-tooltip.bottom="'Edit'" />
-                                        <Button icon="ti ti-copy" text rounded class="p-1" @click="handleDuplicate(data)" v-tooltip.bottom="'Duplicate'" />
-                                        <Button icon="ti ti-trash" text rounded severity="danger" class="p-1" @click="openDeleteDialog(data)" v-tooltip.bottom="'Delete'" />
+                                        <Button
+                                            icon="ti ti-pencil"
+                                            text
+                                            rounded
+                                            class="p-1"
+                                            @click="handleEdit(data)"
+                                            v-tooltip.bottom="'Edit'"
+                                        />
+                                        <Button
+                                            icon="ti ti-copy"
+                                            text
+                                            rounded
+                                            class="p-1"
+                                            @click="handleDuplicate(data)"
+                                            v-tooltip.bottom="'Duplicate'"
+                                        />
+                                        <Button
+                                            icon="ti ti-trash"
+                                            text
+                                            rounded
+                                            severity="danger"
+                                            class="p-1"
+                                            @click="openDeleteDialog(data)"
+                                            v-tooltip.bottom="'Delete'"
+                                        />
                                     </div>
                                 </template>
                             </Column>
@@ -401,7 +497,12 @@ function typeIcon(toolType: string): string {
                 />
 
                 <!-- Add Dialog -->
-                <Dialog v-model:visible="showAddDialog" header="New Simulation" :modal="true" :style="{ width: '30rem' }">
+                <Dialog
+                    v-model:visible="showAddDialog"
+                    header="New Simulation"
+                    :modal="true"
+                    :style="{ width: '30rem' }"
+                >
                     <div class="flex flex-column gap-3">
                         <div class="field">
                             <label for="simName">Name</label>
@@ -413,7 +514,14 @@ function typeIcon(toolType: string): string {
                         </div>
                         <div class="field">
                             <label for="simType">Type</label>
-                            <Select id="simType" v-model="newType" :options="typeOptions" optionLabel="label" optionValue="value" class="w-full" />
+                            <Select
+                                id="simType"
+                                v-model="newType"
+                                :options="typeOptions"
+                                optionLabel="label"
+                                optionValue="value"
+                                class="w-full"
+                            />
                         </div>
                     </div>
                     <template #footer>
@@ -423,7 +531,12 @@ function typeIcon(toolType: string): string {
                 </Dialog>
 
                 <!-- Duplicate Dialog -->
-                <Dialog v-model:visible="showDuplicateDialog" header="Duplicate Simulation" :modal="true" :style="{ width: '30rem' }">
+                <Dialog
+                    v-model:visible="showDuplicateDialog"
+                    header="Duplicate Simulation"
+                    :modal="true"
+                    :style="{ width: '30rem' }"
+                >
                     <div class="flex flex-column gap-3">
                         <div class="field">
                             <label for="dupName">Name</label>
@@ -435,27 +548,65 @@ function typeIcon(toolType: string): string {
                         </div>
                     </div>
                     <template #footer>
-                        <Button label="Duplicate" @click="handleConfirmDuplicate" :disabled="!duplicateName" />
+                        <Button
+                            label="Duplicate"
+                            @click="handleConfirmDuplicate"
+                            :disabled="!duplicateName"
+                        />
                         <Button label="Cancel" text @click="showDuplicateDialog = false" />
                     </template>
                 </Dialog>
 
                 <!-- Chart Settings Dialog -->
-                <Dialog v-model:visible="showChartSettingsDialog" header="Chart Settings" :modal="true" :style="{ width: '26rem' }">
+                <Dialog
+                    v-model:visible="showChartSettingsDialog"
+                    header="Chart Settings"
+                    :modal="true"
+                    :style="{ width: '26rem' }"
+                >
                     <div class="flex flex-column gap-3">
                         <div class="field">
                             <label for="settingsYears">Years: {{ settingsYears }}</label>
-                            <Slider id="settingsYears" v-model="settingsYears" :min="1" :max="50" class="w-full" />
+                            <Slider
+                                id="settingsYears"
+                                v-model="settingsYears"
+                                :min="1"
+                                :max="50"
+                                class="w-full"
+                            />
                         </div>
                         <div class="field">
                             <label for="settingsBase">Base Investment (0 = show %)</label>
-                            <InputNumber id="settingsBase" v-model="settingsBaseInvestment" :min="0" mode="decimal" :minFractionDigits="0" :maxFractionDigits="0" class="w-full" />
+                            <InputNumber
+                                id="settingsBase"
+                                v-model="settingsBaseInvestment"
+                                :min="0"
+                                mode="decimal"
+                                :minFractionDigits="0"
+                                :maxFractionDigits="0"
+                                class="w-full"
+                            />
                         </div>
                         <div class="field">
                             <label for="settingsInflation">Inflation % (0 = nominal)</label>
                             <div class="field-controls">
-                                <InputNumber id="settingsInflation" v-model="settingsInflation" :min="0" :max="30" :minFractionDigits="0" :maxFractionDigits="1" suffix="%" class="field-input" />
-                                <Slider v-model="settingsInflation" :min="0" :max="15" :step="0.5" class="field-slider" />
+                                <InputNumber
+                                    id="settingsInflation"
+                                    v-model="settingsInflation"
+                                    :min="0"
+                                    :max="30"
+                                    :minFractionDigits="0"
+                                    :maxFractionDigits="1"
+                                    suffix="%"
+                                    class="field-input"
+                                />
+                                <Slider
+                                    v-model="settingsInflation"
+                                    :min="0"
+                                    :max="15"
+                                    :step="0.5"
+                                    class="field-slider"
+                                />
                             </div>
                         </div>
                     </div>

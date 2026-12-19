@@ -142,19 +142,19 @@ const rsuOperations = ['vestStock', 'forfeitStock']
 const dropdownOptions = computed(() => {
     const allowedOps = getAllowedOperations(props.accountType)
     return allDropdownOptions
-        .filter(option => {
+        .filter((option) => {
             if (!allowedOps.includes(option.value)) return false
-            if (!settings.investmentInstruments && instrumentOperations.includes(option.value)) return false
+            if (!settings.investmentInstruments && instrumentOperations.includes(option.value))
+                return false
             if (!settings.rsu && rsuOperations.includes(option.value)) return false
             if (option.value === 'importCsv' && !props.defaultAccountId) return false
             return true
         })
-        .map(option => ({
+        .map((option) => ({
             ...option,
             disabled: option.value === 'importCsv' && !props.hasImportProfile
         }))
 })
-
 </script>
 
 <template>
@@ -174,13 +174,13 @@ const dropdownOptions = computed(() => {
             <template #value="slotProps">
                 <span v-if="slotProps.value">{{ slotProps.value }}</span>
                 <span v-else class="placeholder-text">
-                    <i class="ti ti-plus" style="margin-right: 0.5rem;"></i>
+                    <i class="ti ti-plus" style="margin-right: 0.5rem"></i>
                     Add Entry
                 </span>
             </template>
             <template #option="slotProps">
                 <div class="flex align-items-center">
-                    <i :class="slotProps.option.icon" style="margin-right: 0.5rem;"></i>
+                    <i :class="slotProps.option.icon" style="margin-right: 0.5rem"></i>
                     <span>{{ slotProps.option.label }}</span>
                 </div>
             </template>
@@ -279,10 +279,7 @@ const dropdownOptions = computed(() => {
         />
 
         <!-- CSV Upload Dialog -->
-        <CsvUploadDialog
-            v-model:visible="dialogs.importCsv"
-            :account-id="defaultAccountId"
-        />
+        <CsvUploadDialog v-model:visible="dialogs.importCsv" :account-id="defaultAccountId" />
     </div>
 </template>
 
@@ -309,7 +306,11 @@ const dropdownOptions = computed(() => {
     border: 1px solid var(--c-primary-600);
     color: var(--c-primary-50);
     font-weight: 500;
-    transition: background-color 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s;
+    transition:
+        background-color 0.2s,
+        color 0.2s,
+        border-color 0.2s,
+        box-shadow 0.2s;
 }
 
 :deep(.button-style:not(.p-disabled):hover) {

@@ -7,27 +7,27 @@ import type { ImportProfile } from '@/types/csvimport'
 // untyped form/select inputs; it is narrowed to ImportProfile['amountMode'] at
 // the API boundary below.
 export type ProfileFormPayload = Omit<ImportProfile, 'id' | 'amountMode'> & {
-  amountMode: string
+    amountMode: string
 }
 
 export interface SaveProfileArgs {
-  accountId: number
-  profileId: number // 0 => create mode
-  payload: ProfileFormPayload
+    accountId: number
+    profileId: number // 0 => create mode
+    payload: ProfileFormPayload
 }
 
 export function useCsvProfileSave() {
-  const { updateAccount } = useAccounts()
+    const { updateAccount } = useAccounts()
 
-  async function saveProfile({ accountId, profileId, payload }: SaveProfileArgs) {
-    const profile = payload as Omit<ImportProfile, 'id'>
-    if (profileId > 0) {
-      await updateProfile(profileId, profile)
-      return
+    async function saveProfile({ accountId, profileId, payload }: SaveProfileArgs) {
+        const profile = payload as Omit<ImportProfile, 'id'>
+        if (profileId > 0) {
+            await updateProfile(profileId, profile)
+            return
+        }
+        const created = await createProfile(profile)
+        await updateAccount({ id: accountId, importProfileId: created.id })
     }
-    const created = await createProfile(profile)
-    await updateAccount({ id: accountId, importProfileId: created.id })
-  }
 
-  return { saveProfile }
+    return { saveProfile }
 }

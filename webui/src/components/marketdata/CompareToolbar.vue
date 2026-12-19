@@ -38,9 +38,7 @@ const viewOptions: { value: CompareView; label: string }[] = [
 
 // Match the single-instrument Chart tab's per-indicator period ranges.
 const periodMax = computed(() => (props.view === 'rsi' ? 100 : 500))
-const settingsLabel = computed(() =>
-    viewOptions.find((o) => o.value === props.view)?.label ?? ''
-)
+const settingsLabel = computed(() => viewOptions.find((o) => o.value === props.view)?.label ?? '')
 
 const popoverRef = ref()
 function toggleSettings(event: Event) {
@@ -88,7 +86,9 @@ function toggleSettings(event: Event) {
                             :min="2"
                             :max="periodMax"
                             class="setting-slider"
-                            @update:modelValue="(v) => emit('update:period', Array.isArray(v) ? v[0] : v)"
+                            @update:modelValue="
+                                (v) => emit('update:period', Array.isArray(v) ? v[0] : v)
+                            "
                         />
                         <InputNumber
                             :modelValue="period"

@@ -34,7 +34,7 @@ export function useBackupTask() {
         queryFn: listExecutions,
         refetchInterval: (query) =>
             hasActiveExecutions(query.state.data) ? POLL_INTERVAL_MS : false,
-        refetchIntervalInBackground: false,
+        refetchIntervalInBackground: false
     })
 
     const trackedExecution = computed<ExecutionInfo | undefined>(() => {
@@ -57,7 +57,7 @@ export function useBackupTask() {
         onSuccess: (executionId) => {
             trackedId.value = executionId
             queryClient.invalidateQueries({ queryKey: EXECUTIONS_QUERY_KEY })
-        },
+        }
     })
 
     // When the tracked execution reaches a terminal state, record it and (on
@@ -82,6 +82,6 @@ export function useBackupTask() {
         isBackupRunning,
         isTriggering: triggerMutation.isPending,
         lastBackupStatus,
-        triggerError: triggerMutation.error,
+        triggerError: triggerMutation.error
     }
 }

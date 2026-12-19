@@ -112,7 +112,8 @@ export function useHoldings() {
                     if (
                         account.type !== ACCOUNT_TYPES.INVESTMENT &&
                         account.type !== ACCOUNT_TYPES.RESTRICTED_STOCK
-                    ) continue
+                    )
+                        continue
 
                     const accPos = positions.get(account.id)
                     const holdings: Holding[] = []
@@ -164,12 +165,8 @@ export function useHoldings() {
 
     return {
         providersWithHoldings,
-        isLoading: computed(
-            () => positionsQuery.isLoading.value || pricesQuery.isLoading.value
-        ),
-        isError: computed(
-            () => positionsQuery.isError.value || pricesQuery.isError.value
-        ),
+        isLoading: computed(() => positionsQuery.isLoading.value || pricesQuery.isLoading.value),
+        isError: computed(() => positionsQuery.isError.value || pricesQuery.isError.value),
         refetch: () => {
             positionsQuery.refetch()
             pricesQuery.refetch()

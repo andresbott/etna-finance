@@ -1,5 +1,4 @@
 <script setup>
-
 import { onMounted, onUnmounted } from 'vue'
 import { VerticalLayout } from '@/components/layout'
 import Topbar from './views/TopBar.vue'
@@ -44,7 +43,7 @@ onUnmounted(() => {
         :reason="user.status"
         :httpStatus="user.httpStatus"
     />
-<!--    <VueQueryDevtools  />-->
+    <!--    <VueQueryDevtools  />-->
 </template>
 
 <style lang="css">

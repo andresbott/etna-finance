@@ -12,7 +12,7 @@ vi.mock('vue-router', () => ({
     useRouter: () => ({ push: vi.fn() }),
     // The page guards against leaving with unsaved changes, which SimulationEditorView.test.ts tests
     onBeforeRouteLeave: vi.fn(),
-    onBeforeRouteUpdate: vi.fn(),
+    onBeforeRouteUpdate: vi.fn()
 }))
 
 // The charts draw on a canvas, which jsdom doesn't have
@@ -25,7 +25,7 @@ vi.mock('@/lib/api/ToolsData', () => ({
     listCases: vi.fn(),
     uploadCaseAttachment: vi.fn(),
     getCaseAttachmentUrl: vi.fn(),
-    deleteCaseAttachment: vi.fn(),
+    deleteCaseAttachment: vi.fn()
 }))
 
 enableAutoUnmount(afterEach)
@@ -43,7 +43,7 @@ function savedCase(params: Record<string, unknown>): CaseStudy {
         expectedAnnualReturn: 0,
         params,
         createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z'
     }
 }
 
@@ -52,7 +52,7 @@ async function mountWithCase(view: Component, params: Record<string, unknown>) {
     vi.mocked(getCase).mockResolvedValue(savedCase(params))
     const wrapper = mount(view, {
         props: { caseId: 1 },
-        global: { plugins: [PrimeVue, ToastService], directives: { tooltip: Tooltip } },
+        global: { plugins: [PrimeVue, ToastService], directives: { tooltip: Tooltip } }
     })
     await flushPromises()
     return wrapper
@@ -60,21 +60,27 @@ async function mountWithCase(view: Component, params: Record<string, unknown>) {
 
 // The input of the field with this label, one per mortgage
 function mortgageInputs(wrapper: VueWrapper, label: string) {
-    return wrapper.findAll('.mortgage-block .field')
-        .filter(field => field.find('label').exists() && field.find('label').text() === label)
-        .map(field => field.find('input'))
+    return wrapper
+        .findAll('.mortgage-block .field')
+        .filter((field) => field.find('label').exists() && field.find('label').text() === label)
+        .map((field) => field.find('input'))
 }
 
 function shownSplits(wrapper: VueWrapper): number[] {
-    return mortgageInputs(wrapper, 'Split (%)').map(input => parseFloat(input.element.value))
+    return mortgageInputs(wrapper, 'Split (%)').map((input) => parseFloat(input.element.value))
 }
 
 function removeButtons(wrapper: VueWrapper) {
-    return wrapper.findAll('.mortgage-block button').filter(button => button.find('.ti-trash').exists())
+    return wrapper
+        .findAll('.mortgage-block button')
+        .filter((button) => button.find('.ti-trash').exists())
 }
 
 async function addMortgage(wrapper: VueWrapper) {
-    await wrapper.findAll('button').filter(button => button.text() === 'Add Mortgage')[0].trigger('click')
+    await wrapper
+        .findAll('button')
+        .filter((button) => button.text() === 'Add Mortgage')[0]
+        .trigger('click')
 }
 
 // Types a value and leaves the field, which is when the input commits it
@@ -87,7 +93,7 @@ async function typeInto(wrapper: VueWrapper, label: string, index: number, value
 // Both simulators share the same mortgage section
 describe.each([
     { name: 'RealEstateSimulatorView', view: RealEstateSimulatorView },
-    { name: 'BuyVsRentSimulatorView', view: BuyVsRentSimulatorView },
+    { name: 'BuyVsRentSimulatorView', view: BuyVsRentSimulatorView }
 ])('$name mortgages', ({ view }) => {
     const oneMortgage = { mortgages: [mortgage('1st Mortgage', 100)] }
     const swissSplit = { mortgages: [mortgage('1st Mortgage', 66), mortgage('2nd Mortgage', 34)] }
@@ -138,11 +144,17 @@ describe.each([
             purchasePrice: 1000000,
             cashEquity: 200000,
             additionalEquity: [],
-            mortgages: [mortgage('1st Mortgage', 60), mortgage('2nd Mortgage', 20), mortgage('3rd Mortgage', 10)],
+            mortgages: [
+                mortgage('1st Mortgage', 60),
+                mortgage('2nd Mortgage', 20),
+                mortgage('3rd Mortgage', 10)
+            ]
         })
 
         // 10% of the 800,000 to finance
-        expect(wrapper.text()).toMatch(/Split total: 90% \(should be 100%\) — \D*80.000 is not financed/)
+        expect(wrapper.text()).toMatch(
+            /Split total: 90% \(should be 100%\) — \D*80.000 is not financed/
+        )
     })
 
     it('caps the split at 100% when the principal typed is above the amount financed', async () => {
@@ -150,7 +162,7 @@ describe.each([
             purchasePrice: 1000000,
             cashEquity: 200000,
             additionalEquity: [],
-            mortgages: [mortgage('1st Mortgage', 50), mortgage('2nd Mortgage', 50)],
+            mortgages: [mortgage('1st Mortgage', 50), mortgage('2nd Mortgage', 50)]
         })
 
         await typeInto(wrapper, 'Principal', 0, '5000000')

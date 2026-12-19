@@ -185,7 +185,13 @@ describe('buildTreeForTable', () => {
     it('data contains all original item fields', () => {
         const items = [{ id: 1, parentId: null, name: 'Test', amount: 100, currency: 'EUR' }]
         const result = buildTreeForTable(items)
-        expect(result[0].data).toEqual({ id: 1, parentId: null, name: 'Test', amount: 100, currency: 'EUR' })
+        expect(result[0].data).toEqual({
+            id: 1,
+            parentId: null,
+            name: 'Test',
+            amount: 100,
+            currency: 'EUR'
+        })
     })
 
     it('orphan items with non-existent parentId are dropped', () => {

@@ -10,11 +10,13 @@ vi.mock('vue-router', () => ({
     useRouter: () => ({ push: vi.fn() }),
     // The page guards against leaving with unsaved changes, which SimulationEditorView.test.ts tests
     onBeforeRouteLeave: vi.fn(),
-    onBeforeRouteUpdate: vi.fn(),
+    onBeforeRouteUpdate: vi.fn()
 }))
 
 // The charts draw on a canvas, which jsdom doesn't have
-vi.mock('vue-echarts', () => ({ default: { name: 'VChart', props: ['option'], render: () => null } }))
+vi.mock('vue-echarts', () => ({
+    default: { name: 'VChart', props: ['option'], render: () => null }
+}))
 
 vi.mock('@/lib/api/ToolsData', () => ({
     getCase: vi.fn(),
@@ -22,7 +24,7 @@ vi.mock('@/lib/api/ToolsData', () => ({
     updateCase: vi.fn(),
     uploadCaseAttachment: vi.fn(),
     getCaseAttachmentUrl: vi.fn(),
-    deleteCaseAttachment: vi.fn(),
+    deleteCaseAttachment: vi.fn()
 }))
 
 enableAutoUnmount(afterEach)
@@ -36,7 +38,7 @@ function savedCase(params: Record<string, unknown>): CaseStudy {
         expectedAnnualReturn: 0,
         params,
         createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z'
     }
 }
 
@@ -47,13 +49,16 @@ describe('PortfolioSimulatorView', () => {
         vi.mocked(updateCase).mockResolvedValue(savedCase({}) as never)
         const wrapper = mount(PortfolioSimulatorView, {
             props: { caseId: 1 },
-            global: { plugins: [PrimeVue, ToastService], directives: { tooltip: Tooltip } },
+            global: { plugins: [PrimeVue, ToastService], directives: { tooltip: Tooltip } }
         })
         await flushPromises()
         const exact = (Math.pow(Math.pow(1.07, 20) * 0.81 + 0.19, 1 / 20) - 1) * 100
         expect(wrapper.text()).toContain(exact.toFixed(2) + '%')
 
-        await wrapper.findAll('button').filter(button => button.text() === 'Save')[0].trigger('click')
+        await wrapper
+            .findAll('button')
+            .filter((button) => button.text() === 'Save')[0]
+            .trigger('click')
         await flushPromises()
         const sent = vi.mocked(updateCase).mock.calls[0][2] as { expectedAnnualReturn: number }
         expect(sent.expectedAnnualReturn).toBeCloseTo(exact, 6)

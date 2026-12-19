@@ -127,7 +127,9 @@ async function saveScheduleDialog() {
     } catch (e) {
         const data = e.response?.data
         scheduleDialogError.value =
-            typeof data === 'string' ? data : data?.message ?? e.message ?? 'Failed to save schedule'
+            typeof data === 'string'
+                ? data
+                : (data?.message ?? e.message ?? 'Failed to save schedule')
     } finally {
         scheduleDialogSaving.value = false
     }
@@ -144,7 +146,9 @@ async function removeScheduleDialog() {
     } catch (e) {
         const data = e.response?.data
         scheduleDialogError.value =
-            typeof data === 'string' ? data : data?.message ?? e.message ?? 'Failed to remove schedule'
+            typeof data === 'string'
+                ? data
+                : (data?.message ?? e.message ?? 'Failed to remove schedule')
     } finally {
         scheduleDialogSaving.value = false
     }
@@ -198,7 +202,10 @@ async function openLogDialog(execution) {
     try {
         logDialogContent.value = await getExecutionLog(execution.id)
     } catch (e) {
-        const msg = e.response?.status === 503 ? 'Task logs not available' : (e.response?.data || e.message || 'Failed to load log')
+        const msg =
+            e.response?.status === 503
+                ? 'Task logs not available'
+                : e.response?.data || e.message || 'Failed to load log'
         logDialogError.value = typeof msg === 'string' ? msg : 'Failed to load log'
     } finally {
         logDialogLoading.value = false
@@ -257,14 +264,19 @@ function closeLogDialog() {
                         <Column field="name" header="Name">
                             <template #body="{ data }">
                                 <span class="font-semibold">{{ data.name }}</span>
-                                <p v-if="data.description" class="text-sm text-color-secondary mt-0 mb-0 mt-1">
+                                <p
+                                    v-if="data.description"
+                                    class="text-sm text-color-secondary mt-0 mb-0 mt-1"
+                                >
                                     {{ data.description }}
                                 </p>
                             </template>
                         </Column>
                         <Column header="Schedule" style="width: 8rem">
                             <template #body="{ data }">
-                                <span class="schedule-summary text-color-secondary">{{ scheduleSummary(data) }}</span>
+                                <span class="schedule-summary text-color-secondary">{{
+                                    scheduleSummary(data)
+                                }}</span>
                             </template>
                         </Column>
                         <Column style="width: 4rem">
@@ -294,14 +306,24 @@ function closeLogDialog() {
                 </TabPanel>
 
                 <TabPanel value="queue">
-                    <p v-if="!executionsQuery.isLoading.value" class="queue-summary text-color-secondary text-sm mt-0 mb-2">
+                    <p
+                        v-if="!executionsQuery.isLoading.value"
+                        class="queue-summary text-color-secondary text-sm mt-0 mb-2"
+                    >
                         <strong>Total: {{ queueCounts.total }}</strong>
                         <span v-if="queueCounts.total > 0">
-                            · Waiting: {{ queueCounts.waiting }} · Running: {{ queueCounts.running }}
-                            · Complete: {{ queueCounts.complete }} · Failed: {{ queueCounts.failed }}
-                            <template v-if="queueCounts.panicked > 0"> · Panicked: {{ queueCounts.panicked }}</template>
-                            <template v-if="queueCounts.canceled > 0"> · Canceled: {{ queueCounts.canceled }}</template>
-                            <template v-if="queueCounts.cancel_error > 0"> · Cancel error: {{ queueCounts.cancel_error }}</template>
+                            · Waiting: {{ queueCounts.waiting }} · Running:
+                            {{ queueCounts.running }} · Complete: {{ queueCounts.complete }} ·
+                            Failed: {{ queueCounts.failed }}
+                            <template v-if="queueCounts.panicked > 0">
+                                · Panicked: {{ queueCounts.panicked }}</template
+                            >
+                            <template v-if="queueCounts.canceled > 0">
+                                · Canceled: {{ queueCounts.canceled }}</template
+                            >
+                            <template v-if="queueCounts.cancel_error > 0">
+                                · Cancel error: {{ queueCounts.cancel_error }}</template
+                            >
                         </span>
                     </p>
                     <ProgressSpinner
@@ -320,17 +342,31 @@ function closeLogDialog() {
                         @rowClick="(e) => openLogDialog(e.data)"
                     >
                         <Column header="Task" :sortable="false">
-                            <template #body="{ data }">{{ taskDisplayName(data.task_name) }}</template>
+                            <template #body="{ data }">{{
+                                taskDisplayName(data.task_name)
+                            }}</template>
                         </Column>
                         <Column header="Queued at" :sortable="false">
-                            <template #body="{ data }">{{ formatExecutionTime(data.queuedAt) }}</template>
+                            <template #body="{ data }">{{
+                                formatExecutionTime(data.queuedAt)
+                            }}</template>
                         </Column>
                         <Column header="Duration" :sortable="false">
-                            <template #body="{ data }">{{ formatDuration(data.executionStartedAt, data.finishedAt) }}</template>
+                            <template #body="{ data }">{{
+                                formatDuration(data.executionStartedAt, data.finishedAt)
+                            }}</template>
                         </Column>
-                        <Column header="Status" bodyClass="queue-status-column" headerClass="queue-status-column" :sortable="false">
+                        <Column
+                            header="Status"
+                            bodyClass="queue-status-column"
+                            headerClass="queue-status-column"
+                            :sortable="false"
+                        >
                             <template #body="{ data }">
-                                <Tag :value="getStatusLabel(data.status)" :severity="getStatusSeverity(data.status)" />
+                                <Tag
+                                    :value="getStatusLabel(data.status)"
+                                    :severity="getStatusSeverity(data.status)"
+                                />
                             </template>
                         </Column>
                         <Column header="Actions" style="width: 8rem" :sortable="false">
@@ -348,7 +384,10 @@ function closeLogDialog() {
                             </template>
                         </Column>
                     </DataTable>
-                    <p v-if="!executionsQuery.isLoading.value && !executions.length" class="text-color-secondary mt-2 mb-0 text-sm">
+                    <p
+                        v-if="!executionsQuery.isLoading.value && !executions.length"
+                        class="text-color-secondary mt-2 mb-0 text-sm"
+                    >
                         Queue is empty.
                     </p>
                 </TabPanel>
@@ -356,107 +395,100 @@ function closeLogDialog() {
         </Tabs>
 
         <Dialog
-                        v-model:visible="scheduleDialogVisible"
-                        :header="scheduleDialogTask ? `Schedule: ${scheduleDialogTask.name}` : 'Schedule'"
-                        modal
-                        class="entry-dialog"
-                        :closable="true"
-                        @hide="closeScheduleDialog"
-                    >
-                        <div v-if="scheduleDialogTask" class="flex flex-column gap-3 py-2">
-                            <div class="flex flex-wrap gap-2 align-items-center">
-                                <span class="font-medium">Preset:</span>
-                                <Button
-                                    v-for="p in SCHEDULE_PRESETS"
-                                    :key="p.cron"
-                                    :label="p.label"
-                                    size="small"
-                                    :severity="scheduleDialogForm.cronExpression === p.cron ? 'primary' : 'secondary'"
-                                    @click="setPresetCron(p.cron)"
-                                />
-                            </div>
-                            <div class="flex flex-column gap-1">
-                                <label for="schedule-cron">Cron expression</label>
-                                <InputText
-                                    id="schedule-cron"
-                                    v-model="scheduleDialogForm.cronExpression"
-                                    placeholder="e.g. 0 0 0 * * *"
-                                    class="w-full"
-                                    @input="scheduleDialogError = ''"
-                                />
-                            </div>
-                            <div class="flex align-items-center gap-2">
-                                <Checkbox
-                                    id="schedule-enabled"
-                                    v-model="scheduleDialogForm.enabled"
-                                    :binary="true"
-                                    input-id="schedule-enabled"
-                                />
-                                <label for="schedule-enabled">Enabled</label>
-                            </div>
-                            <Message
-                                v-if="scheduleDialogError"
-                                severity="error"
-                                :closable="false"
-                                class="mt-0"
-                            >
-                                {{ scheduleDialogError }}
-                            </Message>
-                        </div>
-                        <template #footer>
-                            <Button
-                                v-if="scheduleDialogTask?.schedule"
-                                label="Remove schedule"
-                                severity="danger"
-                                text
-                                :loading="scheduleDialogSaving"
-                                @click="removeScheduleDialog"
-                            />
-                            <span class="flex-grow-1" />
-                            <Button label="Cancel" text severity="secondary" @click="closeScheduleDialog" />
-                            <Button
-                                label="Save"
-                                icon="ti ti-check"
-                                :loading="scheduleDialogSaving"
-                                @click="saveScheduleDialog"
-                            />
-                        </template>
-            </Dialog>
+            v-model:visible="scheduleDialogVisible"
+            :header="scheduleDialogTask ? `Schedule: ${scheduleDialogTask.name}` : 'Schedule'"
+            modal
+            class="entry-dialog"
+            :closable="true"
+            @hide="closeScheduleDialog"
+        >
+            <div v-if="scheduleDialogTask" class="flex flex-column gap-3 py-2">
+                <div class="flex flex-wrap gap-2 align-items-center">
+                    <span class="font-medium">Preset:</span>
+                    <Button
+                        v-for="p in SCHEDULE_PRESETS"
+                        :key="p.cron"
+                        :label="p.label"
+                        size="small"
+                        :severity="
+                            scheduleDialogForm.cronExpression === p.cron ? 'primary' : 'secondary'
+                        "
+                        @click="setPresetCron(p.cron)"
+                    />
+                </div>
+                <div class="flex flex-column gap-1">
+                    <label for="schedule-cron">Cron expression</label>
+                    <InputText
+                        id="schedule-cron"
+                        v-model="scheduleDialogForm.cronExpression"
+                        placeholder="e.g. 0 0 0 * * *"
+                        class="w-full"
+                        @input="scheduleDialogError = ''"
+                    />
+                </div>
+                <div class="flex align-items-center gap-2">
+                    <Checkbox
+                        id="schedule-enabled"
+                        v-model="scheduleDialogForm.enabled"
+                        :binary="true"
+                        input-id="schedule-enabled"
+                    />
+                    <label for="schedule-enabled">Enabled</label>
+                </div>
+                <Message v-if="scheduleDialogError" severity="error" :closable="false" class="mt-0">
+                    {{ scheduleDialogError }}
+                </Message>
+            </div>
+            <template #footer>
+                <Button
+                    v-if="scheduleDialogTask?.schedule"
+                    label="Remove schedule"
+                    severity="danger"
+                    text
+                    :loading="scheduleDialogSaving"
+                    @click="removeScheduleDialog"
+                />
+                <span class="flex-grow-1" />
+                <Button label="Cancel" text severity="secondary" @click="closeScheduleDialog" />
+                <Button
+                    label="Save"
+                    icon="ti ti-check"
+                    :loading="scheduleDialogSaving"
+                    @click="saveScheduleDialog"
+                />
+            </template>
+        </Dialog>
 
         <Dialog
-                        v-model:visible="logDialogVisible"
-                        :header="logDialogExecution ? `Log: ${taskDisplayName(logDialogExecution.task_name)} (${logDialogExecution.id})` : 'Task log'"
-                        modal
-                        class="log-dialog"
-                        :style="{ width: 'min(90vw, 80rem)' }"
-                        :closable="true"
-                        @hide="closeLogDialog"
-                    >
-                        <ProgressSpinner
-                            v-if="logDialogLoading"
-                            style="width: 2rem; height: 2rem"
-                            stroke-width="4"
-                        />
-                        <Message
-                            v-else-if="logDialogError"
-                            severity="error"
-                            :closable="false"
-                        >
-                            {{ logDialogError }}
-                        </Message>
-                        <pre
-                            v-else
-                            class="task-log-content"
-                        >{{ logDialogContent || 'No log output.' }}</pre>
-                        <template #footer>
-                            <Button label="Close" @click="closeLogDialog" />
-                        </template>
+            v-model:visible="logDialogVisible"
+            :header="
+                logDialogExecution
+                    ? `Log: ${taskDisplayName(logDialogExecution.task_name)} (${logDialogExecution.id})`
+                    : 'Task log'
+            "
+            modal
+            class="log-dialog"
+            :style="{ width: 'min(90vw, 80rem)' }"
+            :closable="true"
+            @hide="closeLogDialog"
+        >
+            <ProgressSpinner
+                v-if="logDialogLoading"
+                style="width: 2rem; height: 2rem"
+                stroke-width="4"
+            />
+            <Message v-else-if="logDialogError" severity="error" :closable="false">
+                {{ logDialogError }}
+            </Message>
+            <pre v-else class="task-log-content">{{ logDialogContent || 'No log output.' }}</pre>
+            <template #footer>
+                <Button label="Close" @click="closeLogDialog" />
+            </template>
         </Dialog>
     </div>
 </template>
 
 <style scoped>
-
 .queue-table--clickable :deep(.p-datatable-tbody > tr) {
     cursor: pointer;
 }

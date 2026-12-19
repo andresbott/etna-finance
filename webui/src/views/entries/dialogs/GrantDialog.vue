@@ -67,7 +67,12 @@ const props = defineProps({
 
 const emit = defineEmits(['update:visible'])
 const formKey = ref(0)
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
 const formValues = ref({
     instrumentId: props.instrumentId,
@@ -80,7 +85,15 @@ const formValues = ref({
 })
 
 watch(
-    () => [props.visible, props.instrumentId, props.description, props.quantity, props.fairMarketValue, props.date, props.accountId],
+    () => [
+        props.visible,
+        props.instrumentId,
+        props.description,
+        props.quantity,
+        props.fairMarketValue,
+        props.date,
+        props.accountId
+    ],
     () => {
         if (props.visible) {
             formValues.value = {
@@ -108,7 +121,10 @@ watch(
         if (instrumentId != null && instrumentId >= 1) {
             const currentDesc = (formValues.value.description ?? '').toString().trim()
             if (!currentDesc) {
-                formValues.value = { ...formValues.value, description: getDefaultDescriptionForInstrument(instrumentId) }
+                formValues.value = {
+                    ...formValues.value,
+                    description: getDefaultDescriptionForInstrument(instrumentId)
+                }
             }
         }
     }
@@ -120,7 +136,11 @@ const resolver = computed(() =>
             instrumentId: z.number().min(1, { message: 'Instrument is required' }),
             description: z.string().min(1, { message: 'Description is required' }),
             quantity: z.number().min(0.0001, { message: 'Quantity must be greater than 0' }),
-            fairMarketValue: z.number().min(0, { message: 'FMV cannot be negative' }).optional().default(0),
+            fairMarketValue: z
+                .number()
+                .min(0, { message: 'FMV cannot be negative' })
+                .optional()
+                .default(0),
             date: dateValidation.value,
             AccountId: accountValidation
         })
@@ -196,7 +216,9 @@ const handleSubmit = async (e) => {
             :validateOnBlur="false"
             @submit="handleSubmit"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div v-focustrap class="flex flex-column gap-3">
                 <div>
                     <label for="instrumentId" class="form-label">Investment instrument</label>
@@ -254,7 +276,9 @@ const handleSubmit = async (e) => {
                     </Message>
                 </div>
                 <div>
-                    <label for="fairMarketValue" class="form-label">Fair market value per share (optional)</label>
+                    <label for="fairMarketValue" class="form-label"
+                        >Fair market value per share (optional)</label
+                    >
                     <InputNumber
                         id="fairMarketValue"
                         v-model="formValues.fairMarketValue"

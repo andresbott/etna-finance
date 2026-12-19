@@ -99,24 +99,29 @@ export interface BuyVsRentSimulatorParams {
 }
 
 export interface BondsSimulatorParams {
-    faceValue: number          // par / nominal value, e.g. 1000
-    purchasePrice: number      // price paid (discount if < face, premium if > face)
-    couponRatePct: number      // annual coupon as % of face value
-    couponFrequency: number    // payments per year: 1 (annual) or 2 (semi-annual)
-    maturityDate: string       // ISO date of the maturity month, e.g. "2036-02-01"
-    taxesPct: number           // tax applied to coupon income and redemption gains
+    faceValue: number // par / nominal value, e.g. 1000
+    purchasePrice: number // price paid (discount if < face, premium if > face)
+    couponRatePct: number // annual coupon as % of face value
+    couponFrequency: number // payments per year: 1 (annual) or 2 (semi-annual)
+    maturityDate: string // ISO date of the maturity month, e.g. "2036-02-01"
+    taxesPct: number // tax applied to coupon income and redemption gains
 }
 
 function toolPath(toolType: string): string {
     return `/tools/${toolType}/cases`
 }
 
-export async function listCases<T = Record<string, unknown>>(toolType: string): Promise<CaseStudy<T>[]> {
+export async function listCases<T = Record<string, unknown>>(
+    toolType: string
+): Promise<CaseStudy<T>[]> {
     const { data } = await apiClient.get<CaseStudy<T>[]>(toolPath(toolType))
     return data ?? []
 }
 
-export async function getCase<T = Record<string, unknown>>(toolType: string, id: number): Promise<CaseStudy<T>> {
+export async function getCase<T = Record<string, unknown>>(
+    toolType: string,
+    id: number
+): Promise<CaseStudy<T>> {
     const { data } = await apiClient.get<CaseStudy<T>>(`${toolPath(toolType)}/${id}`)
     return data
 }
@@ -142,11 +147,15 @@ export async function deleteCase(toolType: string, id: number): Promise<void> {
     await apiClient.delete(`${toolPath(toolType)}/${id}`)
 }
 
-export async function uploadCaseAttachment(toolType: string, id: number, file: File): Promise<{ id: number; originalName: string; mimeType: string; fileSize: number }> {
+export async function uploadCaseAttachment(
+    toolType: string,
+    id: number,
+    file: File
+): Promise<{ id: number; originalName: string; mimeType: string; fileSize: number }> {
     const formData = new FormData()
     formData.append('file', file)
     const { data } = await apiClient.post(`${toolPath(toolType)}/${id}/attachment`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': 'multipart/form-data' }
     })
     return data
 }

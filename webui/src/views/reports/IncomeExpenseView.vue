@@ -73,7 +73,12 @@ const buildTree = (items) => {
     })
     const toNode = (item) => ({
         key: String(item.id),
-        data: { name: item.name, description: item.description, icon: item.icon, values: item.values },
+        data: {
+            name: item.name,
+            description: item.description,
+            icon: item.icon,
+            values: item.values
+        },
         children: item.children?.map(toNode)
     })
     return roots.map(toNode)
@@ -158,14 +163,14 @@ const calculateTotals = (nodes) => {
 
 const addTotalNode = (nodes) => {
     if (!nodes || nodes.length === 0) return []
-    
+
     const totals = calculateTotals(nodes)
     const totalValues = {}
-    
+
     Object.entries(totals).forEach(([currency, amount]) => {
         totalValues[currency] = { amount }
     })
-    
+
     const totalNode = {
         key: 'total',
         data: {
@@ -175,7 +180,7 @@ const addTotalNode = (nodes) => {
         },
         children: nodes
     }
-    
+
     return [totalNode]
 }
 
@@ -184,8 +189,9 @@ const expenseTableDataWithTotal = computed(() => addTotalNode(expenseTableData.v
 
 const toggleIncomeVisibility = () => {
     const allKeys = expandAllNodes(incomeTableDataWithTotal.value)
-    const hasAllExpanded = Object.keys(expandedIncomeKeys.value).length === Object.keys(allKeys).length
-    
+    const hasAllExpanded =
+        Object.keys(expandedIncomeKeys.value).length === Object.keys(allKeys).length
+
     if (hasAllExpanded) {
         // Collapse to default view (only Total expanded)
         expandedIncomeKeys.value = { total: true }
@@ -197,8 +203,9 @@ const toggleIncomeVisibility = () => {
 
 const toggleExpenseVisibility = () => {
     const allKeys = expandAllNodes(expenseTableDataWithTotal.value)
-    const hasAllExpanded = Object.keys(expandedExpenseKeys.value).length === Object.keys(allKeys).length
-    
+    const hasAllExpanded =
+        Object.keys(expandedExpenseKeys.value).length === Object.keys(allKeys).length
+
     if (hasAllExpanded) {
         // Collapse to default view (only Total expanded)
         expandedExpenseKeys.value = { total: true }
@@ -274,10 +281,7 @@ onMounted(() => fetchReportData())
     <div class="main-app-content">
         <div class="reports">
             <div class="sidebar-controls">
-                <DateRangePicker
-                    v-model:startDate="startDate"
-                    v-model:endDate="endDate"
-                />
+                <DateRangePicker v-model:startDate="startDate" v-model:endDate="endDate" />
             </div>
 
             <Card>
@@ -302,7 +306,12 @@ onMounted(() => fetchReportData())
                             <Column field="name" header="Name" :expander="true">
                                 <template #body="slotProps">
                                     <span class="category-name">
-                                        <i :class="['ti', `ti-${slotProps.node.data.icon || 'tag'}`]"></i>
+                                        <i
+                                            :class="[
+                                                'ti',
+                                                `ti-${slotProps.node.data.icon || 'tag'}`
+                                            ]"
+                                        ></i>
                                         {{ slotProps.node.data.name }}
                                         <Button
                                             v-if="slotProps.node.key !== 'total'"
@@ -312,7 +321,9 @@ onMounted(() => fetchReportData())
                                             rounded
                                             size="small"
                                             @click.stop="viewEntries(slotProps.node)"
-                                            @auxclick.middle.stop="viewEntriesNewTab(slotProps.node)"
+                                            @auxclick.middle.stop="
+                                                viewEntriesNewTab(slotProps.node)
+                                            "
                                             v-tooltip.top="'View entries'"
                                         />
                                     </span>
@@ -333,7 +344,11 @@ onMounted(() => fetchReportData())
                                         "
                                         :class="{ 'bold-total': slotProps.node.key === 'total' }"
                                     >
-                                        {{ formatAmount(slotProps.node.data.values[currency].amount) }}
+                                        {{
+                                            formatAmount(
+                                                slotProps.node.data.values[currency].amount
+                                            )
+                                        }}
                                     </div>
                                     <span v-else class="empty-value">-</span>
                                 </template>
@@ -361,7 +376,12 @@ onMounted(() => fetchReportData())
                             <Column field="name" header="Name" :expander="true">
                                 <template #body="slotProps">
                                     <span class="category-name">
-                                        <i :class="['ti', `ti-${slotProps.node.data.icon || 'tag'}`]"></i>
+                                        <i
+                                            :class="[
+                                                'ti',
+                                                `ti-${slotProps.node.data.icon || 'tag'}`
+                                            ]"
+                                        ></i>
                                         {{ slotProps.node.data.name }}
                                         <Button
                                             v-if="slotProps.node.key !== 'total'"
@@ -371,7 +391,9 @@ onMounted(() => fetchReportData())
                                             rounded
                                             size="small"
                                             @click.stop="viewEntries(slotProps.node)"
-                                            @auxclick.middle.stop="viewEntriesNewTab(slotProps.node)"
+                                            @auxclick.middle.stop="
+                                                viewEntriesNewTab(slotProps.node)
+                                            "
                                             v-tooltip.top="'View entries'"
                                         />
                                     </span>
@@ -392,7 +414,11 @@ onMounted(() => fetchReportData())
                                         "
                                         :class="{ 'bold-total': slotProps.node.key === 'total' }"
                                     >
-                                        {{ formatAmount(slotProps.node.data.values[currency].amount) }}
+                                        {{
+                                            formatAmount(
+                                                slotProps.node.data.values[currency].amount
+                                            )
+                                        }}
                                     </div>
                                     <span v-else class="empty-value">-</span>
                                 </template>

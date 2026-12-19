@@ -105,7 +105,8 @@ export function useDateFormat() {
 
     const pickerDateFormat = computed(() => toPrimeVueDateFormat(settings.dateFormat))
 
-    const formatDate = (date: Date | string | null | undefined) => formatDisplayDate(date, settings.dateFormat)
+    const formatDate = (date: Date | string | null | undefined) =>
+        formatDisplayDate(date, settings.dateFormat)
 
     const formatDateTime = (date: Date | string | null | undefined) => {
         const datePart = formatDisplayDate(date, settings.dateFormat)

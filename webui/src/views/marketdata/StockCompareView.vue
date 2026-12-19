@@ -19,10 +19,21 @@ import CompareToolbar from '@/components/marketdata/CompareToolbar.vue'
 import { useCompareSelection } from '@/store/compareSelection'
 import { useMarketInstruments } from '@/composables/useMarketData'
 import { useCompareSeries } from '@/composables/useCompareSeries'
-import { useCompareChart, type CompareView, type CompareChartSeries } from '@/composables/useCompareChart'
+import {
+    useCompareChart,
+    type CompareView,
+    type CompareChartSeries
+} from '@/composables/useCompareChart'
 import type { PriceHistoryRange } from '@/utils/dateRange'
 
-use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent])
+use([
+    CanvasRenderer,
+    LineChart,
+    GridComponent,
+    TooltipComponent,
+    LegendComponent,
+    MarkLineComponent
+])
 
 const router = useRouter()
 const route = useRoute()
@@ -68,11 +79,12 @@ const selectedInstruments = computed(() =>
 const symbols = computed(() => selectedInstruments.value.map((i) => i.symbol))
 const warmupDays = computed(() => (view.value === 'price' ? 0 : period.value * 2))
 
-const { data: series, visibleStartDate, isLoading, isError } = useCompareSeries(
-    symbols,
-    selectedRange,
-    warmupDays
-)
+const {
+    data: series,
+    visibleStartDate,
+    isLoading,
+    isError
+} = useCompareSeries(symbols, selectedRange, warmupDays)
 
 const currencyBySymbol = computed<Record<string, string>>(() => {
     const m: Record<string, string> = {}
@@ -113,7 +125,10 @@ function goBack() {
                 <Card v-if="!canCompare">
                     <template #content>
                         <div class="empty-state">
-                            <i class="ti ti-git-compare" style="font-size: 2rem; color: var(--p-text-muted-color)"></i>
+                            <i
+                                class="ti ti-git-compare"
+                                style="font-size: 2rem; color: var(--p-text-muted-color)"
+                            ></i>
                             <p class="mt-3">Select at least two instruments to compare.</p>
                             <Button label="Back to Market" @click="goBack" class="mt-2" />
                         </div>
@@ -125,7 +140,9 @@ function goBack() {
                         <div class="flex align-items-center gap-2">
                             <i class="ti ti-git-compare text-primary"></i>
                             <span class="font-bold">Compare</span>
-                            <span class="text-color-secondary font-normal">{{ symbols.join(', ') }}</span>
+                            <span class="text-color-secondary font-normal">{{
+                                symbols.join(', ')
+                            }}</span>
                         </div>
                     </template>
                     <template #content>

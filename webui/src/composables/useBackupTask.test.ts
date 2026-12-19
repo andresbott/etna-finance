@@ -4,7 +4,7 @@ import type { ExecutionInfo } from '@/lib/api/Tasks'
 
 vi.mock('../lib/api/Tasks', () => ({
     listExecutions: vi.fn(),
-    triggerTask: vi.fn(),
+    triggerTask: vi.fn()
 }))
 
 vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add: vi.fn() }) }))
@@ -23,7 +23,7 @@ function makeExecution(o: Partial<ExecutionInfo> = {}): ExecutionInfo {
         queued_at: '2026-06-06T10:00:00Z',
         started_at: '2026-06-06T10:00:01Z',
         ended_at: '',
-        ...o,
+        ...o
     }
 }
 
@@ -63,7 +63,7 @@ describe('useBackupTask', () => {
     it('records a failed status and stops reporting running when the execution fails', async () => {
         mockTriggerTask.mockResolvedValue('exec-1')
         mockListExecutions.mockResolvedValue([
-            makeExecution({ status: 'failed', ended_at: '2026-06-06T10:00:05Z' }),
+            makeExecution({ status: 'failed', ended_at: '2026-06-06T10:00:05Z' })
         ])
 
         const qc = createTestQueryClient()
@@ -79,7 +79,7 @@ describe('useBackupTask', () => {
     it('invalidates the backup files list when the tracked execution completes', async () => {
         mockTriggerTask.mockResolvedValue('exec-1')
         mockListExecutions.mockResolvedValue([
-            makeExecution({ status: 'complete', ended_at: '2026-06-06T10:00:05Z' }),
+            makeExecution({ status: 'complete', ended_at: '2026-06-06T10:00:05Z' })
         ])
 
         const qc = createTestQueryClient()

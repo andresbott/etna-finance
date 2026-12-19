@@ -24,7 +24,12 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:visible'])
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
 // Separate ref for icon since it's not managed by the Form
 const selectedIcon = ref(props.icon)
@@ -98,7 +103,9 @@ const onFormSubmit = async (e) => {
         :header="isEdit ? 'Edit Account Provider' : 'Add New Account Provider'"
         class="entry-dialog"
     >
-        <Message v-if="backendError" severity="error" :closable="false" class="mb-2 mx-3 mt-2">{{ backendError }}</Message>
+        <Message v-if="backendError" severity="error" :closable="false" class="mb-2 mx-3 mt-2">{{
+            backendError
+        }}</Message>
         <Form
             v-slot="$form"
             :resolver="resolver"

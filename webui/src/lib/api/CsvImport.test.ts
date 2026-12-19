@@ -16,7 +16,7 @@ import {
     submitImport,
     previewCSV,
     categoryRulesPreview,
-    categoryRulesSubmit,
+    categoryRulesSubmit
 } from './CsvImport'
 import type {
     ImportProfile,
@@ -25,11 +25,11 @@ import type {
     ParsedRow,
     PreviewResult,
     ReapplyRow,
-    ReapplySubmitItem,
+    ReapplySubmitItem
 } from '@/types/csvimport'
 
 vi.mock('./client', () => ({
-    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }
 }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -45,7 +45,7 @@ const mockProfile: ImportProfile = {
     amountColumn: 'Amount',
     amountMode: 'single',
     creditColumn: '',
-    debitColumn: '',
+    debitColumn: ''
 }
 
 const mockCategoryRuleGroup: CategoryRuleGroup = {
@@ -53,13 +53,13 @@ const mockCategoryRuleGroup: CategoryRuleGroup = {
     name: 'Grocery',
     categoryId: 5,
     priority: 0,
-    patterns: [{ id: 1, pattern: 'grocery', isRegex: false }],
+    patterns: [{ id: 1, pattern: 'grocery', isRegex: false }]
 }
 
 const mockCategoryRulePattern: CategoryRulePattern = {
     id: 1,
     pattern: 'grocery',
-    isRegex: false,
+    isRegex: false
 }
 
 const mockParsedRow: ParsedRow = {
@@ -69,7 +69,7 @@ const mockParsedRow: ParsedRow = {
     amount: 42.5,
     type: 'expense',
     categoryId: 5,
-    isDuplicate: false,
+    isDuplicate: false
 }
 
 const mockPreviewResult: PreviewResult = {
@@ -83,16 +83,16 @@ const mockPreviewResult: PreviewResult = {
         dateColumn: 'Date',
         descriptionColumn: 'Description',
         amountColumn: 'Amount',
-        amountMode: 'single',
-    },
+        amountMode: 'single'
+    }
 }
 
 // --- Profiles ---
 
 describe('getProfiles', () => {
     it('calls GET /import/profiles and returns data', async () => {
-        const profiles = [mockProfile];
-        (apiClient.get as Mock).mockResolvedValue({ data: profiles })
+        const profiles = [mockProfile]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: profiles })
 
         const result = await getProfiles()
 
@@ -102,7 +102,7 @@ describe('getProfiles', () => {
     })
 
     it('propagates network errors', async () => {
-        (apiClient.get as Mock).mockRejectedValue(new Error('Network Error'))
+        ;(apiClient.get as Mock).mockRejectedValue(new Error('Network Error'))
 
         await expect(getProfiles()).rejects.toThrow('Network Error')
     })
@@ -110,8 +110,8 @@ describe('getProfiles', () => {
 
 describe('createProfile', () => {
     it('calls POST /import/profiles with payload and returns created profile', async () => {
-        const { id, ...payload } = mockProfile;
-        (apiClient.post as Mock).mockResolvedValue({ data: mockProfile })
+        const { id, ...payload } = mockProfile
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockProfile })
 
         const result = await createProfile(payload)
 
@@ -123,8 +123,8 @@ describe('createProfile', () => {
 
 describe('updateProfile', () => {
     it('calls PUT /import/profiles/:id with partial payload', async () => {
-        const payload: Partial<ImportProfile> = { name: 'Updated CSV' };
-        (apiClient.put as Mock).mockResolvedValue({ data: { ...mockProfile, ...payload } })
+        const payload: Partial<ImportProfile> = { name: 'Updated CSV' }
+        ;(apiClient.put as Mock).mockResolvedValue({ data: { ...mockProfile, ...payload } })
 
         const result = await updateProfile(1, payload)
 
@@ -136,7 +136,7 @@ describe('updateProfile', () => {
 
 describe('deleteProfile', () => {
     it('calls DELETE /import/profiles/:id', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.delete as Mock).mockResolvedValue({ data: {} })
 
         await deleteProfile(1)
 
@@ -149,8 +149,8 @@ describe('deleteProfile', () => {
 
 describe('getCategoryRuleGroups', () => {
     it('calls GET /import/category-rule-groups and returns data', async () => {
-        const groups = [mockCategoryRuleGroup];
-        (apiClient.get as Mock).mockResolvedValue({ data: groups })
+        const groups = [mockCategoryRuleGroup]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: groups })
 
         const result = await getCategoryRuleGroups()
 
@@ -162,8 +162,8 @@ describe('getCategoryRuleGroups', () => {
 
 describe('createCategoryRuleGroup', () => {
     it('calls POST /import/category-rule-groups with payload and returns created group', async () => {
-        const { id, ...payload } = mockCategoryRuleGroup;
-        (apiClient.post as Mock).mockResolvedValue({ data: mockCategoryRuleGroup })
+        const { id, ...payload } = mockCategoryRuleGroup
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockCategoryRuleGroup })
 
         const result = await createCategoryRuleGroup(payload)
 
@@ -175,8 +175,10 @@ describe('createCategoryRuleGroup', () => {
 
 describe('updateCategoryRuleGroup', () => {
     it('calls PUT /import/category-rule-groups/:id with partial payload', async () => {
-        const payload: Partial<CategoryRuleGroup> = { name: 'Supermarket' };
-        (apiClient.put as Mock).mockResolvedValue({ data: { ...mockCategoryRuleGroup, ...payload } })
+        const payload: Partial<CategoryRuleGroup> = { name: 'Supermarket' }
+        ;(apiClient.put as Mock).mockResolvedValue({
+            data: { ...mockCategoryRuleGroup, ...payload }
+        })
 
         const result = await updateCategoryRuleGroup(1, payload)
 
@@ -188,7 +190,7 @@ describe('updateCategoryRuleGroup', () => {
 
 describe('deleteCategoryRuleGroup', () => {
     it('calls DELETE /import/category-rule-groups/:id', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.delete as Mock).mockResolvedValue({ data: {} })
 
         await deleteCategoryRuleGroup(1)
 
@@ -201,12 +203,15 @@ describe('deleteCategoryRuleGroup', () => {
 
 describe('createCategoryRulePattern', () => {
     it('calls POST /import/category-rule-groups/:groupId/patterns with payload', async () => {
-        const { id, ...payload } = mockCategoryRulePattern;
-        (apiClient.post as Mock).mockResolvedValue({ data: mockCategoryRulePattern })
+        const { id, ...payload } = mockCategoryRulePattern
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockCategoryRulePattern })
 
         const result = await createCategoryRulePattern(1, payload)
 
-        expect(apiClient.post).toHaveBeenCalledWith('/import/category-rule-groups/1/patterns', payload)
+        expect(apiClient.post).toHaveBeenCalledWith(
+            '/import/category-rule-groups/1/patterns',
+            payload
+        )
         expect(apiClient.post).toHaveBeenCalledTimes(1)
         expect(result).toEqual(mockCategoryRulePattern)
     })
@@ -214,12 +219,17 @@ describe('createCategoryRulePattern', () => {
 
 describe('updateCategoryRulePattern', () => {
     it('calls PUT /import/category-rule-groups/:groupId/patterns/:id with partial payload', async () => {
-        const payload: Partial<CategoryRulePattern> = { pattern: 'supermarket' };
-        (apiClient.put as Mock).mockResolvedValue({ data: { ...mockCategoryRulePattern, ...payload } })
+        const payload: Partial<CategoryRulePattern> = { pattern: 'supermarket' }
+        ;(apiClient.put as Mock).mockResolvedValue({
+            data: { ...mockCategoryRulePattern, ...payload }
+        })
 
         const result = await updateCategoryRulePattern(1, 1, payload)
 
-        expect(apiClient.put).toHaveBeenCalledWith('/import/category-rule-groups/1/patterns/1', payload)
+        expect(apiClient.put).toHaveBeenCalledWith(
+            '/import/category-rule-groups/1/patterns/1',
+            payload
+        )
         expect(apiClient.put).toHaveBeenCalledTimes(1)
         expect(result).toEqual({ ...mockCategoryRulePattern, ...payload })
     })
@@ -227,7 +237,7 @@ describe('updateCategoryRulePattern', () => {
 
 describe('deleteCategoryRulePattern', () => {
     it('calls DELETE /import/category-rule-groups/:groupId/patterns/:id', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.delete as Mock).mockResolvedValue({ data: {} })
 
         await deleteCategoryRulePattern(1, 2)
 
@@ -240,8 +250,8 @@ describe('deleteCategoryRulePattern', () => {
 
 describe('parseCSV', () => {
     it('sends FormData with file and accountId to POST /import/parse', async () => {
-        const file = new File(['col1,col2\na,b'], 'test.csv', { type: 'text/csv' });
-        (apiClient.post as Mock).mockResolvedValue({ data: { rows: [mockParsedRow] } })
+        const file = new File(['col1,col2\na,b'], 'test.csv', { type: 'text/csv' })
+        ;(apiClient.post as Mock).mockResolvedValue({ data: { rows: [mockParsedRow] } })
 
         const result = await parseCSV(42, file)
 
@@ -260,8 +270,8 @@ describe('parseCSV', () => {
 
 describe('submitImport', () => {
     it('calls POST /import/submit with accountId and rows', async () => {
-        const rows = [mockParsedRow];
-        (apiClient.post as Mock).mockResolvedValue({ data: { created: 1 } })
+        const rows = [mockParsedRow]
+        ;(apiClient.post as Mock).mockResolvedValue({ data: { created: 1 } })
 
         const result = await submitImport(42, rows)
 
@@ -275,8 +285,8 @@ describe('submitImport', () => {
 
 describe('previewCSV', () => {
     it('sends FormData with file and all config fields to POST /import/preview', async () => {
-        const file = new File(['data'], 'test.csv', { type: 'text/csv' });
-        (apiClient.post as Mock).mockResolvedValue({ data: mockPreviewResult })
+        const file = new File(['data'], 'test.csv', { type: 'text/csv' })
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockPreviewResult })
 
         const config = {
             csvSeparator: ',',
@@ -287,7 +297,7 @@ describe('previewCSV', () => {
             amountMode: 'single',
             amountColumn: 'Amount',
             creditColumn: 'Credit',
-            debitColumn: 'Debit',
+            debitColumn: 'Debit'
         }
 
         const result = await previewCSV(file, config)
@@ -311,8 +321,8 @@ describe('previewCSV', () => {
     })
 
     it('omits config fields that are undefined', async () => {
-        const file = new File(['data'], 'test.csv', { type: 'text/csv' });
-        (apiClient.post as Mock).mockResolvedValue({ data: mockPreviewResult })
+        const file = new File(['data'], 'test.csv', { type: 'text/csv' })
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockPreviewResult })
 
         await previewCSV(file, {})
 
@@ -330,8 +340,8 @@ describe('previewCSV', () => {
     })
 
     it('includes skipRows when set to 0', async () => {
-        const file = new File(['data'], 'test.csv', { type: 'text/csv' });
-        (apiClient.post as Mock).mockResolvedValue({ data: mockPreviewResult })
+        const file = new File(['data'], 'test.csv', { type: 'text/csv' })
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockPreviewResult })
 
         await previewCSV(file, { skipRows: 0 })
 
@@ -340,13 +350,13 @@ describe('previewCSV', () => {
     })
 
     it('omits empty string config fields', async () => {
-        const file = new File(['data'], 'test.csv', { type: 'text/csv' });
-        (apiClient.post as Mock).mockResolvedValue({ data: mockPreviewResult })
+        const file = new File(['data'], 'test.csv', { type: 'text/csv' })
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockPreviewResult })
 
         await previewCSV(file, {
             csvSeparator: '',
             dateColumn: '',
-            amountColumn: '',
+            amountColumn: ''
         })
 
         const [, formData] = (apiClient.post as Mock).mock.calls[0]
@@ -361,21 +371,23 @@ describe('previewCSV', () => {
 
 describe('categoryRulesPreview', () => {
     it('calls POST /import/category-rules-preview with empty body when no adhocRule', async () => {
-        const mockReapplyRows: ReapplyRow[] = [{
-            transactionId: 1,
-            transactionType: 'expense',
-            description: 'Supermarket',
-            date: '2026-01-15',
-            amount: 42.5,
-            accountId: 10,
-            accountName: 'Checking',
-            currentCategoryId: 3,
-            currentCategoryName: 'Food',
-            newCategoryId: 5,
-            newCategoryName: 'Groceries',
-            changed: true,
-        }];
-        (apiClient.post as Mock).mockResolvedValue({ data: mockReapplyRows })
+        const mockReapplyRows: ReapplyRow[] = [
+            {
+                transactionId: 1,
+                transactionType: 'expense',
+                description: 'Supermarket',
+                date: '2026-01-15',
+                amount: 42.5,
+                accountId: 10,
+                accountName: 'Checking',
+                currentCategoryId: 3,
+                currentCategoryName: 'Food',
+                newCategoryId: 5,
+                newCategoryName: 'Groceries',
+                changed: true
+            }
+        ]
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockReapplyRows })
 
         const result = await categoryRulesPreview()
 
@@ -385,8 +397,8 @@ describe('categoryRulesPreview', () => {
     })
 
     it('calls POST /import/category-rules-preview with adhocRule when provided', async () => {
-        const mockReapplyRows: ReapplyRow[] = [];
-        (apiClient.post as Mock).mockResolvedValue({ data: mockReapplyRows })
+        const mockReapplyRows: ReapplyRow[] = []
+        ;(apiClient.post as Mock).mockResolvedValue({ data: mockReapplyRows })
 
         const adhocRule = { categoryId: 5, pattern: 'grocery', isRegex: false }
         const result = await categoryRulesPreview(adhocRule)
@@ -399,12 +411,14 @@ describe('categoryRulesPreview', () => {
 
 describe('categoryRulesSubmit', () => {
     it('calls POST /import/category-rules-submit with items and returns count', async () => {
-        const items: ReapplySubmitItem[] = [{
-            transactionId: 1,
-            transactionType: 'expense',
-            newCategoryId: 5,
-        }];
-        (apiClient.post as Mock).mockResolvedValue({ data: { updated: 1 } })
+        const items: ReapplySubmitItem[] = [
+            {
+                transactionId: 1,
+                transactionType: 'expense',
+                newCategoryId: 5
+            }
+        ]
+        ;(apiClient.post as Mock).mockResolvedValue({ data: { updated: 1 } })
 
         const result = await categoryRulesSubmit(items)
 

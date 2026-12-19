@@ -16,16 +16,27 @@ const OTHER = '__other__'
 
 const TYPE_VALUES = ['Stock', 'ETF', 'REIT', 'Bond']
 const TYPE_OPTIONS = [
-    ...TYPE_VALUES.map(v => ({ label: v, value: v })),
+    ...TYPE_VALUES.map((v) => ({ label: v, value: v })),
     { label: 'Other', value: OTHER }
 ]
 
 const EXCHANGE_VALUES = [
-    'NYSE', 'NASDAQ', 'LSE', 'TSX', 'Euronext', 'XETRA', 'SIX',
-    'JPX (Tokyo)', 'HKEX', 'ASX', 'BME (Madrid)', 'Borsa Italiana', 'Nasdaq Nordic'
+    'NYSE',
+    'NASDAQ',
+    'LSE',
+    'TSX',
+    'Euronext',
+    'XETRA',
+    'SIX',
+    'JPX (Tokyo)',
+    'HKEX',
+    'ASX',
+    'BME (Madrid)',
+    'Borsa Italiana',
+    'Nasdaq Nordic'
 ]
 const EXCHANGE_OPTIONS = [
-    ...EXCHANGE_VALUES.map(v => ({ label: v, value: v })),
+    ...EXCHANGE_VALUES.map((v) => ({ label: v, value: v })),
     { label: 'Other', value: OTHER }
 ]
 
@@ -44,8 +55,9 @@ const emit = defineEmits(['update:visible', 'save'])
 const settingsStore = useSettingsStore()
 const defaultCurrency = computed(() => settingsStore.mainCurrency || 'CHF')
 const currencies = computed(() => {
-    const list = settingsStore.currencies.length > 0 ? settingsStore.currencies : [defaultCurrency.value]
-    return list.map(c => ({ label: c, value: c }))
+    const list =
+        settingsStore.currencies.length > 0 ? settingsStore.currencies : [defaultCurrency.value]
+    return list.map((c) => ({ label: c, value: c }))
 })
 
 const formValues = ref({
@@ -68,17 +80,21 @@ const autofillMessage = ref('')
 // values select "Other" and go into the free-text field.
 const splitKnown = (value, known) => {
     if (!value) return { select: '', other: '' }
-    return known.includes(value)
-        ? { select: value, other: '' }
-        : { select: OTHER, other: value }
+    return known.includes(value) ? { select: value, other: '' } : { select: OTHER, other: value }
 }
 
 const buildFormValues = (instrument) => {
     const currencyDefault = defaultCurrency.value
     if (!instrument) {
         return {
-            symbol: '', name: '', currency: currencyDefault, notes: '',
-            type: '', typeOther: '', exchange: '', exchangeOther: ''
+            symbol: '',
+            name: '',
+            currency: currencyDefault,
+            notes: '',
+            type: '',
+            typeOther: '',
+            exchange: '',
+            exchangeOther: ''
         }
     }
     const t = splitKnown(instrument.type ?? '', TYPE_VALUES)
@@ -107,26 +123,26 @@ watch(
 )
 
 const resolver = zodResolver(
-        z
-            .object({
-                symbol: z.string().min(1, { message: 'Symbol is required' }),
-                name: z.string().min(1, { message: 'Name is required' }),
-                currency: z.string().min(1, { message: 'Currency is required' }),
-                type: z.string().min(1, { message: 'Type is required' }),
-                typeOther: z.string().optional(),
-                exchange: z.string().min(1, { message: 'Exchange is required' }),
-                exchangeOther: z.string().optional(),
-                notes: z.string().optional()
-            })
-            .refine(d => d.type !== OTHER || (d.typeOther?.trim().length ?? 0) > 0, {
-                message: 'Please specify the type',
-                path: ['typeOther']
-            })
-            .refine(d => d.exchange !== OTHER || (d.exchangeOther?.trim().length ?? 0) > 0, {
-                message: 'Please specify the exchange',
-                path: ['exchangeOther']
-            })
-    )
+    z
+        .object({
+            symbol: z.string().min(1, { message: 'Symbol is required' }),
+            name: z.string().min(1, { message: 'Name is required' }),
+            currency: z.string().min(1, { message: 'Currency is required' }),
+            type: z.string().min(1, { message: 'Type is required' }),
+            typeOther: z.string().optional(),
+            exchange: z.string().min(1, { message: 'Exchange is required' }),
+            exchangeOther: z.string().optional(),
+            notes: z.string().optional()
+        })
+        .refine((d) => d.type !== OTHER || (d.typeOther?.trim().length ?? 0) > 0, {
+            message: 'Please specify the type',
+            path: ['typeOther']
+        })
+        .refine((d) => d.exchange !== OTHER || (d.exchangeOther?.trim().length ?? 0) > 0, {
+            message: 'Please specify the exchange',
+            path: ['exchangeOther']
+        })
+)
 
 const onAutofill = async (symbol) => {
     const sym = (symbol ?? '').trim()
@@ -221,8 +237,12 @@ const onFormSubmit = (e) => {
                             icon="ti ti-wand"
                             severity="secondary"
                             :loading="autofilling"
-                            v-tooltip.bottom="isEdit ? 'Regenerate data from symbol' : 'Autofill from symbol'"
-                            :aria-label="isEdit ? 'Regenerate data from symbol' : 'Autofill from symbol'"
+                            v-tooltip.bottom="
+                                isEdit ? 'Regenerate data from symbol' : 'Autofill from symbol'
+                            "
+                            :aria-label="
+                                isEdit ? 'Regenerate data from symbol' : 'Autofill from symbol'
+                            "
                             @click="onAutofill($form.symbol?.value || formValues.symbol)"
                         />
                     </div>
@@ -235,11 +255,7 @@ const onFormSubmit = (e) => {
                 </div>
                 <div>
                     <label for="name" class="form-label">Name</label>
-                    <InputText
-                        id="name"
-                        name="name"
-                        placeholder="e.g. Apple Inc."
-                    />
+                    <InputText id="name" name="name" placeholder="e.g. Apple Inc." />
                     <Message v-if="$form.name?.invalid" severity="error" size="small">
                         {{ $form.name.error?.message }}
                     </Message>

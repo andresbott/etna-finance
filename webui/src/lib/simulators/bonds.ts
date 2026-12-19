@@ -32,7 +32,10 @@ export function parseMaturityDate(stored: string): Date {
 // Whole months from this month to the maturity month; at least one, the shortest maturity the
 // page offers
 export function monthsToMaturity(maturity: Date, today: Date): number {
-    return Math.max(1, (maturity.getFullYear() - today.getFullYear()) * 12 + maturity.getMonth() - today.getMonth())
+    return Math.max(
+        1,
+        (maturity.getFullYear() - today.getFullYear()) * 12 + maturity.getMonth() - today.getMonth()
+    )
 }
 
 // ── Defaults and stored cases ────────────────────────────────────────
@@ -45,7 +48,7 @@ export function defaultBondsParams(today: Date): BondsSimulatorParams {
         couponRatePct: 4,
         couponFrequency: 2,
         maturityDate: formatMaturityDate(addMonths(today, DEFAULT_MATURITY_MONTHS)),
-        taxesPct: 25,
+        taxesPct: 25
     }
 }
 
@@ -62,7 +65,7 @@ export function normalizeBondsParams(stored: StoredBondsParams, today: Date): Bo
         couponRatePct: stored.couponRatePct ?? d.couponRatePct,
         couponFrequency: stored.couponFrequency ?? d.couponFrequency,
         maturityDate: stored.maturityDate || legacyMaturity || d.maturityDate,
-        taxesPct: stored.taxesPct ?? d.taxesPct,
+        taxesPct: stored.taxesPct ?? d.taxesPct
     }
 }
 
@@ -75,13 +78,13 @@ export interface BondsProjectionSeries {
 export interface BondsProjection {
     years: number[]
     invested: number
-    totalCoupons: number          // gross coupon income over the life
+    totalCoupons: number // gross coupon income over the life
     couponTaxPaid: number
-    capitalGain: number           // face − purchase (negative for premium bonds)
+    capitalGain: number // face − purchase (negative for premium bonds)
     capitalGainTaxPaid: number
-    totalReturn: number           // net gain over purchase price
-    finalValue: number            // net value at maturity (incl. accumulated coupons)
-    netYTM: number                // after-tax YTM (IRR of after-tax cash flows), %
+    totalReturn: number // net gain over purchase price
+    finalValue: number // net value at maturity (incl. accumulated coupons)
+    netYTM: number // after-tax YTM (IRR of after-tax cash flows), %
     series: BondsProjectionSeries
 }
 
@@ -92,7 +95,10 @@ function computeNetYTM(price: number, cashFlows: CashFlow[]): number {
     return irrPct([{ t: 0, amount: -price }, ...cashFlows]) ?? 0
 }
 
-export function computeBondsProjection(params: BondsSimulatorParams, durationYears?: number): BondsProjection {
+export function computeBondsProjection(
+    params: BondsSimulatorParams,
+    durationYears?: number
+): BondsProjection {
     const face = params.faceValue ?? 0
     const price = params.purchasePrice ?? 0
     const couponPct = params.couponRatePct ?? 0
@@ -119,7 +125,7 @@ export function computeBondsProjection(params: BondsSimulatorParams, durationYea
             totalReturn: 0,
             finalValue: 0,
             netYTM: 0,
-            series: { invested: zeros, totalValue: zeros, cumulativeCoupons: zeros },
+            series: { invested: zeros, totalValue: zeros, cumulativeCoupons: zeros }
         }
     }
 
@@ -177,10 +183,17 @@ export function computeBondsProjection(params: BondsSimulatorParams, durationYea
         totalReturn,
         finalValue,
         netYTM,
-        series: { invested: investedArr, totalValue: totalValueArr, cumulativeCoupons: cumCouponsArr },
+        series: {
+            invested: investedArr,
+            totalValue: totalValueArr,
+            cumulativeCoupons: cumCouponsArr
+        }
     }
 }
 
-export function computeBondsExpectedReturn(params: BondsSimulatorParams, durationYears?: number): number {
+export function computeBondsExpectedReturn(
+    params: BondsSimulatorParams,
+    durationYears?: number
+): number {
     return computeBondsProjection(params, durationYears).netYTM
 }

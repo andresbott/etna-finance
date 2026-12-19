@@ -3,7 +3,7 @@ import {
     computePortfolioExpectedReturn,
     computePortfolioProjection,
     defaultPortfolioParams,
-    normalizePortfolioParams,
+    normalizePortfolioParams
 } from './portfolio'
 import type { PortfolioSimulatorParams } from '@/lib/api/ToolsData'
 
@@ -14,7 +14,7 @@ const BASE_PARAMS: PortfolioSimulatorParams = {
     growthRatePct: 7,
     expenseRatioPct: 0.2,
     capitalGainTaxPct: 19,
-    taxModel: 'exit',
+    taxModel: 'exit'
 }
 
 describe('computePortfolioProjection — exit tax', () => {
@@ -32,7 +32,7 @@ describe('computePortfolioProjection — exit tax', () => {
     })
 
     it('total invested is flat (no monthly contributions)', () => {
-        const allSame = result.series.totalInvested.every(v => v === 10000)
+        const allSame = result.series.totalInvested.every((v) => v === 10000)
         expect(allSame).toBe(true)
     })
 
@@ -62,7 +62,8 @@ describe('computePortfolioProjection — exit tax', () => {
 
     it('finalValueBeforeTax equals balance before exit tax', () => {
         expect(result.finalValueBeforeTax).toBeCloseTo(
-            result.finalValueAfterTax + result.taxPaid, 2
+            result.finalValueAfterTax + result.taxPaid,
+            2
         )
     })
 })
@@ -96,7 +97,8 @@ describe('computePortfolioProjection — annual tax', () => {
 
     it('finalValueBeforeTax equals net worth plus cumulative tax', () => {
         expect(result.finalValueBeforeTax).toBeCloseTo(
-            result.finalValueAfterTax + result.taxPaid, 2
+            result.finalValueAfterTax + result.taxPaid,
+            2
         )
     })
 })
@@ -106,7 +108,7 @@ describe('computePortfolioProjection — monthly contributions', () => {
         ...BASE_PARAMS,
         initialContribution: 0,
         monthlyContribution: 1000,
-        durationYears: 10,
+        durationYears: 10
     }
 
     it('total invested grows with monthly contributions', () => {
@@ -120,13 +122,15 @@ describe('computePortfolioProjection — monthly contributions', () => {
     it('net worth exceeds total invested due to growth', () => {
         const result = computePortfolioProjection(params)
         expect(result.finalValueAfterTax).toBeGreaterThan(0)
-        expect(result.series.netWorth[10] + result.taxPaid).toBeGreaterThan(result.totalContributions)
+        expect(result.series.netWorth[10] + result.taxPaid).toBeGreaterThan(
+            result.totalContributions
+        )
     })
 
     it('combines initial + monthly contributions', () => {
         const combined = computePortfolioProjection({
             ...params,
-            initialContribution: 50000,
+            initialContribution: 50000
         })
         expect(combined.totalContributions).toBe(50000 + 1000 * 12 * 10)
         expect(combined.series.totalInvested[0]).toBe(50000)
@@ -170,23 +174,40 @@ describe('computePortfolioExpectedReturn', () => {
         expect(computePortfolioExpectedReturn(BASE_PARAMS)).toBeCloseTo(exact, 6)
     })
 
-    it('takes the annual tax off each year\'s gain', () => {
+    it("takes the annual tax off each year's gain", () => {
         // 6.8% less 19% of it
-        expect(computePortfolioExpectedReturn({ ...BASE_PARAMS, taxModel: 'annual' })).toBeCloseTo(5.508, 6)
+        expect(computePortfolioExpectedReturn({ ...BASE_PARAMS, taxModel: 'annual' })).toBeCloseTo(
+            5.508,
+            6
+        )
     })
 
     it('is the growth after the fee without tax', () => {
-        expect(computePortfolioExpectedReturn({ ...BASE_PARAMS, capitalGainTaxPct: 0 })).toBeCloseTo(6.8, 6)
+        expect(
+            computePortfolioExpectedReturn({ ...BASE_PARAMS, capitalGainTaxPct: 0 })
+        ).toBeCloseTo(6.8, 6)
     })
 
     it('counts each monthly contribution from the month it is made', () => {
         // Every contribution grows 6.8% a year for as long as it is invested
-        const params = { ...BASE_PARAMS, initialContribution: 0, monthlyContribution: 1000, durationYears: 10, capitalGainTaxPct: 0 }
+        const params = {
+            ...BASE_PARAMS,
+            initialContribution: 0,
+            monthlyContribution: 1000,
+            durationYears: 10,
+            capitalGainTaxPct: 0
+        }
         expect(computePortfolioExpectedReturn(params)).toBeCloseTo(6.8, 6)
     })
 
     it('has none when nothing is invested', () => {
-        expect(computePortfolioExpectedReturn({ ...BASE_PARAMS, initialContribution: 0, monthlyContribution: 0 })).toBeNull()
+        expect(
+            computePortfolioExpectedReturn({
+                ...BASE_PARAMS,
+                initialContribution: 0,
+                monthlyContribution: 0
+            })
+        ).toBeNull()
     })
 })
 
@@ -197,15 +218,34 @@ describe('normalizePortfolioParams', () => {
 
     it('keeps every value of a complete case, falsy ones included', () => {
         const stored: PortfolioSimulatorParams = {
-            ...BASE_PARAMS, monthlyContribution: 0, expenseRatioPct: 0, capitalGainTaxPct: 0, taxModel: 'annual',
+            ...BASE_PARAMS,
+            monthlyContribution: 0,
+            expenseRatioPct: 0,
+            capitalGainTaxPct: 0,
+            taxModel: 'annual'
         }
         expect(normalizePortfolioParams(stored)).toEqual(stored)
     })
 
     it('fills in what an older case lacks, as the page always has', () => {
         // How the S&P 500 sample case is stored
-        expect(normalizePortfolioParams({ initialContribution: 1000, growthRatePct: 10.4, expenseRatioPct: 0.03, capitalGainTaxPct: 0, taxModel: 'exit' }))
-            .toEqual({ initialContribution: 1000, monthlyContribution: 0, durationYears: 20, growthRatePct: 10.4, expenseRatioPct: 0.03, capitalGainTaxPct: 0, taxModel: 'exit' })
+        expect(
+            normalizePortfolioParams({
+                initialContribution: 1000,
+                growthRatePct: 10.4,
+                expenseRatioPct: 0.03,
+                capitalGainTaxPct: 0,
+                taxModel: 'exit'
+            })
+        ).toEqual({
+            initialContribution: 1000,
+            monthlyContribution: 0,
+            durationYears: 20,
+            growthRatePct: 10.4,
+            expenseRatioPct: 0.03,
+            capitalGainTaxPct: 0,
+            taxModel: 'exit'
+        })
     })
 })
 
@@ -241,7 +281,8 @@ describe('edge cases', () => {
     it('totalGain equals finalValueAfterTax + taxPaid - totalContributions', () => {
         const result = computePortfolioProjection(BASE_PARAMS)
         expect(result.totalGain).toBeCloseTo(
-            result.finalValueAfterTax + result.taxPaid - BASE_PARAMS.initialContribution, 2
+            result.finalValueAfterTax + result.taxPaid - BASE_PARAMS.initialContribution,
+            2
         )
     })
 

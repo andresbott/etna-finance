@@ -62,30 +62,40 @@ const formValues = ref({
 
 // Reset form when dialog opens
 const formKey = ref(0)
-watch(() => props.visible, (visible) => {
-    if (!visible) return
-    formValues.value = {
-        description: props.description,
-        notes: props.notes,
-        amount: props.amount,
-        AccountId: getFormattedAccountId(props.accountId),
-        date: getDateOnly(props.date)
+watch(
+    () => props.visible,
+    (visible) => {
+        if (!visible) return
+        formValues.value = {
+            description: props.description,
+            notes: props.notes,
+            amount: props.amount,
+            AccountId: getFormattedAccountId(props.accountId),
+            date: getDateOnly(props.date)
+        }
+        existingAttachmentId.value = props.attachmentId || null
+        selectedFile.value = null
+        attachmentPendingDelete.value = false
+        fileError.value = ''
+        formKey.value++
     }
-    existingAttachmentId.value = props.attachmentId || null
-    selectedFile.value = null
-    attachmentPendingDelete.value = false
-    fileError.value = ''
-    formKey.value++
-})
+)
 
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
 const resolver = computed(() => {
-    return zodResolver(z.object({
-        date: dateValidation.value,
-        amount: z.number({ message: 'Stated balance is required' }),
-        AccountId: accountValidation
-    }))
+    return zodResolver(
+        z.object({
+            date: dateValidation.value,
+            amount: z.number({ message: 'Stated balance is required' }),
+            AccountId: accountValidation
+        })
+    )
 })
 
 const dialogTitle = computed(() => {
@@ -131,10 +141,20 @@ const handleSubmit = async (e) => {
 
         let attachmentChanged = false
         if (shouldDeleteAttachment) {
-            try { await deleteAttachment(savedId); attachmentChanged = true } catch (e) { console.error('Failed to delete attachment:', e) }
+            try {
+                await deleteAttachment(savedId)
+                attachmentChanged = true
+            } catch (e) {
+                console.error('Failed to delete attachment:', e)
+            }
         }
         if (fileToUpload) {
-            try { await uploadAttachment(savedId, fileToUpload); attachmentChanged = true } catch (e) { console.error('Failed to upload attachment:', e) }
+            try {
+                await uploadAttachment(savedId, fileToUpload)
+                attachmentChanged = true
+            } catch (e) {
+                console.error('Failed to upload attachment:', e)
+            }
         }
         if (attachmentChanged) {
             queryClient.invalidateQueries({ queryKey: ['entries'] })
@@ -173,7 +193,9 @@ const emit = defineEmits(['update:visible'])
             :validateOnBlur="false"
             @submit="handleSubmit"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div class="flex flex-column gap-3">
                 <!-- Description Field -->
                 <div>
@@ -247,7 +269,10 @@ const emit = defineEmits(['update:visible'])
 
                 <div>
                     <label class="form-label">Attachment</label>
-                    <div v-if="existingAttachmentId && !attachmentPendingDelete && !selectedFile" class="flex align-items-center gap-2">
+                    <div
+                        v-if="existingAttachmentId && !attachmentPendingDelete && !selectedFile"
+                        class="flex align-items-center gap-2"
+                    >
                         <Button
                             icon="ti ti-paperclip"
                             label="View attachment"

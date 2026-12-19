@@ -11,12 +11,19 @@ import SelectButton from 'primevue/selectbutton'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import Dialog from 'primevue/dialog'
-import { getCase, createCase, updateCase, uploadCaseAttachment, getCaseAttachmentUrl, deleteCaseAttachment } from '@/lib/api/ToolsData'
+import {
+    getCase,
+    createCase,
+    updateCase,
+    uploadCaseAttachment,
+    getCaseAttachmentUrl,
+    deleteCaseAttachment
+} from '@/lib/api/ToolsData'
 import {
     computePortfolioExpectedReturn,
     computePortfolioProjection,
     defaultPortfolioParams,
-    normalizePortfolioParams,
+    normalizePortfolioParams
 } from '@/lib/simulators/portfolio'
 import FileInput from '@/components/common/FileInput.vue'
 import UnsavedChangesGuard from '@/components/common/UnsavedChangesGuard.vue'
@@ -60,7 +67,7 @@ function getCurrentParams() {
         growthRatePct: growthRatePct.value,
         expenseRatioPct: expenseRatioPct.value,
         capitalGainTaxPct: capitalGainTaxPct.value,
-        taxModel: taxModel.value,
+        taxModel: taxModel.value
     }
 }
 
@@ -68,7 +75,7 @@ function getCurrentParams() {
 const { isDirty, markSaved } = useUnsavedChanges(() => ({
     name: activeCaseName.value,
     description: activeCaseDescription.value,
-    params: getCurrentParams(),
+    params: getCurrentParams()
 }))
 
 const showSaveDialog = ref(false)
@@ -85,16 +92,21 @@ function openSaveAsDialog() {
 async function handleSaveAs() {
     const payload = {
         expectedAnnualReturn: computeExpectedAnnualReturn(),
-        params: getCurrentParams(),
+        params: getCurrentParams()
     }
     try {
         const created = await createCase(TOOL_TYPE, {
             ...payload,
             name: saveName.value,
-            description: saveDescription.value,
+            description: saveDescription.value
         })
         showSaveDialog.value = false
-        toast.add({ severity: 'success', summary: 'Created', detail: `"${created.name}" saved`, life: 3000 })
+        toast.add({
+            severity: 'success',
+            summary: 'Created',
+            detail: `"${created.name}" saved`,
+            life: 3000
+        })
         // The changes went into the new case, which opens next
         markSaved()
         router.push(`/financial-simulator/${TOOL_TYPE}/${created.id}`)
@@ -111,16 +123,21 @@ function computeExpectedAnnualReturn() {
 async function handleSave() {
     const payload = {
         expectedAnnualReturn: computeExpectedAnnualReturn(),
-        params: getCurrentParams(),
+        params: getCurrentParams()
     }
     try {
         await updateCase(TOOL_TYPE, props.caseId, {
             ...payload,
             name: activeCaseName.value,
-            description: activeCaseDescription.value,
+            description: activeCaseDescription.value
         })
         markSaved()
-        toast.add({ severity: 'success', summary: 'Saved', detail: `"${activeCaseName.value}" updated`, life: 3000 })
+        toast.add({
+            severity: 'success',
+            summary: 'Saved',
+            detail: `"${activeCaseName.value}" updated`,
+            life: 3000
+        })
     } catch (e) {
         console.error('Failed to save scenario:', e)
     }
@@ -157,10 +174,20 @@ watch(selectedAttachmentFile, async (file) => {
     try {
         const result = await uploadCaseAttachment(TOOL_TYPE, props.caseId, file)
         activeCaseAttachmentId.value = result.id
-        toast.add({ severity: 'success', summary: 'Uploaded', detail: `"${result.originalName}" attached`, life: 3000 })
+        toast.add({
+            severity: 'success',
+            summary: 'Uploaded',
+            detail: `"${result.originalName}" attached`,
+            life: 3000
+        })
     } catch (e) {
         console.error('Failed to upload attachment:', e)
-        toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to upload attachment', life: 3000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Failed to upload attachment',
+            life: 3000
+        })
     }
     selectedAttachmentFile.value = null
 })
@@ -169,7 +196,12 @@ async function handleAttachmentDelete() {
     try {
         await deleteCaseAttachment(TOOL_TYPE, props.caseId)
         activeCaseAttachmentId.value = null
-        toast.add({ severity: 'success', summary: 'Removed', detail: 'Attachment removed', life: 3000 })
+        toast.add({
+            severity: 'success',
+            summary: 'Removed',
+            detail: 'Attachment removed',
+            life: 3000
+        })
     } catch (e) {
         console.error('Failed to delete attachment:', e)
     }
@@ -191,7 +223,7 @@ const chartColors = {
     totalInvested: '#64748b',
     netWorth: '#22c55e',
     totalGains: '#3b82f6',
-    taxImpact: '#ef4444',
+    taxImpact: '#ef4444'
 }
 
 const chartOption = computed(() => {
@@ -236,10 +268,42 @@ const chartOption = computed(() => {
             splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } }
         },
         series: [
-            { type: 'line', data: years.map((y, i) => [y, s.totalInvested[i]]), smooth: 0.2, showSymbol: false, lineStyle: { color: chartColors.totalInvested, width: 2 }, itemStyle: { color: chartColors.totalInvested }, name: 'Total Invested' },
-            { type: 'line', data: years.map((y, i) => [y, s.netWorth[i]]), smooth: 0.2, showSymbol: false, lineStyle: { color: chartColors.netWorth, width: 2.5 }, itemStyle: { color: chartColors.netWorth }, name: 'Net Worth' },
-            { type: 'line', data: years.map((y, i) => [y, s.totalGains[i]]), smooth: 0.2, showSymbol: false, lineStyle: { color: chartColors.totalGains, width: 2 }, itemStyle: { color: chartColors.totalGains }, name: 'Total Gains' },
-            { type: 'line', data: years.map((y, i) => [y, s.taxImpact[i]]), smooth: 0.2, showSymbol: false, lineStyle: { color: chartColors.taxImpact, width: 2 }, itemStyle: { color: chartColors.taxImpact }, name: 'Tax Impact' }
+            {
+                type: 'line',
+                data: years.map((y, i) => [y, s.totalInvested[i]]),
+                smooth: 0.2,
+                showSymbol: false,
+                lineStyle: { color: chartColors.totalInvested, width: 2 },
+                itemStyle: { color: chartColors.totalInvested },
+                name: 'Total Invested'
+            },
+            {
+                type: 'line',
+                data: years.map((y, i) => [y, s.netWorth[i]]),
+                smooth: 0.2,
+                showSymbol: false,
+                lineStyle: { color: chartColors.netWorth, width: 2.5 },
+                itemStyle: { color: chartColors.netWorth },
+                name: 'Net Worth'
+            },
+            {
+                type: 'line',
+                data: years.map((y, i) => [y, s.totalGains[i]]),
+                smooth: 0.2,
+                showSymbol: false,
+                lineStyle: { color: chartColors.totalGains, width: 2 },
+                itemStyle: { color: chartColors.totalGains },
+                name: 'Total Gains'
+            },
+            {
+                type: 'line',
+                data: years.map((y, i) => [y, s.taxImpact[i]]),
+                smooth: 0.2,
+                showSymbol: false,
+                lineStyle: { color: chartColors.taxImpact, width: 2 },
+                itemStyle: { color: chartColors.taxImpact },
+                name: 'Tax Impact'
+            }
         ]
     }
 })
@@ -267,13 +331,37 @@ function formatCurrencyShort(value) {
             <div class="p-3">
                 <div class="flex align-items-center justify-content-between mb-3">
                     <div class="flex align-items-center gap-2">
-                        <Button icon="ti ti-arrow-left" label="Back" text @click="router.push('/financial-simulator')" />
-                        <span class="text-xl font-bold">Portfolio Simulator : {{ activeCaseName }}</span>
+                        <Button
+                            icon="ti ti-arrow-left"
+                            label="Back"
+                            text
+                            @click="router.push('/financial-simulator')"
+                        />
+                        <span class="text-xl font-bold"
+                            >Portfolio Simulator : {{ activeCaseName }}</span
+                        >
                     </div>
                     <div class="flex align-items-center gap-2">
-                        <Button label="Edit" icon="ti ti-pencil" size="small" outlined @click="showEditDialog = true" />
-                        <Button label="Save" icon="ti ti-device-floppy" size="small" @click="handleSave()" />
-                        <Button label="Save As" icon="ti ti-copy" size="small" outlined @click="openSaveAsDialog()" />
+                        <Button
+                            label="Edit"
+                            icon="ti ti-pencil"
+                            size="small"
+                            outlined
+                            @click="showEditDialog = true"
+                        />
+                        <Button
+                            label="Save"
+                            icon="ti ti-device-floppy"
+                            size="small"
+                            @click="handleSave()"
+                        />
+                        <Button
+                            label="Save As"
+                            icon="ti ti-copy"
+                            size="small"
+                            outlined
+                            @click="openSaveAsDialog()"
+                        />
                     </div>
                 </div>
 
@@ -296,7 +384,13 @@ function formatCurrencyShort(value) {
                                                 :maxFractionDigits="0"
                                                 class="field-input"
                                             />
-                                            <Slider v-model="initialContribution" :min="0" :max="1000000" :step="5000" class="field-slider" />
+                                            <Slider
+                                                v-model="initialContribution"
+                                                :min="0"
+                                                :max="1000000"
+                                                :step="5000"
+                                                class="field-slider"
+                                            />
                                         </div>
                                     </div>
                                     <div class="field">
@@ -312,7 +406,13 @@ function formatCurrencyShort(value) {
                                                 :maxFractionDigits="0"
                                                 class="field-input"
                                             />
-                                            <Slider v-model="monthlyContribution" :min="0" :max="50000" :step="100" class="field-slider" />
+                                            <Slider
+                                                v-model="monthlyContribution"
+                                                :min="0"
+                                                :max="50000"
+                                                :step="100"
+                                                class="field-slider"
+                                            />
                                         </div>
                                     </div>
                                     <div class="field">
@@ -327,7 +427,13 @@ function formatCurrencyShort(value) {
                                                 :maxFractionDigits="0"
                                                 class="field-input"
                                             />
-                                            <Slider v-model="durationYears" :min="1" :max="50" :step="1" class="field-slider" />
+                                            <Slider
+                                                v-model="durationYears"
+                                                :min="1"
+                                                :max="50"
+                                                :step="1"
+                                                class="field-slider"
+                                            />
                                         </div>
                                     </div>
                                     <div class="field">
@@ -342,7 +448,13 @@ function formatCurrencyShort(value) {
                                                 :maxFractionDigits="2"
                                                 class="field-input"
                                             />
-                                            <Slider v-model="growthRatePct" :min="0" :max="30" :step="0.5" class="field-slider" />
+                                            <Slider
+                                                v-model="growthRatePct"
+                                                :min="0"
+                                                :max="30"
+                                                :step="0.5"
+                                                class="field-slider"
+                                            />
                                         </div>
                                     </div>
                                     <div class="field">
@@ -357,7 +469,13 @@ function formatCurrencyShort(value) {
                                                 :maxFractionDigits="2"
                                                 class="field-input"
                                             />
-                                            <Slider v-model="expenseRatioPct" :min="0" :max="5" :step="0.05" class="field-slider" />
+                                            <Slider
+                                                v-model="expenseRatioPct"
+                                                :min="0"
+                                                :max="5"
+                                                :step="0.05"
+                                                class="field-slider"
+                                            />
                                         </div>
                                     </div>
                                     <div class="field">
@@ -372,7 +490,13 @@ function formatCurrencyShort(value) {
                                                 :maxFractionDigits="2"
                                                 class="field-input"
                                             />
-                                            <Slider v-model="capitalGainTaxPct" :min="0" :max="50" :step="1" class="field-slider" />
+                                            <Slider
+                                                v-model="capitalGainTaxPct"
+                                                :min="0"
+                                                :max="50"
+                                                :step="1"
+                                                class="field-slider"
+                                            />
                                         </div>
                                     </div>
                                     <div class="field">
@@ -381,7 +505,7 @@ function formatCurrencyShort(value) {
                                             v-model="taxModel"
                                             :options="[
                                                 { label: 'Exit Tax', value: 'exit' },
-                                                { label: 'Annual Tax', value: 'annual' },
+                                                { label: 'Annual Tax', value: 'annual' }
                                             ]"
                                             optionLabel="label"
                                             optionValue="value"
@@ -401,23 +525,37 @@ function formatCurrencyShort(value) {
                                 <div class="results">
                                     <div class="result-row">
                                         <span class="result-label">Total Invested</span>
-                                        <span class="result-value">{{ formatCurrency(projection.totalContributions) }}</span>
+                                        <span class="result-value">{{
+                                            formatCurrency(projection.totalContributions)
+                                        }}</span>
                                     </div>
                                     <div class="result-row">
                                         <span class="result-label">Net Worth</span>
-                                        <span class="result-value font-bold">{{ formatCurrency(projection.finalValueAfterTax) }}</span>
+                                        <span class="result-value font-bold">{{
+                                            formatCurrency(projection.finalValueAfterTax)
+                                        }}</span>
                                     </div>
                                     <div class="result-row">
                                         <span class="result-label">Total Gains</span>
-                                        <span class="result-value">{{ formatCurrency(projection.totalGain) }}</span>
+                                        <span class="result-value">{{
+                                            formatCurrency(projection.totalGain)
+                                        }}</span>
                                     </div>
                                     <div class="result-row">
                                         <span class="result-label">Tax Impact</span>
-                                        <span class="result-value">−{{ formatCurrency(projection.taxPaid) }}</span>
+                                        <span class="result-value"
+                                            >−{{ formatCurrency(projection.taxPaid) }}</span
+                                        >
                                     </div>
                                     <div class="result-row">
-                                        <span class="result-label">Annual Return after Tax (IRR)</span>
-                                        <span class="result-value font-bold">{{ expectedReturn === null ? '—' : expectedReturn.toFixed(2) + '%' }}</span>
+                                        <span class="result-label"
+                                            >Annual Return after Tax (IRR)</span
+                                        >
+                                        <span class="result-value font-bold">{{
+                                            expectedReturn === null
+                                                ? '—'
+                                                : expectedReturn.toFixed(2) + '%'
+                                        }}</span>
                                     </div>
                                 </div>
                             </template>
@@ -426,7 +564,12 @@ function formatCurrencyShort(value) {
                 </div>
 
                 <!-- Save As Dialog -->
-                <Dialog v-model:visible="showSaveDialog" header="Save as New Scenario" :modal="true" :style="{ width: '30rem' }">
+                <Dialog
+                    v-model:visible="showSaveDialog"
+                    header="Save as New Scenario"
+                    :modal="true"
+                    :style="{ width: '30rem' }"
+                >
                     <div class="flex flex-column gap-3">
                         <div class="field">
                             <label for="caseName">Name</label>
@@ -434,7 +577,12 @@ function formatCurrencyShort(value) {
                         </div>
                         <div class="field">
                             <label for="caseDesc">Description</label>
-                            <Textarea id="caseDesc" v-model="saveDescription" rows="3" class="w-full" />
+                            <Textarea
+                                id="caseDesc"
+                                v-model="saveDescription"
+                                rows="3"
+                                class="w-full"
+                            />
                         </div>
                     </div>
                     <template #footer>
@@ -444,7 +592,12 @@ function formatCurrencyShort(value) {
                 </Dialog>
 
                 <!-- Edit Name & Description Dialog -->
-                <Dialog v-model:visible="showEditDialog" header="Edit Scenario" :modal="true" :style="{ width: '35rem' }">
+                <Dialog
+                    v-model:visible="showEditDialog"
+                    header="Edit Scenario"
+                    :modal="true"
+                    :style="{ width: '35rem' }"
+                >
                     <div class="flex flex-column gap-3">
                         <div class="field">
                             <label for="editName">Name</label>
@@ -452,11 +605,19 @@ function formatCurrencyShort(value) {
                         </div>
                         <div class="field">
                             <label for="editDesc">Description</label>
-                            <Textarea id="editDesc" v-model="activeCaseDescription" rows="3" class="w-full" />
+                            <Textarea
+                                id="editDesc"
+                                v-model="activeCaseDescription"
+                                rows="3"
+                                class="w-full"
+                            />
                         </div>
                         <div class="field">
                             <label>Attachment</label>
-                            <div v-if="activeCaseAttachmentId" class="flex align-items-center gap-2">
+                            <div
+                                v-if="activeCaseAttachmentId"
+                                class="flex align-items-center gap-2"
+                            >
                                 <Button
                                     icon="ti ti-paperclip"
                                     label="View attachment"
@@ -464,7 +625,15 @@ function formatCurrencyShort(value) {
                                     size="small"
                                     @click="viewAttachment"
                                 />
-                                <Button icon="ti ti-trash" text rounded severity="danger" size="small" @click="handleAttachmentDelete" v-tooltip.bottom="'Remove attachment'" />
+                                <Button
+                                    icon="ti ti-trash"
+                                    text
+                                    rounded
+                                    severity="danger"
+                                    size="small"
+                                    @click="handleAttachmentDelete"
+                                    v-tooltip.bottom="'Remove attachment'"
+                                />
                             </div>
                             <FileInput
                                 v-else
@@ -562,5 +731,4 @@ function formatCurrencyShort(value) {
 .result-final .result-value {
     font-size: 1.05rem;
 }
-
 </style>

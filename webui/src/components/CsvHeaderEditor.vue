@@ -47,8 +47,8 @@ const selectedDateFormat = ref('YYYY-MM-DD')
 // Validation
 const validationErrors = computed(() => {
     const errors = []
-    const mappedFields = localHeaders.value.filter(h => h.mappedTo).map(h => h.mappedTo)
-    
+    const mappedFields = localHeaders.value.filter((h) => h.mappedTo).map((h) => h.mappedTo)
+
     // Check for required fields
     if (!mappedFields.includes('date')) {
         errors.push('Date field is required')
@@ -59,13 +59,13 @@ const validationErrors = computed(() => {
     if (!mappedFields.includes('description')) {
         errors.push('Description field is required')
     }
-    
+
     // Check for duplicate mappings
     const duplicates = mappedFields.filter((item, index) => mappedFields.indexOf(item) !== index)
     if (duplicates.length > 0) {
         errors.push(`Duplicate mappings found: ${[...new Set(duplicates)].join(', ')}`)
     }
-    
+
     return errors
 })
 
@@ -140,11 +140,7 @@ const updateExample = (index, value) => {
             </template>
             <template #content>
                 <div class="editor-content">
-                    <Message
-                        v-if="validationErrors.length > 0"
-                        severity="warn"
-                        :closable="false"
-                    >
+                    <Message v-if="validationErrors.length > 0" severity="warn" :closable="false">
                         <ul class="validation-errors">
                             <li v-for="error in validationErrors" :key="error">{{ error }}</li>
                         </ul>
@@ -263,7 +259,7 @@ const updateExample = (index, value) => {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    
+
     i {
         color: var(--primary-color);
     }
@@ -283,7 +279,7 @@ const updateExample = (index, value) => {
 .validation-errors {
     margin: 0;
     padding-left: 1.5rem;
-    
+
     li {
         margin: 0.25rem 0;
     }
@@ -293,12 +289,12 @@ const updateExample = (index, value) => {
     display: flex;
     align-items: center;
     gap: 1rem;
-    
+
     label {
         font-weight: 600;
         color: var(--text-color);
     }
-    
+
     :deep(.p-dropdown) {
         min-width: 200px;
     }
@@ -314,13 +310,13 @@ const updateExample = (index, value) => {
     text-align: center;
     padding: 3rem 1rem;
     color: var(--text-color-secondary);
-    
+
     i {
         font-size: 3rem;
         margin-bottom: 1rem;
         opacity: 0.5;
     }
-    
+
     p {
         margin: 0;
         font-size: 1rem;
@@ -343,4 +339,3 @@ const updateExample = (index, value) => {
     width: 100%;
 }
 </style>
-

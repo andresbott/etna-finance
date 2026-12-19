@@ -70,7 +70,8 @@ const isStockSell = (data) => {
 }
 
 /** Amount to show for stock trade total: negative for buy (cash out), positive for sell (cash in). */
-const stockTradeTotalAmount = (data) => (isStockSell(data) ? (data.totalAmount || 0) : -(data.totalAmount || 0))
+const stockTradeTotalAmount = (data) =>
+    isStockSell(data) ? data.totalAmount || 0 : -(data.totalAmount || 0)
 
 /** Price per share/unit for financial view (stock buy/sell/grant); null if not applicable. */
 const financialPrice = (data) => {
@@ -186,17 +187,30 @@ const openAttachment = (data) => {
                         <template #body="{ data }">
                             <span v-if="data.type === 'transfer'">
                                 {{ getAccountName(data.originAccountId) }}
-                                <i class="ti ti-arrow-right" style="font-size: 0.9rem; margin: 0 8px" />
+                                <i
+                                    class="ti ti-arrow-right"
+                                    style="font-size: 0.9rem; margin: 0 8px"
+                                />
                                 {{ getAccountName(data.targetAccountId) }}
                             </span>
                             <span v-else-if="data.type === 'stockbuy' || data.type === 'stocksell'">
                                 {{ getAccountName(data.cashAccountId) }}
-                                <i class="ti ti-arrow-right" style="font-size: 0.9rem; margin: 0 8px" />
+                                <i
+                                    class="ti ti-arrow-right"
+                                    style="font-size: 0.9rem; margin: 0 8px"
+                                />
                                 {{ getAccountName(data.investmentAccountId) }}
                             </span>
-                            <span v-else-if="data.type === 'stocktransfer' || data.type === 'stockvest'">
+                            <span
+                                v-else-if="
+                                    data.type === 'stocktransfer' || data.type === 'stockvest'
+                                "
+                            >
                                 {{ getAccountName(data.originAccountId) }}
-                                <i class="ti ti-arrow-right" style="font-size: 0.9rem; margin: 0 8px" />
+                                <i
+                                    class="ti ti-arrow-right"
+                                    style="font-size: 0.9rem; margin: 0 8px"
+                                />
                                 {{ getAccountName(data.targetAccountId) }}
                             </span>
                             <span v-else-if="data.type === 'stockgrant'">
@@ -216,29 +230,53 @@ const openAttachment = (data) => {
                     <Column header="Amount" bodyStyle="text-align: right" class="amount-column">
                         <template #body="{ data }">
                             <div v-if="data.type === 'transfer'" class="amount transfer">
-                                {{ data.originAmount != null ? formatAmount(data.originAmount) : '0.00' }}
+                                {{
+                                    data.originAmount != null
+                                        ? formatAmount(data.originAmount)
+                                        : '0.00'
+                                }}
                                 {{ getAccountCurrency(data.originAccountId) }}
-                                <i class="ti ti-arrow-right" style="font-size: 0.9rem; margin: 0 8px" />
+                                <i
+                                    class="ti ti-arrow-right"
+                                    style="font-size: 0.9rem; margin: 0 8px"
+                                />
                                 {{ formatAmount(data.targetAmount ?? 0) }}
                                 {{ getAccountCurrency(data.targetAccountId) }}
                             </div>
-                            <div v-else-if="data.type === 'stockbuy' || data.type === 'stocksell'" class="amount" :class="isStockSell(data) ? 'amount-positive' : 'amount-negative'">
-                                {{ isStockSell(data) ? '+' : '' }}{{ formatAmount(stockTradeTotalAmount(data)) }}
+                            <div
+                                v-else-if="data.type === 'stockbuy' || data.type === 'stocksell'"
+                                class="amount"
+                                :class="isStockSell(data) ? 'amount-positive' : 'amount-negative'"
+                            >
+                                {{ isStockSell(data) ? '+' : ''
+                                }}{{ formatAmount(stockTradeTotalAmount(data)) }}
                                 {{ getAccountCurrency(data.cashAccountId) }}
-                                <span v-if="isStockSell(data) && (data.fees ?? 0) > 0" class="text-color-secondary text-sm ml-1">(fee: {{ formatCurrency(data.fees, 2, 6) }})</span>
+                                <span
+                                    v-if="isStockSell(data) && (data.fees ?? 0) > 0"
+                                    class="text-color-secondary text-sm ml-1"
+                                    >(fee: {{ formatCurrency(data.fees, 2, 6) }})</span
+                                >
                             </div>
                             <div v-else-if="data.type === 'stockgrant'" class="amount">
-                                {{ formatAmount((data.fairMarketValue ?? 0) * (data.quantity ?? 0)) }}
+                                {{
+                                    formatAmount((data.fairMarketValue ?? 0) * (data.quantity ?? 0))
+                                }}
                                 {{ getInstrumentCurrency(data.instrumentId) }}
                             </div>
                             <div v-else-if="data.type === 'stocktransfer'" class="amount">
                                 {{ data.quantity ?? 0 }} (transfer)
                             </div>
-                            <div v-else-if="data.type === 'stockvest'" class="amount amount-positive">
+                            <div
+                                v-else-if="data.type === 'stockvest'"
+                                class="amount amount-positive"
+                            >
                                 +{{ formatAmount((data.vestingPrice ?? 0) * (data.quantity ?? 0)) }}
                                 {{ getInstrumentCurrency(data.instrumentId) }}
                             </div>
-                            <div v-else-if="data.type === 'stockforfeit'" class="amount amount-negative">
+                            <div
+                                v-else-if="data.type === 'stockforfeit'"
+                                class="amount amount-negative"
+                            >
                                 −{{ data.quantity ?? 0 }} shares
                             </div>
                             <div v-else class="amount">—</div>
@@ -255,8 +293,16 @@ const openAttachment = (data) => {
                     </Column>
                     <Column header="Gain/Loss" bodyStyle="text-align: right">
                         <template #body="{ data }">
-                            <span v-if="financialGainLoss(data)" :class="financialGainLoss(data).value >= 0 ? 'amount amount-positive' : 'amount amount-negative'">
-                                {{ financialGainLoss(data).value >= 0 ? '+' : '' }}{{ formatAmount(financialGainLoss(data).value) }}
+                            <span
+                                v-if="financialGainLoss(data)"
+                                :class="
+                                    financialGainLoss(data).value >= 0
+                                        ? 'amount amount-positive'
+                                        : 'amount amount-negative'
+                                "
+                            >
+                                {{ financialGainLoss(data).value >= 0 ? '+' : ''
+                                }}{{ formatAmount(financialGainLoss(data).value) }}
                                 {{ financialGainLoss(data).currency }}
                             </span>
                             <span v-else class="text-500">—</span>
@@ -265,9 +311,32 @@ const openAttachment = (data) => {
                     <Column header="Actions" style="width: 120px">
                         <template #body="{ data }">
                             <div class="flex gap-2 justify-content-start">
-                                <Button icon="ti ti-pencil" text rounded class="p-1" @click="handleEdit(data)" v-tooltip.bottom="'Edit'" />
-                                <Button icon="ti ti-copy" text rounded class="p-1" @click="handleDuplicate(data)" v-tooltip.bottom="'Duplicate'" />
-                                <Button icon="ti ti-trash" text rounded severity="danger" class="p-1" :loading="isDeleting" @click="handleDelete(data)" v-tooltip.bottom="'Delete'" />
+                                <Button
+                                    icon="ti ti-pencil"
+                                    text
+                                    rounded
+                                    class="p-1"
+                                    @click="handleEdit(data)"
+                                    v-tooltip.bottom="'Edit'"
+                                />
+                                <Button
+                                    icon="ti ti-copy"
+                                    text
+                                    rounded
+                                    class="p-1"
+                                    @click="handleDuplicate(data)"
+                                    v-tooltip.bottom="'Duplicate'"
+                                />
+                                <Button
+                                    icon="ti ti-trash"
+                                    text
+                                    rounded
+                                    severity="danger"
+                                    class="p-1"
+                                    :loading="isDeleting"
+                                    @click="handleDelete(data)"
+                                    v-tooltip.bottom="'Delete'"
+                                />
                             </div>
                         </template>
                     </Column>
@@ -279,7 +348,9 @@ const openAttachment = (data) => {
                         <template #body="{ data }">
                             <span
                                 v-if="data.type === 'expense' || data.type === 'income'"
-                                v-tooltip.bottom="`Category: ${getCategoryPath(data?.categoryId, data.type)}`"
+                                v-tooltip.bottom="
+                                    `Category: ${getCategoryPath(data?.categoryId, data.type)}`
+                                "
                             >
                                 {{ data.description }}
                             </span>
@@ -317,7 +388,11 @@ const openAttachment = (data) => {
                                     style="font-size: 0.9rem; margin: 0 8px"
                                 />{{ getAccountName(data.investmentAccountId) }}
                             </span>
-                            <span v-else-if="data.type === 'stocktransfer' || data.type === 'stockvest'">
+                            <span
+                                v-else-if="
+                                    data.type === 'stocktransfer' || data.type === 'stockvest'
+                                "
+                            >
                                 {{ getAccountName(data.originAccountId)
                                 }}<i
                                     class="ti ti-arrow-right"
@@ -345,77 +420,145 @@ const openAttachment = (data) => {
                         </template>
                     </Column>
 
-                    <Column field="Amount" header="Amount" bodyStyle="text-align: right; white-space: nowrap" class="amount-column">
-                    <template #body="{ data }">
-                        <div v-if="data.type === 'expense'" class="amount expense">
-                            -{{ formatAmount(data.Amount) }}
-                            {{ getAccountCurrency(data.accountId) }}
-                        </div>
-                        <div v-else-if="data.type === 'income'" class="amount income">
-                            +{{ formatAmount(data.Amount) }}
-                            {{ getAccountCurrency(data.accountId) }}
-                        </div>
-                        <div v-else-if="data.type === 'transfer'" class="amount transfer">
-                            {{ data.originAmount != null ? formatAmount(data.originAmount) : '0.00' }}
-                            {{ getAccountCurrency(data.originAccountId) }}
-                            <i
-                                class="ti ti-arrow-right"
-                                style="font-size: 0.9rem; margin: 0 8px"
-                            />
-                            {{ formatAmount(data.targetAmount) }}
-                            {{ getAccountCurrency(data.targetAccountId) }}
-                        </div>
-                        <div v-else-if="data.type === 'stockbuy' || data.type === 'stocksell'" class="amount stock-trade">
-                            <template v-if="data.quantity && (data.pricePerShare || data.StockAmount != null || data.costBasis != null)">
-                                ({{ getInstrumentSymbol(data.instrumentId) }}) {{ data.quantity }}
-                                @ {{ formatAmount(data.pricePerShare || (data.costBasis ?? data.StockAmount) / data.quantity) }}
-                                {{ getInstrumentCurrency(data.instrumentId) }}
+                    <Column
+                        field="Amount"
+                        header="Amount"
+                        bodyStyle="text-align: right; white-space: nowrap"
+                        class="amount-column"
+                    >
+                        <template #body="{ data }">
+                            <div v-if="data.type === 'expense'" class="amount expense">
+                                -{{ formatAmount(data.Amount) }}
+                                {{ getAccountCurrency(data.accountId) }}
+                            </div>
+                            <div v-else-if="data.type === 'income'" class="amount income">
+                                +{{ formatAmount(data.Amount) }}
+                                {{ getAccountCurrency(data.accountId) }}
+                            </div>
+                            <div v-else-if="data.type === 'transfer'" class="amount transfer">
+                                {{
+                                    data.originAmount != null
+                                        ? formatAmount(data.originAmount)
+                                        : '0.00'
+                                }}
+                                {{ getAccountCurrency(data.originAccountId) }}
                                 <i
                                     class="ti ti-arrow-right"
                                     style="font-size: 0.9rem; margin: 0 8px"
                                 />
-                                <span :class="isStockSell(data) ? 'stock-trade-total sell' : 'stock-trade-total buy'">{{ isStockSell(data) ? '+' : '' }}{{ formatAmount(stockTradeTotalAmount(data)) }} {{ getAccountCurrency(data.cashAccountId) }}</span>
-                                <span v-if="isStockSell(data) && data.fees > 0" class="text-color-secondary text-sm ml-1">
-                                    (fee: {{ formatCurrency(data.fees, 2, 6) }})
-                                </span>
-                            </template>
-                            <template v-else-if="data.quantity && data.totalAmount != null">
-                                ({{ getInstrumentSymbol(data.instrumentId) }}) {{ data.quantity }}
-                                <i class="ti ti-arrow-right" style="font-size: 0.9rem; margin: 0 8px" />
-                                <span :class="isStockSell(data) ? 'stock-trade-total sell' : 'stock-trade-total buy'">{{ isStockSell(data) ? '+' : '' }}{{ formatAmount(stockTradeTotalAmount(data)) }} {{ getAccountCurrency(data.cashAccountId) }}</span>
-                            </template>
-                            <template v-else>—</template>
-                        </div>
-                        <div v-else-if="data.type === 'stockgrant'" class="amount stock-trade">
-                            <template v-if="data.quantity != null && data.instrumentId != null">
-                                ({{ getInstrumentSymbol(data.instrumentId) }}) {{ data.quantity }}
-                                @ {{ formatAmount(data.fairMarketValue ?? 0) }} {{ getInstrumentCurrency(data.instrumentId) }}
-                            </template>
-                            <template v-else>—</template>
-                        </div>
-                        <div v-else-if="data.type === 'stocktransfer'" class="amount">
-                            {{ data.quantity }} (transfer)
-                        </div>
-                        <div v-else-if="data.type === 'stockvest'" class="amount amount-positive">
-                            +{{ formatAmount((data.vestingPrice ?? 0) * (data.quantity ?? 0)) }}
-                            {{ getInstrumentCurrency(data.instrumentId) }}
-                        </div>
-                        <div v-else-if="data.type === 'stockforfeit'" class="amount amount-negative">
-                            −{{ data.quantity ?? 0 }} shares
-                        </div>
-                        <div v-else-if="data.type === 'balancestatus'" class="amount balance-status">
-                            {{ formatAmount(data.Amount ?? 0) }}
-                            {{ getAccountCurrency(data.accountId) }}
-                        </div>
-                        <div v-else-if="data.type === 'revaluation'" :class="['amount', (data.Amount ?? 0) >= 0 ? 'amount-positive' : 'amount-negative']">
-                            {{ (data.Amount ?? 0) >= 0 ? '+' : '' }}{{ formatAmount(data.Amount ?? 0) }}
-                            {{ getAccountCurrency(data.accountId) }}
-                        </div>
-                        <div v-else class="amount">
-                            {{ formatAmount(data.totalAmount || data.targetAmount || 0) }}
-                        </div>
-                    </template>
-                </Column>
+                                {{ formatAmount(data.targetAmount) }}
+                                {{ getAccountCurrency(data.targetAccountId) }}
+                            </div>
+                            <div
+                                v-else-if="data.type === 'stockbuy' || data.type === 'stocksell'"
+                                class="amount stock-trade"
+                            >
+                                <template
+                                    v-if="
+                                        data.quantity &&
+                                        (data.pricePerShare ||
+                                            data.StockAmount != null ||
+                                            data.costBasis != null)
+                                    "
+                                >
+                                    ({{ getInstrumentSymbol(data.instrumentId) }})
+                                    {{ data.quantity }} @
+                                    {{
+                                        formatAmount(
+                                            data.pricePerShare ||
+                                                (data.costBasis ?? data.StockAmount) / data.quantity
+                                        )
+                                    }}
+                                    {{ getInstrumentCurrency(data.instrumentId) }}
+                                    <i
+                                        class="ti ti-arrow-right"
+                                        style="font-size: 0.9rem; margin: 0 8px"
+                                    />
+                                    <span
+                                        :class="
+                                            isStockSell(data)
+                                                ? 'stock-trade-total sell'
+                                                : 'stock-trade-total buy'
+                                        "
+                                        >{{ isStockSell(data) ? '+' : ''
+                                        }}{{ formatAmount(stockTradeTotalAmount(data)) }}
+                                        {{ getAccountCurrency(data.cashAccountId) }}</span
+                                    >
+                                    <span
+                                        v-if="isStockSell(data) && data.fees > 0"
+                                        class="text-color-secondary text-sm ml-1"
+                                    >
+                                        (fee: {{ formatCurrency(data.fees, 2, 6) }})
+                                    </span>
+                                </template>
+                                <template v-else-if="data.quantity && data.totalAmount != null">
+                                    ({{ getInstrumentSymbol(data.instrumentId) }})
+                                    {{ data.quantity }}
+                                    <i
+                                        class="ti ti-arrow-right"
+                                        style="font-size: 0.9rem; margin: 0 8px"
+                                    />
+                                    <span
+                                        :class="
+                                            isStockSell(data)
+                                                ? 'stock-trade-total sell'
+                                                : 'stock-trade-total buy'
+                                        "
+                                        >{{ isStockSell(data) ? '+' : ''
+                                        }}{{ formatAmount(stockTradeTotalAmount(data)) }}
+                                        {{ getAccountCurrency(data.cashAccountId) }}</span
+                                    >
+                                </template>
+                                <template v-else>—</template>
+                            </div>
+                            <div v-else-if="data.type === 'stockgrant'" class="amount stock-trade">
+                                <template v-if="data.quantity != null && data.instrumentId != null">
+                                    ({{ getInstrumentSymbol(data.instrumentId) }})
+                                    {{ data.quantity }} @
+                                    {{ formatAmount(data.fairMarketValue ?? 0) }}
+                                    {{ getInstrumentCurrency(data.instrumentId) }}
+                                </template>
+                                <template v-else>—</template>
+                            </div>
+                            <div v-else-if="data.type === 'stocktransfer'" class="amount">
+                                {{ data.quantity }} (transfer)
+                            </div>
+                            <div
+                                v-else-if="data.type === 'stockvest'"
+                                class="amount amount-positive"
+                            >
+                                +{{ formatAmount((data.vestingPrice ?? 0) * (data.quantity ?? 0)) }}
+                                {{ getInstrumentCurrency(data.instrumentId) }}
+                            </div>
+                            <div
+                                v-else-if="data.type === 'stockforfeit'"
+                                class="amount amount-negative"
+                            >
+                                −{{ data.quantity ?? 0 }} shares
+                            </div>
+                            <div
+                                v-else-if="data.type === 'balancestatus'"
+                                class="amount balance-status"
+                            >
+                                {{ formatAmount(data.Amount ?? 0) }}
+                                {{ getAccountCurrency(data.accountId) }}
+                            </div>
+                            <div
+                                v-else-if="data.type === 'revaluation'"
+                                :class="[
+                                    'amount',
+                                    (data.Amount ?? 0) >= 0 ? 'amount-positive' : 'amount-negative'
+                                ]"
+                            >
+                                {{ (data.Amount ?? 0) >= 0 ? '+' : ''
+                                }}{{ formatAmount(data.Amount ?? 0) }}
+                                {{ getAccountCurrency(data.accountId) }}
+                            </div>
+                            <div v-else class="amount">
+                                {{ formatAmount(data.totalAmount || data.targetAmount || 0) }}
+                            </div>
+                        </template>
+                    </Column>
 
                     <Column header="Actions" style="width: 120px">
                         <template #body="{ data }">
@@ -467,4 +610,3 @@ const openAttachment = (data) => {
     opacity: 1;
 }
 </style>
-

@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import {
-    getIncomeCategories,
-    getExpenseCategories,
-} from '../lib/api/Category'
+import { getIncomeCategories, getExpenseCategories } from '../lib/api/Category'
 import { renderComposable, createTestQueryClient } from '../test/helpers'
 import { useCategoryTree } from './useCategoryTree'
 import type { QueryClient } from '@tanstack/vue-query'
@@ -16,7 +13,7 @@ vi.mock('../lib/api/Category', () => ({
     getExpenseCategories: vi.fn(),
     createExpenseCategory: vi.fn(),
     updateExpenseCategory: vi.fn(),
-    deleteExpenseCategory: vi.fn(),
+    deleteExpenseCategory: vi.fn()
 }))
 
 const mockedgetIncomeCategories = getIncomeCategories as ReturnType<typeof vi.fn>
@@ -62,7 +59,7 @@ describe('useCategoryTree', () => {
             const categories = [
                 { id: 1, name: 'Salary', parentId: null },
                 { id: 2, name: 'Freelance', parentId: null },
-                { id: 3, name: 'Consulting', parentId: 2 },
+                { id: 3, name: 'Consulting', parentId: 2 }
             ]
             mockedgetIncomeCategories.mockResolvedValue(categories)
             mockedgetExpenseCategories.mockResolvedValue([])
@@ -90,7 +87,7 @@ describe('useCategoryTree', () => {
 
         it('builds tree nodes with key and data properties for TreeTable', async () => {
             const categories = [
-                { id: 10, name: 'Investments', parentId: null, description: 'Investment income' },
+                { id: 10, name: 'Investments', parentId: null, description: 'Investment income' }
             ]
             mockedgetIncomeCategories.mockResolvedValue(categories)
             mockedgetExpenseCategories.mockResolvedValue([])
@@ -107,14 +104,12 @@ describe('useCategoryTree', () => {
                 id: 10,
                 name: 'Investments',
                 parentId: null,
-                description: 'Investment income',
+                description: 'Investment income'
             })
         })
 
         it('recomputes when income categories data changes', async () => {
-            mockedgetIncomeCategories.mockResolvedValue([
-                { id: 1, name: 'Salary', parentId: null },
-            ])
+            mockedgetIncomeCategories.mockResolvedValue([{ id: 1, name: 'Salary', parentId: null }])
             mockedgetExpenseCategories.mockResolvedValue([])
 
             const rendered = renderComposable(() => useCategoryTree(), { queryClient })
@@ -127,7 +122,7 @@ describe('useCategoryTree', () => {
             // Simulate refetch with new data
             mockedgetIncomeCategories.mockResolvedValue([
                 { id: 1, name: 'Salary', parentId: null },
-                { id: 2, name: 'Bonus', parentId: null },
+                { id: 2, name: 'Bonus', parentId: null }
             ])
             await queryClient.invalidateQueries({ queryKey: ['incomeCategories'] })
             await flushPromises()
@@ -164,7 +159,7 @@ describe('useCategoryTree', () => {
                 { id: 100, name: 'Housing', parentId: null },
                 { id: 101, name: 'Rent', parentId: 100 },
                 { id: 102, name: 'Utilities', parentId: 100 },
-                { id: 103, name: 'Food', parentId: null },
+                { id: 103, name: 'Food', parentId: null }
             ]
             mockedgetIncomeCategories.mockResolvedValue([])
             mockedgetExpenseCategories.mockResolvedValue(categories)
@@ -193,7 +188,7 @@ describe('useCategoryTree', () => {
         it('recomputes when expense categories data changes', async () => {
             mockedgetIncomeCategories.mockResolvedValue([])
             mockedgetExpenseCategories.mockResolvedValue([
-                { id: 100, name: 'Housing', parentId: null },
+                { id: 100, name: 'Housing', parentId: null }
             ])
 
             const rendered = renderComposable(() => useCategoryTree(), { queryClient })
@@ -206,7 +201,7 @@ describe('useCategoryTree', () => {
             // Simulate refetch with new data
             mockedgetExpenseCategories.mockResolvedValue([
                 { id: 100, name: 'Housing', parentId: null },
-                { id: 103, name: 'Food', parentId: null },
+                { id: 103, name: 'Food', parentId: null }
             ])
             await queryClient.invalidateQueries({ queryKey: ['expenseCategory'] })
             await flushPromises()

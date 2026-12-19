@@ -24,17 +24,27 @@ const accountId = computed(() => route.params.id)
 
 /* --- Reactive State (synced with URL query params) --- */
 const today = new Date()
-const { startDate, endDate, page, limit, categoryIds, types, hasAttachment, search } = useRouteState({
-    startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 35),
-    endDate: new Date(),
-    limit: 25
-})
+const { startDate, endDate, page, limit, categoryIds, types, hasAttachment, search } =
+    useRouteState({
+        startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 35),
+        endDate: new Date(),
+        limit: 25
+    })
 
 // Create accountIds array for the API query - filters entries server-side
-const accountIds = computed(() => accountId.value ? [String(accountId.value)] : [])
+const accountIds = computed(() => (accountId.value ? [String(accountId.value)] : []))
 const first = computed(() => (page.value - 1) * limit.value)
 
-const { entries: fetchedEntries, totalRecords, priorBalance, isLoading, isFetching, deleteEntry, isDeleting, refetch } = useEntries({
+const {
+    entries: fetchedEntries,
+    totalRecords,
+    priorBalance,
+    isLoading,
+    isFetching,
+    deleteEntry,
+    isDeleting,
+    refetch
+} = useEntries({
     startDate,
     endDate,
     accountIds,
@@ -96,7 +106,7 @@ const accountTitle = computed(() => {
 /* --- Entries with Opening Balance --- */
 const entries = computed(() => {
     if (!accountId.value || !fetchedEntries.value) return []
-    
+
     // Create opening balance entry using the API-fetched balance + prior page balance
     // priorBalance accounts for entries on older pages not visible on the current page
     const openingBalanceEntry = {
@@ -108,7 +118,7 @@ const entries = computed(() => {
         accountId: accountId.value,
         isOpeningBalance: true
     }
-    
+
     // Return fetched entries (already filtered by backend) followed by opening balance at the end
     return [...fetchedEntries.value, openingBalanceEntry]
 })
@@ -121,7 +131,7 @@ watch(
             openingBalance.value = 0
             return
         }
-        
+
         try {
             isLoadingBalance.value = true
             // Use the day before startDate so the opening balance excludes
@@ -145,17 +155,26 @@ watch(
 )
 
 const {
-    selectedEntry, isEditMode, isDuplicateMode, dialogs,
-    deleteDialogVisible, entryToDelete, deleteError,
-    openEditEntryDialog, openDuplicateEntryDialog, openDeleteDialog, handleDeleteEntry,
-    openTransformToTransfer, transformDeleteId
+    selectedEntry,
+    isEditMode,
+    isDuplicateMode,
+    dialogs,
+    deleteDialogVisible,
+    entryToDelete,
+    deleteError,
+    openEditEntryDialog,
+    openDuplicateEntryDialog,
+    openDeleteDialog,
+    handleDeleteEntry,
+    openTransformToTransfer,
+    transformDeleteId
 } = useEntryDialogs(deleteEntry)
 
 const filtersExpanded = ref(
     categoryIds.value.length > 0 ||
-    types.value.length > 0 ||
-    hasAttachment.value ||
-    search.value !== ''
+        types.value.length > 0 ||
+        hasAttachment.value ||
+        search.value !== ''
 )
 
 /* --- Ad-hoc category rule dialog --- */
@@ -223,7 +242,9 @@ const adhocDialogRef = ref(null)
                     :totalRecords="paginationTotal"
                     :rows="paginationRows"
                     :first="paginationFirst"
-                    :filtersActive="categoryIds.length > 0 || types.length > 0 || hasAttachment || search !== ''"
+                    :filtersActive="
+                        categoryIds.length > 0 || types.length > 0 || hasAttachment || search !== ''
+                    "
                     @edit="openEditEntryDialog"
                     @duplicate="openDuplicateEntryDialog"
                     @delete="openDeleteDialog"
@@ -305,4 +326,3 @@ const adhocDialogRef = ref(null)
     padding: 1rem;
 }
 </style>
-

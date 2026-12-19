@@ -39,7 +39,10 @@ describe('TopBar', () => {
             collapsed: ui.sidebarCollapsed,
             label: button.attributes('aria-label'),
             ariaExpanded: button.attributes('aria-expanded'),
-            chevron: button.get('i').classes().find((c) => c.startsWith('ti-chevron')),
+            chevron: button
+                .get('i')
+                .classes()
+                .find((c) => c.startsWith('ti-chevron')),
             block: wrapper.get('.sidebar-head').classes().includes('collapsed')
         })
         const expanded = {

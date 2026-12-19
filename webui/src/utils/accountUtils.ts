@@ -55,10 +55,10 @@ export function useAccountUtils() {
         return findAccountById(accounts.value, id)
     }
 
-    return { 
-        getAccountName, 
-        getAccountCurrency, 
-        getAccountType, 
-        getAccount 
+    return {
+        getAccountName,
+        getAccountCurrency,
+        getAccountType,
+        getAccount
     }
 }

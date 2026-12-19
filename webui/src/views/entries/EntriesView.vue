@@ -21,23 +21,25 @@ const FINANCIAL_ENTRY_TYPES = ['transfer', 'stockbuy', 'stocksell', 'stockgrant'
 
 /* --- Reactive State (synced with URL query params) --- */
 const today = new Date()
-const { startDate, endDate, page, limit, categoryIds, types, hasAttachment, search } = useRouteState({
-    startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 35),
-    endDate: new Date(),
-    limit: props.financialOnly ? 500 : 25
-})
+const { startDate, endDate, page, limit, categoryIds, types, hasAttachment, search } =
+    useRouteState({
+        startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 35),
+        endDate: new Date(),
+        limit: props.financialOnly ? 500 : 25
+    })
 const first = computed(() => (page.value - 1) * limit.value)
 
-const { entries, totalRecords, isLoading, isFetching, deleteEntry, isDeleting, refetch } = useEntries({
-    startDate,
-    endDate,
-    page,
-    limit,
-    categoryIds,
-    types,
-    hasAttachment,
-    search
-})
+const { entries, totalRecords, isLoading, isFetching, deleteEntry, isDeleting, refetch } =
+    useEntries({
+        startDate,
+        endDate,
+        page,
+        limit,
+        categoryIds,
+        types,
+        hasAttachment,
+        search
+    })
 
 const filteredEntries = computed(() => {
     const list = entries.value ?? []
@@ -56,7 +58,7 @@ const displayedEntries = computed(() => {
 const paginationRows = computed(() => limit.value)
 const paginationFirst = computed(() => first.value)
 const paginationTotal = computed(() =>
-    props.financialOnly ? filteredEntries.value.length : (totalRecords.value || 0)
+    props.financialOnly ? filteredEntries.value.length : totalRecords.value || 0
 )
 
 /* --- Pagination Handler --- */
@@ -80,17 +82,26 @@ watch(
 )
 
 const {
-    selectedEntry, isEditMode, isDuplicateMode, dialogs,
-    deleteDialogVisible, entryToDelete, deleteError,
-    openEditEntryDialog, openDuplicateEntryDialog, openDeleteDialog, handleDeleteEntry,
-    openTransformToTransfer, transformDeleteId
+    selectedEntry,
+    isEditMode,
+    isDuplicateMode,
+    dialogs,
+    deleteDialogVisible,
+    entryToDelete,
+    deleteError,
+    openEditEntryDialog,
+    openDuplicateEntryDialog,
+    openDeleteDialog,
+    handleDeleteEntry,
+    openTransformToTransfer,
+    transformDeleteId
 } = useEntryDialogs(deleteEntry)
 
 const filtersExpanded = ref(
     categoryIds.value.length > 0 ||
-    types.value.length > 0 ||
-    hasAttachment.value ||
-    search.value !== ''
+        types.value.length > 0 ||
+        hasAttachment.value ||
+        search.value !== ''
 )
 </script>
 

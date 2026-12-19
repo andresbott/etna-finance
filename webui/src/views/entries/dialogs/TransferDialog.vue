@@ -63,19 +63,27 @@ const fileError = ref('')
 const originAmountInputRef = ref(null)
 
 // Watch for visibility and autofocusAmount to focus the origin amount field
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
-watch(() => [props.visible, props.autofocusAmount], ([visible, autofocus]) => {
-    if (visible && autofocus) {
-        // Use a longer delay to ensure dialog is fully ready
-        setTimeout(() => {
-            const inputElement = originAmountInputRef.value?.$el?.querySelector('input')
-            if (inputElement) {
-                inputElement.focus()
-                inputElement.select()
-            }
-        }, 180)
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
     }
-})
+)
+watch(
+    () => [props.visible, props.autofocusAmount],
+    ([visible, autofocus]) => {
+        if (visible && autofocus) {
+            // Use a longer delay to ensure dialog is fully ready
+            setTimeout(() => {
+                const inputElement = originAmountInputRef.value?.$el?.querySelector('input')
+                if (inputElement) {
+                    inputElement.focus()
+                    inputElement.select()
+                }
+            }, 180)
+        }
+    }
+)
 
 const formValues = ref({
     description: props.description,
@@ -89,23 +97,26 @@ const formValues = ref({
 
 // Reset form when dialog opens
 const formKey = ref(0)
-watch(() => props.visible, (visible) => {
-    if (!visible) return
-    formValues.value = {
-        description: props.description,
-        notes: props.notes,
-        date: getDateOnly(props.date),
-        targetAmount: props.targetAmount,
-        originAmount: props.originAmount,
-        targetAccountId: getFormattedAccountId(props.targetAccountId),
-        originAccountId: getFormattedAccountId(props.originAccountId)
+watch(
+    () => props.visible,
+    (visible) => {
+        if (!visible) return
+        formValues.value = {
+            description: props.description,
+            notes: props.notes,
+            date: getDateOnly(props.date),
+            targetAmount: props.targetAmount,
+            originAmount: props.originAmount,
+            targetAccountId: getFormattedAccountId(props.targetAccountId),
+            originAccountId: getFormattedAccountId(props.originAccountId)
+        }
+        existingAttachmentId.value = props.attachmentId || null
+        selectedFile.value = null
+        attachmentPendingDelete.value = false
+        fileError.value = ''
+        formKey.value++
     }
-    existingAttachmentId.value = props.attachmentId || null
-    selectedFile.value = null
-    attachmentPendingDelete.value = false
-    fileError.value = ''
-    formKey.value++
-})
+)
 
 // Track selected accounts
 const selectedTargetAccount = ref(null)
@@ -199,11 +210,22 @@ const handleSubmit = async (e) => {
     const description = (values.description ?? formValues.value.description ?? '').toString().trim()
     const targetAmount = Number(values.targetAmount ?? formValues.value.targetAmount ?? 0)
     const originAmount = Number(values.originAmount ?? formValues.value.originAmount ?? 0)
-    const targetAccountId = extractAccountId(values.targetAccountId ?? formValues.value.targetAccountId)
-    const originAccountId = extractAccountId(values.originAccountId ?? formValues.value.originAccountId)
+    const targetAccountId = extractAccountId(
+        values.targetAccountId ?? formValues.value.targetAccountId
+    )
+    const originAccountId = extractAccountId(
+        values.originAccountId ?? formValues.value.originAccountId
+    )
     const date = values.date ?? formValues.value.date
 
-    if (!description || !(targetAmount > 0) || !(originAmount > 0) || targetAccountId == null || originAccountId == null) return
+    if (
+        !description ||
+        !(targetAmount > 0) ||
+        !(originAmount > 0) ||
+        targetAccountId == null ||
+        originAccountId == null
+    )
+        return
 
     const entryData = {
         description,
@@ -233,10 +255,20 @@ const handleSubmit = async (e) => {
 
         let attachmentChanged = false
         if (shouldDeleteAttachment) {
-            try { await deleteAttachment(savedId); attachmentChanged = true } catch (e) { console.error('Failed to delete attachment:', e) }
+            try {
+                await deleteAttachment(savedId)
+                attachmentChanged = true
+            } catch (e) {
+                console.error('Failed to delete attachment:', e)
+            }
         }
         if (fileToUpload) {
-            try { await uploadAttachment(savedId, fileToUpload); attachmentChanged = true } catch (e) { console.error('Failed to upload attachment:', e) }
+            try {
+                await uploadAttachment(savedId, fileToUpload)
+                attachmentChanged = true
+            } catch (e) {
+                console.error('Failed to upload attachment:', e)
+            }
         }
         if (attachmentChanged) {
             queryClient.invalidateQueries({ queryKey: ['entries'] })
@@ -248,7 +280,8 @@ const handleSubmit = async (e) => {
                 await deleteEntry(String(props.deleteAfterCreateId))
             } catch (e) {
                 console.error('Transfer created but failed to delete original entry:', e)
-                backendError.value = 'Transfer created, but the original entry could not be deleted. Please delete it manually.'
+                backendError.value =
+                    'Transfer created, but the original entry could not be deleted. Please delete it manually.'
                 return // Keep dialog open so user sees the warning
             }
         }
@@ -286,7 +319,9 @@ const emit = defineEmits(['update:visible'])
             :validateOnBlur="false"
             @submit="handleSubmit"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div class="flex flex-column gap-3">
                 <!-- Top section with common fields -->
                 <div class="flex flex-column gap-3">
@@ -358,7 +393,15 @@ const emit = defineEmits(['update:visible'])
                                 v-model="formValues.originAccountId"
                                 name="originAccountId"
                                 @update:modelValue="handleOriginAccountSelection"
-                                :account-types="['cash', 'checkin', 'bank', 'savings', 'lent', 'pension', 'prepaidexpense']"
+                                :account-types="[
+                                    'cash',
+                                    'checkin',
+                                    'bank',
+                                    'savings',
+                                    'lent',
+                                    'pension',
+                                    'prepaidexpense'
+                                ]"
                             />
                             <Message
                                 v-if="$form.originAccountId?.invalid"
@@ -406,7 +449,15 @@ const emit = defineEmits(['update:visible'])
                                 v-model="formValues.targetAccountId"
                                 name="targetAccountId"
                                 @update:modelValue="handleTargetAccountSelection"
-                                :account-types="['cash', 'checkin', 'bank', 'savings', 'lent', 'pension', 'prepaidexpense']"
+                                :account-types="[
+                                    'cash',
+                                    'checkin',
+                                    'bank',
+                                    'savings',
+                                    'lent',
+                                    'pension',
+                                    'prepaidexpense'
+                                ]"
                             />
                             <Message
                                 v-if="$form.targetAccountId?.invalid"
@@ -441,7 +492,10 @@ const emit = defineEmits(['update:visible'])
                 <!-- Attachment -->
                 <div>
                     <label class="form-label">Attachment</label>
-                    <div v-if="existingAttachmentId && !attachmentPendingDelete && !selectedFile" class="flex align-items-center gap-2">
+                    <div
+                        v-if="existingAttachmentId && !attachmentPendingDelete && !selectedFile"
+                        class="flex align-items-center gap-2"
+                    >
                         <Button
                             icon="ti ti-paperclip"
                             label="View attachment"

@@ -10,15 +10,18 @@
  */
 
 @font-face {
-  font-family: "tabler-icons-filled";
-  font-style: normal;
-  font-weight: 400;
-  src: url("@tabler/icons-webfont/dist/fonts/tabler-icons-filled.woff2") format("woff2"),
-       url("@tabler/icons-webfont/dist/fonts/tabler-icons-filled.woff") format("woff");
+    font-family: 'tabler-icons-filled';
+    font-style: normal;
+    font-weight: 400;
+    src:
+        url('@tabler/icons-webfont/dist/fonts/tabler-icons-filled.woff2') format('woff2'),
+        url('@tabler/icons-webfont/dist/fonts/tabler-icons-filled.woff') format('woff');
 }
 
 .ti.ti-filled {
-  font-family: "tabler-icons-filled" !important;
+    font-family: 'tabler-icons-filled' !important;
 }
 
-.ti-filled.ti-star:before { content: "\f6a6"; }
+.ti-filled.ti-star:before {
+    content: '\f6a6';
+}

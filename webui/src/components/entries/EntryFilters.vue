@@ -15,15 +15,16 @@ const expanded = defineModel<boolean>('expanded', { default: false })
 
 const props = defineProps<{ accountType?: string | null }>()
 
-const isInvestmentAccount = computed(() =>
-    props.accountType === 'investment' || props.accountType === 'restrictedstock'
+const isInvestmentAccount = computed(
+    () => props.accountType === 'investment' || props.accountType === 'restrictedstock'
 )
 
-const hasActiveFilters = computed(() =>
-    categoryIds.value.length > 0 ||
-    types.value.length > 0 ||
-    hasAttachment.value ||
-    search.value !== ''
+const hasActiveFilters = computed(
+    () =>
+        categoryIds.value.length > 0 ||
+        types.value.length > 0 ||
+        hasAttachment.value ||
+        search.value !== ''
 )
 
 defineExpose({ hasActiveFilters })
@@ -42,7 +43,7 @@ const investmentTypeOptions = [
     { label: 'Buy', value: 'stockbuy' },
     { label: 'Sell', value: 'stocksell' },
     { label: 'Grant', value: 'stockgrant' },
-    { label: 'Transfer', value: 'stocktransfer' },
+    { label: 'Transfer', value: 'stocktransfer' }
 ]
 
 const typeOptions = computed(() =>
@@ -74,10 +75,20 @@ const categoryTreeData = computed(() => {
     const expenseChildren = convertTree(ExpenseTreeData.value)
     const incomeChildren = convertTree(IncomeTreeData.value)
     if (expenseChildren.length) {
-        items.push({ key: 'expense-group', label: 'Expense', selectable: false, children: expenseChildren })
+        items.push({
+            key: 'expense-group',
+            label: 'Expense',
+            selectable: false,
+            children: expenseChildren
+        })
     }
     if (incomeChildren.length) {
-        items.push({ key: 'income-group', label: 'Income', selectable: false, children: incomeChildren })
+        items.push({
+            key: 'income-group',
+            label: 'Income',
+            selectable: false,
+            children: incomeChildren
+        })
     }
     items.push({ key: '0', label: 'Unclassified', icon: 'ti ti-help-circle' })
     return items
@@ -99,13 +110,17 @@ const expandedKeys = computed(() => collectAllKeys(categoryTreeData.value))
 // Convert between categoryIds (number[]) and TreeSelect selectionKeys
 const selectionKeys = ref<Record<string, any>>({})
 
-watch(categoryIds, (ids) => {
-    const newKeys: Record<string, any> = {}
-    for (const id of ids) {
-        newKeys[String(id)] = { checked: true, partialChecked: false }
-    }
-    selectionKeys.value = newKeys
-}, { immediate: true })
+watch(
+    categoryIds,
+    (ids) => {
+        const newKeys: Record<string, any> = {}
+        for (const id of ids) {
+            newKeys[String(id)] = { checked: true, partialChecked: false }
+        }
+        selectionKeys.value = newKeys
+    },
+    { immediate: true }
+)
 
 function onCategorySelectionChange(val: Record<string, any> | null) {
     selectionKeys.value = val || {}

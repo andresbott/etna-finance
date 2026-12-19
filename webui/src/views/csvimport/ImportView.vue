@@ -65,7 +65,7 @@ const parseError = ref('')
 
 /* --- Preview State --- */
 const parsedRows = ref(null) // null = upload state, array = preview state
-const checkedRows = ref({})  // rowNumber -> boolean
+const checkedRows = ref({}) // rowNumber -> boolean
 
 const isPreview = computed(() => parsedRows.value !== null)
 
@@ -141,7 +141,12 @@ const handleImport = async () => {
         (row) => checkedRows.value[row.rowNumber] && !row.error
     )
     if (selectedRows.length === 0) {
-        toast.add({ severity: 'warn', summary: 'No rows selected', detail: 'Select at least one row to import.', life: 3000 })
+        toast.add({
+            severity: 'warn',
+            summary: 'No rows selected',
+            detail: 'Select at least one row to import.',
+            life: 3000
+        })
         return
     }
     isSubmitting.value = true
@@ -214,10 +219,15 @@ const checkedCount = computed(() => {
             <!-- Header -->
             <div class="toolbar">
                 <div class="toolbar-left">
-                    <Button icon="ti ti-arrow-left" text rounded @click="handleBack" v-tooltip.bottom="'Back to entries'" class="mr-2" />
-                    <h2 class="account-title">
-                        Import CSV — {{ accountTitle }}
-                    </h2>
+                    <Button
+                        icon="ti ti-arrow-left"
+                        text
+                        rounded
+                        @click="handleBack"
+                        v-tooltip.bottom="'Back to entries'"
+                        class="mr-2"
+                    />
+                    <h2 class="account-title">Import CSV — {{ accountTitle }}</h2>
                 </div>
             </div>
 
@@ -241,14 +251,15 @@ const checkedCount = computed(() => {
                                     :disabled="!selectedFile"
                                     @click="handleParse"
                                 />
-                                <Button
-                                    label="Cancel"
-                                    severity="secondary"
-                                    @click="handleBack"
-                                />
+                                <Button label="Cancel" severity="secondary" @click="handleBack" />
                             </div>
 
-                            <Message v-if="parseError" severity="error" :closable="false" class="mt-3">
+                            <Message
+                                v-if="parseError"
+                                severity="error"
+                                :closable="false"
+                                class="mt-3"
+                            >
                                 {{ parseError }}
                             </Message>
                         </div>
@@ -289,21 +300,39 @@ const checkedCount = computed(() => {
                                         v-model="checkedRows[data.rowNumber]"
                                         :binary="true"
                                     />
-                                    <i v-else class="ti ti-alert-triangle" style="color: var(--red-500)" v-tooltip.bottom="data.importError" />
+                                    <i
+                                        v-else
+                                        class="ti ti-alert-triangle"
+                                        style="color: var(--red-500)"
+                                        v-tooltip.bottom="data.importError"
+                                    />
                                 </template>
                             </Column>
 
                             <!-- Type icon -->
                             <Column header="" style="width: 2rem">
                                 <template #body="{ data }">
-                                    <i :class="getEntryTypeIcon(data.type)" style="font-size: 0.8rem" />
+                                    <i
+                                        :class="getEntryTypeIcon(data.type)"
+                                        style="font-size: 0.8rem"
+                                    />
                                 </template>
                             </Column>
 
                             <!-- Description -->
-                            <Column field="description" header="Description" bodyClass="description-cell">
+                            <Column
+                                field="description"
+                                header="Description"
+                                bodyClass="description-cell"
+                            >
                                 <template #body="{ data }">
-                                    <span v-tooltip.bottom="data.categoryId ? `Category: ${getCategoryPath(data.categoryId, data.type)}` : ''">
+                                    <span
+                                        v-tooltip.bottom="
+                                            data.categoryId
+                                                ? `Category: ${getCategoryPath(data.categoryId, data.type)}`
+                                                : ''
+                                        "
+                                    >
                                         {{ data.description }}
                                     </span>
                                 </template>
@@ -317,9 +346,17 @@ const checkedCount = computed(() => {
                             </Column>
 
                             <!-- Amount -->
-                            <Column field="Amount" header="Amount" bodyStyle="text-align: right" style="width: 6rem">
+                            <Column
+                                field="Amount"
+                                header="Amount"
+                                bodyStyle="text-align: right"
+                                style="width: 6rem"
+                            >
                                 <template #body="{ data }">
-                                    <div class="amount" :class="data.type === 'expense' ? 'expense' : 'income'">
+                                    <div
+                                        class="amount"
+                                        :class="data.type === 'expense' ? 'expense' : 'income'"
+                                    >
                                         <template v-if="data.type === 'expense'">-</template>
                                         <template v-else>+</template>
                                         {{ formatAmount(data.Amount) }}
@@ -330,22 +367,31 @@ const checkedCount = computed(() => {
                             <!-- Category -->
                             <Column header="Category" style="width: 8rem">
                                 <template #body="{ data }">
-                                    {{ data.categoryId ? getCategoryPath(data.categoryId, data.type) : '—' }}
+                                    {{
+                                        data.categoryId
+                                            ? getCategoryPath(data.categoryId, data.type)
+                                            : '—'
+                                    }}
                                 </template>
                             </Column>
 
                             <!-- Status -->
                             <Column header="Status" style="width: 5rem">
                                 <template #body="{ data }">
-                                    <span v-if="data.importError" class="status-badge status-error" v-tooltip.bottom="data.importError">
+                                    <span
+                                        v-if="data.importError"
+                                        class="status-badge status-error"
+                                        v-tooltip.bottom="data.importError"
+                                    >
                                         Error
                                     </span>
-                                    <span v-else-if="data.isDuplicate" class="status-badge status-duplicate">
+                                    <span
+                                        v-else-if="data.isDuplicate"
+                                        class="status-badge status-duplicate"
+                                    >
                                         Duplicate
                                     </span>
-                                    <span v-else class="status-badge status-new">
-                                        New
-                                    </span>
+                                    <span v-else class="status-badge status-new"> New </span>
                                 </template>
                             </Column>
                         </DataTable>

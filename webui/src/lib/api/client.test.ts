@@ -18,21 +18,25 @@ describe('apiClient', () => {
         apiClient.defaults.adapter = originalAdapter
     })
 
-    const failWith = (status?: number): AxiosAdapter => (config) =>
-        Promise.reject(
-            new AxiosError(
-                'failed',
-                undefined,
-                config,
-                undefined,
-                status ? ({ status, config } as AxiosResponse) : undefined
+    const failWith =
+        (status?: number): AxiosAdapter =>
+        (config) =>
+            Promise.reject(
+                new AxiosError(
+                    'failed',
+                    undefined,
+                    config,
+                    undefined,
+                    status ? ({ status, config } as AxiosResponse) : undefined
+                )
             )
-        )
 
     it('reports a 401 and still rejects the request', async () => {
         apiClient.defaults.adapter = failWith(401)
 
-        await expect(apiClient.get('/settings')).rejects.toMatchObject({ response: { status: 401 } })
+        await expect(apiClient.get('/settings')).rejects.toMatchObject({
+            response: { status: 401 }
+        })
 
         expect(authReload.onUnauthorized).toHaveBeenCalledOnce()
     })

@@ -15,13 +15,8 @@ export const useBalance = () => {
     })
 
     const accountBalance = useMutation({
-        mutationFn: ({
-            accountId,
-            date
-        }: {
-            accountId: number
-            date: string
-        }) => getAccountBalance(accountId, date)
+        mutationFn: ({ accountId, date }: { accountId: number; date: string }) =>
+            getAccountBalance(accountId, date)
     })
 
     return {

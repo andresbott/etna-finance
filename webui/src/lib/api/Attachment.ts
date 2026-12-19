@@ -12,9 +12,13 @@ export interface AttachmentMeta {
 export const uploadAttachment = async (txId: number, file: File): Promise<AttachmentMeta> => {
     const formData = new FormData()
     formData.append('file', file)
-    const { data } = await apiClient.post<AttachmentMeta>(`/fin/entries/${txId}/attachment`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-    })
+    const { data } = await apiClient.post<AttachmentMeta>(
+        `/fin/entries/${txId}/attachment`,
+        formData,
+        {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        }
+    )
     return data
 }
 

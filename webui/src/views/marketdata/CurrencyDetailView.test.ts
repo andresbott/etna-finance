@@ -9,11 +9,13 @@ import CurrencyDetailView from './CurrencyDetailView.vue'
 // The page reads the currency from its URL
 vi.mock('vue-router', () => ({
     useRoute: () => ({ params: { currency: '<img src=x onerror=alert(1)>', tab: 'overview' } }),
-    useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+    useRouter: () => ({ push: vi.fn(), replace: vi.fn() })
 }))
 
 // The chart draws on a canvas, which jsdom doesn't have; the stub keeps the option it gets
-vi.mock('vue-echarts', () => ({ default: { name: 'VChart', props: ['option'], render: () => null } }))
+vi.mock('vue-echarts', () => ({
+    default: { name: 'VChart', props: ['option'], render: () => null }
+}))
 
 vi.mock('@/lib/api/CurrencyRates', () => ({
     getFXPairs: vi.fn(),
@@ -21,7 +23,7 @@ vi.mock('@/lib/api/CurrencyRates', () => ({
     createRate: vi.fn(),
     updateRate: vi.fn(),
     deleteRate: vi.fn(),
-    parsePair: vi.fn(),
+    parsePair: vi.fn()
 }))
 
 enableAutoUnmount(afterEach)
@@ -29,7 +31,9 @@ enableAutoUnmount(afterEach)
 describe('CurrencyDetailView', () => {
     it('escapes the currency in the tooltip, which ECharts shows as HTML', async () => {
         vi.mocked(getRateHistory).mockResolvedValue([{ time: '2026-01-01', rate: 1.1 }] as never)
-        const wrapper = mount(CurrencyDetailView, { global: { plugins: [PrimeVue, createPinia(), VueQueryPlugin] } })
+        const wrapper = mount(CurrencyDetailView, {
+            global: { plugins: [PrimeVue, createPinia(), VueQueryPlugin] }
+        })
         await flushPromises()
 
         const option = wrapper.findComponent({ name: 'VChart' }).props('option') as {

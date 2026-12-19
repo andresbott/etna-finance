@@ -11,11 +11,11 @@ import {
     getEpsHistory,
     type PriceRecord,
     type CreatePriceDTO,
-    type EpsRecord,
+    type EpsRecord
 } from './MarketData'
 
 vi.mock('./client', () => ({
-    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }
 }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -29,7 +29,7 @@ const mockPrice: PriceRecord = {
     high: 200.0,
     low: 194.0,
     close: 198.5,
-    volume: 1234567,
+    volume: 1234567
 }
 
 /* ------------------------------------------------------------------ */
@@ -37,8 +37,8 @@ const mockPrice: PriceRecord = {
 /* ------------------------------------------------------------------ */
 describe('getMarketDataSymbols', () => {
     it('calls GET /fin/marketdata/symbols and returns symbols', async () => {
-        const symbols = ['AAPL', 'MSFT', 'GOOG'];
-        (apiClient.get as Mock).mockResolvedValue({ data: { symbols } })
+        const symbols = ['AAPL', 'MSFT', 'GOOG']
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { symbols } })
 
         const result = await getMarketDataSymbols()
 
@@ -48,7 +48,7 @@ describe('getMarketDataSymbols', () => {
     })
 
     it('returns empty array when symbols is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: {} })
 
         const result = await getMarketDataSymbols()
 
@@ -56,7 +56,7 @@ describe('getMarketDataSymbols', () => {
     })
 
     it('returns empty array when symbols is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { symbols: null } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { symbols: null } })
 
         const result = await getMarketDataSymbols()
 
@@ -69,8 +69,8 @@ describe('getMarketDataSymbols', () => {
 /* ------------------------------------------------------------------ */
 describe('getPriceHistory', () => {
     it('calls GET with encoded symbol and no query params when dates omitted', async () => {
-        const items = [mockPrice];
-        (apiClient.get as Mock).mockResolvedValue({ data: { items } })
+        const items = [mockPrice]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items } })
 
         const result = await getPriceHistory('AAPL')
 
@@ -79,7 +79,7 @@ describe('getPriceHistory', () => {
     })
 
     it('appends start query param only', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getPriceHistory('AAPL', '2025-01-01')
 
@@ -87,7 +87,7 @@ describe('getPriceHistory', () => {
     })
 
     it('appends end query param only', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getPriceHistory('AAPL', undefined, '2025-12-31')
 
@@ -95,7 +95,7 @@ describe('getPriceHistory', () => {
     })
 
     it('appends both start and end query params', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getPriceHistory('AAPL', '2025-01-01', '2025-12-31')
 
@@ -105,7 +105,7 @@ describe('getPriceHistory', () => {
     })
 
     it('URL-encodes symbols with special characters', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getPriceHistory('BTC/USD')
 
@@ -113,7 +113,7 @@ describe('getPriceHistory', () => {
     })
 
     it('URL-encodes symbols with spaces', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getPriceHistory('S&P 500')
 
@@ -121,7 +121,7 @@ describe('getPriceHistory', () => {
     })
 
     it('returns empty array when items is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: {} })
 
         const result = await getPriceHistory('AAPL')
 
@@ -129,7 +129,7 @@ describe('getPriceHistory', () => {
     })
 
     it('returns empty array when items is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: null } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: null } })
 
         const result = await getPriceHistory('AAPL')
 
@@ -142,7 +142,7 @@ describe('getPriceHistory', () => {
 /* ------------------------------------------------------------------ */
 describe('getLatestPrice', () => {
     it('calls GET with encoded symbol and returns the price record', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: mockPrice })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: mockPrice })
 
         const result = await getLatestPrice('AAPL')
 
@@ -151,7 +151,7 @@ describe('getLatestPrice', () => {
     })
 
     it('URL-encodes symbols with special characters', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: mockPrice })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: mockPrice })
 
         await getLatestPrice('BTC/USD')
 
@@ -159,8 +159,8 @@ describe('getLatestPrice', () => {
     })
 
     it('returns null when the API responds with 404', async () => {
-        const error = { response: { status: 404 } };
-        (apiClient.get as Mock).mockRejectedValue(error)
+        const error = { response: { status: 404 } }
+        ;(apiClient.get as Mock).mockRejectedValue(error)
 
         const result = await getLatestPrice('UNKNOWN')
 
@@ -168,15 +168,15 @@ describe('getLatestPrice', () => {
     })
 
     it('re-throws non-404 errors', async () => {
-        const error = { response: { status: 500 } };
-        (apiClient.get as Mock).mockRejectedValue(error)
+        const error = { response: { status: 500 } }
+        ;(apiClient.get as Mock).mockRejectedValue(error)
 
         await expect(getLatestPrice('AAPL')).rejects.toEqual(error)
     })
 
     it('re-throws errors without a response property', async () => {
-        const error = new Error('Network error');
-        (apiClient.get as Mock).mockRejectedValue(error)
+        const error = new Error('Network error')
+        ;(apiClient.get as Mock).mockRejectedValue(error)
 
         await expect(getLatestPrice('AAPL')).rejects.toThrow('Network error')
     })
@@ -189,9 +189,13 @@ describe('createPrice', () => {
     it('calls POST with encoded symbol and payload', async () => {
         const payload: CreatePriceDTO = {
             time: '2025-01-15T10:00:00Z',
-            open: 195.0, high: 200.0, low: 194.0, close: 198.5, volume: 1234567
-        };
-        (apiClient.post as Mock).mockResolvedValue({})
+            open: 195.0,
+            high: 200.0,
+            low: 194.0,
+            close: 198.5,
+            volume: 1234567
+        }
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await createPrice('AAPL', payload)
 
@@ -202,9 +206,13 @@ describe('createPrice', () => {
     it('URL-encodes symbols with special characters', async () => {
         const payload: CreatePriceDTO = {
             time: '2025-01-15T10:00:00Z',
-            open: 40000, high: 42500, low: 39500, close: 42000, volume: 500
-        };
-        (apiClient.post as Mock).mockResolvedValue({})
+            open: 40000,
+            high: 42500,
+            low: 39500,
+            close: 42000,
+            volume: 500
+        }
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await createPrice('BTC/USD', payload)
 
@@ -212,11 +220,15 @@ describe('createPrice', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         const result = await createPrice('AAPL', {
             time: '2025-01-15T10:00:00Z',
-            open: 195.0, high: 200.0, low: 194.0, close: 198.5, volume: 1234567
+            open: 195.0,
+            high: 200.0,
+            low: 194.0,
+            close: 198.5,
+            volume: 1234567
         })
 
         expect(result).toBeUndefined()
@@ -230,11 +242,25 @@ describe('createPricesBulk', () => {
     it('calls POST with encoded symbol and bulk payload', async () => {
         const payload = {
             points: [
-                { time: '2025-01-15T10:00:00Z', open: 195.0, high: 200.0, low: 194.0, close: 198.5, volume: 1000 },
-                { time: '2025-01-16T10:00:00Z', open: 198.0, high: 202.0, low: 197.0, close: 200.0, volume: 1200 },
-            ],
-        };
-        (apiClient.post as Mock).mockResolvedValue({})
+                {
+                    time: '2025-01-15T10:00:00Z',
+                    open: 195.0,
+                    high: 200.0,
+                    low: 194.0,
+                    close: 198.5,
+                    volume: 1000
+                },
+                {
+                    time: '2025-01-16T10:00:00Z',
+                    open: 198.0,
+                    high: 202.0,
+                    low: 197.0,
+                    close: 200.0,
+                    volume: 1200
+                }
+            ]
+        }
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await createPricesBulk('AAPL', payload)
 
@@ -243,8 +269,19 @@ describe('createPricesBulk', () => {
     })
 
     it('URL-encodes symbols with special characters', async () => {
-        const payload = { points: [{ time: '2025-01-15T10:00:00Z', open: 40000, high: 42500, low: 39500, close: 42000, volume: 500 }] };
-        (apiClient.post as Mock).mockResolvedValue({})
+        const payload = {
+            points: [
+                {
+                    time: '2025-01-15T10:00:00Z',
+                    open: 40000,
+                    high: 42500,
+                    low: 39500,
+                    close: 42000,
+                    volume: 500
+                }
+            ]
+        }
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await createPricesBulk('BTC/USD', payload)
 
@@ -252,7 +289,7 @@ describe('createPricesBulk', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         const result = await createPricesBulk('AAPL', { points: [] })
 
@@ -266,9 +303,14 @@ describe('createPricesBulk', () => {
 describe('updatePrice', () => {
     it('calls PUT /fin/marketdata/{symbol}/prices/{date} with payload', async () => {
         const payload: CreatePriceDTO = {
-            time: '2025-01-15', open: 195.0, high: 200.0, low: 194.0, close: 205.0, volume: 1000
-        };
-        (apiClient.put as Mock).mockResolvedValue({})
+            time: '2025-01-15',
+            open: 195.0,
+            high: 200.0,
+            low: 194.0,
+            close: 205.0,
+            volume: 1000
+        }
+        ;(apiClient.put as Mock).mockResolvedValue({})
 
         await updatePrice('AAPL', '2025-01-15', payload)
 
@@ -278,9 +320,14 @@ describe('updatePrice', () => {
 
     it('URL-encodes symbol with special characters', async () => {
         const payload: CreatePriceDTO = {
-            time: '2025-02-01', open: 40000, high: 42500, low: 39500, close: 41000, volume: 500
-        };
-        (apiClient.put as Mock).mockResolvedValue({})
+            time: '2025-02-01',
+            open: 40000,
+            high: 42500,
+            low: 39500,
+            close: 41000,
+            volume: 500
+        }
+        ;(apiClient.put as Mock).mockResolvedValue({})
 
         await updatePrice('BTC/USD', '2025-02-01', payload)
 
@@ -288,10 +335,15 @@ describe('updatePrice', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.put as Mock).mockResolvedValue({})
+        ;(apiClient.put as Mock).mockResolvedValue({})
 
         const result = await updatePrice('AAPL', '2025-01-15', {
-            time: '2025-01-15', open: 195.0, high: 200.0, low: 194.0, close: 205.0, volume: 1000
+            time: '2025-01-15',
+            open: 195.0,
+            high: 200.0,
+            low: 194.0,
+            close: 205.0,
+            volume: 1000
         })
 
         expect(result).toBeUndefined()
@@ -303,7 +355,7 @@ describe('updatePrice', () => {
 /* ------------------------------------------------------------------ */
 describe('deletePrice', () => {
     it('calls DELETE /fin/marketdata/{symbol}/prices/{date}', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         await deletePrice('AAPL', '2025-01-15')
 
@@ -312,7 +364,7 @@ describe('deletePrice', () => {
     })
 
     it('URL-encodes symbol with special characters', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         await deletePrice('BTC/USD', '2025-01-15')
 
@@ -320,7 +372,7 @@ describe('deletePrice', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         const result = await deletePrice('AAPL', '2025-01-15')
 
@@ -335,7 +387,7 @@ describe('getEpsHistory', () => {
     const mockEps: EpsRecord = { time: '2025-02-01', eps_basic: 6.42, eps_diluted: 6.38 }
 
     it('calls GET with encoded symbol and no query params when dates omitted', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [mockEps] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [mockEps] } })
 
         const result = await getEpsHistory('AAPL')
 
@@ -344,7 +396,7 @@ describe('getEpsHistory', () => {
     })
 
     it('appends start query param only', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getEpsHistory('AAPL', '2023-01-01')
 
@@ -352,7 +404,7 @@ describe('getEpsHistory', () => {
     })
 
     it('appends end query param only', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getEpsHistory('AAPL', undefined, '2025-12-31')
 
@@ -360,15 +412,17 @@ describe('getEpsHistory', () => {
     })
 
     it('appends both start and end query params', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getEpsHistory('AAPL', '2023-01-01', '2025-12-31')
 
-        expect(apiClient.get).toHaveBeenCalledWith(`${BASE}/AAPL/eps?start=2023-01-01&end=2025-12-31`)
+        expect(apiClient.get).toHaveBeenCalledWith(
+            `${BASE}/AAPL/eps?start=2023-01-01&end=2025-12-31`
+        )
     })
 
     it('URL-encodes symbols with special characters', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getEpsHistory('BRK/B')
 
@@ -376,7 +430,7 @@ describe('getEpsHistory', () => {
     })
 
     it('returns empty array when items is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: {} })
 
         const result = await getEpsHistory('AAPL')
 
@@ -384,7 +438,7 @@ describe('getEpsHistory', () => {
     })
 
     it('returns empty array when items is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: null } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: null } })
 
         const result = await getEpsHistory('AAPL')
 

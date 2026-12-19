@@ -68,7 +68,12 @@ const props = defineProps({
 
 const emit = defineEmits(['update:visible'])
 const formKey = ref(0)
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
 const formValues = ref({
     instrumentId: props.instrumentId,
@@ -117,7 +122,10 @@ watch(
         if (instrumentId != null && instrumentId >= 1) {
             const currentDesc = (formValues.value.description ?? '').toString().trim()
             if (!currentDesc) {
-                formValues.value = { ...formValues.value, description: getDefaultDescriptionForInstrument(instrumentId) }
+                formValues.value = {
+                    ...formValues.value,
+                    description: getDefaultDescriptionForInstrument(instrumentId)
+                }
             }
         }
     }
@@ -148,7 +156,14 @@ const handleSubmit = async (e) => {
     const originId = extractAccountId(values.OriginAccountId ?? v.OriginAccountId)
     const targetId = extractAccountId(values.TargetAccountId ?? v.TargetAccountId)
 
-    if (!description || !(instrumentId >= 1) || !(quantity > 0) || originId == null || targetId == null) return
+    if (
+        !description ||
+        !(instrumentId >= 1) ||
+        !(quantity > 0) ||
+        originId == null ||
+        targetId == null
+    )
+        return
 
     backendError.value = ''
     try {
@@ -180,7 +195,12 @@ const handleSubmit = async (e) => {
         emit('update:visible', false)
     } catch (err) {
         backendError.value = getApiErrorMessage(err)
-        console.error(props.isEdit ? 'Failed to update instrument transfer:' : 'Failed to create instrument transfer:', err)
+        console.error(
+            props.isEdit
+                ? 'Failed to update instrument transfer:'
+                : 'Failed to create instrument transfer:',
+            err
+        )
     }
 }
 </script>
@@ -203,7 +223,9 @@ const handleSubmit = async (e) => {
             :validateOnBlur="false"
             @submit="handleSubmit"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div v-focustrap class="flex flex-column gap-3">
                 <div>
                     <label for="instrumentId" class="form-label">Investment instrument</label>
@@ -276,14 +298,20 @@ const handleSubmit = async (e) => {
 
                 <div class="transfer-instrument-accounts flex flex-row gap-3 align-items-start">
                     <div class="flex flex-column gap-2 flex-1 transfer-instrument-accounts__cell">
-                        <label for="OriginAccountId" class="form-label">From (source account)</label>
+                        <label for="OriginAccountId" class="form-label"
+                            >From (source account)</label
+                        >
                         <AccountSelector
                             v-model="formValues.OriginAccountId"
                             name="OriginAccountId"
                             placeholder="Select investment or restricted stock account"
                             :accountTypes="['investment', 'restrictedstock']"
                         />
-                        <Message v-if="$form.OriginAccountId?.invalid" severity="error" size="small">
+                        <Message
+                            v-if="$form.OriginAccountId?.invalid"
+                            severity="error"
+                            size="small"
+                        >
                             {{ $form.OriginAccountId?.error?.message }}
                         </Message>
                     </div>
@@ -298,19 +326,18 @@ const handleSubmit = async (e) => {
                             placeholder="Select investment or restricted stock account"
                             :accountTypes="['investment', 'restrictedstock']"
                         />
-                        <Message v-if="$form.TargetAccountId?.invalid" severity="error" size="small">
+                        <Message
+                            v-if="$form.TargetAccountId?.invalid"
+                            severity="error"
+                            size="small"
+                        >
                             {{ $form.TargetAccountId?.error?.message }}
                         </Message>
                     </div>
                 </div>
 
                 <div class="flex justify-content-end gap-3 pt-3">
-                    <Button
-                        type="submit"
-                        label="Save"
-                        icon="ti ti-check"
-                        :loading="isSaving"
-                    />
+                    <Button type="submit" label="Save" icon="ti ti-check" :loading="isSaving" />
                     <Button
                         type="button"
                         label="Cancel"

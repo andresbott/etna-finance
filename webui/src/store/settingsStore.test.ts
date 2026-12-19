@@ -59,8 +59,8 @@ describe('settingsStore', () => {
                 rsu: true,
                 autoEnabled: ['rsu', 'investmentInstruments'],
                 marketDataSymbols: ['AAPL', 'GOOGL'],
-                version: '1.2.3',
-            },
+                version: '1.2.3'
+            }
         }
 
         it('sets all fields on successful fetch', async () => {
@@ -89,8 +89,8 @@ describe('settingsStore', () => {
                     mainCurrency: 'EUR',
                     currencies: ['EUR'],
                     investmentInstruments: true,
-                    rsu: true,
-                },
+                    rsu: true
+                }
             })
             const store = await importStore()
 
@@ -135,8 +135,8 @@ describe('settingsStore', () => {
                 data: {
                     dateFormat: 'DD/MM/YYYY',
                     mainCurrency: 'EUR',
-                    investmentInstruments: false,
-                },
+                    investmentInstruments: false
+                }
             })
             const store = await importStore()
 
@@ -153,8 +153,8 @@ describe('settingsStore', () => {
                     dateFormat: 'DD/MM/YYYY',
                     mainCurrency: 'EUR',
                     currencies: ['EUR'],
-                    investmentInstruments: false,
-                },
+                    investmentInstruments: false
+                }
             })
             const store = await importStore()
 
@@ -170,8 +170,8 @@ describe('settingsStore', () => {
                     mainCurrency: 'EUR',
                     currencies: ['EUR'],
                     investmentInstruments: false,
-                    marketDataSymbols: [],
-                },
+                    marketDataSymbols: []
+                }
             })
             const store = await importStore()
 
@@ -232,7 +232,7 @@ describe('settingsStore', () => {
 
             expect(consoleErrorSpy).toHaveBeenCalledWith(
                 'Failed to fetch application settings:',
-                err,
+                err
             )
         })
     })
@@ -249,8 +249,8 @@ describe('settingsStore', () => {
                     dateFormat: '',
                     mainCurrency: 'USD',
                     currencies: ['USD'],
-                    investmentInstruments: false,
-                },
+                    investmentInstruments: false
+                }
             })
             const store = await importStore()
 
@@ -265,8 +265,8 @@ describe('settingsStore', () => {
                     dateFormat: '',
                     mainCurrency: 'USD',
                     currencies: ['USD', 'EUR'],
-                    investmentInstruments: false,
-                },
+                    investmentInstruments: false
+                }
             })
             const store = await importStore()
 

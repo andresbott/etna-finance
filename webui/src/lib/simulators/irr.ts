@@ -11,15 +11,16 @@ export interface CashFlow {
 // Rates, as fractions, to look for a sign change between. Flows that change sign more than once
 // can have several IRRs; the one closest to 0 is the one that means something.
 const RATES = [
-    -0.9999, -0.99, -0.9, -0.75, -0.5, -0.35, -0.2, -0.1, -0.05, -0.02,
-    0, 0.02, 0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1, 2, 5, 10, 100, 1000,
+    -0.9999, -0.99, -0.9, -0.75, -0.5, -0.35, -0.2, -0.1, -0.05, -0.02, 0, 0.02, 0.05, 0.1, 0.2,
+    0.35, 0.5, 0.75, 1, 2, 5, 10, 100, 1000
 ]
 
 // The IRR in % a year. Null when no rate makes the flows worth zero: when nothing is both put in
 // and taken out, or when the flows never earn back what was put in.
 export function irrPct(flows: CashFlow[]): number | null {
-    if (!flows.some(f => f.amount < 0) || !flows.some(f => f.amount > 0)) return null
-    const npv = (rate: number) => flows.reduce((sum, f) => sum + f.amount / Math.pow(1 + rate, f.t), 0)
+    if (!flows.some((f) => f.amount < 0) || !flows.some((f) => f.amount > 0)) return null
+    const npv = (rate: number) =>
+        flows.reduce((sum, f) => sum + f.amount / Math.pow(1 + rate, f.t), 0)
 
     // The sign change closest to 0
     let bracket: [number, number] | null = null
@@ -28,7 +29,8 @@ export function irrPct(flows: CashFlow[]): number | null {
         const hi = RATES[i + 1]
         if (npv(lo) * npv(hi) > 0) continue
         const distance = Math.min(Math.abs(lo), Math.abs(hi))
-        if (bracket === null || distance < Math.min(Math.abs(bracket[0]), Math.abs(bracket[1]))) bracket = [lo, hi]
+        if (bracket === null || distance < Math.min(Math.abs(bracket[0]), Math.abs(bracket[1])))
+            bracket = [lo, hi]
     }
     if (bracket === null) return null
 

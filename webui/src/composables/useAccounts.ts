@@ -39,7 +39,11 @@ export function useAccounts() {
 
     const updateAccountProviderMutation = useMutation({
         mutationFn: (data: { id: number; name?: string; description?: string; icon?: string }) =>
-            updateProviderApi(data.id, { name: data.name, description: data.description, icon: data.icon }),
+            updateProviderApi(data.id, {
+                name: data.name,
+                description: data.description,
+                icon: data.icon
+            }),
         onSuccess: doInvalidateAndRefetch
     })
 
@@ -54,8 +58,27 @@ export function useAccounts() {
     })
 
     const updateAccountMutation = useMutation({
-        mutationFn: (data: { id: number; name?: string; currency?: string; type?: string; icon?: string; notes?: string; providerId?: number; importProfileId?: number; favorite?: boolean }) =>
-            updateAccountApi(data.id, { name: data.name, currency: data.currency, type: data.type, icon: data.icon, notes: data.notes, providerId: data.providerId, importProfileId: data.importProfileId, favorite: data.favorite }),
+        mutationFn: (data: {
+            id: number
+            name?: string
+            currency?: string
+            type?: string
+            icon?: string
+            notes?: string
+            providerId?: number
+            importProfileId?: number
+            favorite?: boolean
+        }) =>
+            updateAccountApi(data.id, {
+                name: data.name,
+                currency: data.currency,
+                type: data.type,
+                icon: data.icon,
+                notes: data.notes,
+                providerId: data.providerId,
+                importProfileId: data.importProfileId,
+                favorite: data.favorite
+            }),
         onSuccess: doInvalidateAndRefetch
     })
 

@@ -19,8 +19,8 @@ export interface InstrumentReturnRow {
     currentQuantity: number
     currentValue: number
     currentCostBasis: number
-    roi: number | null           // totalReturn / totalInvested * 100
-    annualizedReturn: number | null  // annualized ROI
+    roi: number | null // totalReturn / totalInvested * 100
+    annualizedReturn: number | null // annualized ROI
     firstTradeDate: string
     lastTradeDate: string
     holdingDays: number
@@ -47,7 +47,8 @@ export function useInvestmentReturns() {
 
     // Build a map of current market value per instrument from holdings
     const marketValueMap = computed(() => {
-        const map: Record<number, { value: number; lastPrice: number | null; currency: string }> = {}
+        const map: Record<number, { value: number; lastPrice: number | null; currency: string }> =
+            {}
         const provs = providersWithHoldings.value ?? []
         for (const provider of provs) {
             for (const account of provider.accounts) {
@@ -75,58 +76,63 @@ export function useInvestmentReturns() {
         const mvMap = marketValueMap.value
         const now = new Date()
 
-        return returns.map((ret) => {
-            const inst = instMap[ret.instrumentId]
-            const mv = mvMap[ret.instrumentId]
-            const currentValue = mv?.value ?? 0
-            const currency = inst?.currency || mv?.currency || 'CHF'
+        return returns
+            .map((ret) => {
+                const inst = instMap[ret.instrumentId]
+                const mv = mvMap[ret.instrumentId]
+                const currentValue = mv?.value ?? 0
+                const currency = inst?.currency || mv?.currency || 'CHF'
 
-            const unrealizedGL = ret.currentQuantity > 0
-                ? currentValue - ret.currentCostBasis
-                : 0
-            const totalReturn = ret.realizedGL + unrealizedGL
+                const unrealizedGL =
+                    ret.currentQuantity > 0 ? currentValue - ret.currentCostBasis : 0
+                const totalReturn = ret.realizedGL + unrealizedGL
 
-            const firstDate = new Date(ret.firstTradeDate)
-            const holdingDays = Math.max(1, Math.round((now.getTime() - firstDate.getTime()) / (1000 * 60 * 60 * 24)))
+                const firstDate = new Date(ret.firstTradeDate)
+                const holdingDays = Math.max(
+                    1,
+                    Math.round((now.getTime() - firstDate.getTime()) / (1000 * 60 * 60 * 24))
+                )
 
-            let roi: number | null = null
-            let annualizedReturn: number | null = null
-            if (ret.totalInvested > 0) {
-                roi = (totalReturn / ret.totalInvested) * 100
-                const totalReturnRatio = totalReturn / ret.totalInvested
-                if (totalReturnRatio > -1) {
-                    annualizedReturn = (Math.pow(1 + totalReturnRatio, 365 / holdingDays) - 1) * 100
+                let roi: number | null = null
+                let annualizedReturn: number | null = null
+                if (ret.totalInvested > 0) {
+                    roi = (totalReturn / ret.totalInvested) * 100
+                    const totalReturnRatio = totalReturn / ret.totalInvested
+                    if (totalReturnRatio > -1) {
+                        annualizedReturn =
+                            (Math.pow(1 + totalReturnRatio, 365 / holdingDays) - 1) * 100
+                    }
                 }
-            }
 
-            let status: 'open' | 'closed' | 'mixed' = 'open'
-            if (ret.currentQuantity <= 0 && ret.realizedProceeds > 0) {
-                status = 'closed'
-            } else if (ret.currentQuantity > 0 && ret.realizedProceeds > 0) {
-                status = 'mixed'
-            }
+                let status: 'open' | 'closed' | 'mixed' = 'open'
+                if (ret.currentQuantity <= 0 && ret.realizedProceeds > 0) {
+                    status = 'closed'
+                } else if (ret.currentQuantity > 0 && ret.realizedProceeds > 0) {
+                    status = 'mixed'
+                }
 
-            return {
-                instrumentId: ret.instrumentId,
-                symbol: inst?.symbol || `#${ret.instrumentId}`,
-                name: inst?.name || `Product #${ret.instrumentId}`,
-                currency,
-                totalInvested: ret.totalInvested,
-                realizedProceeds: ret.realizedProceeds,
-                realizedGL: ret.realizedGL,
-                unrealizedGL,
-                totalReturn,
-                currentQuantity: ret.currentQuantity,
-                currentValue,
-                currentCostBasis: ret.currentCostBasis,
-                roi,
-                annualizedReturn,
-                firstTradeDate: ret.firstTradeDate,
-                lastTradeDate: ret.lastTradeDate,
-                holdingDays,
-                status
-            }
-        }).sort((a, b) => a.symbol.localeCompare(b.symbol, undefined, { sensitivity: 'base' }))
+                return {
+                    instrumentId: ret.instrumentId,
+                    symbol: inst?.symbol || `#${ret.instrumentId}`,
+                    name: inst?.name || `Product #${ret.instrumentId}`,
+                    currency,
+                    totalInvested: ret.totalInvested,
+                    realizedProceeds: ret.realizedProceeds,
+                    realizedGL: ret.realizedGL,
+                    unrealizedGL,
+                    totalReturn,
+                    currentQuantity: ret.currentQuantity,
+                    currentValue,
+                    currentCostBasis: ret.currentCostBasis,
+                    roi,
+                    annualizedReturn,
+                    firstTradeDate: ret.firstTradeDate,
+                    lastTradeDate: ret.lastTradeDate,
+                    holdingDays,
+                    status
+                }
+            })
+            .sort((a, b) => a.symbol.localeCompare(b.symbol, undefined, { sensitivity: 'base' }))
     })
 
     // Totals in main currency
@@ -137,7 +143,12 @@ export function useInvestmentReturns() {
     })
 
     const { data: latestRatesMap } = useQuery({
-        queryKey: computed(() => ['fxLatestRates', 'investmentReturns', mainCurrency.value, currenciesInReturns.value.join(',')]),
+        queryKey: computed(() => [
+            'fxLatestRates',
+            'investmentReturns',
+            mainCurrency.value,
+            currenciesInReturns.value.join(',')
+        ]),
         queryFn: async () => {
             const main = mainCurrency.value
             const map: Record<string, number> = {}
@@ -184,7 +195,10 @@ export function useInvestmentReturns() {
                 const d = new Date(r.firstTradeDate)
                 if (d < earliestDate) earliestDate = d
             }
-            const holdingDays = Math.max(1, Math.round((now.getTime() - earliestDate.getTime()) / (1000 * 60 * 60 * 24)))
+            const holdingDays = Math.max(
+                1,
+                Math.round((now.getTime() - earliestDate.getTime()) / (1000 * 60 * 60 * 24))
+            )
             const totalReturnRatio = totalReturn / totalInvested
             if (totalReturnRatio > -1) {
                 annualizedReturn = (Math.pow(1 + totalReturnRatio, 365 / holdingDays) - 1) * 100

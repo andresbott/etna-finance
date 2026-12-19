@@ -3,18 +3,25 @@ import { mount, flushPromises, enableAutoUnmount, type VueWrapper } from '@vue/t
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
 import Tooltip from 'primevue/tooltip'
-import { getCase, updateCase, type CaseStudy, type RealEstateSimulatorParams } from '@/lib/api/ToolsData'
+import {
+    getCase,
+    updateCase,
+    type CaseStudy,
+    type RealEstateSimulatorParams
+} from '@/lib/api/ToolsData'
 import RealEstateSimulatorView from './RealEstateSimulatorView.vue'
 
 vi.mock('vue-router', () => ({
     useRouter: () => ({ push: vi.fn() }),
     // The page guards against leaving with unsaved changes, which SimulationEditorView.test.ts tests
     onBeforeRouteLeave: vi.fn(),
-    onBeforeRouteUpdate: vi.fn(),
+    onBeforeRouteUpdate: vi.fn()
 }))
 
 // The charts draw on a canvas, which jsdom doesn't have
-vi.mock('vue-echarts', () => ({ default: { name: 'VChart', props: ['option'], render: () => null } }))
+vi.mock('vue-echarts', () => ({
+    default: { name: 'VChart', props: ['option'], render: () => null }
+}))
 
 vi.mock('@/lib/api/ToolsData', () => ({
     getCase: vi.fn(),
@@ -22,7 +29,7 @@ vi.mock('@/lib/api/ToolsData', () => ({
     updateCase: vi.fn(),
     uploadCaseAttachment: vi.fn(),
     getCaseAttachmentUrl: vi.fn(),
-    deleteCaseAttachment: vi.fn(),
+    deleteCaseAttachment: vi.fn()
 }))
 
 enableAutoUnmount(afterEach)
@@ -50,8 +57,22 @@ const CASE: RealEstateSimulatorParams = {
     cashEquity: 250000,
     additionalEquity: [{ name: 'Pillar 3a', amount: 20000 }],
     mortgages: [
-        { name: 'Fixed 10y', splitPct: 70, interestRate: 1.6, termYears: 30, amortize: false, amortizationType: 'annuity' },
-        { name: 'SARON', splitPct: 30, interestRate: 1.9, termYears: 10, amortize: true, amortizationType: 'linear' },
+        {
+            name: 'Fixed 10y',
+            splitPct: 70,
+            interestRate: 1.6,
+            termYears: 30,
+            amortize: false,
+            amortizationType: 'annuity'
+        },
+        {
+            name: 'SARON',
+            splitPct: 30,
+            interestRate: 1.9,
+            termYears: 10,
+            amortize: true,
+            amortizationType: 'linear'
+        }
     ],
     grossAnnualIncome: 170000,
     housingPriceIncreasePct: 2.5,
@@ -61,7 +82,7 @@ const CASE: RealEstateSimulatorParams = {
     gainsTaxPct: 18,
     imputedRentalValue: 21000,
     holdingYears: 12,
-    sellingCostPct: 2,
+    sellingCostPct: 2
 }
 
 // 500,000 bought with 200,000 down and no purchase or selling costs: 24,000 rent, 5,000 of costs
@@ -80,13 +101,22 @@ const SIMPLE_RENTAL: RealEstateSimulatorParams = {
     mortgageDeedCost: 0,
     cashEquity: 200000,
     additionalEquity: [],
-    mortgages: [{ name: '1st Mortgage', splitPct: 100, interestRate: 2, termYears: 25, amortize: false, amortizationType: 'annuity' }],
+    mortgages: [
+        {
+            name: '1st Mortgage',
+            splitPct: 100,
+            interestRate: 2,
+            termYears: 25,
+            amortize: false,
+            amortizationType: 'annuity'
+        }
+    ],
     housingPriceIncreasePct: 2,
     rentIncreasePct: 0,
     costInflationPct: 0,
     incomeTaxPct: 0,
     gainsTaxPct: 0,
-    sellingCostPct: 0,
+    sellingCostPct: 0
 }
 
 function savedCase(params: RealEstateSimulatorParams): CaseStudy {
@@ -98,7 +128,7 @@ function savedCase(params: RealEstateSimulatorParams): CaseStudy {
         expectedAnnualReturn: 0,
         params: params as unknown as Record<string, unknown>,
         createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z'
     }
 }
 
@@ -108,7 +138,7 @@ async function mountWithCase(params: RealEstateSimulatorParams) {
     vi.mocked(updateCase).mockResolvedValue(savedCase(params) as never)
     const wrapper = mount(RealEstateSimulatorView, {
         props: { caseId: 1 },
-        global: { plugins: [PrimeVue, ToastService], directives: { tooltip: Tooltip } },
+        global: { plugins: [PrimeVue, ToastService], directives: { tooltip: Tooltip } }
     })
     await flushPromises()
     return wrapper
@@ -116,26 +146,40 @@ async function mountWithCase(params: RealEstateSimulatorParams) {
 
 // The value shown next to the analysis label that starts with this text
 function shownValue(wrapper: VueWrapper, label: string): string {
-    const row = wrapper.findAll('.result-row').find(r => r.find('.result-label').exists() && r.find('.result-label').text().startsWith(label))
+    const row = wrapper
+        .findAll('.result-row')
+        .find(
+            (r) =>
+                r.find('.result-label').exists() && r.find('.result-label').text().startsWith(label)
+        )
     return row?.find('.result-value').text() ?? `no row "${label}"`
 }
 
 // The value in the input of the form field whose label starts with this text
 function inputValue(wrapper: VueWrapper, label: string): string {
-    const field = wrapper.findAll('.field').find(f => f.find('label').exists() && f.find('label').text().startsWith(label))
+    const field = wrapper
+        .findAll('.field')
+        .find((f) => f.find('label').exists() && f.find('label').text().startsWith(label))
     const input = field?.find('input')
     return input?.exists() ? (input.element as HTMLInputElement).value : `no field "${label}"`
 }
 
 // The value the print view shows next to the label that starts with this text
 function printedValue(wrapper: VueWrapper, label: string): string {
-    const row = wrapper.findAll('.print-view tr').find(r => r.find('td').exists() && r.find('td').text().startsWith(label))
+    const row = wrapper
+        .findAll('.print-view tr')
+        .find((r) => r.find('td').exists() && r.find('td').text().startsWith(label))
     return row?.findAll('td')[1].text() ?? `no row "${label}"`
 }
 
 // Clicks the help icon of the Income Tax row and returns the dialog, which opens in the body
 async function openTaxHelp(wrapper: VueWrapper): Promise<Element> {
-    const row = wrapper.findAll('.result-row').find(r => r.find('.result-label').exists() && r.find('.result-label').text() === 'Income Tax')
+    const row = wrapper
+        .findAll('.result-row')
+        .find(
+            (r) =>
+                r.find('.result-label').exists() && r.find('.result-label').text() === 'Income Tax'
+        )
     await row!.find('.ti-help-circle').trigger('click')
     await flushPromises()
     return document.body.querySelector('[role="dialog"]')!
@@ -143,9 +187,15 @@ async function openTaxHelp(wrapper: VueWrapper): Promise<Element> {
 
 // Clicks Save and returns what was sent
 async function save(wrapper: VueWrapper) {
-    await wrapper.findAll('button').filter(button => button.text() === 'Save')[0].trigger('click')
+    await wrapper
+        .findAll('button')
+        .filter((button) => button.text() === 'Save')[0]
+        .trigger('click')
     await flushPromises()
-    return vi.mocked(updateCase).mock.calls[0][2] as { expectedAnnualReturn?: number; params?: RealEstateSimulatorParams }
+    return vi.mocked(updateCase).mock.calls[0][2] as {
+        expectedAnnualReturn?: number
+        params?: RealEstateSimulatorParams
+    }
 }
 
 describe('RealEstateSimulatorView', () => {
@@ -157,7 +207,12 @@ describe('RealEstateSimulatorView', () => {
     it('saves the IRR after tax as the ROI', async () => {
         // 9,750 a year after 25% income tax, then the sale after 10 years: 609,497 − 300,000 − 21,899
         // of 20% gains tax, on the 200,000 put in. The year-1 yield after tax is 8.875%.
-        const wrapper = await mountWithCase({ ...SIMPLE_RENTAL, incomeTaxPct: 25, gainsTaxPct: 20, holdingYears: 10 })
+        const wrapper = await mountWithCase({
+            ...SIMPLE_RENTAL,
+            incomeTaxPct: 25,
+            gainsTaxPct: 20,
+            holdingYears: 10
+        })
         expect((await save(wrapper)).expectedAnnualReturn).toBeCloseTo(7.91118953111436, 6)
     })
 
@@ -174,7 +229,12 @@ describe('RealEstateSimulatorView', () => {
         // The 24,000 rent saved leaves 13,000, less 25% tax on the 21,000 imputed rental value net of
         // 6,000 interest and 5,000 costs; held a year, the sale leaves 510,000 − 300,000 on the
         // 200,000 put in
-        const wrapper = await mountWithCase({ ...SIMPLE_RENTAL, isRental: false, incomeTaxPct: 25, holdingYears: 1 })
+        const wrapper = await mountWithCase({
+            ...SIMPLE_RENTAL,
+            isRental: false,
+            incomeTaxPct: 25,
+            holdingYears: 1
+        })
         expect((await save(wrapper)).expectedAnnualReturn).toBeCloseTo(10.25, 6)
     })
 
@@ -191,8 +251,13 @@ describe('RealEstateSimulatorView', () => {
     })
 
     it('saves a mortgage switched to a linear repayment', async () => {
-        const wrapper = await mountWithCase({ ...CASE, mortgages: [{ ...CASE.mortgages[1], splitPct: 100, amortizationType: 'annuity' }] })
-        const linear = wrapper.findAll('.mortgage-block button').filter(button => button.text() === 'Linear')
+        const wrapper = await mountWithCase({
+            ...CASE,
+            mortgages: [{ ...CASE.mortgages[1], splitPct: 100, amortizationType: 'annuity' }]
+        })
+        const linear = wrapper
+            .findAll('.mortgage-block button')
+            .filter((button) => button.text() === 'Linear')
         expect(linear).toHaveLength(1)
         await linear[0].trigger('click')
         expect((await save(wrapper)).params?.mortgages[0].amortizationType).toBe('linear')
@@ -237,7 +302,7 @@ describe('RealEstateSimulatorView', () => {
         expect(printedValue(wrapper, 'Average Housing Cost')).toBe('11,000 / yr')
     })
 
-    it('shows and prints the affordability at the mortgages\' own rates and the case\'s costs', async () => {
+    it("shows and prints the affordability at the mortgages' own rates and the case's costs", async () => {
         // Own use: 441,000 at 1.6% and 189,000 at 1.9%, the 30,000 above 2/3 of the 900,000 lending
         // value over 15 years and 9,050 of detailed costs: 21,697 on a 170,000 income
         const wrapper = await mountWithCase({ ...CASE, isRental: false })

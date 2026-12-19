@@ -80,15 +80,18 @@ const step = ref(1)
 const step1Errors = ref({})
 const step2Errors = ref({})
 
-watch(() => props.visible, (v) => {
-    if (!v) {
-        backendError.value = ''
-    } else {
-        step.value = 1
-        step1Errors.value = {}
-        step2Errors.value = {}
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) {
+            backendError.value = ''
+        } else {
+            step.value = 1
+            step1Errors.value = {}
+            step2Errors.value = {}
+        }
     }
-})
+)
 
 function validateStep1() {
     const errors = {}
@@ -96,7 +99,8 @@ function validateStep1() {
     if (!v.instrumentId || v.instrumentId < 1) errors.instrumentId = 'Instrument is required'
     if (!v.description?.toString().trim()) errors.description = 'Description is required'
     if (!v.date) errors.date = 'Date is required'
-    if (!v.vestingPrice || v.vestingPrice <= 0) errors.vestingPrice = 'Vesting price must be greater than 0'
+    if (!v.vestingPrice || v.vestingPrice <= 0)
+        errors.vestingPrice = 'Vesting price must be greater than 0'
     const originId = extractAccountId(v.OriginAccountId)
     if (originId == null) errors.OriginAccountId = 'Source account is required'
     const targetId = extractAccountId(v.TargetAccountId)
@@ -130,7 +134,15 @@ const formValues = ref({
 
 // Reset form when dialog opens
 watch(
-    () => [props.visible, props.instrumentId, props.description, props.vestingPrice, props.date, props.originAccountId, props.targetAccountId],
+    () => [
+        props.visible,
+        props.instrumentId,
+        props.description,
+        props.vestingPrice,
+        props.date,
+        props.originAccountId,
+        props.targetAccountId
+    ],
     async () => {
         if (props.visible) {
             await nextTick()
@@ -161,7 +173,10 @@ watch(
             const keepExisting = props.isEdit && instrumentId === props.instrumentId
             const currentDesc = (formValues.value.description ?? '').toString().trim()
             if (!keepExisting || !currentDesc) {
-                formValues.value = { ...formValues.value, description: getDefaultDescriptionForInstrument(instrumentId) }
+                formValues.value = {
+                    ...formValues.value,
+                    description: getDefaultDescriptionForInstrument(instrumentId)
+                }
                 formKey.value++
             }
             // Prefill vesting price from latest market price unless editing with same instrument
@@ -193,20 +208,19 @@ const lotAllocations = ref([])
 
 const originAccountIdRef = computed(() => extractAccountId(formValues.value.OriginAccountId))
 const instrumentIdRef = computed(() => formValues.value.instrumentId ?? null)
-const beforeDateRef = computed(() => formValues.value.date ? toDateString(formValues.value.date) : null)
+const beforeDateRef = computed(() =>
+    formValues.value.date ? toDateString(formValues.value.date) : null
+)
 
 const { lots } = useLots(originAccountIdRef, instrumentIdRef, beforeDateRef)
 
-const visibleLots = computed(() =>
-    lots.value.filter(l => getLotAvailable(l) > 0)
-)
-
+const visibleLots = computed(() => lots.value.filter((l) => getLotAvailable(l) > 0))
 
 // When editing, each lot's "available" quantity is its current DB quantity plus
 // whatever was already allocated to this vest (which was subtracted when the vest was created).
 const initialAllocMap = computed(() => {
     const map = {}
-    for (const a of (props.initialLotAllocations ?? [])) {
+    for (const a of props.initialLotAllocations ?? []) {
         map[a.lotId] = (map[a.lotId] || 0) + a.quantity
     }
     return map
@@ -217,12 +231,12 @@ function getLotAvailable(lot) {
 }
 
 function getLotQty(lotId) {
-    const entry = lotAllocations.value.find(a => a.lotId === lotId)
+    const entry = lotAllocations.value.find((a) => a.lotId === lotId)
     return entry ? entry.quantity : 0
 }
 
 function setLotQty(lotId, qty) {
-    const idx = lotAllocations.value.findIndex(a => a.lotId === lotId)
+    const idx = lotAllocations.value.findIndex((a) => a.lotId === lotId)
     if (idx >= 0) {
         if (!qty || qty <= 0) {
             lotAllocations.value.splice(idx, 1)
@@ -259,7 +273,10 @@ watch(
     () => [props.visible, formValues.value.instrumentId, formValues.value.OriginAccountId],
     ([visible]) => {
         if (visible && props.isEdit && props.initialLotAllocations?.length > 0) {
-            lotAllocations.value = props.initialLotAllocations.map(a => ({ lotId: a.lotId, quantity: a.quantity }))
+            lotAllocations.value = props.initialLotAllocations.map((a) => ({
+                lotId: a.lotId,
+                quantity: a.quantity
+            }))
         } else {
             lotAllocations.value = []
         }
@@ -294,10 +311,17 @@ const doSave = async () => {
     const originId = extractAccountId(v.OriginAccountId)
     const targetId = extractAccountId(v.TargetAccountId)
 
-    if (!description || !(instrumentId >= 1) || !(vestingPrice > 0) || originId == null || targetId == null) return
+    if (
+        !description ||
+        !(instrumentId >= 1) ||
+        !(vestingPrice > 0) ||
+        originId == null ||
+        targetId == null
+    )
+        return
     if (hasLotError.value) return
 
-    const activeAllocations = lotAllocations.value.filter(a => a.quantity > 0)
+    const activeAllocations = lotAllocations.value.filter((a) => a.quantity > 0)
     if (activeAllocations.length === 0) return
 
     backendError.value = ''
@@ -335,7 +359,10 @@ const doSave = async () => {
         emit('update:visible', false)
     } catch (err) {
         backendError.value = getApiErrorMessage(err)
-        console.error(props.isEdit ? 'Failed to update stock vest:' : 'Failed to create stock vest:', err)
+        console.error(
+            props.isEdit ? 'Failed to update stock vest:' : 'Failed to create stock vest:',
+            err
+        )
     }
 }
 
@@ -348,9 +375,7 @@ const handleVestSave = async () => {
     await doSave()
 }
 
-const dialogTitle = computed(() =>
-    props.isEdit ? 'Edit vest' : 'Vest shares'
-)
+const dialogTitle = computed(() => (props.isEdit ? 'Edit vest' : 'Vest shares'))
 </script>
 
 <template>
@@ -369,9 +394,10 @@ const dialogTitle = computed(() =>
             :validateOnValueUpdate="false"
             :validateOnBlur="false"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div v-focustrap class="flex flex-column gap-3">
-
                 <!-- Step indicator -->
                 <div class="step-indicator">
                     <div :class="['step-dot', { 'step-dot--active': step === 1 }]">1</div>
@@ -435,12 +461,22 @@ const dialogTitle = computed(() =>
                         <Message v-if="step1Errors.vestingPrice" severity="error" size="small">
                             {{ step1Errors.vestingPrice }}
                         </Message>
-                        <small v-if="priceFetchStatus === 'loading'" class="text-color-secondary">Fetching latest price...</small>
-                        <small v-else-if="priceFetchStatus === 'failed'" style="color: var(--p-orange-500, #f59e0b)">Could not fetch price. Enter manually.</small>
+                        <small v-if="priceFetchStatus === 'loading'" class="text-color-secondary"
+                            >Fetching latest price...</small
+                        >
+                        <small
+                            v-else-if="priceFetchStatus === 'failed'"
+                            style="color: var(--p-orange-500, #f59e0b)"
+                            >Could not fetch price. Enter manually.</small
+                        >
                     </div>
 
                     <div>
-                        <CategorySelect v-model="categoryId" type="income" label="Income category" />
+                        <CategorySelect
+                            v-model="categoryId"
+                            type="income"
+                            label="Income category"
+                        />
                         <Message v-if="step1Errors.categoryId" severity="error" size="small">
                             {{ step1Errors.categoryId }}
                         </Message>
@@ -448,14 +484,20 @@ const dialogTitle = computed(() =>
 
                     <div class="flex flex-row gap-3 align-items-start">
                         <div class="flex flex-column gap-2 flex-1" style="min-width: 0">
-                            <label for="OriginAccountId" class="form-label">Source (restricted stock) account</label>
+                            <label for="OriginAccountId" class="form-label"
+                                >Source (restricted stock) account</label
+                            >
                             <AccountSelector
                                 v-model="formValues.OriginAccountId"
                                 name="OriginAccountId"
                                 placeholder="Select restricted stock account"
                                 :accountTypes="['restrictedstock']"
                             />
-                            <Message v-if="step1Errors.OriginAccountId" severity="error" size="small">
+                            <Message
+                                v-if="step1Errors.OriginAccountId"
+                                severity="error"
+                                size="small"
+                            >
                                 {{ step1Errors.OriginAccountId }}
                             </Message>
                         </div>
@@ -463,14 +505,20 @@ const dialogTitle = computed(() =>
                             <i class="ti ti-arrow-right text-xl text-color-secondary"></i>
                         </div>
                         <div class="flex flex-column gap-2 flex-1" style="min-width: 0">
-                            <label for="TargetAccountId" class="form-label">Target (investment) account</label>
+                            <label for="TargetAccountId" class="form-label"
+                                >Target (investment) account</label
+                            >
                             <AccountSelector
                                 v-model="formValues.TargetAccountId"
                                 name="TargetAccountId"
                                 placeholder="Select investment account"
                                 :accountTypes="['investment']"
                             />
-                            <Message v-if="step1Errors.TargetAccountId" severity="error" size="small">
+                            <Message
+                                v-if="step1Errors.TargetAccountId"
+                                severity="error"
+                                size="small"
+                            >
                                 {{ step1Errors.TargetAccountId }}
                             </Message>
                         </div>
@@ -498,8 +546,20 @@ const dialogTitle = computed(() =>
                             <div class="flex align-items-center justify-content-between mb-2">
                                 <span class="font-semibold text-sm">Lot selection</span>
                                 <div class="flex gap-2">
-                                    <Button type="button" label="All" size="small" severity="secondary" @click="applyAll" />
-                                    <Button type="button" label="Clear" size="small" severity="secondary" @click="clearAllocations" />
+                                    <Button
+                                        type="button"
+                                        label="All"
+                                        size="small"
+                                        severity="secondary"
+                                        @click="applyAll"
+                                    />
+                                    <Button
+                                        type="button"
+                                        label="Clear"
+                                        size="small"
+                                        severity="secondary"
+                                        @click="clearAllocations"
+                                    />
                                 </div>
                             </div>
                             <table class="lot-table w-full">
@@ -514,8 +574,12 @@ const dialogTitle = computed(() =>
                                 <tbody>
                                     <tr v-for="lot in visibleLots" :key="lot.id">
                                         <td>{{ formatDate(lot.openDate) }}</td>
-                                        <td class="text-right">{{ getLotAvailable(lot).toFixed(3) }}</td>
-                                        <td class="text-right">{{ lot.costPerShare?.toFixed(3) }}</td>
+                                        <td class="text-right">
+                                            {{ getLotAvailable(lot).toFixed(3) }}
+                                        </td>
+                                        <td class="text-right">
+                                            {{ lot.costPerShare?.toFixed(3) }}
+                                        </td>
                                         <td class="text-right">
                                             <InputNumber
                                                 :modelValue="getLotQty(lot.id)"
@@ -533,13 +597,19 @@ const dialogTitle = computed(() =>
                             </table>
                             <div class="flex justify-content-between mt-2">
                                 <span class="lot-summary">
-                                    Total quantity: {{ allocatedTotal.toFixed(4).replace(/\.?0+$/, '') }}
+                                    Total quantity:
+                                    {{ allocatedTotal.toFixed(4).replace(/\.?0+$/, '') }}
                                 </span>
                                 <span v-if="totalIncomeDisplay" class="lot-summary">
                                     Total income: {{ totalIncomeDisplay }}
                                 </span>
                             </div>
-                            <Message v-if="step2Errors.lots" severity="error" size="small" :closable="false">
+                            <Message
+                                v-if="step2Errors.lots"
+                                severity="error"
+                                size="small"
+                                :closable="false"
+                            >
                                 {{ step2Errors.lots }}
                             </Message>
                         </div>
@@ -554,11 +624,29 @@ const dialogTitle = computed(() =>
                 <!-- Action buttons -->
                 <div class="flex justify-content-end gap-3 pt-3">
                     <template v-if="step === 1">
-                        <Button type="button" label="Next" icon="ti ti-arrow-right" iconPos="right" @click="goToStep2" />
+                        <Button
+                            type="button"
+                            label="Next"
+                            icon="ti ti-arrow-right"
+                            iconPos="right"
+                            @click="goToStep2"
+                        />
                     </template>
                     <template v-else-if="step === 2">
-                        <Button type="button" label="Save" icon="ti ti-check" :loading="isSaving" @click="handleVestSave" />
-                        <Button type="button" label="Back" icon="ti ti-arrow-left" severity="secondary" @click="goToStep1" />
+                        <Button
+                            type="button"
+                            label="Save"
+                            icon="ti ti-check"
+                            :loading="isSaving"
+                            @click="handleVestSave"
+                        />
+                        <Button
+                            type="button"
+                            label="Back"
+                            icon="ti ti-arrow-left"
+                            severity="secondary"
+                            @click="goToStep1"
+                        />
                     </template>
                     <Button
                         type="button"
@@ -593,7 +681,9 @@ const dialogTitle = computed(() =>
     flex-shrink: 0;
     background: var(--p-surface-200, #e5e7eb);
     color: var(--p-text-muted-color, #6b7280);
-    transition: background 0.2s, color 0.2s;
+    transition:
+        background 0.2s,
+        color 0.2s;
 }
 
 .step-dot--active {

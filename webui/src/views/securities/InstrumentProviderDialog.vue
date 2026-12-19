@@ -11,8 +11,12 @@ import { useInstruments } from '@/composables/useInstruments'
 import { getApiErrorMessage } from '@/utils/apiError'
 import IconSelect from '@/components/common/IconSelect.vue'
 
-const { createInstrumentProvider, updateInstrumentProvider, isCreatingProvider, isUpdatingProvider } =
-    useInstruments()
+const {
+    createInstrumentProvider,
+    updateInstrumentProvider,
+    isCreatingProvider,
+    isUpdatingProvider
+} = useInstruments()
 const backendError = ref('')
 
 const props = defineProps({
@@ -25,7 +29,12 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:visible'])
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
 const selectedIcon = ref(props.icon)
 
@@ -99,7 +108,9 @@ const onFormSubmit = async (e) => {
         :header="isEdit ? 'Edit Instrument Provider' : 'Add New Instrument Provider'"
         class="entry-dialog"
     >
-        <Message v-if="backendError" severity="error" :closable="false" class="mb-2 mx-3 mt-2">{{ backendError }}</Message>
+        <Message v-if="backendError" severity="error" :closable="false" class="mb-2 mx-3 mt-2">{{
+            backendError
+        }}</Message>
         <Form
             v-slot="$form"
             :resolver="resolver"

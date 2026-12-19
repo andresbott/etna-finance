@@ -6,14 +6,16 @@ function makeAccount(overrides: Partial<Account> & { id: number; name: string })
     return {
         currency: 'USD',
         type: 'checking',
-        ...overrides,
+        ...overrides
     }
 }
 
-function makeProvider(overrides: Partial<AccountProvider> & { id: number; name: string }): AccountProvider {
+function makeProvider(
+    overrides: Partial<AccountProvider> & { id: number; name: string }
+): AccountProvider {
     return {
         accounts: [],
-        ...overrides,
+        ...overrides
     }
 }
 
@@ -23,21 +25,21 @@ const sampleProviders: AccountProvider[] = [
         name: 'Bank A',
         accounts: [
             makeAccount({ id: 10, name: 'Checking A', currency: 'USD', type: 'checking' }),
-            makeAccount({ id: 20, name: 'Savings A', currency: 'EUR', type: 'savings' }),
-        ],
+            makeAccount({ id: 20, name: 'Savings A', currency: 'EUR', type: 'savings' })
+        ]
     }),
     makeProvider({
         id: 2,
         name: 'Bank B',
         accounts: [
-            makeAccount({ id: 30, name: 'Investment B', currency: 'USD', type: 'investment' }),
-        ],
+            makeAccount({ id: 30, name: 'Investment B', currency: 'USD', type: 'investment' })
+        ]
     }),
     makeProvider({
         id: 3,
         name: 'Empty Bank',
-        accounts: [],
-    }),
+        accounts: []
+    })
 ]
 
 describe('findAccountById', () => {
@@ -65,8 +67,8 @@ describe('findAccountById', () => {
             makeProvider({
                 id: 1,
                 name: 'Bank',
-                accounts: [{ id: '20' as any, name: 'StringId', currency: 'CHF', type: 'savings' }],
-            }),
+                accounts: [{ id: '20' as any, name: 'StringId', currency: 'CHF', type: 'savings' }]
+            })
         ]
         const result = findAccountById(providers, '20')
         expect(result).not.toBeNull()
@@ -79,7 +81,7 @@ describe('findAccountById', () => {
             id: 10,
             name: 'Checking A',
             currency: 'USD',
-            type: 'checking',
+            type: 'checking'
         })
     })
 
@@ -101,8 +103,8 @@ describe('findAccountById', () => {
             makeProvider({
                 id: 2,
                 name: 'Has accounts',
-                accounts: [makeAccount({ id: 5, name: 'Found' })],
-            }),
+                accounts: [makeAccount({ id: 5, name: 'Found' })]
+            })
         ]
         expect(findAccountById(providers, 5)).not.toBeNull()
         expect(findAccountById(providers, 5)!.name).toBe('Found')
@@ -110,7 +112,7 @@ describe('findAccountById', () => {
 
     it('handles providers where accounts is explicitly undefined', () => {
         const providers = [
-            { id: 1, name: 'Undef', accounts: undefined } as unknown as AccountProvider,
+            { id: 1, name: 'Undef', accounts: undefined } as unknown as AccountProvider
         ]
         expect(findAccountById(providers, 1)).toBeNull()
     })
@@ -120,13 +122,13 @@ describe('findAccountById', () => {
             makeProvider({
                 id: 1,
                 name: 'First',
-                accounts: [makeAccount({ id: 42, name: 'First Match' })],
+                accounts: [makeAccount({ id: 42, name: 'First Match' })]
             }),
             makeProvider({
                 id: 2,
                 name: 'Second',
-                accounts: [makeAccount({ id: 42, name: 'Second Match' })],
-            }),
+                accounts: [makeAccount({ id: 42, name: 'Second Match' })]
+            })
         ]
         const result = findAccountById(providers, 42)
         expect(result!.name).toBe('First Match')
@@ -137,8 +139,8 @@ describe('findAccountById', () => {
             makeProvider({
                 id: 1,
                 name: 'P',
-                accounts: [makeAccount({ id: 0, name: 'Zero Account' })],
-            }),
+                accounts: [makeAccount({ id: 0, name: 'Zero Account' })]
+            })
         ]
         const result = findAccountById(providers, 0)
         expect(result).not.toBeNull()

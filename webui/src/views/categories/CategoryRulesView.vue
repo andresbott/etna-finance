@@ -25,7 +25,7 @@ import {
     deleteCategoryRuleGroup,
     createCategoryRulePattern,
     updateCategoryRulePattern,
-    deleteCategoryRulePattern,
+    deleteCategoryRulePattern
 } from '@/lib/api/CsvImport'
 
 const router = useRouter()
@@ -65,7 +65,12 @@ const loadRules = async () => {
         categoryRuleGroups.value = await getCategoryRuleGroups()
         categoryRuleGroups.value.sort((a, b) => a.priority - b.priority)
     } catch (error: unknown) {
-        toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load category rule groups: ' + (error as Error).message, life: 3000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Failed to load category rule groups: ' + (error as Error).message,
+            life: 3000
+        })
     } finally {
         isLoadingRules.value = false
     }
@@ -87,7 +92,9 @@ const openEditGroupDialog = (group: CategoryRuleGroup) => {
     formGroupName.value = group.name
     formGroupCategoryId.value = group.categoryId
     formGroupPriority.value = group.priority
-    formGroupPatterns.value = (group.patterns || []).map((p: CategoryRulePattern): PatternDraft => ({ ...p }))
+    formGroupPatterns.value = (group.patterns || []).map(
+        (p: CategoryRulePattern): PatternDraft => ({ ...p })
+    )
     newPatternValue.value = ''
     newPatternIsRegex.value = false
     showGroupDialog.value = true
@@ -98,7 +105,7 @@ const addPattern = () => {
     formGroupPatterns.value.push({
         id: null,
         pattern: newPatternValue.value.trim(),
-        isRegex: newPatternIsRegex.value,
+        isRegex: newPatternIsRegex.value
     })
     newPatternValue.value = ''
     newPatternIsRegex.value = false
@@ -110,11 +117,21 @@ const removePattern = (index: number) => {
 
 const handleSaveGroup = async () => {
     if (!formGroupName.value.trim()) {
-        toast.add({ severity: 'warn', summary: 'Validation Error', detail: 'Name is required', life: 3000 })
+        toast.add({
+            severity: 'warn',
+            summary: 'Validation Error',
+            detail: 'Name is required',
+            life: 3000
+        })
         return
     }
     if (!formGroupCategoryId.value) {
-        toast.add({ severity: 'warn', summary: 'Validation Error', detail: 'Category is required', life: 3000 })
+        toast.add({
+            severity: 'warn',
+            summary: 'Validation Error',
+            detail: 'Category is required',
+            life: 3000
+        })
         return
     }
 
@@ -125,12 +142,12 @@ const handleSaveGroup = async () => {
                 name: formGroupName.value.trim(),
                 categoryId: formGroupCategoryId.value,
                 priority: formGroupPriority.value ?? 0,
-                patterns: editingGroup.value.patterns || [],
+                patterns: editingGroup.value.patterns || []
             })
 
             const oldPatterns = editingGroup.value.patterns || []
             const newPatterns = formGroupPatterns.value
-            const newIds = new Set(newPatterns.filter(p => p.id).map(p => p.id))
+            const newIds = new Set(newPatterns.filter((p) => p.id).map((p) => p.id))
 
             for (const old of oldPatterns) {
                 if (!newIds.has(old.id)) {
@@ -139,46 +156,82 @@ const handleSaveGroup = async () => {
             }
             for (const p of newPatterns) {
                 if (p.id) {
-                    const old = oldPatterns.find(o => o.id === p.id)
+                    const old = oldPatterns.find((o) => o.id === p.id)
                     if (old && (old.pattern !== p.pattern || old.isRegex !== p.isRegex)) {
-                        await updateCategoryRulePattern(editingGroup.value.id, p.id, { pattern: p.pattern, isRegex: p.isRegex })
+                        await updateCategoryRulePattern(editingGroup.value.id, p.id, {
+                            pattern: p.pattern,
+                            isRegex: p.isRegex
+                        })
                     }
                 } else {
-                    await createCategoryRulePattern(editingGroup.value.id, { pattern: p.pattern, isRegex: p.isRegex })
+                    await createCategoryRulePattern(editingGroup.value.id, {
+                        pattern: p.pattern,
+                        isRegex: p.isRegex
+                    })
                 }
             }
-            toast.add({ severity: 'success', summary: 'Success', detail: 'Group updated successfully', life: 3000 })
+            toast.add({
+                severity: 'success',
+                summary: 'Success',
+                detail: 'Group updated successfully',
+                life: 3000
+            })
         } else {
             const created = await createCategoryRuleGroup({
                 name: formGroupName.value.trim(),
                 categoryId: formGroupCategoryId.value,
                 priority: formGroupPriority.value ?? 0,
-                patterns: [],
+                patterns: []
             })
             for (const p of formGroupPatterns.value) {
-                await createCategoryRulePattern(created.id, { pattern: p.pattern, isRegex: p.isRegex })
+                await createCategoryRulePattern(created.id, {
+                    pattern: p.pattern,
+                    isRegex: p.isRegex
+                })
             }
-            toast.add({ severity: 'success', summary: 'Success', detail: 'Group created successfully', life: 3000 })
+            toast.add({
+                severity: 'success',
+                summary: 'Success',
+                detail: 'Group created successfully',
+                life: 3000
+            })
         }
         showGroupDialog.value = false
         await loadRules()
     } catch (error: unknown) {
-        toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to save group: ' + (error as Error).message, life: 3000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Failed to save group: ' + (error as Error).message,
+            life: 3000
+        })
     } finally {
         isSavingRule.value = false
     }
 }
 
 const handleDeleteGroup = async (group: CategoryRuleGroup) => {
-    if (!confirm(`Are you sure you want to delete the group "${group.name}" and all its patterns?`)) {
+    if (
+        !confirm(`Are you sure you want to delete the group "${group.name}" and all its patterns?`)
+    ) {
         return
     }
     try {
         await deleteCategoryRuleGroup(group.id)
-        toast.add({ severity: 'success', summary: 'Success', detail: 'Group deleted successfully', life: 3000 })
+        toast.add({
+            severity: 'success',
+            summary: 'Success',
+            detail: 'Group deleted successfully',
+            life: 3000
+        })
         await loadRules()
     } catch (error: unknown) {
-        toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to delete group: ' + (error as Error).message, life: 3000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Failed to delete group: ' + (error as Error).message,
+            life: 3000
+        })
     }
 }
 
@@ -192,7 +245,9 @@ onMounted(() => {
         <div class="mb-4">
             <h1 class="text-2xl font-bold mb-2 text-color">Category Matching Rules</h1>
             <p class="text-color-secondary m-0 mb-3 text-base">
-                Define rule groups to automatically assign categories to imported transactions based on description matching. Groups are evaluated in priority order; the first match wins.
+                Define rule groups to automatically assign categories to imported transactions based
+                on description matching. Groups are evaluated in priority order; the first match
+                wins.
             </p>
             <div class="flex gap-2 justify-content-end">
                 <Button
@@ -207,11 +262,7 @@ onMounted(() => {
                     severity="secondary"
                     @click="router.push('/settings/reapply-rules')"
                 />
-                <Button
-                    label="New Group"
-                    icon="ti ti-plus"
-                    @click="openCreateGroupDialog"
-                />
+                <Button label="New Group" icon="ti ti-plus" @click="openCreateGroupDialog" />
             </div>
         </div>
 
@@ -230,11 +281,21 @@ onMounted(() => {
                         <div class="empty-state">
                             <i class="ti ti-inbox"></i>
                             <p>No category matching rule groups found</p>
-                            <Button label="Create Your First Group" icon="ti ti-plus" @click="openCreateGroupDialog" outlined />
+                            <Button
+                                label="Create Your First Group"
+                                icon="ti ti-plus"
+                                @click="openCreateGroupDialog"
+                                outlined
+                            />
                         </div>
                     </template>
 
-                    <Column field="priority" header="Priority" :sortable="true" style="width: 100px">
+                    <Column
+                        field="priority"
+                        header="Priority"
+                        :sortable="true"
+                        style="width: 100px"
+                    >
                         <template #body="{ data }">
                             <span class="font-semibold">{{ data.priority }}</span>
                         </template>
@@ -257,10 +318,23 @@ onMounted(() => {
                     <Column header="Actions" :exportable="false" style="width: 100px">
                         <template #body="{ data }">
                             <div class="flex gap-1 justify-content-center">
-                                <Button icon="ti ti-pencil" text rounded class="p-1"
-                                    @click="openEditGroupDialog(data)" v-tooltip.top="'Edit group'" />
-                                <Button icon="ti ti-trash" severity="danger" text rounded class="p-1"
-                                    @click="handleDeleteGroup(data)" v-tooltip.top="'Delete group'" />
+                                <Button
+                                    icon="ti ti-pencil"
+                                    text
+                                    rounded
+                                    class="p-1"
+                                    @click="openEditGroupDialog(data)"
+                                    v-tooltip.top="'Edit group'"
+                                />
+                                <Button
+                                    icon="ti ti-trash"
+                                    severity="danger"
+                                    text
+                                    rounded
+                                    class="p-1"
+                                    @click="handleDeleteGroup(data)"
+                                    v-tooltip.top="'Delete group'"
+                                />
                             </div>
                         </template>
                     </Column>
@@ -279,16 +353,27 @@ onMounted(() => {
             <div class="rule-dialog-content">
                 <div class="field">
                     <label for="groupName">Name *</label>
-                    <InputText id="groupName" v-model="formGroupName"
-                        placeholder="e.g., Amazon, Grocery Stores" class="w-full" />
+                    <InputText
+                        id="groupName"
+                        v-model="formGroupName"
+                        placeholder="e.g., Amazon, Grocery Stores"
+                        class="w-full"
+                    />
                 </div>
 
                 <CategorySelect v-model="formGroupCategoryId" type="all" label="Category *" />
 
                 <div class="field">
                     <label for="groupPriority">Priority</label>
-                    <InputNumber id="groupPriority" v-model="formGroupPriority" :min="0" class="w-full" />
-                    <small class="text-color-secondary">Lower value = higher priority. First matching group wins.</small>
+                    <InputNumber
+                        id="groupPriority"
+                        v-model="formGroupPriority"
+                        :min="0"
+                        class="w-full"
+                    />
+                    <small class="text-color-secondary"
+                        >Lower value = higher priority. First matching group wins.</small
+                    >
                 </div>
 
                 <Divider />
@@ -296,30 +381,73 @@ onMounted(() => {
                 <div class="patterns-section">
                     <label class="font-semibold text-color">Patterns</label>
                     <div class="patterns-list" v-if="formGroupPatterns.length > 0">
-                        <div v-for="(p, index) in formGroupPatterns" :key="index" class="pattern-row">
+                        <div
+                            v-for="(p, index) in formGroupPatterns"
+                            :key="index"
+                            class="pattern-row"
+                        >
                             <span class="pattern-text">{{ p.pattern }}</span>
-                            <Tag :value="p.isRegex ? 'Regex' : 'Substring'" :severity="p.isRegex ? 'warn' : 'info'" class="flex-shrink-0" />
-                            <Button icon="ti ti-x" severity="danger" text rounded size="small"
-                                @click="removePattern(index)" v-tooltip.top="'Remove pattern'" />
+                            <Tag
+                                :value="p.isRegex ? 'Regex' : 'Substring'"
+                                :severity="p.isRegex ? 'warn' : 'info'"
+                                class="flex-shrink-0"
+                            />
+                            <Button
+                                icon="ti ti-x"
+                                severity="danger"
+                                text
+                                rounded
+                                size="small"
+                                @click="removePattern(index)"
+                                v-tooltip.top="'Remove pattern'"
+                            />
                         </div>
                     </div>
-                    <div v-else class="text-color-secondary text-sm">No patterns yet. Add one below.</div>
+                    <div v-else class="text-color-secondary text-sm">
+                        No patterns yet. Add one below.
+                    </div>
 
                     <div class="add-pattern-row">
-                        <InputText v-model="newPatternValue" placeholder="e.g., AMAZON or .*amazon.*"
-                            class="flex-grow-1" size="small" @keydown.enter="addPattern" />
+                        <InputText
+                            v-model="newPatternValue"
+                            placeholder="e.g., AMAZON or .*amazon.*"
+                            class="flex-grow-1"
+                            size="small"
+                            @keydown.enter="addPattern"
+                        />
                         <div class="flex align-items-center gap-2 flex-shrink-0">
-                            <Checkbox v-model="newPatternIsRegex" :binary="true" inputId="newPatternRegex" />
-                            <label for="newPatternRegex" class="text-sm white-space-nowrap">Regex</label>
+                            <Checkbox
+                                v-model="newPatternIsRegex"
+                                :binary="true"
+                                inputId="newPatternRegex"
+                            />
+                            <label for="newPatternRegex" class="text-sm white-space-nowrap"
+                                >Regex</label
+                            >
                         </div>
-                        <Button label="Add" icon="ti ti-plus" outlined @click="addPattern" :disabled="!newPatternValue.trim()" />
+                        <Button
+                            label="Add"
+                            icon="ti ti-plus"
+                            outlined
+                            @click="addPattern"
+                            :disabled="!newPatternValue.trim()"
+                        />
                     </div>
                 </div>
 
                 <div class="flex justify-content-end gap-2 mt-3">
-                    <Button label="Cancel" severity="secondary" text @click="showGroupDialog = false" />
-                    <Button :label="editingGroup ? 'Update' : 'Create'" icon="ti ti-check"
-                        :loading="isSavingRule" @click="handleSaveGroup" />
+                    <Button
+                        label="Cancel"
+                        severity="secondary"
+                        text
+                        @click="showGroupDialog = false"
+                    />
+                    <Button
+                        :label="editingGroup ? 'Update' : 'Create'"
+                        icon="ti ti-check"
+                        :loading="isSavingRule"
+                        @click="handleSaveGroup"
+                    />
                 </div>
             </div>
         </Dialog>

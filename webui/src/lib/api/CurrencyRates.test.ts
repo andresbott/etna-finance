@@ -10,11 +10,11 @@ import {
     updateRate,
     deleteRate,
     type RateRecord,
-    type CreateRateDTO,
+    type CreateRateDTO
 } from '@/lib/api/CurrencyRates'
 
 vi.mock('./client', () => ({
-    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }
 }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -23,7 +23,7 @@ const mockRate: RateRecord = {
     main: 'USD',
     secondary: 'EUR',
     time: '2025-06-01',
-    rate: 0.92,
+    rate: 0.92
 }
 
 describe('parsePair', () => {
@@ -58,8 +58,8 @@ describe('parsePair', () => {
 
 describe('getFXPairs', () => {
     it('calls GET /fin/fx/pairs and returns the pairs array', async () => {
-        const pairs = ['USD/EUR', 'GBP/USD'];
-        (apiClient.get as Mock).mockResolvedValue({ data: { pairs } })
+        const pairs = ['USD/EUR', 'GBP/USD']
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { pairs } })
 
         const result = await getFXPairs()
 
@@ -69,7 +69,7 @@ describe('getFXPairs', () => {
     })
 
     it('returns empty array when pairs is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: {} })
 
         const result = await getFXPairs()
 
@@ -77,7 +77,7 @@ describe('getFXPairs', () => {
     })
 
     it('returns empty array when pairs is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { pairs: null } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { pairs: null } })
 
         const result = await getFXPairs()
 
@@ -87,7 +87,7 @@ describe('getFXPairs', () => {
 
 describe('getRateHistory', () => {
     it('calls GET with URL-encoded currency names and no query string when dates are omitted', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [mockRate] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [mockRate] } })
 
         const result = await getRateHistory('USD', 'EUR')
 
@@ -96,7 +96,7 @@ describe('getRateHistory', () => {
     })
 
     it('URL-encodes currency names with special characters', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getRateHistory('US D', 'E/R')
 
@@ -104,7 +104,7 @@ describe('getRateHistory', () => {
     })
 
     it('appends start query param when provided', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getRateHistory('USD', 'EUR', '2025-01-01')
 
@@ -112,7 +112,7 @@ describe('getRateHistory', () => {
     })
 
     it('appends end query param when provided', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getRateHistory('USD', 'EUR', undefined, '2025-12-31')
 
@@ -120,7 +120,7 @@ describe('getRateHistory', () => {
     })
 
     it('appends both start and end query params when provided', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getRateHistory('USD', 'EUR', '2025-01-01', '2025-12-31')
 
@@ -130,7 +130,7 @@ describe('getRateHistory', () => {
     })
 
     it('returns empty array when items is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: {} })
 
         const result = await getRateHistory('USD', 'EUR')
 
@@ -140,7 +140,7 @@ describe('getRateHistory', () => {
 
 describe('getLatestRate', () => {
     it('calls GET latest endpoint and returns the rate record', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: mockRate })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: mockRate })
 
         const result = await getLatestRate('USD', 'EUR')
 
@@ -149,7 +149,7 @@ describe('getLatestRate', () => {
     })
 
     it('URL-encodes currency names', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: mockRate })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: mockRate })
 
         await getLatestRate('US D', 'E/R')
 
@@ -157,7 +157,7 @@ describe('getLatestRate', () => {
     })
 
     it('returns null when the API responds with 404', async () => {
-        (apiClient.get as Mock).mockRejectedValue({ response: { status: 404 } })
+        ;(apiClient.get as Mock).mockRejectedValue({ response: { status: 404 } })
 
         const result = await getLatestRate('USD', 'EUR')
 
@@ -165,8 +165,8 @@ describe('getLatestRate', () => {
     })
 
     it('re-throws non-404 errors', async () => {
-        const err = { response: { status: 500 } };
-        (apiClient.get as Mock).mockRejectedValue(err)
+        const err = { response: { status: 500 } }
+        ;(apiClient.get as Mock).mockRejectedValue(err)
 
         await expect(getLatestRate('USD', 'EUR')).rejects.toBe(err)
     })
@@ -174,8 +174,8 @@ describe('getLatestRate', () => {
 
 describe('createRate', () => {
     it('calls POST with URL-encoded currencies and payload', async () => {
-        const payload: CreateRateDTO = { time: '2025-06-01', rate: 0.92 };
-        (apiClient.post as Mock).mockResolvedValue({})
+        const payload: CreateRateDTO = { time: '2025-06-01', rate: 0.92 }
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await createRate('USD', 'EUR', payload)
 
@@ -184,8 +184,8 @@ describe('createRate', () => {
     })
 
     it('URL-encodes currency names with special characters', async () => {
-        const payload: CreateRateDTO = { time: '2025-06-01', rate: 1.5 };
-        (apiClient.post as Mock).mockResolvedValue({})
+        const payload: CreateRateDTO = { time: '2025-06-01', rate: 1.5 }
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await createRate('US D', 'E/R', payload)
 
@@ -193,7 +193,7 @@ describe('createRate', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         const result = await createRate('USD', 'EUR', { time: '2025-06-01', rate: 0.92 })
 
@@ -206,10 +206,10 @@ describe('createRatesBulk', () => {
         const payload = {
             points: [
                 { time: '2025-06-01', rate: 0.92 },
-                { time: '2025-06-02', rate: 0.93 },
-            ],
-        };
-        (apiClient.post as Mock).mockResolvedValue({})
+                { time: '2025-06-02', rate: 0.93 }
+            ]
+        }
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await createRatesBulk('USD', 'EUR', payload)
 
@@ -218,15 +218,17 @@ describe('createRatesBulk', () => {
     })
 
     it('URL-encodes currency names', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await createRatesBulk('US D', 'E/R', { points: [] })
 
-        expect(apiClient.post).toHaveBeenCalledWith('/fin/fx/US%20D/E%2FR/rates/bulk', { points: [] })
+        expect(apiClient.post).toHaveBeenCalledWith('/fin/fx/US%20D/E%2FR/rates/bulk', {
+            points: []
+        })
     })
 
     it('returns void', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         const result = await createRatesBulk('USD', 'EUR', { points: [] })
 
@@ -236,8 +238,8 @@ describe('createRatesBulk', () => {
 
 describe('updateRate', () => {
     it('calls PUT /fin/fx/{main}/{secondary}/rates/:origDate with payload', async () => {
-        const payload: CreateRateDTO = { time: '2025-06-01', rate: 0.95 };
-        (apiClient.put as Mock).mockResolvedValue({})
+        const payload: CreateRateDTO = { time: '2025-06-01', rate: 0.95 }
+        ;(apiClient.put as Mock).mockResolvedValue({})
 
         await updateRate('USD', 'EUR', '2025-06-01', payload)
 
@@ -246,8 +248,8 @@ describe('updateRate', () => {
     })
 
     it('moves the record when the payload time differs from origDate', async () => {
-        const payload: CreateRateDTO = { time: '2025-07-15', rate: 0.74 };
-        (apiClient.put as Mock).mockResolvedValue({})
+        const payload: CreateRateDTO = { time: '2025-07-15', rate: 0.74 }
+        ;(apiClient.put as Mock).mockResolvedValue({})
 
         await updateRate('CHF', 'USD', '2025-07-01', payload)
 
@@ -255,9 +257,12 @@ describe('updateRate', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.put as Mock).mockResolvedValue({})
+        ;(apiClient.put as Mock).mockResolvedValue({})
 
-        const result = await updateRate('USD', 'EUR', '2025-06-01', { time: '2025-06-01', rate: 1.0 })
+        const result = await updateRate('USD', 'EUR', '2025-06-01', {
+            time: '2025-06-01',
+            rate: 1.0
+        })
 
         expect(result).toBeUndefined()
     })
@@ -265,7 +270,7 @@ describe('updateRate', () => {
 
 describe('deleteRate', () => {
     it('calls DELETE /fin/fx/{main}/{secondary}/rates/:date', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         await deleteRate('USD', 'EUR', '2025-06-01')
 
@@ -274,7 +279,7 @@ describe('deleteRate', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         const result = await deleteRate('USD', 'EUR', '2025-06-01')
 

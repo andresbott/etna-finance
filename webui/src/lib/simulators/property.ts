@@ -15,7 +15,7 @@ export function calcMonthlyPayment(
     if (principal <= 0 || annualRate < 0) return 0
     if (!amortize) {
         // Interest only: nothing is paid back, so the term doesn't matter
-        return principal * (annualRate / 100) / 12
+        return (principal * (annualRate / 100)) / 12
     }
     if (termYears <= 0) return 0
     const monthlyRate = annualRate / 100 / 12
@@ -24,7 +24,7 @@ export function calcMonthlyPayment(
     }
     const months = termYears * 12
     const factor = Math.pow(1 + monthlyRate, months)
-    return principal * (monthlyRate * factor) / (factor - 1)
+    return (principal * (monthlyRate * factor)) / (factor - 1)
 }
 
 export function calcTotalInterest(
@@ -38,7 +38,7 @@ export function calcTotalInterest(
         if (principal <= 0 || annualRate < 0 || termYears <= 0) return 0
         // The balance falls by principal / months each month, so it averages (months + 1) / 2 payments' worth
         const months = termYears * 12
-        return principal * (annualRate / 100 / 12) * (months + 1) / 2
+        return (principal * (annualRate / 100 / 12) * (months + 1)) / 2
     }
     const monthly = calcMonthlyPayment(principal, annualRate, termYears, amortize)
     if (amortize) {
@@ -58,12 +58,18 @@ export function calcTotalEquity(
     return (cashEquity ?? 0) + additional
 }
 
-export function calcMortgageNeeded(purchasePrice: number | null | undefined, totalEquity: number): number {
+export function calcMortgageNeeded(
+    purchasePrice: number | null | undefined,
+    totalEquity: number
+): number {
     return Math.max(0, (purchasePrice ?? 0) - totalEquity)
 }
 
-export function calcMortgagePrincipal(mortgageNeeded: number, splitPct: number | null | undefined): number {
-    return mortgageNeeded * (splitPct ?? 0) / 100
+export function calcMortgagePrincipal(
+    mortgageNeeded: number,
+    splitPct: number | null | undefined
+): number {
+    return (mortgageNeeded * (splitPct ?? 0)) / 100
 }
 
 // Whole percents in proportion to the weights (even when they are all 0), adding up to 100: each
@@ -71,11 +77,12 @@ export function calcMortgagePrincipal(mortgageNeeded: number, splitPct: number |
 // mortgage)
 function toWholePercents(weights: readonly number[]): number[] {
     const total = weights.reduce((sum, w) => sum + w, 0)
-    const exact = weights.map(w => total > 0 ? w / total * 100 : 100 / weights.length)
-    const result = exact.map(pct => Math.floor(pct))
+    const exact = weights.map((w) => (total > 0 ? (w / total) * 100 : 100 / weights.length))
+    const result = exact.map((pct) => Math.floor(pct))
     let left = 100 - result.reduce((sum, pct) => sum + pct, 0)
-    const byRemainder = exact.map((_, i) => i)
-        .sort((a, b) => (exact[b] - result[b]) - (exact[a] - result[a]) || b - a)
+    const byRemainder = exact
+        .map((_, i) => i)
+        .sort((a, b) => exact[b] - result[b] - (exact[a] - result[a]) || b - a)
     for (const i of byRemainder) {
         if (left <= 0) break
         result[i]++
@@ -88,7 +95,8 @@ function toWholePercents(weights: readonly number[]): number[] {
 // in proportion to their splits, so removing it again restores them
 export function splitsAfterAdd(splits: readonly number[]): number[] {
     const total = splits.reduce((sum, pct) => sum + pct, 0)
-    const weights = total > 0 ? splits.map(pct => pct / total * splits.length) : splits.map(() => 1)
+    const weights =
+        total > 0 ? splits.map((pct) => (pct / total) * splits.length) : splits.map(() => 1)
     return toWholePercents([...weights, 1])
 }
 
@@ -99,7 +107,11 @@ export function splitsAfterRemove(splits: readonly number[], index: number): num
 
 // Splits after setting the one at index to value (kept within 0–100%): with two mortgages, the
 // other one takes the rest
-export function splitsAfterChange(splits: readonly number[], index: number, value: number): number[] {
+export function splitsAfterChange(
+    splits: readonly number[],
+    index: number,
+    value: number
+): number[] {
     const pct = Math.min(100, Math.max(0, value))
     const result = [...splits]
     result[index] = pct
@@ -130,10 +142,13 @@ export function financingGapWarning(
     formatAmount: (amount: number) => string
 ): string {
     if (Math.abs(financingGap) < 1) return ''
-    if (mortgageCount === 0) return `No mortgage covers the ${formatAmount(financingGap)} to finance`
+    if (mortgageCount === 0)
+        return `No mortgage covers the ${formatAmount(financingGap)} to finance`
     const gap = formatAmount(Math.abs(financingGap))
-    return `Split total: ${totalSplitPct.toFixed(0)}% (should be 100%) — `
-        + (financingGap > 0 ? `${gap} is not financed` : `${gap} more is borrowed than needed`)
+    return (
+        `Split total: ${totalSplitPct.toFixed(0)}% (should be 100%) — ` +
+        (financingGap > 0 ? `${gap} is not financed` : `${gap} more is borrowed than needed`)
+    )
 }
 
 export interface RecurringCostInputs {
@@ -169,16 +184,31 @@ export interface RecurringCosts {
 
 // Simple mode counts an incidental reserve on the price plus other costs. Detailed mode counts
 // tax, insurance, maintenance, the renovation fund, and vacancy and management on the rent.
-export function calcRecurringCosts(costs: RecurringCostInputs, bases: RecurringCostBases): RecurringCosts {
-    const incidental = bases.purchasePrice * (costs.incidentalPct ?? 0) / 100
-    const maintenance = bases.maintenanceBase * (costs.maintenancePct ?? 0) / 100
-    const vacancy = bases.annualRent * (costs.vacancyPct ?? 0) / 100
-    const management = bases.annualRent * (costs.managementPct ?? 0) / 100
+export function calcRecurringCosts(
+    costs: RecurringCostInputs,
+    bases: RecurringCostBases
+): RecurringCosts {
+    const incidental = (bases.purchasePrice * (costs.incidentalPct ?? 0)) / 100
+    const maintenance = (bases.maintenanceBase * (costs.maintenancePct ?? 0)) / 100
+    const vacancy = (bases.annualRent * (costs.vacancyPct ?? 0)) / 100
+    const management = (bases.annualRent * (costs.managementPct ?? 0)) / 100
     if (costs.useSimpleCosts ?? true) {
         const fixed = incidental + (costs.otherCosts ?? 0)
         return { incidental, maintenance, vacancy, management, total: fixed, fixed, rentShare: 0 }
     }
-    const fixed = (costs.propertyTax ?? 0) + (costs.insurance ?? 0) + maintenance + (costs.renovationFund ?? 0)
+    const fixed =
+        (costs.propertyTax ?? 0) +
+        (costs.insurance ?? 0) +
+        maintenance +
+        (costs.renovationFund ?? 0)
     const rentShare = ((costs.vacancyPct ?? 0) + (costs.managementPct ?? 0)) / 100
-    return { incidental, maintenance, vacancy, management, total: fixed + vacancy + management, fixed, rentShare }
+    return {
+        incidental,
+        maintenance,
+        vacancy,
+        management,
+        total: fixed + vacancy + management,
+        fixed,
+        rentShare
+    }
 }

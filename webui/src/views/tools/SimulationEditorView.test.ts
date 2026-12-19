@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { defineComponent, h } from 'vue'
-import { mount, flushPromises, enableAutoUnmount, DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import {
+    mount,
+    flushPromises,
+    enableAutoUnmount,
+    DOMWrapper,
+    type VueWrapper
+} from '@vue/test-utils'
 import { createRouter, createMemoryHistory, RouterView } from 'vue-router'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
@@ -9,7 +15,9 @@ import { getCase, createCase, updateCase, type CaseStudy } from '@/lib/api/Tools
 import SimulationEditorView from './SimulationEditorView.vue'
 
 // The charts draw on a canvas, which jsdom doesn't have
-vi.mock('vue-echarts', () => ({ default: { name: 'VChart', props: ['option'], render: () => null } }))
+vi.mock('vue-echarts', () => ({
+    default: { name: 'VChart', props: ['option'], render: () => null }
+}))
 
 vi.mock('@/lib/api/ToolsData', () => ({
     getCase: vi.fn(),
@@ -18,7 +26,7 @@ vi.mock('@/lib/api/ToolsData', () => ({
     listCases: vi.fn(),
     uploadCaseAttachment: vi.fn(),
     getCaseAttachmentUrl: vi.fn(),
-    deleteCaseAttachment: vi.fn(),
+    deleteCaseAttachment: vi.fn()
 }))
 
 enableAutoUnmount(afterEach)
@@ -28,7 +36,12 @@ const List = defineComponent({ setup: () => () => h('div', 'list') })
 // The cases the API holds, by id
 let stored: Record<number, CaseStudy> = {}
 
-function storedCase(id: number, toolType: string, name: string, params: Record<string, unknown> = {}): CaseStudy {
+function storedCase(
+    id: number,
+    toolType: string,
+    name: string,
+    params: Record<string, unknown> = {}
+): CaseStudy {
     return {
         id,
         toolType,
@@ -37,20 +50,27 @@ function storedCase(id: number, toolType: string, name: string, params: Record<s
         expectedAnnualReturn: 0,
         params,
         createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z'
     }
 }
 
 beforeEach(() => {
     vi.mocked(getCase).mockImplementation(async (_toolType, id) => stored[id] as never)
     vi.mocked(updateCase).mockReset()
-    vi.mocked(updateCase).mockImplementation(async (_toolType, id, payload) => ({ ...stored[id], ...payload }) as never)
+    vi.mocked(updateCase).mockImplementation(
+        async (_toolType, id, payload) => ({ ...stored[id], ...payload }) as never
+    )
     vi.mocked(createCase).mockImplementation(async (toolType, payload) => {
         stored[2] = storedCase(2, toolType, payload.name, payload.params as Record<string, unknown>)
         return stored[2] as never
     })
     // The bonds' date picker follows media queries, which jsdom doesn't have
-    vi.stubGlobal('matchMedia', (media: string) => ({ media, matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+    vi.stubGlobal('matchMedia', (media: string) => ({
+        media,
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {}
+    }))
 })
 
 afterEach(() => vi.unstubAllGlobals())
@@ -62,26 +82,31 @@ async function openCase(toolType: string) {
         routes: [
             { path: '/financial-simulator', component: List },
             { path: '/tools', redirect: '/financial-simulator' },
-            { path: '/financial-simulator/:toolType/:id', component: SimulationEditorView },
-        ],
+            { path: '/financial-simulator/:toolType/:id', component: SimulationEditorView }
+        ]
     })
     router.push(`/financial-simulator/${toolType}/1`)
     await router.isReady()
     const wrapper = mount(defineComponent({ setup: () => () => h(RouterView) }), {
-        global: { plugins: [router, PrimeVue, ToastService], directives: { tooltip: Tooltip } },
+        global: { plugins: [router, PrimeVue, ToastService], directives: { tooltip: Tooltip } }
     })
     await flushPromises()
     return { router, wrapper }
 }
 
 async function clickButton(wrapper: VueWrapper, label: string) {
-    await wrapper.findAll('button').find(button => button.text() === label)!.trigger('click')
+    await wrapper
+        .findAll('button')
+        .find((button) => button.text() === label)!
+        .trigger('click')
     await flushPromises()
 }
 
 // Dialogs render in the body
 function dialogButton(label: string): HTMLButtonElement | undefined {
-    return Array.from(document.body.querySelectorAll('button')).find(button => button.textContent?.trim() === label)
+    return Array.from(document.body.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === label
+    )
 }
 
 async function typeInDialog(selector: string, value: string) {
@@ -106,7 +131,7 @@ describe.each([
     { toolType: 'portfolio-simulator' },
     { toolType: 'real-estate-simulator' },
     { toolType: 'bonds-simulator' },
-    { toolType: 'buy-vs-rent-simulator' },
+    { toolType: 'buy-vs-rent-simulator' }
 ])('$toolType', ({ toolType }) => {
     beforeEach(() => {
         stored = { 1: storedCase(1, toolType, 'Case') }
@@ -167,7 +192,9 @@ describe('buy-vs-rent-simulator parameters', () => {
         await changeParameter(wrapper)
         vi.advanceTimersByTime(1000)
         await flushPromises()
-        expect(vi.mocked(updateCase).mock.calls.at(-1)![2].params).toMatchObject({ purchasePrice: 123456 })
+        expect(vi.mocked(updateCase).mock.calls.at(-1)![2].params).toMatchObject({
+            purchasePrice: 123456
+        })
 
         await clickButton(wrapper, 'Back')
 
@@ -179,7 +206,7 @@ describe('buy-vs-rent-simulator parameters', () => {
 describe.each([
     { toolType: 'portfolio-simulator' },
     { toolType: 'real-estate-simulator' },
-    { toolType: 'bonds-simulator' },
+    { toolType: 'bonds-simulator' }
 ])('$toolType parameters', ({ toolType }) => {
     beforeEach(() => {
         stored = { 1: storedCase(1, toolType, 'Case') }

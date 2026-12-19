@@ -50,13 +50,19 @@ const emit = defineEmits(['update:startDate', 'update:endDate', 'change'])
 const localStartDate = ref(props.startDate)
 const localEndDate = ref(props.endDate)
 
-watch(() => props.startDate, (newVal) => {
-    localStartDate.value = newVal
-})
+watch(
+    () => props.startDate,
+    (newVal) => {
+        localStartDate.value = newVal
+    }
+)
 
-watch(() => props.endDate, (newVal) => {
-    localEndDate.value = newVal
-})
+watch(
+    () => props.endDate,
+    (newVal) => {
+        localEndDate.value = newVal
+    }
+)
 
 watch(localStartDate, (newVal) => {
     emit('update:startDate', newVal)

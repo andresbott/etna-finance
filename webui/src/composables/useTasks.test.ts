@@ -11,11 +11,11 @@ vi.mock('../lib/api/Tasks', () => ({
     getExecutionLog: vi.fn(),
     upsertTask: vi.fn(),
     patchTask: vi.fn(),
-    deleteTaskSchedule: vi.fn(),
+    deleteTaskSchedule: vi.fn()
 }))
 
 vi.mock('primevue/usetoast', () => ({
-    useToast: () => ({ add: vi.fn() }),
+    useToast: () => ({ add: vi.fn() })
 }))
 
 import { listTasks, listExecutions } from '../lib/api/Tasks'
@@ -35,7 +35,7 @@ function makeTask(overrides: Partial<TaskWithSchedule> = {}): TaskWithSchedule {
         name: 'Sync Accounts',
         description: 'Synchronize external accounts',
         schedule: null,
-        ...overrides,
+        ...overrides
     }
 }
 
@@ -47,7 +47,7 @@ function makeExecution(overrides: Partial<ExecutionInfo> = {}): ExecutionInfo {
         queued_at: '2025-06-01T10:00:00Z',
         started_at: '2025-06-01T10:00:01Z',
         ended_at: '2025-06-01T10:00:05Z',
-        ...overrides,
+        ...overrides
     }
 }
 
@@ -104,14 +104,14 @@ describe('useTasks', () => {
                 task_name: 'my-task',
                 status: 'complete',
                 queued_at: '2025-01-01T00:00:00Z',
-                started_at: '2025-01-01T00:00:01Z',
+                started_at: '2025-01-01T00:00:01Z'
             })
             const newer = makeExecution({
                 id: 'exec-new',
                 task_name: 'my-task',
                 status: 'failed',
                 queued_at: '2025-06-01T00:00:00Z',
-                started_at: '2025-06-01T00:00:02Z',
+                started_at: '2025-06-01T00:00:02Z'
             })
             const result = setup([task], [older, newer])
 
@@ -130,7 +130,7 @@ describe('useTasks', () => {
                 task_name: 'my-task',
                 queued_at: '2025-03-01T12:00:00Z',
                 started_at: undefined,
-                status: 'canceled',
+                status: 'canceled'
             })
             const result = setup([task], [exec])
 
@@ -148,7 +148,7 @@ describe('useTasks', () => {
                 cron_expression: '0 * * * *',
                 enabled: true,
                 created_at: '2025-01-01T00:00:00Z',
-                updated_at: '2025-01-01T00:00:00Z',
+                updated_at: '2025-01-01T00:00:00Z'
             }
             const task = makeTask({ id: 'my-task', name: 'My Task', description: 'desc', schedule })
             const result = setup([task], [])
@@ -171,13 +171,13 @@ describe('useTasks', () => {
                 id: 'exec-a',
                 task_name: 'task-a',
                 status: 'complete',
-                queued_at: '2025-06-01T00:00:00Z',
+                queued_at: '2025-06-01T00:00:00Z'
             })
             const execB = makeExecution({
                 id: 'exec-b',
                 task_name: 'task-b',
                 status: 'running',
-                queued_at: '2025-06-02T00:00:00Z',
+                queued_at: '2025-06-02T00:00:00Z'
             })
             const result = setup([taskA, taskB], [execA, execB])
 
@@ -202,7 +202,7 @@ describe('useTasks', () => {
                 status: 'complete',
                 queued_at: '2025-06-01T10:00:00Z',
                 started_at: '2025-06-01T10:00:01Z',
-                ended_at: '2025-06-01T10:00:05Z',
+                ended_at: '2025-06-01T10:00:05Z'
             })
             const result = setup([], [exec])
 
@@ -410,7 +410,7 @@ describe('useTaskExecutions', () => {
             finishedAt: '2025-06-01T10:00:05Z',
             status: 'complete',
             task_name: 'my-task',
-            ...overrides,
+            ...overrides
         }
     }
 
@@ -418,7 +418,7 @@ describe('useTaskExecutions', () => {
         const executions = ref<TaskExecution[]>([
             makeUiExecution({ id: 'e1', task_name: 'task-a' }),
             makeUiExecution({ id: 'e2', task_name: 'task-b' }),
-            makeUiExecution({ id: 'e3', task_name: 'task-a' }),
+            makeUiExecution({ id: 'e3', task_name: 'task-a' })
         ])
         const taskId = ref<string | undefined>('task-a')
 
@@ -431,7 +431,7 @@ describe('useTaskExecutions', () => {
 
     it('returns empty array when taskId is undefined', () => {
         const executions = ref<TaskExecution[]>([
-            makeUiExecution({ id: 'e1', task_name: 'task-a' }),
+            makeUiExecution({ id: 'e1', task_name: 'task-a' })
         ])
         const taskId = ref<string | undefined>(undefined)
 
@@ -455,7 +455,7 @@ describe('useTaskExecutions', () => {
         const executions = ref<TaskExecution[]>([
             makeUiExecution({ id: 'e-old', task_name: 'task-a', queuedAt: '2025-01-01T00:00:00Z' }),
             makeUiExecution({ id: 'e-new', task_name: 'task-a', queuedAt: '2025-06-01T00:00:00Z' }),
-            makeUiExecution({ id: 'e-mid', task_name: 'task-a', queuedAt: '2025-03-01T00:00:00Z' }),
+            makeUiExecution({ id: 'e-mid', task_name: 'task-a', queuedAt: '2025-03-01T00:00:00Z' })
         ])
         const taskId = ref<string | undefined>('task-a')
 
@@ -469,7 +469,7 @@ describe('useTaskExecutions', () => {
     it('accepts a getter function for taskId', () => {
         const executions = ref<TaskExecution[]>([
             makeUiExecution({ id: 'e1', task_name: 'task-a' }),
-            makeUiExecution({ id: 'e2', task_name: 'task-b' }),
+            makeUiExecution({ id: 'e2', task_name: 'task-b' })
         ])
 
         const wrapper = renderComposable(() => useTaskExecutions(() => 'task-b', executions))

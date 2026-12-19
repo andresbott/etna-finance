@@ -32,7 +32,9 @@ export function extractAccountId(formValue: unknown): number | null {
 /**
  * Format account ID for form initialValues (AccountSelector expects { [id]: true } or null).
  */
-export function getFormattedAccountId(accountId: number | null | undefined): Record<number, boolean> | null {
+export function getFormattedAccountId(
+    accountId: number | null | undefined
+): Record<number, boolean> | null {
     if (accountId == null) return null
     return { [accountId]: true }
 }
@@ -61,15 +63,17 @@ export function getSubmitValues<T extends Record<string, unknown>>(
     e: SubmitEvent,
     formValues: Ref<T> | T
 ): T {
-    const refVal = typeof formValues === 'object' && formValues !== null && 'value' in formValues
-        ? (formValues as Ref<T>).value
-        : (formValues as T)
+    const refVal =
+        typeof formValues === 'object' && formValues !== null && 'value' in formValues
+            ? (formValues as Ref<T>).value
+            : (formValues as T)
 
     const fromEvent =
         e.values ??
-        (e.states && Object.fromEntries(
-            Object.entries(e.states).map(([k, s]) => [k, (s as { value?: unknown })?.value])
-        ))
+        (e.states &&
+            Object.fromEntries(
+                Object.entries(e.states).map(([k, s]) => [k, (s as { value?: unknown })?.value])
+            ))
 
     if (!fromEvent || typeof fromEvent !== 'object') return refVal
     return { ...refVal, ...fromEvent } as T

@@ -6,11 +6,11 @@ import {
     downloadBackupFile,
     restoreBackup,
     restoreBackupFromExisting,
-    type BackupFile,
+    type BackupFile
 } from './Backup'
 
 vi.mock('./client', () => ({
-    apiClient: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
+    apiClient: { get: vi.fn(), post: vi.fn(), delete: vi.fn() }
 }))
 
 beforeEach(() => {
@@ -23,20 +23,20 @@ const mockBackupFile: BackupFile = {
     id: 'backup-001',
     filename: 'backup-2026-03-10.db',
     size: 1024,
-    modified: '2026-03-10T12:00:00Z',
+    modified: '2026-03-10T12:00:00Z'
 }
 
 const mockBackupFile2: BackupFile = {
     id: 'backup-002',
     filename: 'backup-2026-03-09.db',
     size: 2048,
-    modified: '2026-03-09T12:00:00Z',
+    modified: '2026-03-09T12:00:00Z'
 }
 
 describe('getBackupFiles', () => {
     it('calls GET /backup and returns files array', async () => {
-        const files = [mockBackupFile, mockBackupFile2];
-        (apiClient.get as Mock).mockResolvedValue({ data: { files } })
+        const files = [mockBackupFile, mockBackupFile2]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { files } })
 
         const result = await getBackupFiles()
 
@@ -46,7 +46,7 @@ describe('getBackupFiles', () => {
     })
 
     it('returns empty array when no backup files exist', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { files: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { files: [] } })
 
         const result = await getBackupFiles()
 
@@ -54,8 +54,8 @@ describe('getBackupFiles', () => {
     })
 
     it('propagates API errors', async () => {
-        const error = new Error('Network error');
-        (apiClient.get as Mock).mockRejectedValue(error)
+        const error = new Error('Network error')
+        ;(apiClient.get as Mock).mockRejectedValue(error)
 
         await expect(getBackupFiles()).rejects.toThrow('Network error')
     })
@@ -63,7 +63,7 @@ describe('getBackupFiles', () => {
 
 describe('deleteBackupFile', () => {
     it('calls DELETE /backup/:id with the correct id', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         await deleteBackupFile('backup-001')
 
@@ -72,7 +72,7 @@ describe('deleteBackupFile', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         const result = await deleteBackupFile('backup-001')
 
@@ -80,7 +80,7 @@ describe('deleteBackupFile', () => {
     })
 
     it('constructs URL correctly with special characters in id', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         await deleteBackupFile('abc-123-def')
 
@@ -88,7 +88,7 @@ describe('deleteBackupFile', () => {
     })
 
     it('propagates API errors', async () => {
-        (apiClient.delete as Mock).mockRejectedValue(new Error('Not found'));
+        ;(apiClient.delete as Mock).mockRejectedValue(new Error('Not found'))
 
         await expect(deleteBackupFile('nonexistent')).rejects.toThrow('Not found')
     })
@@ -109,7 +109,9 @@ describe('downloadBackupFile', () => {
 
         mockCreateObjectURL = vi.fn().mockReturnValue('blob:http://localhost/fake-url')
         mockRevokeObjectURL = vi.fn()
-        mockCreateElement = vi.spyOn(document, 'createElement').mockReturnValue(mockLink as unknown as HTMLElement)
+        mockCreateElement = vi
+            .spyOn(document, 'createElement')
+            .mockReturnValue(mockLink as unknown as HTMLElement)
         mockAppendChild = vi.spyOn(document.body, 'appendChild').mockImplementation((node) => node)
         mockRemoveChild = vi.spyOn(document.body, 'removeChild').mockImplementation((node) => node)
 
@@ -118,20 +120,20 @@ describe('downloadBackupFile', () => {
     })
 
     it('calls GET /backup/:id with responseType blob', async () => {
-        const blobData = new Uint8Array([1, 2, 3]);
-        (apiClient.get as Mock).mockResolvedValue({ data: blobData })
+        const blobData = new Uint8Array([1, 2, 3])
+        ;(apiClient.get as Mock).mockResolvedValue({ data: blobData })
 
         await downloadBackupFile('backup-001', 'backup-2026-03-10.db')
 
         expect(apiClient.get).toHaveBeenCalledWith('/backup/backup-001', {
-            responseType: 'blob',
+            responseType: 'blob'
         })
         expect(apiClient.get).toHaveBeenCalledTimes(1)
     })
 
     it('creates a blob URL and triggers a download link click', async () => {
-        const blobData = new Uint8Array([1, 2, 3]);
-        (apiClient.get as Mock).mockResolvedValue({ data: blobData })
+        const blobData = new Uint8Array([1, 2, 3])
+        ;(apiClient.get as Mock).mockResolvedValue({ data: blobData })
 
         await downloadBackupFile('backup-001', 'my-backup.db')
 
@@ -145,7 +147,7 @@ describe('downloadBackupFile', () => {
     })
 
     it('creates an anchor element for the download', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: new Uint8Array([]) })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: new Uint8Array([]) })
 
         await downloadBackupFile('backup-001', 'test.db')
 
@@ -153,7 +155,7 @@ describe('downloadBackupFile', () => {
     })
 
     it('cleans up the blob URL after download', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: new Uint8Array([]) })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: new Uint8Array([]) })
 
         await downloadBackupFile('backup-001', 'test.db')
 
@@ -161,20 +163,20 @@ describe('downloadBackupFile', () => {
     })
 
     it('constructs URL correctly with the given id', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: new Uint8Array([]) })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: new Uint8Array([]) })
 
         await downloadBackupFile('xyz-789', 'file.db')
 
         expect(apiClient.get).toHaveBeenCalledWith('/backup/xyz-789', {
-            responseType: 'blob',
+            responseType: 'blob'
         })
     })
 })
 
 describe('restoreBackup', () => {
     it('calls POST /restore with FormData containing the file', async () => {
-        const file = new File(['db-content'], 'backup.db', { type: 'application/octet-stream' });
-        (apiClient.post as Mock).mockResolvedValue({})
+        const file = new File(['db-content'], 'backup.db', { type: 'application/octet-stream' })
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await restoreBackup(file)
 
@@ -188,22 +190,22 @@ describe('restoreBackup', () => {
     })
 
     it('sends multipart/form-data Content-Type header', async () => {
-        const file = new File(['content'], 'test.db');
-        (apiClient.post as Mock).mockResolvedValue({})
+        const file = new File(['content'], 'test.db')
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await restoreBackup(file)
 
         const [, , config] = (apiClient.post as Mock).mock.calls[0]
         expect(config).toEqual({
             headers: {
-                'Content-Type': 'multipart/form-data',
-            },
+                'Content-Type': 'multipart/form-data'
+            }
         })
     })
 
     it('returns void', async () => {
-        const file = new File(['content'], 'test.db');
-        (apiClient.post as Mock).mockResolvedValue({})
+        const file = new File(['content'], 'test.db')
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         const result = await restoreBackup(file)
 
@@ -211,8 +213,8 @@ describe('restoreBackup', () => {
     })
 
     it('appends file under the key "file"', async () => {
-        const file = new File(['data'], 'my-backup.db');
-        (apiClient.post as Mock).mockResolvedValue({})
+        const file = new File(['data'], 'my-backup.db')
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await restoreBackup(file)
 
@@ -221,8 +223,8 @@ describe('restoreBackup', () => {
     })
 
     it('propagates API errors', async () => {
-        const file = new File(['data'], 'backup.db');
-        (apiClient.post as Mock).mockRejectedValue(new Error('Upload failed'));
+        const file = new File(['data'], 'backup.db')
+        ;(apiClient.post as Mock).mockRejectedValue(new Error('Upload failed'))
 
         await expect(restoreBackup(file)).rejects.toThrow('Upload failed')
     })
@@ -230,7 +232,7 @@ describe('restoreBackup', () => {
 
 describe('restoreBackupFromExisting', () => {
     it('calls POST /restore/:id with the correct id', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await restoreBackupFromExisting('backup-001')
 
@@ -239,7 +241,7 @@ describe('restoreBackupFromExisting', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         const result = await restoreBackupFromExisting('backup-001')
 
@@ -247,7 +249,7 @@ describe('restoreBackupFromExisting', () => {
     })
 
     it('constructs URL correctly with the given id', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await restoreBackupFromExisting('abc-456')
 
@@ -255,7 +257,7 @@ describe('restoreBackupFromExisting', () => {
     })
 
     it('propagates API errors', async () => {
-        (apiClient.post as Mock).mockRejectedValue(new Error('Restore failed'));
+        ;(apiClient.post as Mock).mockRejectedValue(new Error('Restore failed'))
 
         await expect(restoreBackupFromExisting('bad-id')).rejects.toThrow('Restore failed')
     })

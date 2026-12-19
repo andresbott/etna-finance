@@ -167,8 +167,7 @@ watch(
                 // No filtering, show all account types
                 const account = provider.accounts.find(
                     (acc) =>
-                        acc.id === accountId &&
-                        (!props.currency || acc.currency === props.currency)
+                        acc.id === accountId && (!props.currency || acc.currency === props.currency)
                 )
                 if (account) {
                     selectedTreeNode.value = {
@@ -222,7 +221,9 @@ const handleSelectionChange = (val) => {
                             : provider.accounts
 
                     const account = accountsToSearch.find(
-                        (acc) => acc.id === accountId && (!props.currency || acc.currency === props.currency)
+                        (acc) =>
+                            acc.id === accountId &&
+                            (!props.currency || acc.currency === props.currency)
                     )
                     if (account) {
                         selectedTreeNode.value = {
@@ -275,7 +276,9 @@ const handleSelectionChange = (val) => {
             <template #value>
                 <div v-if="selectedTreeNode" class="flex items-center gap-2 account-select__value">
                     <i :class="['ti', `ti-${selectedTreeNode.data?.icon || 'wallet'}`]"></i>
-                    <span class="account-select__label">{{ selectedTreeNode.provider }}/{{ selectedTreeNode.label }}</span>
+                    <span class="account-select__label"
+                        >{{ selectedTreeNode.provider }}/{{ selectedTreeNode.label }}</span
+                    >
                 </div>
                 <span v-else>{{ placeholder }}</span>
             </template>

@@ -4,7 +4,7 @@ import {
     calcMortgageNeeded,
     calcMortgagePrincipal,
     calcRecurringCosts,
-    calcTotalEquity,
+    calcTotalEquity
 } from './property'
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -41,15 +41,18 @@ export function computeBuyVsRentSummary(params: BuyVsRentSimulatorParams): BuyVs
     const totalEquity = calcTotalEquity(params.cashEquity, params.additionalEquity)
     const totalMortgageNeeded = calcMortgageNeeded(purchasePrice, totalEquity)
     const mortgageInputs = params.mortgages ?? []
-    const mortgages = mortgageInputs.map(m => {
+    const mortgages = mortgageInputs.map((m) => {
         const principal = calcMortgagePrincipal(totalMortgageNeeded, m.splitPct)
-        return { principal, monthlyPayment: calcMonthlyPayment(principal, m.interestRate, m.termYears, m.amortize) }
+        return {
+            principal,
+            monthlyPayment: calcMonthlyPayment(principal, m.interestRate, m.termYears, m.amortize)
+        }
     })
     // Maintenance is a share of the price, vacancy and management a share of the rent paid today
     const costs = calcRecurringCosts(params, {
         purchasePrice,
         maintenanceBase: purchasePrice,
-        annualRent: currentRent * 12,
+        annualRent: currentRent * 12
     })
     const totalMonthlyMortgagePayments = mortgages.reduce((sum, m) => sum + m.monthlyPayment, 0)
     const totalMonthlyBuyCost = totalMonthlyMortgagePayments + costs.total / 12
@@ -66,7 +69,7 @@ export function computeBuyVsRentSummary(params: BuyVsRentSimulatorParams): BuyVs
         totalRecurringCosts: costs.total,
         totalMonthlyMortgagePayments,
         totalMonthlyBuyCost,
-        monthlyCostDifference: totalMonthlyBuyCost - currentRent,
+        monthlyCostDifference: totalMonthlyBuyCost - currentRent
     }
 }
 
@@ -87,7 +90,7 @@ export function computeBuyVsRentProjection(params: BuyVsRentSimulatorParams): Bu
         monthly: summary.mortgages[i].monthlyPayment,
         rate: m.interestRate / 100 / 12,
         amortize: m.amortize,
-        termYears: m.termYears,
+        termYears: m.termYears
     }))
 
     const yearLabels: number[] = [0]
@@ -95,7 +98,7 @@ export function computeBuyVsRentProjection(params: BuyVsRentSimulatorParams): Bu
     const rentNetWorth: number[] = [totalEquity]
 
     // Track mortgage balances for buy scenario
-    const balances = mortgageInfos.map(m => m.principal)
+    const balances = mortgageInfos.map((m) => m.principal)
 
     // Track ETF balance for rent scenario
     const monthlyEtfRate = Math.pow(1 + etfReturn, 1 / 12) - 1

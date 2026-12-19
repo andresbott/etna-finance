@@ -41,10 +41,7 @@ export const getAccountBalances = async (
 /**
  * Balance of one account in its own currency, up to and including the given date (YYYY-MM-DD).
  */
-export const getAccountBalance = async (
-    accountId: number,
-    date: string
-): Promise<number> => {
+export const getAccountBalance = async (accountId: number, date: string): Promise<number> => {
     const { data } = await apiClient.get<BalanceReport>(
         `/fin/report/balance?accountIds=${accountId}&steps=1&endDate=${date}`
     )

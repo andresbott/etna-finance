@@ -89,15 +89,18 @@ const step = ref(1)
 const step1Errors = ref({})
 const step2Errors = ref({})
 
-watch(() => props.visible, (v) => {
-    if (!v) {
-        backendError.value = ''
-    } else {
-        step.value = 1
-        step1Errors.value = {}
-        step2Errors.value = {}
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) {
+            backendError.value = ''
+        } else {
+            step.value = 1
+            step1Errors.value = {}
+            step2Errors.value = {}
+        }
     }
-})
+)
 
 function validateStep1() {
     const errors = {}
@@ -148,7 +151,8 @@ const initialOriginAmount = () => {
 }
 
 const initialTargetAmount = () => {
-    if (props.operationType === 'sell' && props.cashAmount != null && props.cashAmount >= 0) return props.cashAmount
+    if (props.operationType === 'sell' && props.cashAmount != null && props.cashAmount >= 0)
+        return props.cashAmount
     const q = props.quantity
     const p = props.pricePerShare
     if (q != null && p != null && !Number.isNaN(q) && !Number.isNaN(p) && p > 0) return q * p
@@ -171,7 +175,18 @@ const formValues = ref({
 
 // When dialog opens, always sync form from props so edit shows the same values you entered (e.g. net + fees for sell).
 watch(
-    () => [props.visible, props.instrumentId, props.description, props.quantity, props.pricePerShare, props.date, props.investmentAccountId, props.cashAccountId, props.cashAmount, props.fees],
+    () => [
+        props.visible,
+        props.instrumentId,
+        props.description,
+        props.quantity,
+        props.pricePerShare,
+        props.date,
+        props.investmentAccountId,
+        props.cashAccountId,
+        props.cashAmount,
+        props.fees
+    ],
     async () => {
         if (props.visible) {
             await nextTick()
@@ -207,7 +222,10 @@ watch(
             const keepExisting = props.isEdit && instrumentId === props.instrumentId
             const currentDesc = (formValues.value.description ?? '').toString().trim()
             if (!keepExisting || !currentDesc) {
-                formValues.value = { ...formValues.value, description: getDefaultDescriptionForInstrument(instrumentId) }
+                formValues.value = {
+                    ...formValues.value,
+                    description: getDefaultDescriptionForInstrument(instrumentId)
+                }
                 formKey.value++
             }
             // Prefill price unless we're editing an existing entry and the instrument hasn't changed
@@ -267,32 +285,38 @@ const dialogTitle = computed(() => {
 // ---------------------------------------------------------------------------
 const lotAllocations = ref([])
 
-const investmentAccountIdRef = computed(() => extractAccountId(formValues.value.InvestmentAccountId))
+const investmentAccountIdRef = computed(() =>
+    extractAccountId(formValues.value.InvestmentAccountId)
+)
 const instrumentIdRef = computed(() => formValues.value.instrumentId ?? null)
-const beforeDateRef = computed(() => formValues.value.date ? toDateString(formValues.value.date) : null)
+const beforeDateRef = computed(() =>
+    formValues.value.date ? toDateString(formValues.value.date) : null
+)
 
 const { lots } = useLots(investmentAccountIdRef, instrumentIdRef, beforeDateRef)
 
-const visibleLots = computed(() =>
-    lots.value.filter(l => getLotAvailable(l) > 0)
-)
+const visibleLots = computed(() => lots.value.filter((l) => getLotAvailable(l) > 0))
 
 const totalAvailable = computed(() =>
     visibleLots.value.reduce((sum, l) => sum + getLotAvailable(l), 0)
 )
 
-const showLotTable = computed(() =>
-    props.operationType === 'sell' &&
-    visibleLots.value.length > 0 &&
-    investmentAccountIdRef.value != null &&
-    instrumentIdRef.value != null
+const showLotTable = computed(
+    () =>
+        props.operationType === 'sell' &&
+        visibleLots.value.length > 0 &&
+        investmentAccountIdRef.value != null &&
+        instrumentIdRef.value != null
 )
 
 watch(
     () => [props.visible, formValues.value.instrumentId, formValues.value.InvestmentAccountId],
     ([visible]) => {
         if (visible && props.isEdit && props.initialLotAllocations?.length > 0) {
-            lotAllocations.value = props.initialLotAllocations.map(a => ({ lotId: a.lotId, quantity: a.quantity }))
+            lotAllocations.value = props.initialLotAllocations.map((a) => ({
+                lotId: a.lotId,
+                quantity: a.quantity
+            }))
         } else {
             lotAllocations.value = []
         }
@@ -308,7 +332,8 @@ const sellQty = computed(() => formValues.value.quantity ?? 0)
 const lotSelectionError = computed(() => {
     if (!showLotTable.value) return null
     if (allocatedTotal.value === 0) return 'Please allocate shares to at least one lot'
-    if (Math.abs(allocatedTotal.value - sellQty.value) > 0.0001) return 'Allocated quantity must equal sell quantity'
+    if (Math.abs(allocatedTotal.value - sellQty.value) > 0.0001)
+        return 'Allocated quantity must equal sell quantity'
     return null
 })
 
@@ -318,7 +343,7 @@ const allocationMismatch = computed(() => lotSelectionError.value !== null)
 // whatever was already allocated to this sell (which was subtracted when the sell was created).
 const initialAllocMap = computed(() => {
     const map = {}
-    for (const a of (props.initialLotAllocations ?? [])) {
+    for (const a of props.initialLotAllocations ?? []) {
         map[a.lotId] = (map[a.lotId] || 0) + a.quantity
     }
     return map
@@ -329,12 +354,12 @@ function getLotAvailable(lot) {
 }
 
 function getLotQty(lotId) {
-    const entry = lotAllocations.value.find(a => a.lotId === lotId)
+    const entry = lotAllocations.value.find((a) => a.lotId === lotId)
     return entry ? entry.quantity : 0
 }
 
 function setLotQty(lotId, qty) {
-    const idx = lotAllocations.value.findIndex(a => a.lotId === lotId)
+    const idx = lotAllocations.value.findIndex((a) => a.lotId === lotId)
     if (idx >= 0) {
         if (!qty || qty <= 0) {
             lotAllocations.value.splice(idx, 1)
@@ -398,18 +423,23 @@ const doSave = async () => {
     const cashId = extractAccountId(v.CashAccountId)
     const netAmount = props.operationType === 'sell' ? Number(v.targetAmount ?? 0) : 0
     const fees = props.operationType === 'sell' ? Number(v.fees ?? 0) : 0
-    const total =
-        props.operationType === 'buy'
-            ? Number(v.originAmount ?? 0)
-            : netAmount + fees
+    const total = props.operationType === 'buy' ? Number(v.originAmount ?? 0) : netAmount + fees
     const pricePerShare = Number(v.pricePerShare ?? 0)
     const stockAmount = quantity * pricePerShare
 
-    if (!description || !(instrumentId >= 1) || !(quantity > 0) || invId == null || cashId == null || !(total > 0)) return
+    if (
+        !description ||
+        !(instrumentId >= 1) ||
+        !(quantity > 0) ||
+        invId == null ||
+        cashId == null ||
+        !(total > 0)
+    )
+        return
     if (props.operationType === 'buy' && !(stockAmount > 0)) return
     if (allocationMismatch.value) return
 
-    const activeAllocations = lotAllocations.value.filter(a => a.quantity > 0)
+    const activeAllocations = lotAllocations.value.filter((a) => a.quantity > 0)
     const lotAllocationsPayload =
         props.operationType === 'sell' && activeAllocations.length > 0
             ? activeAllocations
@@ -428,7 +458,9 @@ const doSave = async () => {
                 totalAmount: total,
                 investmentAccountId: invId,
                 cashAccountId: cashId,
-                ...(props.operationType === 'buy' ? { StockAmount: stockAmount } : { fees, pricePerShare }),
+                ...(props.operationType === 'buy'
+                    ? { StockAmount: stockAmount }
+                    : { fees, pricePerShare }),
                 ...(lotAllocationsPayload ? { lotAllocations: lotAllocationsPayload } : {})
             }
             await updateEntry(updatePayload)
@@ -445,7 +477,9 @@ const doSave = async () => {
                 totalAmount: total,
                 investmentAccountId: invId,
                 cashAccountId: cashId,
-                ...(props.operationType === 'buy' ? { StockAmount: stockAmount } : { fees, pricePerShare }),
+                ...(props.operationType === 'buy'
+                    ? { StockAmount: stockAmount }
+                    : { fees, pricePerShare }),
                 ...(lotAllocationsPayload ? { lotAllocations: lotAllocationsPayload } : {})
             }
             await createMutation.mutateAsync(payload)
@@ -453,7 +487,12 @@ const doSave = async () => {
         emit('update:visible', false)
     } catch (err) {
         backendError.value = getApiErrorMessage(err)
-        console.error(props.isEdit ? 'Failed to update stock operation:' : 'Failed to create stock operation:', err)
+        console.error(
+            props.isEdit
+                ? 'Failed to update stock operation:'
+                : 'Failed to create stock operation:',
+            err
+        )
     }
 }
 
@@ -491,9 +530,10 @@ const handleSellSave = async () => {
             :validateOnBlur="false"
             @submit="handleSubmit"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div v-focustrap class="flex flex-column gap-3">
-
                 <!-- Step indicator (sell only) -->
                 <div v-if="operationType === 'sell'" class="step-indicator">
                     <div :class="['step-dot', { 'step-dot--active': step === 1 }]">1</div>
@@ -514,7 +554,11 @@ const handleSellSave = async () => {
                             optionValue="value"
                             placeholder="Select instrument"
                         />
-                        <Message v-if="step1Errors.instrumentId || $form.instrumentId?.invalid" severity="error" size="small">
+                        <Message
+                            v-if="step1Errors.instrumentId || $form.instrumentId?.invalid"
+                            severity="error"
+                            size="small"
+                        >
                             {{ step1Errors.instrumentId ?? $form.instrumentId?.error?.message }}
                         </Message>
                     </div>
@@ -526,7 +570,11 @@ const handleSellSave = async () => {
                             name="description"
                             placeholder="e.g. Buy 10 AAPL"
                         />
-                        <Message v-if="step1Errors.description || $form.description?.invalid" severity="error" size="small">
+                        <Message
+                            v-if="step1Errors.description || $form.description?.invalid"
+                            severity="error"
+                            size="small"
+                        >
                             {{ step1Errors.description ?? $form.description?.error?.message }}
                         </Message>
                     </div>
@@ -541,7 +589,11 @@ const handleSellSave = async () => {
                             :dateFormat="pickerDateFormat"
                             :showButtonBar="true"
                         />
-                        <Message v-if="step1Errors.date || $form.date?.invalid" severity="error" size="small">
+                        <Message
+                            v-if="step1Errors.date || $form.date?.invalid"
+                            severity="error"
+                            size="small"
+                        >
                             {{ step1Errors.date ?? $form.date?.error?.message }}
                         </Message>
                     </div>
@@ -554,10 +606,17 @@ const handleSellSave = async () => {
                             :minFractionDigits="0"
                             :maxFractionDigits="4"
                         />
-                        <Message v-if="step1Errors.quantity || $form.quantity?.invalid" severity="error" size="small">
+                        <Message
+                            v-if="step1Errors.quantity || $form.quantity?.invalid"
+                            severity="error"
+                            size="small"
+                        >
                             {{ step1Errors.quantity ?? $form.quantity?.error?.message }}
                         </Message>
-                        <small v-if="operationType === 'sell' && totalAvailable > 0" class="text-color-secondary">
+                        <small
+                            v-if="operationType === 'sell' && totalAvailable > 0"
+                            class="text-color-secondary"
+                        >
                             Available: {{ totalAvailable.toFixed(4).replace(/\.?0+$/, '') }}
                         </small>
                     </div>
@@ -601,7 +660,11 @@ const handleSellSave = async () => {
                                     placeholder="Select cash account"
                                     :accountTypes="['cash', 'checkin', 'savings', 'lent']"
                                 />
-                                <Message v-if="$form.CashAccountId?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.CashAccountId?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.CashAccountId?.error?.message }}
                                 </Message>
                             </div>
@@ -614,7 +677,11 @@ const handleSellSave = async () => {
                                     :minFractionDigits="2"
                                     :maxFractionDigits="2"
                                 />
-                                <Message v-if="$form.originAmount?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.originAmount?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.originAmount?.error?.message }}
                                 </Message>
                             </div>
@@ -624,20 +691,28 @@ const handleSellSave = async () => {
                         </div>
                         <div class="flex flex-column gap-3 flex-1 p-2">
                             <div>
-                                <label for="InvestmentAccountId" class="form-label">Investment account</label>
+                                <label for="InvestmentAccountId" class="form-label"
+                                    >Investment account</label
+                                >
                                 <AccountSelector
                                     v-model="formValues.InvestmentAccountId"
                                     name="InvestmentAccountId"
                                     placeholder="Select investment or restricted stock account"
                                     :accountTypes="['investment', 'restrictedstock']"
                                 />
-                                <Message v-if="$form.InvestmentAccountId?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.InvestmentAccountId?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.InvestmentAccountId?.error?.message }}
                                 </Message>
                             </div>
                             <div>
                                 <span class="form-label">Total</span>
-                                <p class="amount-display mt-1 mb-0">{{ totalAmountDisplay || '—' }}</p>
+                                <p class="amount-display mt-1 mb-0">
+                                    {{ totalAmountDisplay || '—' }}
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -649,7 +724,9 @@ const handleSellSave = async () => {
                     <p class="section-heading">From</p>
                     <div class="flex flex-column gap-3">
                         <div>
-                            <label for="InvestmentAccountId" class="form-label">Investment account</label>
+                            <label for="InvestmentAccountId" class="form-label"
+                                >Investment account</label
+                            >
                             <AccountSelector
                                 v-model="formValues.InvestmentAccountId"
                                 name="InvestmentAccountId"
@@ -657,7 +734,11 @@ const handleSellSave = async () => {
                                 :accountTypes="['investment', 'restrictedstock']"
                                 @update:modelValue="delete step2Errors.InvestmentAccountId"
                             />
-                            <Message v-if="step2Errors.InvestmentAccountId" severity="error" size="small">
+                            <Message
+                                v-if="step2Errors.InvestmentAccountId"
+                                severity="error"
+                                size="small"
+                            >
                                 {{ step2Errors.InvestmentAccountId }}
                             </Message>
                         </div>
@@ -666,9 +747,27 @@ const handleSellSave = async () => {
                             <div class="flex align-items-center justify-content-between mb-2">
                                 <span class="font-semibold text-sm">Lot selection</span>
                                 <div class="flex gap-2">
-                                    <Button type="button" label="FIFO" size="small" severity="secondary" @click="applyFIFO" />
-                                    <Button type="button" label="LIFO" size="small" severity="secondary" @click="applyLIFO" />
-                                    <Button type="button" label="Clear" size="small" severity="secondary" @click="clearAllocations" />
+                                    <Button
+                                        type="button"
+                                        label="FIFO"
+                                        size="small"
+                                        severity="secondary"
+                                        @click="applyFIFO"
+                                    />
+                                    <Button
+                                        type="button"
+                                        label="LIFO"
+                                        size="small"
+                                        severity="secondary"
+                                        @click="applyLIFO"
+                                    />
+                                    <Button
+                                        type="button"
+                                        label="Clear"
+                                        size="small"
+                                        severity="secondary"
+                                        @click="clearAllocations"
+                                    />
                                 </div>
                             </div>
                             <table class="lot-table w-full">
@@ -684,8 +783,12 @@ const handleSellSave = async () => {
                                 <tbody>
                                     <tr v-for="lot in visibleLots" :key="lot.id">
                                         <td>{{ formatDate(lot.openDate) }}</td>
-                                        <td class="text-right">{{ getLotAvailable(lot).toFixed(3) }}</td>
-                                        <td class="text-right">{{ lot.costPerShare?.toFixed(3) }}</td>
+                                        <td class="text-right">
+                                            {{ getLotAvailable(lot).toFixed(3) }}
+                                        </td>
+                                        <td class="text-right">
+                                            {{ lot.costPerShare?.toFixed(3) }}
+                                        </td>
                                         <td class="text-right">
                                             <InputNumber
                                                 :modelValue="getLotQty(lot.id)"
@@ -701,9 +804,15 @@ const handleSellSave = async () => {
                                         <td class="text-right">
                                             <span
                                                 v-if="getLotGainLoss(lot) != null"
-                                                :class="['lot-gl', getLotGainLoss(lot) >= 0 ? 'lot-gl--gain' : 'lot-gl--loss']"
+                                                :class="[
+                                                    'lot-gl',
+                                                    getLotGainLoss(lot) >= 0
+                                                        ? 'lot-gl--gain'
+                                                        : 'lot-gl--loss'
+                                                ]"
                                             >
-                                                {{ getLotGainLoss(lot) >= 0 ? '+' : '' }}{{ getLotGainLoss(lot).toFixed(2) }}
+                                                {{ getLotGainLoss(lot) >= 0 ? '+' : ''
+                                                }}{{ getLotGainLoss(lot).toFixed(2) }}
                                             </span>
                                             <span v-else class="lot-gl--empty">—</span>
                                         </td>
@@ -711,11 +820,22 @@ const handleSellSave = async () => {
                                 </tbody>
                             </table>
                             <div class="flex justify-content-end mt-2">
-                                <span :class="['lot-summary', { 'lot-summary--mismatch': allocationMismatch }]">
-                                    Allocated {{ allocatedTotal.toFixed(4) }} of {{ sellQty.toFixed(4) }}
+                                <span
+                                    :class="[
+                                        'lot-summary',
+                                        { 'lot-summary--mismatch': allocationMismatch }
+                                    ]"
+                                >
+                                    Allocated {{ allocatedTotal.toFixed(4) }} of
+                                    {{ sellQty.toFixed(4) }}
                                 </span>
                             </div>
-                            <Message v-if="lotSelectionError" severity="error" size="small" :closable="false">
+                            <Message
+                                v-if="lotSelectionError"
+                                severity="error"
+                                size="small"
+                                :closable="false"
+                            >
                                 {{ lotSelectionError }}
                             </Message>
                         </div>
@@ -741,7 +861,9 @@ const handleSellSave = async () => {
                             </Message>
                         </div>
                         <div>
-                            <label for="targetAmount" class="form-label">Net amount (after fees)</label>
+                            <label for="targetAmount" class="form-label"
+                                >Net amount (after fees)</label
+                            >
                             <InputNumber
                                 id="targetAmount"
                                 v-model="formValues.targetAmount"
@@ -773,12 +895,30 @@ const handleSellSave = async () => {
                 <div class="flex justify-content-end gap-3 pt-3">
                     <!-- Sell step 1: Next -->
                     <template v-if="operationType === 'sell' && step === 1">
-                        <Button type="button" label="Next" icon="ti ti-arrow-right" iconPos="right" @click="goToStep2" />
+                        <Button
+                            type="button"
+                            label="Next"
+                            icon="ti ti-arrow-right"
+                            iconPos="right"
+                            @click="goToStep2"
+                        />
                     </template>
                     <!-- Sell step 2: Back + Save (direct click, bypasses PrimeVue Form submit) -->
                     <template v-else-if="operationType === 'sell' && step === 2">
-                        <Button type="button" label="Save" icon="ti ti-check" :loading="isSaving" @click="handleSellSave" />
-                        <Button type="button" label="Back" icon="ti ti-arrow-left" severity="secondary" @click="goToStep1" />
+                        <Button
+                            type="button"
+                            label="Save"
+                            icon="ti ti-check"
+                            :loading="isSaving"
+                            @click="handleSellSave"
+                        />
+                        <Button
+                            type="button"
+                            label="Back"
+                            icon="ti ti-arrow-left"
+                            severity="secondary"
+                            @click="goToStep1"
+                        />
                     </template>
                     <!-- Buy: Save -->
                     <template v-else>
@@ -821,7 +961,9 @@ const handleSellSave = async () => {
     flex-shrink: 0;
     background: var(--p-surface-200, #e5e7eb);
     color: var(--p-text-muted-color, #6b7280);
-    transition: background 0.2s, color 0.2s;
+    transition:
+        background 0.2s,
+        color 0.2s;
 }
 
 .step-dot--active {

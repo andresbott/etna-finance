@@ -10,7 +10,8 @@ enableAutoUnmount(afterEach)
 // A page with or without changes, guarded, and another page to go to
 const dirty = ref(false)
 const Editor = defineComponent({
-    setup: () => () => h('div', [h('span', 'editor'), h(UnsavedChangesGuard, { dirty: dirty.value })]),
+    setup: () => () =>
+        h('div', [h('span', 'editor'), h(UnsavedChangesGuard, { dirty: dirty.value })])
 })
 const List = defineComponent({ setup: () => () => h('div', 'list') })
 
@@ -20,8 +21,8 @@ async function openEditor(withChanges: boolean) {
         history: createMemoryHistory(),
         routes: [
             { path: '/edit/:id', component: Editor },
-            { path: '/list', component: List },
-        ],
+            { path: '/list', component: List }
+        ]
     })
     router.push('/edit/1')
     await router.isReady()
@@ -31,7 +32,9 @@ async function openEditor(withChanges: boolean) {
 
 // The dialog renders in the body
 function dialogButton(label: string): HTMLButtonElement | undefined {
-    return Array.from(document.body.querySelectorAll('button')).find(button => button.textContent?.trim() === label)
+    return Array.from(document.body.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === label
+    )
 }
 
 function closeTab(): Event {

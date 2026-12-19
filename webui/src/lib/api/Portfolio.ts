@@ -52,9 +52,7 @@ export const getPositionDetail = async (
     accountId: number,
     instrumentId: number
 ): Promise<PositionDetail> => {
-    const { data } = await apiClient.get(
-        `/fin/portfolio/positions/${accountId}/${instrumentId}`
-    )
+    const { data } = await apiClient.get(`/fin/portfolio/positions/${accountId}/${instrumentId}`)
     return data
 }
 
@@ -87,10 +85,7 @@ export const getInstrumentReturns = async (): Promise<InstrumentReturn[]> => {
     return data.items ?? []
 }
 
-export const getTrades = async (
-    accountId?: number,
-    instrumentId?: number
-): Promise<Trade[]> => {
+export const getTrades = async (accountId?: number, instrumentId?: number): Promise<Trade[]> => {
     const params = new URLSearchParams()
     if (accountId) params.set('accountId', String(accountId))
     if (instrumentId) params.set('instrumentId', String(instrumentId))

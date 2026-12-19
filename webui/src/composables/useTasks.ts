@@ -96,18 +96,16 @@ function deriveTasksWithLastExecution(
     }
     return tasks.map((t) => {
         const list = (byTask.get(t.id) ?? []).sort(
-            (a, b) =>
-                new Date(b.queued_at).getTime() - new Date(a.queued_at).getTime()
+            (a, b) => new Date(b.queued_at).getTime() - new Date(a.queued_at).getTime()
         )
         const last = list[0]
         return {
             ...t,
-            lastExecution: last ? (last.started_at || last.queued_at) : null,
+            lastExecution: last ? last.started_at || last.queued_at : null,
             lastExecutionStatus: last?.status ?? null
         }
     })
 }
-
 
 export function useTasks() {
     const queryClient = useQueryClient()
@@ -199,8 +197,7 @@ export function useTasks() {
         upsertTaskMutation.mutateAsync({ name, body })
     const patchTask = (name: string, body: PatchTaskBody) =>
         patchTaskMutation.mutateAsync({ name, body })
-    const deleteTaskSchedule = (name: string) =>
-        deleteTaskScheduleMutation.mutateAsync(name)
+    const deleteTaskSchedule = (name: string) => deleteTaskScheduleMutation.mutateAsync(name)
 
     const getTaskById = (id: string): Task | undefined => {
         return tasks.value.find((t) => t.id === id)
@@ -211,11 +208,7 @@ export function useTasks() {
     }
 
     const getStatusSeverity = (status: string): string => {
-        if (
-            status === EXECUTION_STATUS.complete ||
-            status === TASK_STATUS.success
-        )
-            return 'success'
+        if (status === EXECUTION_STATUS.complete || status === TASK_STATUS.success) return 'success'
         if (
             status === EXECUTION_STATUS.failed ||
             status === EXECUTION_STATUS.panicked ||
@@ -224,11 +217,7 @@ export function useTasks() {
         )
             return 'danger'
         if (status === EXECUTION_STATUS.waiting) return 'warn'
-        if (
-            status === EXECUTION_STATUS.running ||
-            status === TASK_STATUS.running
-        )
-            return 'info'
+        if (status === EXECUTION_STATUS.running || status === TASK_STATUS.running) return 'info'
         if (status === EXECUTION_STATUS.canceled) return 'contrast'
         return 'secondary'
     }
@@ -258,8 +247,7 @@ export function useTasks() {
         getStatusLabel,
         getExecutionLog,
         refetchTasks: () => queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY }),
-        refetchExecutions: () =>
-            queryClient.invalidateQueries({ queryKey: EXECUTIONS_QUERY_KEY })
+        refetchExecutions: () => queryClient.invalidateQueries({ queryKey: EXECUTIONS_QUERY_KEY })
     }
 }
 
@@ -274,8 +262,7 @@ export function useTaskExecutions(
         if (!id || !list) return []
         const filtered = list.filter((e) => e.task_name === id)
         return [...filtered].sort(
-            (a, b) =>
-                new Date(b.queuedAt).getTime() - new Date(a.queuedAt).getTime()
+            (a, b) => new Date(b.queuedAt).getTime() - new Date(a.queuedAt).getTime()
         )
     })
 }

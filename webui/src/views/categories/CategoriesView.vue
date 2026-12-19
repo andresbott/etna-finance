@@ -10,14 +10,12 @@ const navItems = [
         group: 'Categories',
         items: [
             { label: 'Expense', icon: 'folder-open', name: 'expense-categories' },
-            { label: 'Income', icon: 'folder-open', name: 'income-categories' },
+            { label: 'Income', icon: 'folder-open', name: 'income-categories' }
         ]
     },
     {
         group: 'Automation',
-        items: [
-            { label: 'Matching Rules', icon: 'bolt', name: 'category-rules' },
-        ]
+        items: [{ label: 'Matching Rules', icon: 'bolt', name: 'category-rules' }]
     }
 ]
 

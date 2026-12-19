@@ -23,7 +23,6 @@ const leftSidebarCollapsed = ref(true)
                 <div class="col-12 lg:col-6">
                     <AccountDistribution />
                 </div>
-
             </div>
         </template>
     </ResponsiveHorizontal>

@@ -59,10 +59,7 @@ function hexToRgb(hex: string): string {
  * Interpolate between neutral gray and a target color based on intensity.
  * Used for treemap-style heatmaps where color saturation indicates magnitude.
  */
-export function interpolateColor(
-    changePct: number | null,
-    maxIntensity: number = 10
-): string {
+export function interpolateColor(changePct: number | null, maxIntensity: number = 10): string {
     if (changePct === null || changePct === 0) return getNeutralColor()
 
     const ratio = Math.min(Math.abs(changePct) / maxIntensity, 1)

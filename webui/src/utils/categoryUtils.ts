@@ -29,20 +29,20 @@ export function findNodeById(nodes: CategoryNode[], id: number | string): Catego
 export function buildCategoryPath(nodes: CategoryNode[], id: number | string): string {
     const node = findNodeById(nodes, id)
     if (!node) return 'Unknown'
-    
+
     // If path exists in data, use it
     if (node.data?.path) return node.data.path
-    
+
     // Otherwise build the path by traversing up
     const path: string[] = []
     let currentNode: CategoryNode | null = node
-    
+
     // Build path from current node up to root
     const visited = new Set<string>()
     while (currentNode && !visited.has(currentNode.key)) {
         visited.add(currentNode.key)
         path.unshift(currentNode.data?.name || currentNode.label)
-        
+
         // Find parent
         if (currentNode.data?.parentId) {
             currentNode = findNodeById(nodes, currentNode.data.parentId)
@@ -50,7 +50,7 @@ export function buildCategoryPath(nodes: CategoryNode[], id: number | string): s
             break
         }
     }
-    
+
     return path.join(' > ')
 }
 
@@ -60,7 +60,6 @@ export function useCategoryUtils() {
     const getCategoryName = (id: number | string, type: 'expense' | 'income') => {
         if (id === 0) return 'Unclassified'
         if (!id) return '-'
-
 
         const nodes = type === 'expense' ? ExpenseTreeData.value : IncomeTreeData.value
         const node = findNodeById(nodes, id)

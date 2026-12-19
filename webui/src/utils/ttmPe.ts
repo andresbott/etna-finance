@@ -24,7 +24,7 @@ export function computeTtmPe(
     return dates.map((dateStr, i) => {
         const close = closes[i]
         if (!Number.isFinite(close) || close <= 0) return null
-        const applicable = sorted.filter(p => p.time <= dateStr)
+        const applicable = sorted.filter((p) => p.time <= dateStr)
         if (applicable.length < 4) return null
         const last4 = applicable.slice(-4)
         const ttmEps = last4.reduce((sum, p) => sum + p.eps_basic, 0)

@@ -25,7 +25,7 @@ const currentIconName = computed(() => props.modelValue)
 const filteredIcons = computed(() => {
     if (!searchQuery.value) return TABLER_ICONS
     const query = searchQuery.value.toLowerCase()
-    return TABLER_ICONS.filter(icon => icon.toLowerCase().includes(query))
+    return TABLER_ICONS.filter((icon) => icon.toLowerCase().includes(query))
 })
 
 const toggleDropdown = (event) => {
@@ -64,7 +64,11 @@ const selectIcon = (icon) => {
         >
             <i :class="['ti', `ti-${modelValue}`]" class="text-xl text-primary flex-shrink-0"></i>
             <span class="flex-1 capitalize">{{ currentIconName }}</span>
-            <i class="ti ti-chevron-down text-xs opacity-60 flex-shrink-0" :class="{ 'rotate-180': isOpen }" style="transition: transform 0.2s"></i>
+            <i
+                class="ti ti-chevron-down text-xs opacity-60 flex-shrink-0"
+                :class="{ 'rotate-180': isOpen }"
+                style="transition: transform 0.2s"
+            ></i>
         </button>
 
         <Popover
@@ -100,7 +104,10 @@ const selectIcon = (icon) => {
                     </button>
                 </div>
 
-                <div v-if="filteredIcons.length === 0" class="flex flex-column align-items-center justify-content-center p-4 text-color-secondary">
+                <div
+                    v-if="filteredIcons.length === 0"
+                    class="flex flex-column align-items-center justify-content-center p-4 text-color-secondary"
+                >
                     <i class="ti ti-search text-4xl mb-3 opacity-50"></i>
                     <p class="m-0">No icons found for "{{ searchQuery }}"</p>
                 </div>

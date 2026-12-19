@@ -63,11 +63,7 @@ const handleClose = () => {
         :style="{ width: '30rem' }"
     >
         <div class="upload-form">
-            <FileInput
-                v-model="selectedFile"
-                accept=".csv"
-                label="Choose CSV file"
-            />
+            <FileInput v-model="selectedFile" accept=".csv" label="Choose CSV file" />
 
             <Message v-if="parseError" severity="error" :closable="false" class="mt-3">
                 {{ parseError }}
@@ -82,11 +78,7 @@ const handleClose = () => {
                 :disabled="!selectedFile"
                 @click="handleParse"
             />
-            <Button
-                label="Cancel"
-                severity="secondary"
-                @click="handleClose"
-            />
+            <Button label="Cancel" severity="secondary" @click="handleClose" />
         </template>
     </Dialog>
 </template>
@@ -97,5 +89,4 @@ const handleClose = () => {
     flex-direction: column;
     gap: 1rem;
 }
-
 </style>

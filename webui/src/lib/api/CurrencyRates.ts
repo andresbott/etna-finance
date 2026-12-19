@@ -85,11 +85,7 @@ export async function updateRate(
     )
 }
 
-export async function deleteRate(
-    main: string,
-    secondary: string,
-    date: string
-): Promise<void> {
+export async function deleteRate(main: string, secondary: string, date: string): Promise<void> {
     await apiClient.delete(
         `${FX_PATH}/${encodeURIComponent(main)}/${encodeURIComponent(secondary)}/rates/${encodeURIComponent(date)}`
     )
