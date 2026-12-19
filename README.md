@@ -17,6 +17,55 @@ It builds on top of https://github.com/go-bumbu
 **Important:** The project is in it's very early stages and not ready to be used
 
 
+## Who can use Etna
+
+Etna has no login of its own. `Auth.Method` in the config file selects one of two methods:
+
+| Method | Who gets in |
+| --- | --- |
+| `none` (default) | Everyone who reaches the server. They can read and change all data. Without `Server.BindIp`, the main server listens on `127.0.0.1` only. |
+| `proxy` | Everyone whom your reverse proxy admits. The proxy checks the user and sends the name in a request header. |
+
+This applies to the main server (port 8085). A second server for metrics and health checks (port 9090) listens on all network interfaces by default, with both methods and without a login. To keep it on this machine, set `Observability.BindIp: "127.0.0.1"`.
+
+An example for a proxy on the same machine:
+
+```yaml
+Server:
+  BindIp: "127.0.0.1"
+Auth:
+  Method: proxy
+  ProxyHeader:
+    UserHeader: "Remote-User"
+    TrustedProxies: ["127.0.0.1", "::1"]
+```
+
+Follow these five rules with `proxy`:
+
+1. Etna must be reachable only through the proxy. With `proxy`, an empty `BindIp` listens on all network interfaces, so set `BindIp` or use a firewall.
+2. The proxy must remove the user header from client requests. Otherwise a user can choose the name that Etna shows.
+3. When a session has ended, the proxy should answer background requests with 401 and page requests with its login. It should choose by the `Accept` header of the request, not by the path.
+4. A proxy on the same machine needs both `127.0.0.1` and `::1` in `TrustedProxies`.
+5. Everyone whom the proxy admits shares all data. Etna has no separate data per user.
+
+Etna ignores a key that it does not know, and upper and lower case matter. `method: proxy` instead of `Method: proxy` therefore counts as not set, which means `none`. Two things help you to notice this:
+
+- Etna does not start if `TrustedProxies` is set and `Auth.Method` is not. With an explicit `Method: none`, it starts and logs a warning.
+- With `Env.LogLevel` set to `info` (default) or `debug`, the log shows the method in use at every start, for example `auth method "proxy"`. The levels `warn` and `error` hide this line.
+
+## Upgrading
+
+### From v0.10.3 or older
+
+1. **Other devices can no longer reach Etna if `Server.BindIp` is not set.** The main server now listens on `127.0.0.1` only. To reach it from other devices, set `Server.BindIp` to one specific IP address of the server, or use `Auth.Method: proxy`. Etna starts without an error in this case, so check this first. The server for metrics and health checks does not change: it still listens on all network interfaces on port 9090, unless you set `Observability.BindIp`.
+2. **Etna does not start with `Auth.Enabled: true`.** The login with user name and password is gone. Delete the key. Then set `Auth.Method` to `proxy` behind a reverse proxy that checks the user, or to `none` for no login. This also applies to the environment variable `ETNA_AUTH_ENABLED`.
+3. **Etna does not start with `Server.BindIp: 0.0.0.0` or `::` and the method `none`.** Set one specific IP address, or use `proxy`. The only host name allowed is `localhost`.
+4. **You can delete the directory `sessions` in the data directory.** Etna no longer uses it.
+5. **You can delete the keys `DefaultUser`, `HashKey`, `BlockKey` and `UserStore`.** Etna ignores them.
+6. **The Debian package now keeps your edited `/etc/etna-finance/config.yaml`.** During this upgrade, `dpkg` may ask which version of the file you want. Choose your own version to keep your settings, and check it against this list.
+
+Your accounts, entries and all other data stay as they are.
+
 ## DEV
 
 ### requisites
@@ -29,7 +78,7 @@ It builds on top of https://github.com/go-bumbu
 go run main.go start
 ```
 
-Runs without a config file using built-in defaults (auth disabled, no login). Optional: copy `zarf/pkg/deb-config.yaml` to `config.yaml` and customize.
+Runs without a config file using built-in defaults (auth method `none`, no login, on `127.0.0.1`). Optional: copy `zarf/pkg/deb-config.yaml` to `config.yaml` and customize.
 
 There is a convenient make target `make run`.
 
@@ -40,9 +89,16 @@ cd webui
 npm run dev
 ```
 
+To develop with the auth method `proxy`, Vite plays the proxy. `DEV_USER` is the user name that it sends:
+```
+ETNA_AUTH_METHOD=proxy ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0=127.0.0.1 make run
+cd webui && DEV_USER=alice npm run dev
+```
+Without `DEV_USER`, the page shows the notice for a user who is not signed in.
+
 ### Install sample content
 While the backend is up and running (localhost:8085), run:
 ```
 go run zarf/sampleData/*.go
 ```
-This installs sample content. With auth disabled (default), the app is immediately accessible. If auth is enabled, use demo:demo or admin:admin to log in.
+This installs sample content. It works only with the auth method `none` (default). To fill a setup with `proxy`, install the content with `none` first, and then switch the method.

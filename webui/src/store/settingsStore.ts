@@ -1,9 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import axios from 'axios'
+import { apiClient } from '@/lib/api/client'
 
-const API_BASE_URL = import.meta.env.VITE_SERVER_URL_V0
-const SETTINGS_ENDPOINT = `${API_BASE_URL}/settings`
+const SETTINGS_ENDPOINT = '/settings'
 
 export const useSettingsStore = defineStore('settings', () => {
     const isLoaded = ref<boolean>(false)
@@ -29,7 +28,7 @@ export const useSettingsStore = defineStore('settings', () => {
         isLoading.value = true
         error.value = null
         try {
-            const res = await axios.get(SETTINGS_ENDPOINT)
+            const res = await apiClient.get(SETTINGS_ENDPOINT)
             dateFormat.value = res.data.dateFormat
             mainCurrency.value = res.data.mainCurrency
             currencies.value = res.data.currencies ?? []
@@ -49,22 +48,6 @@ export const useSettingsStore = defineStore('settings', () => {
         }
     }
 
-    const $reset = () => {
-        isLoaded.value = false
-        isLoading.value = false
-        error.value = null
-        dateFormat.value = ''
-        mainCurrency.value = ''
-        currencies.value = []
-        investmentInstruments.value = false
-        rsu.value = false
-        financialSimulator.value = false
-        autoEnabled.value = []
-        marketDataSymbols.value = []
-        version.value = ''
-        maxAttachmentSizeMB.value = 10
-    }
-
     return {
         isLoaded,
         isLoading,
@@ -82,7 +65,6 @@ export const useSettingsStore = defineStore('settings', () => {
         maxAttachmentSizeMB,
         hasMultipleCurrencies,
 
-        fetchSettings,
-        $reset
+        fetchSettings
     }
 })

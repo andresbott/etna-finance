@@ -10,7 +10,7 @@ const leftSidebarCollapsed = ref(true)
 <template>
     <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
         <template #default>
-            <div class="grid p-3">
+            <div class="grid mx-0 p-3">
                 <!-- Financial Overview -->
                 <div class="col-12">
                     <TimeBalance />

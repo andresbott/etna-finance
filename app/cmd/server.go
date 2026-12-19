@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,9 +26,6 @@ import (
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/glebarez/sqlite"
-	"github.com/go-bumbu/userauth"
-	"github.com/go-bumbu/userauth/handlers/sessionauth"
-	"github.com/go-bumbu/userauth/userstore/staticusers"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
@@ -35,7 +33,6 @@ import (
 )
 
 const dbFile = "carbon.db"
-const sessionsDir = "sessions"
 const backupsDir = "backup"
 const attachmentsDir = "attachments"
 
@@ -72,13 +69,14 @@ func runServer(configFile string) error {
 		slog.String("Build Date", metainfo.BuildTime),
 		slog.String("commit", metainfo.ShaVer),
 	)
-	for _, m := range cfg.Msgs {
-		if m.Level == "info" {
-			l.Info(m.Msg, slog.String("component", "config"))
-		} else {
-			l.Debug(m.Msg, slog.String("component", "config"))
-		}
+	logConfigMsgs(l, cfg.Msgs)
+
+	// ——— Auth ———
+	authCfg, err := cfg.Auth.routerCfg()
+	if err != nil {
+		return err
 	}
+	logAuthMethod(l, authCfg, cfg.Server.Addr())
 
 	// ——— Data directory ———
 	err = initDataDir(cfg.DataDir)
@@ -132,12 +130,6 @@ func runServer(configFile string) error {
 		return err
 	}
 
-	// ——— Auth: user store, session store, session manager (or none when disabled) ———
-	sessionAuth, userMngr, err := initAuth(cfg, l)
-	if err != nil {
-		return err
-	}
-
 	// ——— Router (API, SPA, handlers) ———
 	var referenceClient importer.ReferenceClient
 	if len(cfg.MarketDataImporters.Massive.ApiKeys) > 0 {
@@ -149,10 +141,7 @@ func runServer(configFile string) error {
 	}
 	routerCfg := router.Cfg{
 		Db:                db,
-		SessionAuth:       sessionAuth,
-		UserMngr:          userMngr,
-		AuthDisabled:      !cfg.Auth.Enabled,
-		DefaultUser:       cfg.Auth.DefaultUser,
+		Auth:              authCfg,
 		Logger:            l,
 		LogLevel:          GetLogLevel(cfg.Env.LogLevel).String(),
 		BackupDestination: backupDest,
@@ -457,64 +446,40 @@ func initTaskRunnerAndScheduler(
 	return runner, scheduleStore, scheduler, nil
 }
 
-// initAuth sets up session auth and user manager, or returns zero values when auth is disabled.
-func initAuth(cfg AppCfg, l *slog.Logger) (*sessionauth.Manager, userauth.LoginHandler, error) {
-	if !cfg.Auth.Enabled {
-		l.Info("authentication disabled", slog.String("component", "auth"), slog.String("defaultUser", cfg.Auth.DefaultUser))
-		if cfg.Env.Production {
-			l.Warn("auth disabled in production mode", slog.String("component", "auth"))
+// logConfigMsgs logs the messages that the config loader collected before there was a logger.
+func logConfigMsgs(l *slog.Logger, msgs []Msg) {
+	for _, m := range msgs {
+		level := slog.LevelDebug
+		switch m.Level {
+		case "info":
+			level = slog.LevelInfo
+		case "warn":
+			level = slog.LevelWarn
 		}
-		return nil, userauth.LoginHandler{}, nil
+		l.Log(context.Background(), level, m.Msg, slog.String("component", "config"))
 	}
-	userStore, err := getUserStore(cfg, l)
-	if err != nil {
-		return nil, userauth.LoginHandler{}, err
-	}
-	store, _ := sessionauth.NewFsStore(filepath.Join(cfg.DataDir, sessionsDir), cfg.Auth.HashKeyBytes, cfg.Auth.BlockKeyBytes)
-	sessionMgr, _ := sessionauth.New(sessionauth.Cfg{
-		Store:         store,
-		SessionDur:    time.Hour,       // time the user is logged in
-		MaxSessionDur: 24 * time.Hour,  // time after the user is forced to re-login anyway
-		MinWriteSpace: 2 * time.Minute, // throttle write operations on the session
-	})
-	return sessionMgr, userauth.LoginHandler{UserStore: userStore}, nil
 }
 
-func getUserStore(cfg AppCfg, l *slog.Logger) (userauth.UserGetter, error) {
-	var userGet userauth.UserGetter
-	// load the correct user manager
-	switch cfg.Auth.UserStore.StoreType {
-	case "static":
-		staticUsers := staticusers.Users{}
-		for _, u := range cfg.Auth.UserStore.Users {
-			staticUsers.Add(staticusers.User{
-				Id:      u.Name,
-				HashPw:  userauth.MustHashPw(u.Pw),
-				Enabled: true,
-			})
+// logAuthMethod states at startup who can use Etna. The log levels "warn" and "error" hide it.
+func logAuthMethod(l *slog.Logger, cfg router.AuthCfg, addr string) {
+	if cfg.Method == router.AuthProxy {
+		trusted := make([]string, 0, len(cfg.TrustedProxies))
+		for _, p := range cfg.TrustedProxies {
+			trusted = append(trusted, p.String())
 		}
-
-		l.Debug("loading static users", slog.String("component", "users"),
-			slog.Int("amount", len(staticUsers.Users)))
-		userGet = &staticUsers
-
-	case "file":
-
-		if cfg.Auth.UserStore.FilePath == "" {
-			return userGet, fmt.Errorf("no path for users file is empty")
-		}
-		users, err := staticusers.FromFile(cfg.Auth.UserStore.FilePath)
-		if err != nil {
-			return userGet, err
-		}
-		userGet = users
-		l.Debug("loading users from file", slog.String("component", "users"),
-			slog.Int("amount", len(users.Users)),
-			slog.String("file", cfg.Auth.UserStore.FilePath))
-	default:
-		return userGet, fmt.Errorf("wrong user store in configuration, %s is not supported", cfg.Auth.UserStore.StoreType)
+		l.Info("auth method \"proxy\": a trusted reverse proxy sets the user name",
+			slog.String("component", "auth"),
+			slog.String("method", cfg.Method),
+			slog.String("userHeader", cfg.UserHeader),
+			slog.String("trustedProxies", strings.Join(trusted, ", ")),
+		)
+		return
 	}
-	return userGet, nil
+	l.Info("auth method \"none\": no login, change the address with Server.BindIp",
+		slog.String("component", "auth"),
+		slog.String("method", cfg.Method),
+		slog.String("addr", addr),
+	)
 }
 
 func initDataDir(path string) error {
@@ -546,19 +511,6 @@ func initDataDir(path string) error {
 		return fmt.Errorf("failed to stat path: %w", err)
 	} else if !backupInfo.IsDir() {
 		return fmt.Errorf("backup path is not a directory: %s", absPath)
-	}
-
-	// create sessions dir
-	sessionsDirInfo, err := os.Stat(filepath.Join(absPath, sessionsDir))
-	if os.IsNotExist(err) {
-		// Create the directory (and any missing parents)
-		if err := os.MkdirAll(filepath.Join(absPath, sessionsDir), 0750); err != nil {
-			return fmt.Errorf("failed to create directory: %w", err)
-		}
-	} else if err != nil {
-		return fmt.Errorf("failed to stat path: %w", err)
-	} else if !sessionsDirInfo.IsDir() {
-		return fmt.Errorf("sessions path is not a directory: %s", absPath)
 	}
 
 	// create attachments dir

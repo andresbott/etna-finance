@@ -1,14 +1,18 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/andresbott/etna/app/router"
 	"github.com/go-bumbu/config"
-	"github.com/gorilla/securecookie"
 	"golang.org/x/text/currency"
 )
 
@@ -64,38 +68,58 @@ type serverCfg struct {
 	Port   int
 }
 
+// Addr returns the address to listen on. BindIp may be an IPv6 address with or without brackets.
 func (c serverCfg) Addr() string {
-	if c.BindIp == "" {
-		return ":" + strconv.Itoa(c.Port)
+	return net.JoinHostPort(trimBrackets(c.BindIp), strconv.Itoa(c.Port))
+}
+
+// trimBrackets turns "[::1]" into "::1" and leaves every other value as it is.
+func trimBrackets(host string) string {
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		return host[1 : len(host)-1]
 	}
-	return c.BindIp + ":" + strconv.Itoa(c.Port)
+	return host
 }
 
+// authConfig selects how requests are authenticated, see router.AuthCfg.
 type authConfig struct {
-	Enabled       bool   // when false, no login required; all operations use DefaultUser
-	DefaultUser   string `config:"DefaultUser"` // used when Enabled=false; default "default"
-	HashKeyBytes  []byte
-	BlockKeyBytes []byte
-	HashKey       string
-	BlockKey      string
-	UserStore     userStore
+	Method      string // none | proxy, empty means none, see normalizeAuth
+	ProxyHeader proxyHeaderCfg
+	// Enabled turned on the login of older versions. It is only read to refuse a config
+	// that still asks for that login.
+	Enabled bool
 }
 
-type userStore struct {
-	StoreType string `config:"Type"` // can be static | file
-	FilePath  string `config:"Path"`
-	Users     []User
+// proxyHeaderCfg configures the method "proxy".
+type proxyHeaderCfg struct {
+	UserHeader     string   // request header with the user name
+	TrustedProxies []string // CIDRs or single IPs that may set UserHeader
+	// TenantHeader exists in other go-bumbu apps. Etna has no tenants, it is only read to
+	// refuse it.
+	TenantHeader string
 }
-type User struct {
-	Name string
-	Pw   string
+
+// routerCfg returns the auth config of the router. The parsed ranges cannot be stored in
+// the struct, because the config library fails on field types that it does not know.
+func (c authConfig) routerCfg() (router.AuthCfg, error) {
+	cfg := router.AuthCfg{Method: c.Method}
+	if c.Method != router.AuthProxy {
+		return cfg, nil
+	}
+	trusted, err := parseTrustedProxies(c.ProxyHeader.TrustedProxies)
+	if err != nil {
+		return router.AuthCfg{}, err
+	}
+	cfg.UserHeader = c.ProxyHeader.UserHeader
+	cfg.TrustedProxies = trusted
+	return cfg, nil
 }
 
 // Default represents the basic set of sensible defaults
 var defaultCfg = AppCfg{
 	DataDir: "./data",
 	Server: serverCfg{
-		BindIp: "",
+		BindIp: "", // see normalizeBindIp
 		Port:   8085,
 	},
 	Obs: serverCfg{
@@ -103,23 +127,8 @@ var defaultCfg = AppCfg{
 		Port:   9090,
 	},
 	Auth: authConfig{
-		Enabled:     false, // no login required; all operations use DefaultUser
-		DefaultUser: "default",
-		HashKey:     "",
-		BlockKey:    "",
-		UserStore: userStore{
-			StoreType: "static",
-			Users: []User{
-				{
-					Name: "demo",
-					Pw:   "demo",
-				},
-				{
-					Name: "admin",
-					Pw:   "admin",
-				},
-			},
-		},
+		Method:      "", // see normalizeAuth
+		ProxyHeader: proxyHeaderCfg{UserHeader: "Remote-User"},
 	},
 	Env: Env{
 		LogLevel:   "info",
@@ -192,28 +201,138 @@ func validateSettings(s AppSettings) error {
 	return nil
 }
 
-// applyAuthDisabledDefaults sets default values when auth is disabled.
-func applyAuthDisabledDefaults(cfg *AppCfg) {
-	if cfg.Auth.DefaultUser == "" {
-		cfg.Auth.DefaultUser = "default"
+// normalizeAuth checks the auth section and, for the method "none", the address of the
+// main server. It returns warnings about valid settings that expose Etna.
+func normalizeAuth(cfg *AppCfg) (warnings []string, err error) {
+	auth := &cfg.Auth
+	if auth.Enabled {
+		return nil, errors.New("Auth.Enabled (ETNA_AUTH_ENABLED) is true, but the login was removed from Etna: " +
+			"delete the key and set Auth.Method (ETNA_AUTH_METHOD) to \"proxy\", behind a reverse proxy that authenticates the user, " +
+			"or to \"none\", without any login")
+	}
+	if auth.ProxyHeader.TenantHeader != "" {
+		return nil, errors.New("Auth.ProxyHeader.TenantHeader (ETNA_AUTH_PROXYHEADER_TENANTHEADER) is set, but Etna has no tenants: " +
+			"all users share the same data, delete the key")
+	}
+
+	hasTrusted := slices.ContainsFunc(auth.ProxyHeader.TrustedProxies, func(e string) bool { return strings.TrimSpace(e) != "" })
+	auth.Method = strings.ToLower(strings.TrimSpace(auth.Method))
+	if auth.Method == "" {
+		// The config library ignores a mistyped key, so a config meant as "proxy" would start open.
+		if hasTrusted {
+			return nil, errors.New("Auth.ProxyHeader.TrustedProxies is set, but Auth.Method (ETNA_AUTH_METHOD) is not: " +
+				"set it to \"proxy\", or to \"none\" to run without any login. " +
+				"In the config file the key must be spelled exactly \"Method\", with a capital M")
+		}
+		auth.Method = router.AuthNone
+	}
+
+	switch auth.Method {
+	case router.AuthNone:
+		if hasTrusted {
+			warnings = append(warnings, "Auth.ProxyHeader.TrustedProxies is set, but the auth method \"none\" ignores it: "+
+				"Etna runs without any login, set Auth.Method (ETNA_AUTH_METHOD) to \"proxy\" to let the reverse proxy authenticate the user")
+		}
+		bindWarnings, err := normalizeBindIp(&cfg.Server)
+		return append(warnings, bindWarnings...), err
+	case router.AuthProxy:
+		return normalizeProxyHeader(&auth.ProxyHeader)
+	default:
+		return nil, fmt.Errorf("Auth.Method (ETNA_AUTH_METHOD) is %q: must be one of %s", auth.Method, strings.Join(router.AuthMethods, ", "))
 	}
 }
 
-// validateAuthEnabledConfig validates and populates auth key bytes when auth is enabled.
-func validateAuthEnabledConfig(cfg *AppCfg) error {
-	if cfg.Auth.HashKey == "" || cfg.Auth.BlockKey == "" {
-		cfg.Auth.HashKeyBytes = securecookie.GenerateRandomKey(64)
-		cfg.Auth.BlockKeyBytes = securecookie.GenerateRandomKey(32)
+// normalizeProxyHeader requires a user header and at least one trusted proxy.
+func normalizeProxyHeader(c *proxyHeaderCfg) (warnings []string, err error) {
+	c.UserHeader = strings.TrimSpace(c.UserHeader)
+	if c.UserHeader == "" {
+		return nil, errors.New("Auth.ProxyHeader.UserHeader (ETNA_AUTH_PROXYHEADER_USERHEADER) must not be empty with the auth method \"proxy\"")
 	}
-	if len(cfg.Auth.HashKey) != 64 {
-		return fmt.Errorf("hashkey must be 64 chars long")
+	trusted, err := parseTrustedProxies(c.TrustedProxies)
+	if err != nil {
+		return nil, err
 	}
-	if len(cfg.Auth.BlockKey) != 32 {
-		return fmt.Errorf("blockKey must be 32 chars long")
+	// The config library reads a single value instead of a list as an empty list.
+	if len(trusted) == 0 {
+		return nil, errors.New("Auth.ProxyHeader.TrustedProxies (ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0) is empty: " +
+			"the auth method \"proxy\" needs the addresses of the reverse proxy, written as a list, for example [\"127.0.0.1\", \"::1\"]")
 	}
-	cfg.Auth.HashKeyBytes = []byte(cfg.Auth.HashKey)
-	cfg.Auth.BlockKeyBytes = []byte(cfg.Auth.BlockKey)
-	return nil
+	for _, p := range trusted {
+		if p.Bits() == 0 {
+			family := "IPv6"
+			if p.Addr().Is4() {
+				family = "IPv4"
+			}
+			warnings = append(warnings, fmt.Sprintf("Auth.ProxyHeader.TrustedProxies contains %s: "+
+				"every %s client that reaches Etna can choose its user name", p, family))
+		}
+	}
+	return warnings, nil
+}
+
+// parseTrustedProxies parses CIDRs and single IPs and skips blank entries. A single IP is
+// a range of one address.
+func parseTrustedProxies(entries []string) ([]netip.Prefix, error) {
+	const key = "Auth.ProxyHeader.TrustedProxies (ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_<n>)"
+	var out []netip.Prefix
+	for _, e := range entries {
+		e = strings.TrimSpace(e)
+		if e == "" {
+			continue
+		}
+		if !strings.Contains(e, "/") {
+			addr, err := netip.ParseAddr(e)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %q is not an IP address or a CIDR: %w", key, e, err)
+			}
+			// the guard compares peers without a zone and in plain IPv4 form
+			if addr.Zone() != "" {
+				return nil, fmt.Errorf("%s: %q must not have a zone", key, e)
+			}
+			addr = addr.Unmap()
+			out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+			continue
+		}
+		p, err := netip.ParsePrefix(e)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %q is not an IP address or a CIDR: %w", key, e, err)
+		}
+		if p.Addr().Is4In6() {
+			return nil, fmt.Errorf("%s: %q is an IPv4 range in IPv6 form: write it as a plain IPv4 range", key, e)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
+}
+
+// normalizeBindIp keeps Etna off the network under the auth method "none", unless the
+// operator names one address. Empty means 127.0.0.1, and "localhost" is the only host name
+// allowed, because another name can resolve to any address.
+func normalizeBindIp(c *serverCfg) (warnings []string, err error) {
+	const key = "Server.BindIp (ETNA_SERVER_BINDIP)"
+	host := trimBrackets(strings.TrimSpace(c.BindIp))
+	if host == "" {
+		c.BindIp = "127.0.0.1"
+		return nil, nil
+	}
+	if strings.EqualFold(host, "localhost") {
+		c.BindIp = "localhost"
+		return nil, nil
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return nil, fmt.Errorf("%s is %q: with the auth method \"none\" it must be an IP address or \"localhost\"", key, c.BindIp)
+	}
+	plain := addr.WithZone("").Unmap()
+	if plain.IsUnspecified() {
+		return nil, fmt.Errorf("%s is %q, which listens on every network interface: "+
+			"the auth method \"none\" has no login, so set one specific IP address or use Auth.Method \"proxy\"", key, c.BindIp)
+	}
+	c.BindIp = host
+	if !plain.IsLoopback() {
+		warnings = append(warnings, fmt.Sprintf("the auth method \"none\" has no login: every device that reaches %s can read and change all data", host))
+	}
+	return warnings, nil
 }
 
 func getAppCfg(file string) (AppCfg, error) {
@@ -246,13 +365,12 @@ func getAppCfg(file string) (AppCfg, error) {
 	}
 	cfg.DataDir = absPath
 
-	// handle auth config
-	if !cfg.Auth.Enabled {
-		applyAuthDisabledDefaults(&cfg)
-	} else {
-		if err := validateAuthEnabledConfig(&cfg); err != nil {
-			return cfg, err
-		}
+	warnings, err := normalizeAuth(&cfg)
+	if err != nil {
+		return cfg, fmt.Errorf("config: %w", err)
+	}
+	for _, w := range warnings {
+		cfg.Msgs = append(cfg.Msgs, Msg{Level: "warn", Msg: w})
 	}
 
 	// Validate application settings

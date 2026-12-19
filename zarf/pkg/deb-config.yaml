@@ -5,7 +5,8 @@
 Server:
   Port:    8085
   BindIp:  "localhost"
-  # For development / arch zip: BindIp: "" to listen on all interfaces
+  # To reach Etna from other devices, set one specific IP address, or use Auth.Method proxy.
+  # With Auth.Method none, 0.0.0.0 and :: are refused, and "" means 127.0.0.1.
 
 Observability:
   Port:    9090
@@ -14,21 +15,14 @@ Observability:
 DataDir: "/usr/share/etna-finance/data"
 # For development / arch zip: DataDir: "./data"
 
-# Auth disabled for simple single-user install. WARNING: do not use in production when exposed.
+# Method none has no login: everyone who reaches the server can read and change all data.
 Auth:
-  Enabled:     false
-  DefaultUser: "default"
-  # To enable auth, uncomment and set:
-  # Enabled: true
-  # HashKey:  "64-char-hex-string"   # required when Enabled; generate, keep secret
-  # BlockKey: "32-char-hex-string"   # required when Enabled; generate, keep secret
-  # UserStore:
-  #   Type: static
-  #   Users:
-  #     - Name: "demo"
-  #       Pw:   "demo"
-  #     - Name: "admin"
-  #       Pw:   "choose-secure-password"
+  Method: none
+  # To let a reverse proxy on this machine authenticate the user, replace the line above with:
+  # Method: proxy
+  # ProxyHeader:
+  #   UserHeader: "Remote-User"              # the proxy must remove it from client requests
+  #   TrustedProxies: ["127.0.0.1", "::1"]   # required: the addresses of the proxy, IPs or CIDRs
 
 Env:
   LogLevel:   "info"

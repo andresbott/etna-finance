@@ -1,17 +1,17 @@
 ---
 name: smoke-test
-description: Run a full smoke test - start backend & frontend, then use Playwright MCP to navigate every page and check for console errors
+description: Run a full smoke test - start backend & frontend, then use the Chrome DevTools MCP tools to navigate every page and check for console errors
 ---
 
 # Smoke Test
 
-This skill starts the full application stack and uses Playwright MCP tools to navigate all pages, checking for console errors and rendering issues.
+This skill starts the full application stack and uses the Chrome DevTools MCP tools to navigate all pages, checking for console errors and rendering issues.
 
 ## Prerequisites
 
 - Backend builds and runs (`make run`)
 - Frontend builds and runs (`cd webui && make run`)
-- Playwright MCP server is available (provides `browser_navigate`, `browser_console_messages`, `browser_snapshot`, `browser_click`, etc.)
+- The `chrome-devtools-mcp` plugin is enabled (provides `new_page`, `navigate_page`, `take_snapshot`, `list_console_messages`, `click`, etc.)
 
 ## Procedure
 
@@ -84,17 +84,17 @@ exit 1
 
 If the frontend does not respond after 30 seconds, stop and report the failure.
 
-### Step 4: Navigate with Playwright MCP
+### Step 4: Navigate with Chrome DevTools MCP
 
-Use the Playwright MCP tools to open the app and visit each page. **After each navigation, always:**
+Use the Chrome DevTools MCP tools to open the app and visit each page. Open one tab with `new_page` and keep its `pageId`: every other tool needs it. **After each navigation, always:**
 
-1. Wait for the page to settle (use `browser_snapshot` to check the page rendered)
-2. Check `browser_console_messages` for errors or warnings
+1. Wait for the page to settle (use `take_snapshot` to check the page rendered)
+2. Check `list_console_messages` for errors or warnings
 3. Take note of any issues found
 
 #### Pages to visit (in order)
 
-Navigate to `http://localhost:5173` first (redirects to `/reports/overview`).
+Open `http://localhost:5173` with `new_page` first (redirects to `/reports/overview`).
 
 Then visit each of these routes:
 
@@ -116,10 +116,12 @@ Then visit each of these routes:
 
 For each page:
 ```
-1. browser_navigate to http://localhost:5173{route}
-2. browser_snapshot — verify the page rendered meaningful content (not blank, not error page)
-3. browser_console_messages — collect any errors/warnings
+1. navigate_page (type: url) to http://localhost:5173{route}
+2. take_snapshot — verify the page rendered meaningful content (not blank, not error page)
+3. list_console_messages (types: error, warn, issue) — collect any errors/warnings
 ```
+
+After the last page, check the profile menu: `click` the round button at the right end of the top bar (`.profile-button`). The menu shows the user name `admin`, Settings and Documentation. Follow each link and check that the page opens.
 
 ### Step 5: Report results
 
@@ -150,9 +152,9 @@ After visiting all pages, compile a summary report:
 
 **IMPORTANT:** You MUST clean up ALL processes after the smoke test, even if it failed partway through. Always run cleanup, never skip it.
 
-1. Close the Playwright browser:
+1. Close the tab you opened, by its `pageId`. Do not close any other tab (the last open tab cannot be closed; leave it):
 ```
-browser_close
+close_page
 ```
 
 2. Kill processes by port (most reliable method — catches the compiled Go binary, not just `go run`):
@@ -175,8 +177,8 @@ If any process remains, kill it by PID explicitly and verify again. Do NOT repor
 
 ## Important Notes
 
-- **Auth is disabled by default** in dev mode (`ETNA_AUTH_ENABLED=false`), so pages should load without login.
-- If a page redirects to `/login`, the backend may have auth enabled. Check `ETNA_AUTH_ENABLED` env var.
+- **There is no login by default** (`ETNA_AUTH_METHOD=none`), so pages should load for the user `admin`.
+- If a page shows "You are not signed in", the backend uses the auth method `proxy`. Check the `ETNA_AUTH_METHOD` env var, or start Vite with `DEV_USER=alice npm run dev`.
 - Some pages require the `instruments` feature flag (Investment Report, Instruments, Stock Market). If these redirect away, that's expected behavior, not an error.
 - The frontend Vite dev server proxies API calls to `http://localhost:8085`, so both must be running.
 - Console messages from dependencies (e.g., PrimeVue deprecation warnings) can be noted but aren't smoke test failures.

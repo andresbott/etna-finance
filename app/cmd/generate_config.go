@@ -28,7 +28,10 @@ const defaultConfigYAML = `# ===================================================
 # Server — main application HTTP server
 # -----------------------------------------------------------------------------
 Server:
-  # IP address to bind to. Empty string means listen on all interfaces.
+  # IP address to bind to. What an empty string means depends on Auth.Method:
+  #   none:  127.0.0.1, so only this machine reaches Etna. To reach it from other
+  #          devices, set one specific IP address. 0.0.0.0 and :: are refused.
+  #   proxy: listen on all interfaces.
   BindIp: ""
   # Port to listen on.
   Port: 8085
@@ -43,7 +46,7 @@ Observability:
   Port: 9090
 
 # -----------------------------------------------------------------------------
-# DataDir — directory for database, sessions, backups, and task logs
+# DataDir — directory for database, attachments, backups, and task logs
 # -----------------------------------------------------------------------------
 # Relative paths are resolved from the working directory.
 DataDir: "./data"
@@ -94,38 +97,25 @@ Settings:
   # MaxAttachmentSizeMB: 10
 
 # -----------------------------------------------------------------------------
-# Auth — authentication and session management
+# Auth — who can use Etna
 # -----------------------------------------------------------------------------
 Auth:
-  # Set to true to require login. When false, all operations use DefaultUser.
-  Enabled: false
+  # none:  no login. Everyone who reaches the server can read and change all data.
+  # proxy: a reverse proxy authenticates the user and sends the name in a request
+  #        header. All users share the same data. Etna must be reachable only through
+  #        the proxy, and the proxy must remove the header from client requests.
+  Method: "none"
 
-  # Username used for all operations when auth is disabled.
-  DefaultUser: "default"
+  # Only used with Method: "proxy".
+  ProxyHeader:
+    # Request header that carries the user name.
+    UserHeader: "Remote-User"
 
-  # --- The fields below only apply when Enabled: true ---
-
-  # Session encryption keys. Required when auth is enabled.
-  # HashKey must be exactly 64 characters; BlockKey must be exactly 32 characters.
-  # If left empty when auth is enabled, random keys are generated (sessions won't
-  # survive restarts).
-  # HashKey:  "your-64-character-secret-key-here............................"
-  # BlockKey: "your-32-character-secret-key...."
-
-  # User store configuration.
-  UserStore:
-    # Type: "static" (users defined below) or "file" (users loaded from a file).
-    Type: "static"
-
-    # Path to the users file (only used when Type: "file").
-    # Path: "/path/to/users.yaml"
-
-    # Static users (only used when Type: "static").
-    Users:
-      - Name: "demo"
-        Pw:   "demo"
-      - Name: "admin"
-        Pw:   "admin"
+    # Addresses of the reverse proxy, as a list of IPs or CIDRs. Required: only these
+    # peers may set the user header. A proxy on the same machine needs both loopback
+    # addresses.
+    # Example: ["127.0.0.1", "::1"]
+    TrustedProxies: []
 
 # -----------------------------------------------------------------------------
 # MarketDataImporters — external market data sources

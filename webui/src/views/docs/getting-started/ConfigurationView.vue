@@ -63,12 +63,19 @@ import Message from 'primevue/message'
                         </p>
                         <ul>
                             <li><code>Port</code> — Port to listen on. Default: <code>8085</code>.</li>
-                            <li><code>BindIp</code> — IP address to bind to. Default: empty (listen on all interfaces).</li>
+                            <li>
+                                <code>BindIp</code> — IP address to bind to. Default: empty. With the auth method
+                                <code>none</code>, empty means <code>127.0.0.1</code>, so only this machine reaches
+                                the main server. To reach it from other devices, set one specific IP address.
+                                <code>0.0.0.0</code> and <code>::</code> are refused, and <code>localhost</code> is the
+                                only host name allowed. With <code>proxy</code>, empty means all interfaces.
+                                The server for metrics and health checks has its own <code>Observability.BindIp</code>.
+                            </li>
                         </ul>
 
                         <h4>DataDir</h4>
                         <p>
-                            Directory where the database, sessions, attachments, backups, and task logs are stored.
+                            Directory where the database, attachments, backups, and task logs are stored.
                             Default: <code>./data</code>. Created automatically if it does not exist.
                         </p>
 
@@ -85,25 +92,44 @@ import Message from 'primevue/message'
 
                         <h4>Auth</h4>
                         <p>
-                            Authentication is disabled by default — the application runs as a single user without
-                            requiring login. To enable it:
+                            Etna has no login of its own. Either everyone who reaches the server gets in, or a reverse
+                            proxy in front of Etna checks the user.
                         </p>
                         <ul>
-                            <li><code>Enabled</code> — Set to <code>true</code> to require login. Default: <code>false</code>.</li>
-                            <li><code>DefaultUser</code> — Username used when auth is disabled. Default: <code>default</code>.</li>
-                            <li><code>HashKey</code> — Session encryption key, exactly 64 characters. Required when auth is enabled.</li>
-                            <li><code>BlockKey</code> — Session encryption key, exactly 32 characters. Required when auth is enabled.</li>
-                            <li><code>UserStore</code> — Defines where users are stored:
+                            <li>
+                                <code>Method</code> — <code>none</code> or <code>proxy</code>. Default:
+                                <code>none</code>.
                                 <ul>
-                                    <li><code>Type: static</code> — Users are defined directly in the config file.</li>
-                                    <li><code>Type: file</code> — Users are loaded from a separate file specified by <code>Path</code>.</li>
+                                    <li><code>none</code> — No login. Everyone who reaches the server can read and change all data. The user is shown as <code>admin</code>.</li>
+                                    <li><code>proxy</code> — A reverse proxy checks the user and sends the name in a request header.</li>
                                 </ul>
                             </li>
+                            <li><code>ProxyHeader.UserHeader</code> — The request header with the user name. Default: <code>Remote-User</code>.</li>
+                            <li><code>ProxyHeader.TrustedProxies</code> — The addresses of the proxy, as a list of IP addresses or ranges (e.g. <code>10.0.0.0/24</code>). Required for <code>proxy</code>. Etna answers requests from all other addresses with 401.</li>
                         </ul>
+                        <p>An example for a proxy on the same machine:</p>
+                        <pre><code>Server:
+  BindIp: "127.0.0.1"
+Auth:
+  Method: proxy
+  ProxyHeader:
+    UserHeader: "Remote-User"
+    TrustedProxies: ["127.0.0.1", "::1"]</code></pre>
+                        <p>Follow these five rules with <code>proxy</code>:</p>
+                        <ol>
+                            <li>Etna must be reachable only through the proxy. Set <code>BindIp</code> or use a firewall.</li>
+                            <li>The proxy must remove the user header from client requests. Otherwise a user can choose the name that Etna shows.</li>
+                            <li>When a session has ended, the proxy should answer background requests with 401 and page requests with its login. It should choose by the <code>Accept</code> header of the request, not by the path.</li>
+                            <li>A proxy on the same machine needs both <code>127.0.0.1</code> and <code>::1</code> in <code>TrustedProxies</code>.</li>
+                            <li>Everyone whom the proxy admits shares all data. Etna has no separate data per user.</li>
+                        </ol>
                         <Message severity="warn" :closable="false" icon="ti ti-alert-triangle">
-                            When auth is enabled, both <code>HashKey</code> (64 chars) and <code>BlockKey</code> (32 chars)
-                            must be set, otherwise the server will not start. Keep them stable across restarts so existing
-                            user sessions remain valid.
+                            Etna ignores a key that it does not know, and upper and lower case matter.
+                            <code>method: proxy</code> instead of <code>Method: proxy</code> therefore counts as
+                            not set, which means <code>none</code>. Etna does not start if
+                            <code>TrustedProxies</code> is set and <code>Method</code> is not. With an explicit
+                            <code>Method: none</code>, it starts and logs a warning. The log shows the method in use at
+                            every start if <code>LogLevel</code> is <code>info</code> or <code>debug</code>.
                         </Message>
 
                         <h4>Env</h4>
@@ -118,7 +144,7 @@ import Message from 'primevue/message'
                         </p>
                         <ul>
                             <li><code>Port</code> — Default: <code>9090</code>.</li>
-                            <li><code>BindIp</code> — Default: empty (listen on all interfaces).</li>
+                            <li><code>BindIp</code> — Default: empty (listen on all interfaces, with both auth methods). Set <code>127.0.0.1</code> to keep it on this machine.</li>
                         </ul>
 
                         <h4>MarketDataImporters</h4>
@@ -140,8 +166,14 @@ import Message from 'primevue/message'
                         <pre><code>ETNA_SERVER_PORT=8085
 ETNA_SETTINGS_MAINCURRENCY=USD
 ETNA_SETTINGS_INVESTMENTINSTRUMENTS=true
-ETNA_AUTH_ENABLED=true
+ETNA_AUTH_METHOD=none
 ETNA_ENV_LOGLEVEL=debug</code></pre>
+                        <p>
+                            For a list, add the position of the entry. A variable replaces one entry, and the other
+                            entries of the list in <code>config.yaml</code> stay. With two addresses in
+                            <code>TrustedProxies</code>, this changes the first, and the second stays trusted:
+                        </p>
+                        <pre><code>ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0=10.0.0.5</code></pre>
                     </section>
                 </div>
             </template>

@@ -64,7 +64,7 @@ func TestSomething(t *testing.T) {
 
 `EnvCfg` fields: `Settings.DateFormat`, `Settings.MainCurrency`, `Settings.AdditionalCurrencies`, `Settings.Instruments`, `MarketDataImporters.Massive.ApiKeys`.
 
-Auth is always disabled in e2e (`ETNA_AUTH_ENABLED=false`).
+E2e tests run without a login (`ETNA_AUTH_METHOD=none`); the user is `admin`.
 
 ## Rod API — key methods
 
@@ -280,9 +280,9 @@ if el, _ := page.Timeout(200 * time.Millisecond).Element(".entry-dialog input[na
    - `Button` -> `<button>` with label text inside
    - `DataTable` -> `<table>` with `.p-datatable` class
 
-## Debugging with Playwright MCP
+## Debugging with Chrome DevTools MCP
 
-When reading source code and Rod selectors isn't enough to diagnose a failing test, use the **Playwright MCP browser tools** to connect to a live app instance and interactively inspect the real DOM.
+When reading source code and Rod selectors isn't enough to diagnose a failing test, use the **Chrome DevTools MCP tools** to connect to a live app instance and interactively inspect the real DOM.
 
 ### 1. Start a standalone instance
 
@@ -293,7 +293,7 @@ mkdir -p /tmp/etna-debug
 ETNA_DATADIR=/tmp/etna-debug \
 ETNA_SERVER_PORT=9876 \
 ETNA_SERVER_BINDIP=127.0.0.1 \
-ETNA_AUTH_ENABLED=false \
+ETNA_AUTH_METHOD=none \
 ETNA_SETTINGS_DATEFORMAT=YYYY-MM-DD \
 ETNA_SETTINGS_MAINCURRENCY=CHF \
 ETNA_SETTINGS_INSTRUMENTS=true \
@@ -318,19 +318,19 @@ curl -s -X POST http://127.0.0.1:9876/api/v0/fin/account \
   -d '{"name":"Alpha Wallet","providerID":1,"type":"cash","currency":"CHF","icon":"money-bill"}'
 ```
 
-### 3. Navigate with Playwright MCP and inspect
+### 3. Navigate with Chrome DevTools MCP and inspect
 
-Use `browser_navigate` to open the page, then `browser_snapshot` to get the accessibility tree:
+Use `new_page` to open the page, then `take_snapshot` to get the accessibility tree. Pass the `pageId` of that tab to every other tool:
 
-- `browser_navigate` -> `http://127.0.0.1:9876/entries`
-- `browser_snapshot` -> shows all elements with refs, roles, and text
-- `browser_click` -> click elements by ref to open dialogs/dropdowns and re-snapshot
-- `browser_evaluate` -> run JS to inspect the actual DOM (class names, attributes, etc.)
+- `new_page` -> `http://127.0.0.1:9876/entries`
+- `take_snapshot` -> shows all elements with uids, roles, and text
+- `click` -> click elements by uid to open dialogs/dropdowns and re-snapshot
+- `evaluate_script` -> run JS to inspect the actual DOM (class names, attributes, etc.)
 
 ### 4. What to look for
 
-- **Accessibility tree** (`browser_snapshot`): shows `role`, `aria-label`, `aria-expanded`, element hierarchy. Use this to verify XPath/CSS selectors and understand the component structure.
-- **Raw HTML** (`browser_evaluate`): check actual CSS classes (`.p-treeselect`, `.p-disabled`, `.account-select`), `name` attributes on inputs, and PrimeVue-generated structure.
+- **Accessibility tree** (`take_snapshot`): shows `role`, `aria-label`, `aria-expanded`, element hierarchy. Use this to verify XPath/CSS selectors and understand the component structure.
+- **Raw HTML** (`evaluate_script`): check actual CSS classes (`.p-treeselect`, `.p-disabled`, `.account-select`), `name` attributes on inputs, and PrimeVue-generated structure.
 - **Stale elements**: click through a multi-step flow (open dropdown -> select item -> open next dropdown) and snapshot at each step to see if elements get recreated.
 - **InputNumber fields**: PrimeVue `InputNumber` renders as `<input role="spinbutton">` with a default value like `"0.00"`. Rod's `MustInput()` inserts text at the cursor without clearing — use `MustSelectAllText().MustInput(value)` to replace the default.
 

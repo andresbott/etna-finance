@@ -1,147 +1,48 @@
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
-import axios from 'axios'
-import { useSettingsStore } from '@/store/settingsStore'
+import { isAxiosError } from 'axios'
+import { getMe } from '@/lib/api/Me'
+import { authReload } from '@/lib/authReload'
 
-const statusPath = import.meta.env.VITE_AUTH_PATH + '/status'
-const loginPath = import.meta.env.VITE_AUTH_PATH + '/login'
-const logoutPath = import.meta.env.VITE_AUTH_PATH + '/logout'
+/**
+ * - loading: /me has not answered, or the page reloads after a 401
+ * - ready: there is a subject
+ * - signed-out: a 401 remains after the reload
+ * - unreachable: no answer from the server, or an error other than 401
+ */
+export type IdentityStatus = 'loading' | 'ready' | 'signed-out' | 'unreachable'
 
 export const useUserStore = defineStore('user', () => {
-    const settingsStore = useSettingsStore()
-    const isLoggedIn = ref(false)
-    const loggedInUser = ref('')
-    const isFirstLogin = ref(true)
-    const isLoading = ref(false)
-    const wrongPwErr = ref(false)
+    const subject = ref('')
+    const httpStatus = ref<number>() // of the failed request, if there was an answer
+    const loadStatus = ref<Exclude<IdentityStatus, 'signed-out'>>('loading')
 
-    const logoutCallbacks: Array<() => void> = []
+    // Any request can end in "signed out", not only /me.
+    const status = computed<IdentityStatus>(() =>
+        authReload.signedOut.value ? 'signed-out' : loadStatus.value
+    )
 
-    const registerLogoutAction = (callback: () => void) => {
-        if (typeof callback === 'function') {
-            logoutCallbacks.push(callback)
-        } else {
-            console.error('Callback must be a function')
-        }
-    }
-
-    const setFirstLoginFalse = () => {
-        isFirstLogin.value = false
-    }
-
-    const checkState = () => {
-        return axios
-            .get(statusPath)
-            .then((res) => {
-                if (res.status === 200) {
-                    loggedInUser.value = res.data['username']
-                    isLoggedIn.value = res.data['logged-in']
-                    if (res.data['logged-in']) {
-                        settingsStore.fetchSettings()
-                    }
-                }
-            })
-            .catch((err) => {
-                console.error(err)
-            })
-    }
-
-    const login = (
-        user: string,
-        pass: string,
-        keepMeLoggedIn: boolean | undefined,
-        onSuccessNavigate?: () => void
-    ) => {
-        if (!keepMeLoggedIn) {
-            keepMeLoggedIn = false
-        }
-        const data = {
-            username: user,
-            password: pass,
-            sessionRenew: keepMeLoggedIn
-        }
-
-        const authAxios = axios.create()
-        authAxios.interceptors.response.use(
-            (response) => {
-                return response
-            },
-            (error) => {
-                if (error.response?.status === 401) {
-                    isLoggedIn.value = false
-                    wrongPwErr.value = true
-                }
-                return error
+    const fetchIdentity = async () => {
+        try {
+            const me = await getMe()
+            if (!me.subject) {
+                authReload.onUnauthorized()
+                return
             }
-        )
-        isLoading.value = true
-
-        authAxios
-            .post(loginPath, data)
-            .then((res) => {
-                if (res.status === 200) {
-                    loggedInUser.value = user
-                    isLoggedIn.value = true
-                    wrongPwErr.value = false
-
-                    settingsStore.fetchSettings()
-
-                    if (onSuccessNavigate) {
-                        onSuccessNavigate()
-                    }
-                }
-            })
-            .catch((err) => {
-                console.error(err)
-                // todo propagate login error
-            })
-            .finally(() => {
-                isLoading.value = false
-            })
+            subject.value = me.subject
+            loadStatus.value = 'ready'
+        } catch (err: unknown) {
+            const failed = isAxiosError(err) ? err.response?.status : undefined
+            if (failed === 401) return // the API client applied the 401 rule
+            console.error('Failed to load the identity:', err)
+            httpStatus.value = failed
+            loadStatus.value = 'unreachable'
+        }
     }
 
-    const logout = () => {
-        isLoading.value = true
-        axios
-            .post(logoutPath, '')
-            .then(() => {
-                loggedInUser.value = ''
-                isLoggedIn.value = false
-                settingsStore.$reset()
+    let loading: Promise<void> | undefined
+    /** Loads the identity once per page load. It never rejects: read `status`. */
+    const load = () => (loading ??= fetchIdentity())
 
-                // Call all registered callbacks
-                logoutCallbacks.forEach((callback) => {
-                    try {
-                        callback()
-                    } catch (error) {
-                        console.error('Error executing logout callback:', error)
-                    }
-                })
-
-                // router.push('/login')
-            })
-            .catch((err) => {
-                console.error(err)
-                // todo propagate login error
-            })
-            .finally(() => {
-                isLoading.value = false
-            })
-    }
-
-    return {
-        isFirstLogin,
-        setFirstLoginFalse,
-
-        isLoggedIn,
-        loggedInUser,
-        checkState,
-
-        isLoading,
-        login,
-        wrongPwErr,
-
-        logout,
-        registerLogoutAction
-    }
+    return { subject, status, httpStatus, load }
 })

@@ -4,6 +4,28 @@ import (
 	"testing"
 )
 
+func TestServerCfgAddr(t *testing.T) {
+	tests := []struct {
+		name   string
+		bindIp string
+		want   string
+	}{
+		{name: "empty listens on all interfaces", bindIp: "", want: ":8085"},
+		{name: "ipv4", bindIp: "192.168.1.10", want: "192.168.1.10:8085"},
+		{name: "ipv6", bindIp: "::1", want: "[::1]:8085"},
+		{name: "ipv6 in brackets", bindIp: "[::1]", want: "[::1]:8085"},
+		{name: "host name", bindIp: "localhost", want: "localhost:8085"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := (serverCfg{BindIp: tt.bindIp, Port: 8085}).Addr(); got != tt.want {
+				t.Errorf("Addr() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestValidateSettings(t *testing.T) {
 	valid := AppSettings{
 		DateFormat:           "YYYY-MM-DD",

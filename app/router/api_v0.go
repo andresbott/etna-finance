@@ -14,25 +14,16 @@ import (
 	statsHandler "github.com/andresbott/etna/app/router/handlers/stats"
 	taskHandler "github.com/andresbott/etna/app/router/handlers/tasks"
 	toolsDataHandler "github.com/andresbott/etna/app/router/handlers/toolsdata"
-	"github.com/go-bumbu/userauth/authenticator"
-	"github.com/go-bumbu/userauth/handlers/sessionauth"
 	"github.com/gorilla/mux"
 )
 
+// attachApiV0 attaches every API route behind the one guard. A route needs no check of its
+// own, and the fallback keeps unknown paths and methods behind the guard too.
 func (h *MainAppHandler) attachApiV0(r *mux.Router) error {
-	var authMiddleware func(http.Handler) http.Handler
-	if h.authDisabled {
-		authMiddleware = authenticator.New(
-			[]authenticator.AuthHandler{NewNoAuthHandler(h.defaultUser)},
-			h.logger, nil, nil,
-		).Middleware
-	} else {
-		auth := authenticator.New([]authenticator.AuthHandler{h.SessionAuth}, h.logger, nil, nil)
-		authMiddleware = auth.Middleware
-	}
-	r.Use(authMiddleware)
+	r.Use(h.authGuard)
 
 	// attach api paths to api/v0
+	r.Path("/me").Methods(http.MethodGet).Handler(handlrs.MeHandler())
 	h.settingsApi(r)
 	h.statsApi(r)
 	h.accountingAPI(r)
@@ -75,8 +66,6 @@ const finReport = "/fin/report"
 
 // this api surface is quite inconsistent, I know....
 // I haven't put too much thought into it for now and I will change it in the future
-//
-//nolint:gocognit,gocyclo // the function is quite big and verbose but easy to follow
 func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 	finHndlr := finHandler.Handler{Store: h.finStore, InstrumentStore: h.marketStore, FileStore: h.attachmentStore, Reference: h.referenceClient}
@@ -85,28 +74,11 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// Account Providers
 	// ==========================================================================
 
-	r.Path(finProviderPath).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.ListAccountProviders().ServeHTTP(w, r)
-	})
+	r.Path(finProviderPath).Methods(http.MethodGet).Handler(finHndlr.ListAccountProviders())
 
-	r.Path(finProviderPath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.CreateAccountProvider().ServeHTTP(w, r)
-	})
+	r.Path(finProviderPath).Methods(http.MethodPost).Handler(finHndlr.CreateAccountProvider())
 
 	r.Path(fmt.Sprintf("%s/{id}", finProviderPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -117,11 +89,6 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	})
 
 	r.Path(fmt.Sprintf("%s/{id}", finProviderPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -134,20 +101,9 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// Accounts
 	// ==========================================================================
 
-	r.Path(finAccountPath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.CreateAccount().ServeHTTP(w, r)
-	})
+	r.Path(finAccountPath).Methods(http.MethodPost).Handler(finHndlr.CreateAccount())
 
 	r.Path(fmt.Sprintf("%s/{id}", finAccountPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -158,11 +114,6 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	})
 
 	r.Path(fmt.Sprintf("%s/{id}", finAccountPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -178,33 +129,13 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	catHandler := finHandler.CategoryHandler{Store: h.finStore}
 
 	// list income categories
-	r.Path(finCategoryIncome).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		catHandler.ListIncome(0).ServeHTTP(w, r)
-	})
+	r.Path(finCategoryIncome).Methods(http.MethodGet).Handler(catHandler.ListIncome(0))
 
 	// create income categories
-	r.Path(finCategoryIncome).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		catHandler.CreateIncome().ServeHTTP(w, r)
-	})
+	r.Path(finCategoryIncome).Methods(http.MethodPost).Handler(catHandler.CreateIncome())
 
 	// Update income categories
 	r.Path(fmt.Sprintf("%s/{id}", finCategoryIncome)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -216,12 +147,6 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 	// delete income category
 	r.Path(fmt.Sprintf("%s/{id}", finCategoryIncome)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -231,33 +156,13 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	})
 
 	// list expense categories
-	r.Path(finCategoryExpense).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		catHandler.ListExpense(0).ServeHTTP(w, r)
-	})
+	r.Path(finCategoryExpense).Methods(http.MethodGet).Handler(catHandler.ListExpense(0))
 
 	// create expense categories
-	r.Path(finCategoryExpense).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		catHandler.CreateExpense().ServeHTTP(w, r)
-	})
+	r.Path(finCategoryExpense).Methods(http.MethodPost).Handler(catHandler.CreateExpense())
 
 	// Update expense categories
 	r.Path(fmt.Sprintf("%s/{id}", finCategoryExpense)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -269,12 +174,6 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 	// delete expense category
 	r.Path(fmt.Sprintf("%s/{id}", finCategoryExpense)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -287,21 +186,9 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// Entries
 	// ==========================================================================
 
-	r.Path(finEntries).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.ListTx().ServeHTTP(w, r)
-	})
+	r.Path(finEntries).Methods(http.MethodGet).Handler(finHndlr.ListTx())
 
 	r.Path(fmt.Sprintf("%s/{id}", finEntries)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -310,22 +197,9 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 		finHndlr.GetTx(itemId).ServeHTTP(w, r)
 	})
 
-	r.Path(finEntries).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.CreateTx().ServeHTTP(w, r)
-	})
+	r.Path(finEntries).Methods(http.MethodPost).Handler(finHndlr.CreateTx())
 
 	r.Path(fmt.Sprintf("%s/{id}", finEntries)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -336,12 +210,6 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	})
 
 	r.Path(fmt.Sprintf("%s/{id}", finEntries)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -356,12 +224,6 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// ==========================================================================
 
 	r.Path(fmt.Sprintf("%s/{id}/attachment", finEntries)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -372,12 +234,6 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	})
 
 	r.Path(fmt.Sprintf("%s/{id}/attachment", finEntries)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -388,12 +244,6 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	})
 
 	r.Path(fmt.Sprintf("%s/{id}/attachment", finEntries)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -407,40 +257,14 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// Instruments
 	// ==========================================================================
 
-	if h.appSettings.InvestmentInstruments { //nolint:nestif // route registration for optional features is inherently nested
-		r.Path(finInstrumentPath).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, err := sessionauth.CtxGetUserData(r)
-			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-				return
-			}
-			finHndlr.ListInstruments().ServeHTTP(w, r)
-		})
+	if h.appSettings.InvestmentInstruments {
+		r.Path(finInstrumentPath).Methods(http.MethodGet).Handler(finHndlr.ListInstruments())
 
-		r.Path(finInstrumentPath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, err := sessionauth.CtxGetUserData(r)
-			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-				return
-			}
-			finHndlr.CreateInstrument().ServeHTTP(w, r)
-		})
+		r.Path(finInstrumentPath).Methods(http.MethodPost).Handler(finHndlr.CreateInstrument())
 
-		r.Path(fmt.Sprintf("%s/lookup", finInstrumentPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, err := sessionauth.CtxGetUserData(r)
-			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-				return
-			}
-			finHndlr.LookupInstrument().ServeHTTP(w, r)
-		})
+		r.Path(fmt.Sprintf("%s/lookup", finInstrumentPath)).Methods(http.MethodGet).Handler(finHndlr.LookupInstrument())
 
 		r.Path(fmt.Sprintf("%s/{id}", finInstrumentPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, err := sessionauth.CtxGetUserData(r)
-			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-				return
-			}
 			itemId, httpErr := getId(r)
 			if httpErr != nil {
 				http.Error(w, httpErr.Error, httpErr.Code)
@@ -450,11 +274,6 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 		})
 
 		r.Path(fmt.Sprintf("%s/{id}", finInstrumentPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, err := sessionauth.CtxGetUserData(r)
-			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-				return
-			}
 			itemId, httpErr := getId(r)
 			if httpErr != nil {
 				http.Error(w, httpErr.Error, httpErr.Code)
@@ -464,11 +283,6 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 		})
 
 		r.Path(fmt.Sprintf("%s/{id}", finInstrumentPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, err := sessionauth.CtxGetUserData(r)
-			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-				return
-			}
 			itemId, httpErr := getId(r)
 			if httpErr != nil {
 				http.Error(w, httpErr.Error, httpErr.Code)
@@ -493,23 +307,9 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// Report
 	// ==========================================================================
 
-	r.Path(fmt.Sprintf("%s/income-expense", finReport)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.IncomeExpenseReport().ServeHTTP(w, r)
-	})
+	r.Path(fmt.Sprintf("%s/income-expense", finReport)).Methods(http.MethodGet).Handler(finHndlr.IncomeExpenseReport())
 
-	r.Path(fmt.Sprintf("%s/balance", finReport)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sessionauth.CtxGetUserData(r)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.AccountBalance().ServeHTTP(w, r)
-	})
+	r.Path(fmt.Sprintf("%s/balance", finReport)).Methods(http.MethodGet).Handler(finHndlr.AccountBalance())
 
 }
 
@@ -711,27 +511,11 @@ type crudHandlers struct {
 }
 
 func registerCrudRoutes(r *mux.Router, basePath string, h crudHandlers) {
-	r.Path(basePath).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		h.list().ServeHTTP(w, r)
-	})
+	r.Path(basePath).Methods(http.MethodGet).Handler(h.list())
 
-	r.Path(basePath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		h.create().ServeHTTP(w, r)
-	})
+	r.Path(basePath).Methods(http.MethodPost).Handler(h.create())
 
 	r.Path(fmt.Sprintf("%s/{id}", basePath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -741,10 +525,6 @@ func registerCrudRoutes(r *mux.Router, basePath string, h crudHandlers) {
 	})
 
 	r.Path(fmt.Sprintf("%s/{id}", basePath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -756,10 +536,6 @@ func registerCrudRoutes(r *mux.Router, basePath string, h crudHandlers) {
 
 func (h *MainAppHandler) csvImportRulePatternRoutes(r *mux.Router, ruleGroupHndlr csvimportHandler.CategoryRuleGroupHandler) {
 	r.Path(fmt.Sprintf("%s/{groupId}/patterns", importCategoryRuleGroupPath)).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		groupId, httpErr := getVarId(r, "groupId")
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -769,10 +545,6 @@ func (h *MainAppHandler) csvImportRulePatternRoutes(r *mux.Router, ruleGroupHndl
 	})
 
 	r.Path(fmt.Sprintf("%s/{groupId}/patterns/{id}", importCategoryRuleGroupPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		groupId, httpErr := getVarId(r, "groupId")
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -787,10 +559,6 @@ func (h *MainAppHandler) csvImportRulePatternRoutes(r *mux.Router, ruleGroupHndl
 	})
 
 	r.Path(fmt.Sprintf("%s/{groupId}/patterns/{id}", importCategoryRuleGroupPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		groupId, httpErr := getVarId(r, "groupId")
 		if httpErr != nil {
 			http.Error(w, httpErr.Error, httpErr.Code)
@@ -806,47 +574,17 @@ func (h *MainAppHandler) csvImportRulePatternRoutes(r *mux.Router, ruleGroupHndl
 }
 
 func (h *MainAppHandler) csvImportParseRoutes(r *mux.Router, importHndlr csvimportHandler.ImportHandler) {
-	r.Path(importParsePath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		importHndlr.ParseCSV().ServeHTTP(w, r)
-	})
+	r.Path(importParsePath).Methods(http.MethodPost).Handler(importHndlr.ParseCSV())
 
-	r.Path(importSubmitPath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		importHndlr.SubmitImport().ServeHTTP(w, r)
-	})
+	r.Path(importSubmitPath).Methods(http.MethodPost).Handler(importHndlr.SubmitImport())
 
-	r.Path(importPreviewPath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		importHndlr.PreviewCSV().ServeHTTP(w, r)
-	})
+	r.Path(importPreviewPath).Methods(http.MethodPost).Handler(importHndlr.PreviewCSV())
 }
 
 func (h *MainAppHandler) csvImportReapplyRoutes(r *mux.Router, importHndlr csvimportHandler.ImportHandler) {
-	r.Path(importCategoryRulesPreviewPath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		importHndlr.CategoryRulesPreview().ServeHTTP(w, r)
-	})
+	r.Path(importCategoryRulesPreviewPath).Methods(http.MethodPost).Handler(importHndlr.CategoryRulesPreview())
 
-	r.Path(importCategoryRulesSubmitPath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		importHndlr.CategoryRulesSubmit().ServeHTTP(w, r)
-	})
+	r.Path(importCategoryRulesSubmitPath).Methods(http.MethodPost).Handler(importHndlr.CategoryRulesSubmit())
 }
 
 const backupPath = "/backup"
@@ -979,19 +717,11 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 	tdHandler := toolsDataHandler.Handler{Store: h.toolsDataStore, FileStore: h.attachmentStore}
 
 	r.Path(toolsDataPath).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		toolType := mux.Vars(r)["toolType"]
 		tdHandler.ListCases(toolType).ServeHTTP(w, r)
 	})
 
 	r.Path(fmt.Sprintf("%s/{id}", toolsDataPath)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		toolType := mux.Vars(r)["toolType"]
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
@@ -1002,19 +732,11 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 	})
 
 	r.Path(toolsDataPath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		toolType := mux.Vars(r)["toolType"]
 		tdHandler.CreateCase(toolType).ServeHTTP(w, r)
 	})
 
 	r.Path(fmt.Sprintf("%s/{id}", toolsDataPath)).Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		toolType := mux.Vars(r)["toolType"]
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
@@ -1025,10 +747,6 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 	})
 
 	r.Path(fmt.Sprintf("%s/{id}", toolsDataPath)).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		toolType := mux.Vars(r)["toolType"]
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
@@ -1042,10 +760,6 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 	attPath := fmt.Sprintf("%s/{id}/attachment", toolsDataPath)
 
 	r.Path(attPath).Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		toolType := mux.Vars(r)["toolType"]
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
@@ -1056,10 +770,6 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 	})
 
 	r.Path(attPath).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		toolType := mux.Vars(r)["toolType"]
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
@@ -1070,10 +780,6 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 	})
 
 	r.Path(attPath).Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
 		toolType := mux.Vars(r)["toolType"]
 		itemId, httpErr := getId(r)
 		if httpErr != nil {
@@ -1085,43 +791,13 @@ func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
 }
 
 func attachPortfolioRoutes(r *mux.Router, finHndlr finHandler.Handler) {
-	r.Path(fmt.Sprintf("%s/positions", finPortfolio)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.ListPositions().ServeHTTP(w, r)
-	})
+	r.Path(fmt.Sprintf("%s/positions", finPortfolio)).Methods(http.MethodGet).Handler(finHndlr.ListPositions())
 
-	r.Path(fmt.Sprintf("%s/positions/{accountId}/{instrumentId}", finPortfolio)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.GetPositionDetail().ServeHTTP(w, r)
-	})
+	r.Path(fmt.Sprintf("%s/positions/{accountId}/{instrumentId}", finPortfolio)).Methods(http.MethodGet).Handler(finHndlr.GetPositionDetail())
 
-	r.Path(fmt.Sprintf("%s/lots", finPortfolio)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.ListLots().ServeHTTP(w, r)
-	})
+	r.Path(fmt.Sprintf("%s/lots", finPortfolio)).Methods(http.MethodGet).Handler(finHndlr.ListLots())
 
-	r.Path(fmt.Sprintf("%s/trades", finPortfolio)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.ListPortfolioTrades().ServeHTTP(w, r)
-	})
+	r.Path(fmt.Sprintf("%s/trades", finPortfolio)).Methods(http.MethodGet).Handler(finHndlr.ListPortfolioTrades())
 
-	r.Path(fmt.Sprintf("%s/returns", finPortfolio)).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := sessionauth.CtxGetUserData(r); err != nil {
-			http.Error(w, fmt.Sprintf("unable to read user data: %s", err.Error()), http.StatusInternalServerError)
-			return
-		}
-		finHndlr.ListInstrumentReturns().ServeHTTP(w, r)
-	})
+	r.Path(fmt.Sprintf("%s/returns", finPortfolio)).Methods(http.MethodGet).Handler(finHndlr.ListInstrumentReturns())
 }

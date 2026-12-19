@@ -2,39 +2,16 @@
 import { HorizontalLayout as HL } from '@/components/layout'
 
 import { useUserStore } from '@/store/userStore'
-import Button from 'primevue/button'
 import AppTitle from '@/views/parts/AppTitle.vue'
+import ProfileMenu from '@/components/ProfileMenu.vue'
 import { useUiStore } from '@/store/uiStore.js'
-import { useRouter } from 'vue-router'
 
 const user = useUserStore()
-const router = useRouter()
 const uiStore = useUiStore()
-
-// const menuItems = [
-//     {
-//         label: 'Entries',
-//         command: () => {
-//             router.push('/entries')
-//         }
-//     },
-//     {
-//         label: 'Reports',
-//         command: () => {
-//             router.push('/reports')
-//         }
-//     }
-// ]
 
 const toggleSidebar = () => {
     uiStore.toggleDrawer()
 }
-
-// Register logout action
-user.registerLogoutAction(() => {
-    router.push({ path: '/', force: true })
-})
-
 </script>
 
 <template>
@@ -42,7 +19,6 @@ user.registerLogoutAction(() => {
         <template #left>
             <div class="pl-4 flex items-center">
                 <i
-                    v-if="user.isLoggedIn"
                     class="ti ti-menu-2 text-2xl cursor-pointer hamburger-icon"
                     @click="toggleSidebar"
                 ></i>
@@ -52,14 +28,10 @@ user.registerLogoutAction(() => {
             </div>
         </template>
 
-        <template #default>
-            <!-- <Menubar :model="menuItems" class="nav-menu hidden lg:block" /> -->
-        </template>
-
         <template #right>
-            <router-link v-if="!user.isLoggedIn" to="/login" class="layout-topbar-logo">
-                <Button label="Login" icon="ti ti-login" />
-            </router-link>
+            <div class="pr-4 flex items-center">
+                <ProfileMenu :userName="user.subject" />
+            </div>
         </template>
     </HL>
 
