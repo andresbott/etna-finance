@@ -7,13 +7,15 @@
         "dev": "vite",
         "build": "vite build",
         "preview": "vite preview",
-        "test": "vue-tsc --noEmit && vitest run",
+        "test": "vitest run",
         "test:watch": "vitest",
         "test:ui": "vitest --ui",
         "test:coverage": "vitest run --coverage",
-        "lint": "eslint . --fix",
-        "type-check": "npx vue-tsc --noEmit",
-        "format": "prettier --write src/"
+        "lint": "eslint . --max-warnings 0",
+        "lint:fix": "eslint . --fix",
+        "type-check": "vue-tsc --noEmit",
+        "format": "prettier --write src/ \"*.ts\" eslint.config.js tsconfig.json jsconfig.json package.json .prettierrc.json",
+        "format:check": "prettier --check src/ \"*.ts\" eslint.config.js tsconfig.json jsconfig.json package.json .prettierrc.json"
     },
     "dependencies": {
         "@primevue/forms": "^4.2.4",

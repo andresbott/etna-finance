@@ -48,8 +48,29 @@ test: ## run go tests with -race and -shuffle, writing the cover profile make co
 	@go test ./... -race -shuffle=$(TEST_SHUFFLE) -covermode=atomic -coverprofile=$(COVER_PROFILE).partial
 	@mv $(COVER_PROFILE).partial $(COVER_PROFILE)
 
-ui-test: webui/node_modules/.installed ## run webui unit tests
+# The web UI gates. The npm tools (ESLint, Prettier, vue-tsc, Vitest) are pinned in webui/package-lock.json; the stamp
+# installs them when needed.
+.PHONY: ui-lint
+ui-lint: webui/node_modules/.installed ## run ESLint on the web UI (webui/eslint.config.js); a warning fails it too
+	@cd webui && npm run -s lint
+	@echo "✅ eslint found no issues"
+
+.PHONY: ui-fmt-check
+ui-fmt-check: webui/node_modules/.installed ## check that Prettier formatted the web UI (make -C webui fmt fixes it)
+	@cd webui && npm run -s format:check
+
+.PHONY: ui-type-check
+ui-type-check: webui/node_modules/.installed ## check the types of the web UI, tests included, with vue-tsc
+	@cd webui && npm run -s type-check
+	@echo "✅ vue-tsc found no type errors"
+
+.PHONY: ui-test
+ui-test: webui/node_modules/.installed ## run the web UI unit tests
 	@cd webui && npm test
+
+.PHONY: ui-coverage
+ui-coverage: webui/node_modules/.installed ## run the web UI unit tests and gate on the thresholds of webui/vitest.config.ts
+	@cd webui && npm run -s test:coverage
 
 # golangci-lint (https://github.com/golangci/golangci-lint) is the pinned release binary of bin/, fetched on first use.
 lint: $(GOLANGCI_LINT) ## run go linter
@@ -116,8 +137,9 @@ ui-audit: ## find high and critical advisories in the production npm packages (n
 	@echo "✅ npm audit found no high or critical advisories"
 
 # The gates of `make verify`. To add a gate, write a target that exits non-zero on failure and add its name here.
-# coverage reads the cover profile of test, so it comes after it.
-VERIFY_TARGETS := test ui-test license-check lint coverage
+# coverage reads the cover profile of test, so it comes after it. ui-coverage runs the web UI tests itself, so there is no
+# ui-test.
+VERIFY_TARGETS := test license-check lint coverage ui-lint ui-fmt-check ui-type-check ui-coverage ui-build
 
 # run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
 # 2 names the run in the result line. The + runs the loop under make -n too, so make -n lists the commands of every gate.
@@ -158,15 +180,16 @@ sampledata: ## create sample data on a running instance
 #==========================================================================================
 ##@ Building
 #==========================================================================================
-package-ui: build-ui ## build the web and copy into Go pacakge
+package-ui: ui-build ## build the web and copy into Go pacakge
 	rm -rf ./app/spa/files/ui*
 	mkdir -p ./app/spa/files/ui
 	cp -r ./webui/dist/* ./app/spa/files/ui/
 	touch ./app/spa/files/ui/.gitkeep
-build-ui: webui/node_modules/.installed
-	@cd webui && \
-	export VITE_BASE="/ui" && \
-	npm run build
+
+# Writes only webui/dist (gitignored); package-ui copies that into app/spa/files/ui.
+.PHONY: ui-build
+ui-build: webui/node_modules/.installed ## build the web UI into webui/dist, without touching the embedded UI
+	@cd webui && npm run build
 
 install-ui: webui/node_modules/.installed ## install webui dependencies from the lockfile (npm ci)
 

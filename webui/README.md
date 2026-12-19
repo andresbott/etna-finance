@@ -34,11 +34,31 @@ npm run build
 ### Run Unit Tests with [Vitest](https://vitest.dev/)
 
 ```sh
-npm run test:unit
+npm test
+```
+
+With the coverage thresholds of `vitest.config.ts` (report in `coverage/`):
+
+```sh
+npm run test:coverage
+```
+
+### Check the Types with vue-tsc
+
+```sh
+npm run type-check
 ```
 
 ### Lint with [ESLint](https://eslint.org/)
 
 ```sh
-npm run lint
+npm run lint      # report only, a warning fails it too
+npm run lint:fix  # fix what ESLint can
+```
+
+### Format with [Prettier](https://prettier.io/)
+
+```sh
+npm run format        # write
+npm run format:check  # report only
 ```

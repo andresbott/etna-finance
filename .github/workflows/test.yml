@@ -34,6 +34,9 @@ jobs:
       - name: Install NPM dependencies
         run: make install-ui
 
+      - name: Check UI types
+        run: make ui-type-check
+
       - name: Run UI tests
         run: make ui-test
 

@@ -19,11 +19,14 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | Build UI + run backend | `make run-ui` |
 | Frontend dev server | `cd webui && npm run dev` |
 | Go tests | `make test` (`-race`, which needs a C compiler, and `-shuffle` with a fixed seed; writes `coverage.out`) |
-| Frontend unit tests | `make ui-test` (`cd webui && npm test`) |
+| Frontend unit tests | `make ui-test` (`cd webui && npm test`; no type check) |
+| Frontend lint, format and type checks | `make ui-lint`, `make ui-fmt-check`, `make ui-type-check` (they report only; fix with `npm run lint:fix` and `npm run format` in `webui/`) |
+| Frontend tests with the coverage gate | `make ui-coverage` (the thresholds of `webui/vitest.config.ts`) |
+| Frontend production build into `webui/dist` | `make ui-build` (`make package-ui` also copies it into `app/spa/files/ui`) |
 | Go lint | `make lint` (the pinned `golangci-lint`) |
 | License check of the Go modules | `make license-check` (the pinned `go-licence-detector`) |
 | Coverage gate (70% per package and 75% in total, on `internal/` + `libs/`) | `make coverage` (reads the `coverage.out` of `make test`, so run that first) |
-| Full verification suite | `make verify` (every gate of `VERIFY_TARGETS`: test, ui-test, license-check, lint, coverage) |
+| Full verification suite | `make verify` (every gate of `VERIFY_TARGETS`: test, license-check, lint, coverage, ui-lint, ui-fmt-check, ui-type-check, ui-coverage, ui-build) |
 | Known vulnerabilities that the Go code reaches, per release platform | `make vuln` (the pinned `govulncheck`) |
 | High and critical advisories of the production npm packages | `make ui-audit` (`npm audit`) |
 | Download the pinned tools into `bin/` | `make tools` (optional: each target fetches the tool it needs) |
@@ -33,7 +36,8 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 `VERIFY_TARGETS`. Never call a check tool from `PATH`: pin a release binary with a `*_VERSION` variable in the
 `Makefile`, and a Go tool in `tools/go.mod` (`go -C tools get -tool <module>@<version>`).
 
-The coverage thresholds live in `.testcoverage.yml`. Raise them as tests are added; never lower them to get a green build.
+The coverage thresholds live in `.testcoverage.yml` (Go) and `webui/vitest.config.ts` (web UI). Raise them as tests are
+added; never lower them to get a green build.
 `webui/go.mod` is only a module boundary: it keeps the Go code of npm packages out of `./...`.
 
 `make vuln` and `make ui-audit` are not in `make verify`, because their databases change over time;
@@ -42,7 +46,9 @@ line to fix a finding in the standard library. Keep `VULN_PLATFORMS` in sync wit
 
 Run a single Go test: `go test ./internal/accounting -run TestName`.
 Run a single frontend test: `cd webui && npx vitest run path/to/file.test.ts`.
-The frontend `npm test` runs `vue-tsc --noEmit` first, so type errors fail the test run.
+The frontend `npm test` does not check types: run `make ui-type-check` too.
+
+`.git-blame-ignore-revs` lists the commits that only change formatting. Add the full hash of a new one, as it is on main.
 
 ## Architecture
 
