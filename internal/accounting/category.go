@@ -56,13 +56,21 @@ type CategoryData struct {
 }
 
 func (store *Store) CreateCategory(ctx context.Context, cat CategoryData, parent uint) (uint, error) {
-	var err error
-
 	if cat.Type != IncomeCategory && cat.Type != ExpenseCategory {
 		return 0, ErrWrongCategoryType
 	}
 	if cat.Name == "" {
 		return 0, errors.New("name cannot be empty")
+	}
+	return store.RestoreCategory(ctx, cat, parent)
+}
+
+// RestoreCategory stores a category of a backup as it was. The name can be empty, as an update allows that.
+func (store *Store) RestoreCategory(ctx context.Context, cat CategoryData, parent uint) (uint, error) {
+	var err error
+
+	if cat.Type != IncomeCategory && cat.Type != ExpenseCategory {
+		return 0, ErrWrongCategoryType
 	}
 
 	if parent != 0 {

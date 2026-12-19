@@ -40,7 +40,11 @@ func (store *Store) CreateAccountProvider(ctx context.Context, item AccountProvi
 	if item.Name == "" {
 		return 0, ErrValidation("name cannot be empty")
 	}
+	return store.RestoreAccountProvider(ctx, item)
+}
 
+// RestoreAccountProvider stores a provider of a backup as it was. The name can be empty, as an update allows that.
+func (store *Store) RestoreAccountProvider(ctx context.Context, item AccountProvider) (uint, error) {
 	payload := dbAccountProvider{
 		Name:        item.Name,
 		Description: item.Description,
@@ -305,7 +309,12 @@ func (store *Store) CreateAccount(ctx context.Context, item Account) (uint, erro
 	if err != nil && errors.Is(err, ErrAccountProviderNotFound) {
 		return 0, ErrValidation("account provider id not found")
 	}
+	return store.RestoreAccount(ctx, item)
+}
 
+// RestoreAccount stores an account of a backup as it was. The name can be empty and the provider can be unknown
+// (0), as an update allows both.
+func (store *Store) RestoreAccount(ctx context.Context, item Account) (uint, error) {
 	currencyStr := ""
 	if item.Type.RequiresCurrency() {
 		currencyStr = item.Currency.String()
@@ -325,6 +334,19 @@ func (store *Store) CreateAccount(ctx context.Context, item Account) (uint, erro
 	d := store.db.WithContext(ctx).Create(&payload)
 	if d.Error != nil {
 		return 0, d.Error
+	}
+	return payload.ID, nil
+}
+
+// CreateDeletedAccount stores an account that is deleted from the start, and returns its ID. A restore needs it
+// for the transactions of a deleted account, because a backup does not contain the account itself.
+func (store *Store) CreateDeletedAccount(ctx context.Context) (uint, error) {
+	payload := dbAccount{
+		Name:      "deleted account",
+		DeletedAt: gorm.DeletedAt{Time: time.Now(), Valid: true},
+	}
+	if err := store.db.WithContext(ctx).Create(&payload).Error; err != nil {
+		return 0, err
 	}
 	return payload.ID, nil
 }

@@ -290,7 +290,22 @@ func (store *Store) CreateIncome(ctx context.Context, item Income) (uint, error)
 		}
 	}
 
-	tx := dbTransaction{
+	return store.createChecked(ctx, incomeToDb(item))
+}
+
+// createChecked validates and stores a transaction that has only entries.
+func (store *Store) createChecked(ctx context.Context, tx dbTransaction) (uint, error) {
+	if err := validateTransaction(tx); err != nil {
+		return 0, err
+	}
+	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
+		return 0, err
+	}
+	return tx.Id, nil
+}
+
+func incomeToDb(item Income) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -304,15 +319,6 @@ func (store *Store) CreateIncome(ctx context.Context, item Income) (uint, error)
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
-		return 0, err
-	}
-	return tx.Id, nil
 }
 
 func (store *Store) CreateExpense(ctx context.Context, item Expense) (uint, error) {
@@ -337,7 +343,11 @@ func (store *Store) CreateExpense(ctx context.Context, item Expense) (uint, erro
 		}
 	}
 
-	tx := dbTransaction{
+	return store.createChecked(ctx, expenseToDb(item))
+}
+
+func expenseToDb(item Expense) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -351,15 +361,6 @@ func (store *Store) CreateExpense(ctx context.Context, item Expense) (uint, erro
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
-		return 0, err
-	}
-	return tx.Id, nil
 }
 
 func (store *Store) CreateBalanceStatus(ctx context.Context, item BalanceStatus) (uint, error) {
@@ -375,7 +376,11 @@ func (store *Store) CreateBalanceStatus(ctx context.Context, item BalanceStatus)
 		return 0, NewValidationErr(fmt.Sprintf("incompatible account type %s for balance status transaction", acc.Type.String()))
 	}
 
-	tx := dbTransaction{
+	return store.createChecked(ctx, balanceStatusToDb(item))
+}
+
+func balanceStatusToDb(item BalanceStatus) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -388,15 +393,6 @@ func (store *Store) CreateBalanceStatus(ctx context.Context, item BalanceStatus)
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
-		return 0, err
-	}
-	return tx.Id, nil
 }
 
 func (store *Store) CreateRevaluation(ctx context.Context, item Revaluation) (uint, error) {
@@ -412,7 +408,11 @@ func (store *Store) CreateRevaluation(ctx context.Context, item Revaluation) (ui
 		return 0, NewValidationErr(fmt.Sprintf("incompatible account type %s for revaluation transaction", acc.Type.String()))
 	}
 
-	tx := dbTransaction{
+	return store.createChecked(ctx, revaluationToDb(item))
+}
+
+func revaluationToDb(item Revaluation) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -426,15 +426,6 @@ func (store *Store) CreateRevaluation(ctx context.Context, item Revaluation) (ui
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
-		return 0, err
-	}
-	return tx.Id, nil
 }
 
 func (store *Store) CreateTransfer(ctx context.Context, item Transfer) (uint, error) {
@@ -463,7 +454,11 @@ func (store *Store) CreateTransfer(ctx context.Context, item Transfer) (uint, er
 		return 0, NewValidationErr(fmt.Sprintf("incompatible account type %s for transfer transaction", targetAcc.Type.String()))
 	}
 
-	tx := dbTransaction{
+	return store.createChecked(ctx, transferToDb(item))
+}
+
+func transferToDb(item Transfer) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -481,15 +476,6 @@ func (store *Store) CreateTransfer(ctx context.Context, item Transfer) (uint, er
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
-		return 0, err
-	}
-	return tx.Id, nil
 }
 
 // allowedIncomeAccountTypes lists account types that can receive income transactions.
@@ -659,27 +645,17 @@ func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, er
 			instrument.Currency, cashAcc.Currency))
 	}
 
-	// Cash entry only — position is tracked via trades/lots
-	tx := dbTransaction{
-		Description: item.Description,
-		Notes:       item.Notes,
-		Date:        item.Date,
-		Type:        StockBuyTransaction,
-		Entries: []dbEntry{
-			{
-				AccountID: item.CashAccountID,
-				Amount:    -item.TotalAmount,
-				EntryType: stockCashOutEntry,
-			},
-		},
-	}
-
-	if err := validateTransaction(tx); err != nil {
+	if err := validateTransaction(stockBuyToDb(item)); err != nil {
 		return 0, err
 	}
+	return store.writeStockBuy(ctx, item, instrument.Currency.String())
+}
 
+// writeStockBuy stores a buy without any check.
+func (store *Store) writeStockBuy(ctx context.Context, item StockBuy, instrumentCurrency string) (uint, error) {
+	tx := stockBuyToDb(item)
 	var txID uint
-	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
@@ -697,7 +673,7 @@ func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, er
 			Quantity:      item.Quantity,
 			PricePerShare: pricePerShare,
 			TotalAmount:   item.StockAmount,
-			Currency:      instrument.Currency.String(),
+			Currency:      instrumentCurrency,
 			Date:          item.Date,
 		}
 		_, err := store.createTrade(ctx, dbTx, trade)
@@ -707,6 +683,23 @@ func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, er
 		return 0, err
 	}
 	return txID, nil
+}
+
+// stockBuyToDb returns a transaction with the cash entry only: trades and lots track the position.
+func stockBuyToDb(item StockBuy) dbTransaction {
+	return dbTransaction{
+		Description: item.Description,
+		Notes:       item.Notes,
+		Date:        item.Date,
+		Type:        StockBuyTransaction,
+		Entries: []dbEntry{
+			{
+				AccountID: item.CashAccountID,
+				Amount:    -item.TotalAmount,
+				EntryType: stockCashOutEntry,
+			},
+		},
+	}
 }
 
 // Note: computeCostBasisForSell and ListStockPositionTransactions have been removed.
@@ -780,9 +773,16 @@ func (store *Store) CreateStockSell(ctx context.Context, item StockSell) (uint, 
 	if err != nil {
 		return 0, err
 	}
+	item.Fees = fees
+	return store.writeStockSell(ctx, item, instrument.Currency.String(), validateTransaction)
+}
 
+// writeStockSell stores a sell. The only checks are the one on the finished row, and that there are enough
+// shares. Without lot selections, it takes the shares from the oldest lots.
+func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrumentCurrency string, check func(dbTransaction) error) (uint, error) {
+	fees := item.Fees
 	var txID uint
-	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		// Create the sell trade first (to get its ID for lot disposals)
 		pricePerShare := item.PricePerShare
 		if pricePerShare == 0 && item.Quantity > 0 {
@@ -795,7 +795,7 @@ func (store *Store) CreateStockSell(ctx context.Context, item StockSell) (uint, 
 			Quantity:      item.Quantity,
 			PricePerShare: pricePerShare,
 			TotalAmount:   item.TotalAmount,
-			Currency:      instrument.Currency.String(),
+			Currency:      instrumentCurrency,
 			Date:          item.Date,
 		}
 		if err := dbTx.Create(&trade).Error; err != nil {
@@ -862,7 +862,7 @@ func (store *Store) CreateStockSell(ctx context.Context, item StockSell) (uint, 
 			Type:        StockSellTransaction,
 			Entries:     entries,
 		}
-		if err := validateTransaction(tx); err != nil {
+		if err := check(tx); err != nil {
 			return err
 		}
 		if err := dbTx.Create(&tx).Error; err != nil {
@@ -917,11 +917,20 @@ func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint
 			instrument.Currency, acc.Currency))
 	}
 
-	grantCostBasis := item.FairMarketValue * item.Quantity
 	if item.FairMarketValue < 0 {
 		return 0, ErrValidation("fair market value cannot be negative")
 	}
+	if item.Description == "" {
+		return 0, NewValidationErr("description cannot be empty")
+	}
+	if item.Date.IsZero() {
+		return 0, NewValidationErr("date cannot be zero")
+	}
+	return store.writeStockGrant(ctx, item, instrument.Currency.String())
+}
 
+// writeStockGrant stores a grant without any check.
+func (store *Store) writeStockGrant(ctx context.Context, item StockGrant, instrumentCurrency string) (uint, error) {
 	// Grant: no cash movement, so no entries in db_entries. Only trade + lot + position.
 	tx := dbTransaction{
 		Description: item.Description,
@@ -930,15 +939,8 @@ func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint
 		Type:        StockGrantTransaction,
 	}
 
-	if tx.Description == "" {
-		return 0, NewValidationErr("description cannot be empty")
-	}
-	if tx.Date.IsZero() {
-		return 0, NewValidationErr("date cannot be zero")
-	}
-
 	var txID uint
-	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
@@ -951,8 +953,8 @@ func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint
 			TradeType:     GrantTrade,
 			Quantity:      item.Quantity,
 			PricePerShare: item.FairMarketValue,
-			TotalAmount:   grantCostBasis,
-			Currency:      instrument.Currency.String(),
+			TotalAmount:   item.FairMarketValue * item.Quantity,
+			Currency:      instrumentCurrency,
 			Date:          item.Date,
 		}
 		_, err := store.createTrade(ctx, dbTx, trade)
@@ -1126,7 +1128,11 @@ func (store *Store) CreateStockTransfer(ctx context.Context, item StockTransfer)
 	if err := store.validateStockTransfer(ctx, item); err != nil {
 		return 0, err
 	}
+	return store.writeStockTransfer(ctx, item, item.Quantity)
+}
 
+// writeStockTransfer stores a transfer. The only check is that the source has lotQuantity shares to move.
+func (store *Store) writeStockTransfer(ctx context.Context, item StockTransfer, lotQuantity float64) (uint, error) {
 	// Transfer: no cash movement, lot transfer logic + trade records for metadata.
 	tx := dbTransaction{
 		Description: item.Description,
@@ -1167,7 +1173,7 @@ func (store *Store) CreateStockTransfer(ctx context.Context, item StockTransfer)
 		}
 
 		// Transfer lots from source to target
-		if err := store.transferLots(ctx, dbTx, item.SourceAccountID, item.TargetAccountID, item.InstrumentID, item.Quantity, item.Date, inTrade.Id); err != nil {
+		if err := store.transferLots(ctx, dbTx, item.SourceAccountID, item.TargetAccountID, item.InstrumentID, lotQuantity, item.Date, inTrade.Id); err != nil {
 			return err
 		}
 
@@ -1196,7 +1202,12 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 	if totalQuantity <= 0 {
 		return 0, ErrValidation("total vesting quantity must be greater than 0")
 	}
+	item.Quantity = totalQuantity
+	return store.writeStockVest(ctx, item)
+}
 
+// writeStockVest stores a vest. The only checks are those of the lot selections.
+func (store *Store) writeStockVest(ctx context.Context, item StockVest) (uint, error) {
 	tx := dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
@@ -1212,7 +1223,7 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 		txID = tx.Id
 
 		// Create income entry for category tracking
-		incomeAmount := roundMoney(item.VestingPrice * totalQuantity)
+		incomeAmount := roundMoney(item.VestingPrice * item.Quantity)
 		entry := dbEntry{
 			TransactionID: tx.Id,
 			AccountID:     item.TargetAccountID,
@@ -1230,7 +1241,7 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 			AccountID:     item.SourceAccountID,
 			InstrumentID:  item.InstrumentID,
 			TradeType:     TransferOutTrade,
-			Quantity:      totalQuantity,
+			Quantity:      item.Quantity,
 			Date:          item.Date,
 		}
 		if err := dbTx.Create(&outTrade).Error; err != nil {
@@ -1241,7 +1252,7 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 			AccountID:     item.TargetAccountID,
 			InstrumentID:  item.InstrumentID,
 			TradeType:     TransferInTrade,
-			Quantity:      totalQuantity,
+			Quantity:      item.Quantity,
 			PricePerShare: item.VestingPrice,
 			Date:          item.Date,
 		}
@@ -1690,7 +1701,7 @@ func (store *Store) guardVestHasDownstream(ctx context.Context, tx *gorm.DB, tra
 		if err := tx.WithContext(ctx).Model(&dbLotDisposal{}).
 			Where("lot_id IN ?", targetLotIDs).
 			Where("sell_trade_id IN (?)", tx.Model(&dbTrade{}).Select("id")).
-			Where("quantity > ?", lotQtyEpsilon).
+			Where("quantity > ?", LotQtyEpsilon).
 			Count(&disposalCount).Error; err != nil {
 			return err
 		}
@@ -1742,7 +1753,7 @@ func (store *Store) guardTransferHasDownstream(ctx context.Context, tx *gorm.DB,
 		if err := tx.WithContext(ctx).Model(&dbLotDisposal{}).
 			Where("lot_id IN ?", targetLotIDs).
 			Where("sell_trade_id IN (?)", tx.Model(&dbTrade{}).Select("id")).
-			Where("quantity > ?", lotQtyEpsilon).
+			Where("quantity > ?", LotQtyEpsilon).
 			Count(&disposalCount).Error; err != nil {
 			return err
 		}
@@ -3371,7 +3382,12 @@ func (store *Store) CreateStockForfeit(ctx context.Context, item StockForfeit) (
 	if totalQuantity <= 0 {
 		return 0, ErrValidation("total forfeit quantity must be greater than 0")
 	}
+	item.Quantity = totalQuantity
+	return store.writeStockForfeit(ctx, item)
+}
 
+// writeStockForfeit stores a forfeit. The only checks are those of the lot selections.
+func (store *Store) writeStockForfeit(ctx context.Context, item StockForfeit) (uint, error) {
 	tx := dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
@@ -3392,7 +3408,7 @@ func (store *Store) CreateStockForfeit(ctx context.Context, item StockForfeit) (
 			AccountID:     item.AccountID,
 			InstrumentID:  item.InstrumentID,
 			TradeType:     ForfeitTrade,
-			Quantity:      totalQuantity,
+			Quantity:      item.Quantity,
 			Date:          item.Date,
 		}
 		if err := dbTx.Create(&trade).Error; err != nil {
