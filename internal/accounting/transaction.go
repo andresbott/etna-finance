@@ -2511,80 +2511,26 @@ func (store *Store) validateTransferAccounts(ctx context.Context, input Transfer
 	return nil
 }
 
-//nolint:gocyclo // field merge applies individual nil-checks and validation for each optional field
 func (store *Store) mergeStockBuyFields(ctx context.Context, buy *StockBuy, input StockBuyUpdate) error {
-	if input.Description != nil {
-		if *input.Description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		buy.Description = *input.Description
+	if err := mergeHeader(&buy.Description, &buy.Notes, &buy.Date, input.Description, input.Notes, input.Date); err != nil {
+		return err
 	}
-	if input.Notes != nil {
-		buy.Notes = *input.Notes
+	if err := store.mergeAccount(ctx, &buy.InvestmentAccountID, input.InvestmentAccountID, positionAccount("investment account"), "stock buy"); err != nil {
+		return err
 	}
-	if input.Date != nil {
-		if input.Date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		buy.Date = *input.Date
+	if err := store.mergeInstrument(ctx, &buy.InstrumentID, input.InstrumentID, "stock buy"); err != nil {
+		return err
 	}
-	if input.InvestmentAccountID != nil {
-		if *input.InvestmentAccountID == 0 {
-			return NewValidationErr("investment account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.InvestmentAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock buy: %w", err)
-		}
-		if !slices.Contains(allowedPositionAccountTypes, acc.Type) {
-			return NewValidationErr("investment account must be Investment or RestrictedStock")
-		}
-		buy.InvestmentAccountID = *input.InvestmentAccountID
+	if err := store.mergeAccount(ctx, &buy.CashAccountID, input.CashAccountID, stockCashAccount(), "stock buy"); err != nil {
+		return err
 	}
-	if input.InstrumentID != nil {
-		if *input.InstrumentID == 0 {
-			return NewValidationErr("instrument is required")
-		}
-		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, ErrInstrumentNotFound) {
-				return ValidationError("instrument not found")
-			}
-			return fmt.Errorf("error updating stock buy: %w", err)
-		}
-		buy.InstrumentID = *input.InstrumentID
+	if err := mergePositive(&buy.Quantity, input.Quantity, "quantity"); err != nil {
+		return err
 	}
-	if input.CashAccountID != nil {
-		if *input.CashAccountID == 0 {
-			return NewValidationErr("cash account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.CashAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock buy: %w", err)
-		}
-		if !slices.Contains(allowedStockCashAccountTypes, acc.Type) {
-			return NewValidationErr("cash account must be Cash, Checkin, Savings or Lent")
-		}
-		buy.CashAccountID = *input.CashAccountID
+	if err := mergePositive(&buy.TotalAmount, input.TotalAmount, "total amount"); err != nil {
+		return err
 	}
-	if input.Quantity != nil {
-		if *input.Quantity <= 0 {
-			return NewValidationErr("quantity must be positive")
-		}
-		buy.Quantity = *input.Quantity
-	}
-	if input.TotalAmount != nil {
-		if *input.TotalAmount <= 0 {
-			return NewValidationErr("total amount must be positive")
-		}
-		buy.TotalAmount = *input.TotalAmount
-	}
-	if input.StockAmount != nil {
-		if *input.StockAmount <= 0 {
-			return NewValidationErr("stock amount must be positive")
-		}
-		buy.StockAmount = *input.StockAmount
-	}
-	return nil
+	return mergePositive(&buy.StockAmount, input.StockAmount, "stock amount")
 }
 
 func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id uint) error {
@@ -2666,81 +2612,28 @@ func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id
 	})
 }
 
-//nolint:gocyclo // field merge applies individual nil-checks and validation for each optional field
 func (store *Store) mergeStockSellFields(ctx context.Context, sell *StockSell, input StockSellUpdate) error {
-	if input.Description != nil {
-		if *input.Description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		sell.Description = *input.Description
+	if err := mergeHeader(&sell.Description, &sell.Notes, &sell.Date, input.Description, input.Notes, input.Date); err != nil {
+		return err
 	}
-	if input.Notes != nil {
-		sell.Notes = *input.Notes
+	if err := store.mergeAccount(ctx, &sell.InvestmentAccountID, input.InvestmentAccountID, positionAccount("investment account"), "stock sell"); err != nil {
+		return err
 	}
-	if input.Date != nil {
-		if input.Date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		sell.Date = *input.Date
+	if err := store.mergeAccount(ctx, &sell.CashAccountID, input.CashAccountID, stockCashAccount(), "stock sell"); err != nil {
+		return err
 	}
-	if input.InvestmentAccountID != nil {
-		if *input.InvestmentAccountID == 0 {
-			return NewValidationErr("investment account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.InvestmentAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock sell: %w", err)
-		}
-		if !slices.Contains(allowedPositionAccountTypes, acc.Type) {
-			return NewValidationErr("investment account must be Investment or RestrictedStock")
-		}
-		sell.InvestmentAccountID = *input.InvestmentAccountID
+	if err := store.mergeInstrument(ctx, &sell.InstrumentID, input.InstrumentID, "stock sell"); err != nil {
+		return err
 	}
-	if input.CashAccountID != nil {
-		if *input.CashAccountID == 0 {
-			return NewValidationErr("cash account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.CashAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock sell: %w", err)
-		}
-		if !slices.Contains(allowedStockCashAccountTypes, acc.Type) {
-			return NewValidationErr("cash account must be Cash, Checkin, Savings or Lent")
-		}
-		sell.CashAccountID = *input.CashAccountID
+	if err := mergePositive(&sell.Quantity, input.Quantity, "quantity"); err != nil {
+		return err
 	}
-	if input.InstrumentID != nil {
-		if *input.InstrumentID == 0 {
-			return NewValidationErr("instrument is required")
-		}
-		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, ErrInstrumentNotFound) {
-				return ValidationError("instrument not found")
-			}
-			return fmt.Errorf("error updating stock sell: %w", err)
-		}
-		sell.InstrumentID = *input.InstrumentID
+	merge(&sell.PricePerShare, input.PricePerShare)
+	if err := mergePositive(&sell.TotalAmount, input.TotalAmount, "total amount"); err != nil {
+		return err
 	}
-	if input.Quantity != nil {
-		if *input.Quantity <= 0 {
-			return NewValidationErr("quantity must be positive")
-		}
-		sell.Quantity = *input.Quantity
-	}
-	if input.PricePerShare != nil {
-		sell.PricePerShare = *input.PricePerShare
-	}
-	if input.TotalAmount != nil {
-		if *input.TotalAmount <= 0 {
-			return NewValidationErr("total amount must be positive")
-		}
-		sell.TotalAmount = *input.TotalAmount
-	}
-	if input.Fees != nil {
-		if *input.Fees < 0 {
-			return NewValidationErr("fees cannot be negative")
-		}
-		sell.Fees = *input.Fees
+	if err := mergeNotNegative(&sell.Fees, input.Fees, "fees"); err != nil {
+		return err
 	}
 	// Propagate manual lot selections (nil → keep FIFO)
 	sell.LotSelections = input.LotSelections
@@ -2823,59 +2716,19 @@ func updateTxHeader(dbTx *gorm.DB, id uint, description, notes string, date time
 }
 
 func (store *Store) mergeStockGrantFields(ctx context.Context, grant *StockGrant, input StockGrantUpdate) error {
-	if input.Description != nil {
-		if *input.Description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		grant.Description = *input.Description
+	if err := mergeHeader(&grant.Description, &grant.Notes, &grant.Date, input.Description, input.Notes, input.Date); err != nil {
+		return err
 	}
-	if input.Notes != nil {
-		grant.Notes = *input.Notes
+	if err := store.mergeAccount(ctx, &grant.AccountID, input.AccountID, positionAccount("account"), "stock grant"); err != nil {
+		return err
 	}
-	if input.Date != nil {
-		if input.Date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		grant.Date = *input.Date
+	if err := store.mergeInstrument(ctx, &grant.InstrumentID, input.InstrumentID, "stock grant"); err != nil {
+		return err
 	}
-	if input.AccountID != nil {
-		if *input.AccountID == 0 {
-			return NewValidationErr("account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.AccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock grant: %w", err)
-		}
-		if !slices.Contains(allowedPositionAccountTypes, acc.Type) {
-			return NewValidationErr("account must be Investment or RestrictedStock")
-		}
-		grant.AccountID = *input.AccountID
+	if err := mergePositive(&grant.Quantity, input.Quantity, "quantity"); err != nil {
+		return err
 	}
-	if input.InstrumentID != nil {
-		if *input.InstrumentID == 0 {
-			return NewValidationErr("instrument is required")
-		}
-		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, ErrInstrumentNotFound) {
-				return ValidationError("instrument not found")
-			}
-			return fmt.Errorf("error updating stock grant: %w", err)
-		}
-		grant.InstrumentID = *input.InstrumentID
-	}
-	if input.Quantity != nil {
-		if *input.Quantity <= 0 {
-			return NewValidationErr("quantity must be positive")
-		}
-		grant.Quantity = *input.Quantity
-	}
-	if input.FairMarketValue != nil {
-		if *input.FairMarketValue < 0 {
-			return NewValidationErr("fair market value cannot be negative")
-		}
-		grant.FairMarketValue = *input.FairMarketValue
-	}
-	return nil
+	return mergeNotNegative(&grant.FairMarketValue, input.FairMarketValue, "fair market value")
 }
 
 func (store *Store) UpdateStockGrant(ctx context.Context, input StockGrantUpdate, id uint) error {
@@ -2929,66 +2782,19 @@ func (store *Store) UpdateStockGrant(ctx context.Context, input StockGrantUpdate
 }
 
 func (store *Store) mergeStockTransferFields(ctx context.Context, transfer *StockTransfer, input StockTransferUpdate) error {
-	if input.Description != nil {
-		if *input.Description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		transfer.Description = *input.Description
+	if err := mergeHeader(&transfer.Description, &transfer.Notes, &transfer.Date, input.Description, input.Notes, input.Date); err != nil {
+		return err
 	}
-	if input.Notes != nil {
-		transfer.Notes = *input.Notes
+	if err := store.mergeAccount(ctx, &transfer.SourceAccountID, input.SourceAccountID, positionAccount("source account"), "stock transfer"); err != nil {
+		return err
 	}
-	if input.Date != nil {
-		if input.Date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		transfer.Date = *input.Date
+	if err := store.mergeAccount(ctx, &transfer.TargetAccountID, input.TargetAccountID, positionAccount("target account"), "stock transfer"); err != nil {
+		return err
 	}
-	if input.SourceAccountID != nil {
-		if *input.SourceAccountID == 0 {
-			return NewValidationErr("source account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.SourceAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock transfer: %w", err)
-		}
-		if !slices.Contains(allowedPositionAccountTypes, acc.Type) {
-			return NewValidationErr("source account must be Investment or RestrictedStock")
-		}
-		transfer.SourceAccountID = *input.SourceAccountID
+	if err := store.mergeInstrument(ctx, &transfer.InstrumentID, input.InstrumentID, "stock transfer"); err != nil {
+		return err
 	}
-	if input.TargetAccountID != nil {
-		if *input.TargetAccountID == 0 {
-			return NewValidationErr("target account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.TargetAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock transfer: %w", err)
-		}
-		if !slices.Contains(allowedPositionAccountTypes, acc.Type) {
-			return NewValidationErr("target account must be Investment or RestrictedStock")
-		}
-		transfer.TargetAccountID = *input.TargetAccountID
-	}
-	if input.InstrumentID != nil {
-		if *input.InstrumentID == 0 {
-			return NewValidationErr("instrument is required")
-		}
-		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, ErrInstrumentNotFound) {
-				return ValidationError("instrument not found")
-			}
-			return fmt.Errorf("error updating stock transfer: %w", err)
-		}
-		transfer.InstrumentID = *input.InstrumentID
-	}
-	if input.Quantity != nil {
-		if *input.Quantity <= 0 {
-			return NewValidationErr("quantity must be positive")
-		}
-		transfer.Quantity = *input.Quantity
-	}
-	return nil
+	return mergePositive(&transfer.Quantity, input.Quantity, "quantity")
 }
 
 func (store *Store) mergeStockVestFields(existing *StockVest, input StockVestUpdate) error {
