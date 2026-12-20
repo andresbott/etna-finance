@@ -316,10 +316,16 @@ describe('RealEstateSimulatorView', () => {
         expect((await openTaxHelp(wrapper)).textContent).toContain('at your marginal rate (32%)')
     })
 
+    it('shows 0% in the tax help for a case with a damaged tax rate', async () => {
+        const incomeTaxPct = 'thirty' as unknown as number
+        const help = await openTaxHelp(await mountWithCase({ ...CASE, incomeTaxPct }))
+        expect(help.textContent).toContain('at your marginal rate (0%)')
+    })
+
     it('keeps HTML saved as the income tax rate out of the tax help', async () => {
         const incomeTaxPct = '<img src=x onerror=alert(1)>' as unknown as number
         const help = await openTaxHelp(await mountWithCase({ ...CASE, incomeTaxPct }))
-        expect(help.textContent).toContain('at your marginal rate (NaN%)')
+        expect(help.textContent).toContain('at your marginal rate (0%)')
         expect(help.querySelector('img')).toBeNull()
     })
 })
