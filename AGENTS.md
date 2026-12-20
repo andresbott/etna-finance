@@ -163,10 +163,12 @@ These are enforced by Cursor rules (`.cursor/rules/`) and project docs (`docs/pr
   added to GORM's `Select()`. See `docs/project/patterns.md` for the full full-stack recipe for
   adding an account type/field.
 - **Linting**: `golangci-lint` v2; `gocyclo`/`gocognit`/`nestif` thresholds are tightened (20/20/5).
-  `nolint` directives require a specific linter and an explanation. The correctness linters and the
-  formatters (gofumpt, gci) check test files too. A Go lookup that can find nothing returns
-  `(value, found, error)`, and work that must outlive its caller's context uses
-  `context.WithoutCancel(ctx)` with a comment that says why. The web UI uses the recommended sets of
+  `nolint` directives require a specific linter and an explanation. The correctness, idiom, test and
+  doc linters and the formatters (gofumpt, gci) check test files too. A Go lookup that can find nothing
+  returns `(value, found, error)`, and work that must outlive its caller's context uses
+  `context.WithoutCancel(ctx)` with a comment that says why. A package needs a doc comment, an exported
+  name does not. Go names use initialisms (`BindIP`), and a renamed config field keeps its key with a tag
+  (`config:"BindIp"`). A test helper takes `ctx` before `t`. The web UI uses the recommended sets of
   ESLint, typescript-eslint and eslint-plugin-vue in full (`webui/eslint.config.js`), and a warning
   fails `make ui-lint` too. An `eslint-disable` comment names its rule and gives a reason.
 - **Node/npm toolchain**: the version is pinned in `.nvmrc` (`nvm use`) and enforced by `devEngines`
