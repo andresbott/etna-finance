@@ -120,3 +120,94 @@ func TestNewEPSImportTaskFn_requiresStoreAndClient(t *testing.T) {
 		})
 	}
 }
+
+func TestEPSImportTask_logAndLimits(t *testing.T) {
+	const (
+		start     = "INFO starting EPS import"
+		list      = "INFO EPS import: 2 instruments"
+		fetchA    = "fetch AAA after "
+		fetchB    = "fetch BBB after "
+		emptyB    = "INFO EPS import: skip BBB — all 0 filings already stored"
+		completed = "INFO EPS import completed"
+	)
+	rateLimit := errors.New("HTTP 429, retry after 120")
+
+	testImport(t, []importCase{
+		{
+			name:    "stores the new filings, the oldest first",
+			stored:  []string{"1999-06-01"},
+			answers: map[string][]answer{"AAA": {{days: []string{"1999-12-01", "1999-09-01", "1999-06-01", "1999-03-01"}}}},
+			want: []string{
+				start, list, fetchA + "0s", "INFO EPS import: imported AAA — 3 filings (1999-03-01 to 1999-12-01)", fetchB + "0s", emptyB, completed,
+			},
+			wantStored: map[string][]string{"AAA": {"1999-03-01 10", "1999-06-01 1", "1999-09-01 10", "1999-12-01 10"}},
+		},
+		{
+			name:    "looks back two years for stored filings",
+			stored:  []string{"1997-12-31", "1998-01-01"},
+			answers: map[string][]answer{"AAA": {{days: []string{"1997-12-31", "1998-01-01"}}}},
+			want: []string{
+				start, list, fetchA + "0s", "INFO EPS import: imported AAA — 1 filings (1997-12-31 to 1997-12-31)", fetchB + "0s", emptyB, completed,
+			},
+			wantStored: map[string][]string{"AAA": {"1997-12-31 10", "1998-01-01 1"}},
+		},
+		{
+			name:    "any error skips the instrument, a wrong API key too",
+			answers: map[string][]answer{"AAA": {{err: errors.New("HTTP 401")}}, "BBB": {{days: []string{"1999-12-01"}}}},
+			want: []string{
+				start, list, fetchA + "0s", "INFO EPS import: skip AAA — fetch failed: HTTP 401",
+				fetchB + "0s", "INFO EPS import: imported BBB — 1 filings (1999-12-01 to 1999-12-01)", completed,
+			},
+		},
+		{
+			name:    "each instrument waits at most five minutes at the rate limit",
+			answers: map[string][]answer{"AAA": {{err: rateLimit}}, "BBB": {{err: rateLimit}, {days: []string{"1999-12-01"}}}},
+			want: []string{
+				start, list,
+				fetchA + "0s", "INFO EPS import: AAA: 429 — waiting 2m0s before retry",
+				fetchA + "2m0s", "INFO EPS import: AAA: 429 — waiting 2m0s before retry",
+				fetchA + "4m0s", "INFO EPS import: skip AAA — fetch failed: 429 retry would exceed deadline (2m0s): HTTP 429, retry after 120",
+				fetchB + "4m0s", "INFO EPS import: BBB: 429 — waiting 2m0s before retry",
+				fetchB + "6m0s", "INFO EPS import: imported BBB — 1 filings (1999-12-01 to 1999-12-01)", completed,
+			},
+			wantStored: map[string][]string{"AAA": nil, "BBB": {"1999-12-01 10"}},
+		},
+		{
+			name:    "the two hours of the task cut the wait of an instrument",
+			answers: map[string][]answer{"AAA": {{takes: 119 * time.Minute}}, "BBB": {{err: rateLimit}}},
+			want: []string{
+				start, list, fetchA + "0s", "INFO EPS import: skip AAA — all 0 filings already stored",
+				fetchB + "1h59m0s", "INFO EPS import: skip BBB — fetch failed: 429 retry would exceed deadline (2m0s): HTTP 429, retry after 120", completed,
+			},
+		},
+		{
+			name:       "after two hours it drops the last answer and ends",
+			answers:    map[string][]answer{"AAA": {{takes: 2*time.Hour + time.Second, days: []string{"1999-12-01"}}}},
+			want:       []string{start, list, fetchA + "0s", "INFO EPS import: stopping before full run (deadline reached)", completed},
+			wantStored: map[string][]string{"AAA": nil},
+		},
+		{
+			name:    "the context ends during the wait",
+			timeout: time.Minute,
+			answers: map[string][]answer{"AAA": {{err: rateLimit}}},
+			want: []string{
+				start, list, fetchA + "0s", "INFO EPS import: AAA: 429 — waiting 2m0s before retry",
+				"INFO EPS import: skip AAA — fetch failed: context deadline exceeded",
+				`INFO EPS import: skip BBB — history failed: failed to list EPS for "BBB": context deadline exceeded`, completed,
+			},
+		},
+		{
+			name:    "a failed write stops the task",
+			damage:  failWrites,
+			answers: map[string][]answer{"AAA": {{days: []string{"1999-12-01"}}}},
+			want:    []string{start, list, fetchA + "0s", `ERROR EPS import: ingest AAA: failed to bulk write EPS for "AAA": write failed`},
+			wantErr: `ingest EPS AAA: failed to bulk write EPS for "AAA": write failed`,
+		},
+		{
+			name:    "an unreadable list of instruments stops the task",
+			damage:  failRead(1),
+			want:    []string{start, "ERROR EPS import: list instruments failed: read failed"},
+			wantErr: "list instruments: read failed",
+		},
+	}, func(e *importEnv) func(context.Context) error { return NewEPSImportTaskFn(e.store, e) }, storedEPS)
+}
