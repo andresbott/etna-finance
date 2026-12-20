@@ -194,6 +194,66 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 				2: {-3, -16, -26},
 			},
 		},
+		{
+			name:       "empty steps",
+			query:      "?accountIds=1&steps=&endDate=2025-01-15",
+			expectCode: http.StatusOK,
+			wantValue:  map[uint][]float64{1: {-79}},
+		},
+		{
+			name:       "steps that are no number",
+			query:      "?accountIds=1&steps=x",
+			expectErr:  `unable to parse query parameter 'steps': strconv.Atoi: parsing "x": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "steps with a unit",
+			query:      "?accountIds=1&steps=2x",
+			expectErr:  `unable to parse query parameter 'steps': strconv.Atoi: parsing "2x": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad steps before a bad account",
+			query:      "?accountIds=x&steps=x",
+			expectErr:  `unable to parse query parameter 'steps': strconv.Atoi: parsing "x": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad end date before bad steps",
+			query:      "?steps=x&endDate=x",
+			expectErr:  `unable to parse end date: parsing time "x" as "2006-01-02": cannot parse "x" as "2006"`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad start date before a bad end date",
+			query:      "?startDate=x&endDate=y",
+			expectErr:  `unable to parse start date: parsing time "x" as "2006-01-02": cannot parse "x" as "2006"`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "no account",
+			query:      "",
+			expectErr:  `unable to parse query parameter 'accountIds': strconv.ParseUint: parsing "": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad account after a good one",
+			query:      "?accountIds=1,x",
+			expectErr:  `unable to parse query parameter 'accountIds': strconv.ParseUint: parsing "x": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "unknown account",
+			query:      "?accountIds=1,99",
+			expectErr:  "account id not found: 99",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "end date before the start date",
+			query:      "?accountIds=1&startDate=2025-01-02&endDate=2025-01-01",
+			expectErr:  "unable to get account balance: end date must be after start date",
+			expectCode: http.StatusInternalServerError,
+		},
 	}
 
 	for _, tc := range tcs {

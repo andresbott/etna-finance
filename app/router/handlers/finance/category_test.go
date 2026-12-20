@@ -460,6 +460,35 @@ func TestListCategory(t *testing.T) {
 	}
 }
 
+// The answer has every field of a category, and an empty list when there is none of the type.
+func TestListCategoryFields(t *testing.T) {
+	for name, categoryType := range map[string]accounting.CategoryType{
+		IncomeCategoryType:  accounting.IncomeCategory,
+		ExpenseCategoryType: accounting.ExpenseCategory,
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler, _ := newTestHandler(t)
+			h := CategoryHandler{Store: handler.Store}
+			list := map[string]http.Handler{IncomeCategoryType: h.ListIncome(0), ExpenseCategoryType: h.ListExpense(0)}
+			request := func() *http.Request { return httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil) }
+
+			for other := range list {
+				checkAnswer(t, list[other], request(), http.StatusOK, `{"items":[]}`)
+			}
+			if _, err := h.Store.CreateCategory(t.Context(), accounting.CategoryData{Name: "n", Description: "d", Icon: "i", Type: categoryType}, 0); err != nil {
+				t.Fatal(err)
+			}
+			for other := range list {
+				want := `{"items":[]}`
+				if other == name {
+					want = `{"items":[{"id":1,"name":"n","description":"d","icon":"i"}]}`
+				}
+				checkAnswer(t, list[other], request(), http.StatusOK, want)
+			}
+		})
+	}
+}
+
 // Sample category handler for testing.
 func SampleCategoryHandler(t *testing.T) (*CategoryHandler, func()) {
 	t.Helper()

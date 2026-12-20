@@ -308,6 +308,46 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 			expectErr:  "symbol cannot be changed",
 			expectCode: http.StatusBadRequest,
 		},
+		{
+			name:       "bad symbol of an unknown instrument",
+			id:         99999,
+			userID:     tenant1,
+			payload:    bytes.NewBuffer([]byte(`{"symbol":"X"}`)),
+			expectErr:  "instrument not found",
+			expectCode: http.StatusNotFound,
+		},
+		{
+			name:       "empty currency",
+			id:         created.ID,
+			userID:     tenant1,
+			payload:    bytes.NewBuffer([]byte(`{"currency":""}`)),
+			expectErr:  "currency cannot be empty",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "empty type before empty exchange",
+			id:         created.ID,
+			userID:     tenant1,
+			payload:    bytes.NewBuffer([]byte(`{"exchange":"","type":""}`)),
+			expectErr:  "type cannot be empty",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "empty exchange",
+			id:         created.ID,
+			userID:     tenant1,
+			payload:    bytes.NewBuffer([]byte(`{"exchange":""}`)),
+			expectErr:  "exchange cannot be empty",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "malformed payload",
+			id:         created.ID,
+			userID:     tenant1,
+			payload:    bytes.NewBuffer([]byte(`{`)),
+			expectErr:  "unable to decode json: unexpected EOF",
+			expectCode: http.StatusBadRequest,
+		},
 	}
 
 	for _, tc := range tcs {
@@ -331,6 +371,18 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHandler_UpdateInstrument_otherErrors(t *testing.T) {
+	request := func() *http.Request {
+		return httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/fin/instrument/1", strings.NewReader(`{"name":"X"}`))
+	}
+	h, db := newTestHandler(t)
+	closeDB(t, db)
+	checkAnswer(t, h.UpdateInstrument(1), request(), http.StatusInternalServerError, "unable to update instrument: sql: database is closed")
+
+	h.InstrumentStore = nil
+	checkAnswer(t, h.UpdateInstrument(1), request(), http.StatusServiceUnavailable, "instruments not available")
 }
 
 func TestHandler_InstrumentNotes(t *testing.T) {

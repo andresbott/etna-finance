@@ -2,12 +2,14 @@ package tasks
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,6 +108,198 @@ func TestScheduleChange_ClientDisconnects(t *testing.T) {
 				t.Error("the scheduler lost the job of the other task")
 			}
 		})
+	}
+}
+
+// scheduleHandler returns a handler with one schedule, of the backup task, in a database of its own.
+func scheduleHandler(t *testing.T) (*Handler, *sql.DB) {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "etna.db")), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	store, err := taskrunner.NewScheduleStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Create(t.Context(), taskrunner.Schedule{TaskName: tasks.BackupTaskName, CronExpression: "0 0 3 * * *", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	return &Handler{ScheduleStore: store}, sqlDB
+}
+
+// callTask calls the handler for a task, and returns the status and the body of the answer.
+func callTask(t *testing.T, handler http.Handler, task, body string) (int, string) {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/", strings.NewReader(body))
+	req = mux.SetURLVars(req, map[string]string{"name": task})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if want := "application/json"; rec.Code == http.StatusOK && rec.Header().Get("Content-Type") != want {
+		t.Errorf("got content type %q, want %q", rec.Header().Get("Content-Type"), want)
+	}
+	return rec.Code, strings.TrimSuffix(rec.Body.String(), "\n")
+}
+
+func TestScheduleChange(t *testing.T) {
+	t.Parallel()
+	const (
+		backup, fxImport = tasks.BackupTaskName, tasks.FXImportTaskName
+
+		unknown     = "unknown task: nope"
+		noSchedule  = "schedule not found for task: " + fxImport
+		invalidJSON = "invalid JSON: unexpected EOF"
+		cronMissing = "cron_expression required"
+		invalidCron = "invalid cron_expression: parse cron expression: invalid expression length"
+		emptyCron   = "invalid cron_expression: cron expression is required"
+	)
+	upsert, patch, remove := (*Handler).UpsertTask, (*Handler).PatchTask, (*Handler).DeleteTaskSchedule
+	cases := []struct {
+		name       string
+		handler    func(h *Handler) http.Handler
+		task, body string
+		wantStatus int
+		wantBody   string // of an error
+		wantCron   string // of the task, afterwards; empty means no schedule
+		enabled    bool
+	}{
+		{"upsert replaces", upsert, backup, `{"cron_expression":"0 4 * * *","enabled":false}`, http.StatusOK, "", "0 0 4 * * *", false},
+		{"upsert creates", upsert, fxImport, `{"cron_expression":"0 4 * * *","enabled":false}`, http.StatusOK, "", "0 0 4 * * *", false},
+		{"upsert enables by default", upsert, fxImport, `{"cron_expression":"0 0 5 * * *"}`, http.StatusOK, "", "0 0 5 * * *", true},
+		{"upsert of an unknown task", upsert, "nope", `{`, http.StatusNotFound, unknown, "", false},
+		{"upsert without a task", upsert, "", `{`, http.StatusBadRequest, "task name required", "", false},
+		{"upsert with broken JSON", upsert, backup, `{`, http.StatusBadRequest, invalidJSON, "0 0 3 * * *", true},
+		{"upsert without a cron", upsert, backup, `{"enabled":false}`, http.StatusBadRequest, cronMissing, "0 0 3 * * *", true},
+		{"upsert with a bad cron", upsert, backup, `{"cron_expression":"x"}`, http.StatusBadRequest, invalidCron, "0 0 3 * * *", true},
+
+		{"patch of the cron", patch, backup, `{"cron_expression":"0 4 * * *"}`, http.StatusOK, "", "0 0 4 * * *", true},
+		{"patch of enabled", patch, backup, `{"enabled":false}`, http.StatusOK, "", "0 0 3 * * *", false},
+		{"patch of nothing", patch, backup, `{}`, http.StatusOK, "", "0 0 3 * * *", true},
+		{"patch of an unknown task", patch, "nope", `{`, http.StatusNotFound, unknown, "", false},
+		{"patch without a task", patch, "", `{`, http.StatusBadRequest, "task name required", "", false},
+		{"patch without a schedule, before the body", patch, fxImport, `{`, http.StatusNotFound, noSchedule, "", false},
+		{"patch with broken JSON", patch, backup, `{`, http.StatusBadRequest, invalidJSON, "0 0 3 * * *", true},
+		{"patch with a bad cron", patch, backup, `{"cron_expression":"x","enabled":false}`, http.StatusBadRequest, invalidCron, "0 0 3 * * *", true},
+		{"patch with an empty cron", patch, backup, `{"cron_expression":""}`, http.StatusBadRequest, emptyCron, "0 0 3 * * *", true},
+
+		{"delete", remove, backup, "", http.StatusNoContent, "", "", false},
+		{"delete of an unknown task", remove, "nope", "", http.StatusNotFound, unknown, "", false},
+		{"delete without a task", remove, "", "", http.StatusBadRequest, "task name required", "", false},
+		{"delete without a schedule", remove, fxImport, "", http.StatusNotFound, noSchedule, "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h, _ := scheduleHandler(t)
+			status, body := callTask(t, tc.handler(h), tc.task, tc.body)
+			if status != tc.wantStatus {
+				t.Errorf("got status %d, want %d", status, tc.wantStatus)
+			}
+
+			sch, err := h.ScheduleStore.GetByTaskName(t.Context(), tc.task)
+			if err != nil && !errors.Is(err, taskrunner.ErrScheduleNotFound) {
+				t.Fatal(err)
+			}
+			if sch.CronExpression != tc.wantCron || sch.Enabled != tc.enabled {
+				t.Errorf("got schedule %q, enabled %t, want %q, enabled %t", sch.CronExpression, sch.Enabled, tc.wantCron, tc.enabled)
+			}
+			if tc.wantStatus == http.StatusOK {
+				checkTaskAnswer(t, body, tc.task, sch)
+			} else if body != tc.wantBody {
+				t.Errorf("got body %q, want %q", body, tc.wantBody)
+			}
+		})
+	}
+}
+
+// checkTaskAnswer checks that the body has the full definition of the task and the stored schedule.
+func checkTaskAnswer(t *testing.T, body, task string, schedule taskrunner.Schedule) {
+	t.Helper()
+	var got TaskWithSchedule
+	if err := json.Unmarshal([]byte(body), &got); err != nil || got.Schedule == nil {
+		t.Fatalf("got body %q, error %v, want a task with a schedule", body, err)
+	}
+	// A new schedule that is off is stored in two steps, and the answer has the time of the first one.
+	if !schedule.Enabled && got.Schedule.UpdatedAt.Equal(schedule.CreatedAt) {
+		schedule.UpdatedAt = schedule.CreatedAt
+	}
+	i := slices.IndexFunc(tasks.AvailableTasks, func(def tasks.TaskDef) bool { return def.ID == task })
+	want, err := json.Marshal(TaskWithSchedule{TaskDef: tasks.AvailableTasks[i], Schedule: &schedule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != string(want) {
+		t.Errorf("got body  %s\nwant body %s", body, want)
+	}
+}
+
+func TestGetTask(t *testing.T) {
+	t.Parallel()
+	h, _ := scheduleHandler(t)
+	status, body := callTask(t, h.GetTask(), tasks.BackupTaskName, "")
+	sch, err := h.ScheduleStore.GetByTaskName(t.Context(), tasks.BackupTaskName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status != http.StatusOK {
+		t.Errorf("got status %d, want 200", status)
+	}
+	checkTaskAnswer(t, body, tasks.BackupTaskName, sch)
+
+	for _, tc := range []struct {
+		task       string
+		wantStatus int
+		wantBody   string
+	}{
+		{"", http.StatusBadRequest, "task name required"},
+		{"nope", http.StatusNotFound, "unknown task: nope"},
+		{tasks.DebugFailTaskName, http.StatusOK, `{"id":"` + tasks.DebugFailTaskDef.ID + `","name":"` + tasks.DebugFailTaskDef.Name + `","description":"` + tasks.DebugFailTaskDef.Description + `"}`},
+	} {
+		if status, body := callTask(t, h.GetTask(), tc.task, ""); status != tc.wantStatus || body != tc.wantBody {
+			t.Errorf("task %q: got %d %s, want %d %s", tc.task, status, body, tc.wantStatus, tc.wantBody)
+		}
+	}
+}
+
+// The task exists in both modes, or only outside of production.
+func TestScheduleChange_Production(t *testing.T) {
+	t.Parallel()
+	h, _ := scheduleHandler(t)
+	for _, production := range []bool{false, true} {
+		h.ProductionMode = production
+		for task, want := range map[string]int{tasks.BackupTaskName: http.StatusOK, tasks.LogOnlyTaskName: http.StatusOK} {
+			if production && task == tasks.LogOnlyTaskName {
+				want = http.StatusNotFound
+			}
+			if status, body := callTask(t, h.UpsertTask(), task, `{"cron_expression":"0 4 * * *"}`); status != want {
+				t.Errorf("production %t, task %s: got %d %s, want %d", production, task, status, body, want)
+			}
+		}
+	}
+}
+
+func TestScheduleChange_Unavailable(t *testing.T) {
+	t.Parallel()
+	broken, db := scheduleHandler(t)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	const body = `{"cron_expression":"0 4 * * *"}`
+	for name, handler := range map[string]func(h *Handler) http.Handler{
+		"upsert": (*Handler).UpsertTask, "patch": (*Handler).PatchTask, "delete": (*Handler).DeleteTaskSchedule,
+	} {
+		// the store is checked before the name of the task
+		if status, got := callTask(t, handler(&Handler{}), "nope", body); status != http.StatusServiceUnavailable || got != "schedules not available" {
+			t.Errorf("%s without a store: got %d %q", name, status, got)
+		}
+		if status, got := callTask(t, handler(broken), tasks.BackupTaskName, body); status != http.StatusInternalServerError || got != "sql: database is closed" {
+			t.Errorf("%s with a closed database: got %d %q", name, status, got)
+		}
 	}
 }
 
