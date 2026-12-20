@@ -28,17 +28,11 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 			return
 		}
 
-		accountIDStr := r.FormValue("accountId")
-		if accountIDStr == "" {
-			http.Error(w, "accountId is required", http.StatusBadRequest)
-			return
-		}
-		accountID64, err := strconv.ParseUint(accountIDStr, 10, 64)
+		accountID, err := parseAccountID(r.FormValue("accountId"))
 		if err != nil {
-			http.Error(w, "invalid accountId: "+err.Error(), http.StatusBadRequest)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		accountID := uint(accountID64)
 
 		file, _, err := r.FormFile("file")
 		if err != nil {
@@ -96,6 +90,17 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(respJSON)
 	})
+}
+
+func parseAccountID(s string) (uint, error) {
+	if s == "" {
+		return 0, errors.New("accountId is required")
+	}
+	id, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid accountId: %w", err)
+	}
+	return uint(id), nil
 }
 
 func (h *ImportHandler) loadExistingTransactions(r *http.Request, accountID uint) ([]csvimport.ExistingTx, error) {
@@ -188,32 +193,9 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 
 		created := 0
 		for _, row := range req.Rows {
-			date, err := time.Parse("2006-01-02", row.Date)
+			tx, err := row.transaction(req.AccountID)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("invalid date %q: %s", row.Date, err.Error()), http.StatusBadRequest)
-				return
-			}
-
-			var tx accounting.Transaction
-			switch row.Type {
-			case "income":
-				tx = accounting.Income{
-					Description: row.Description,
-					Amount:      row.Amount,
-					AccountID:   req.AccountID,
-					CategoryID:  row.CategoryID,
-					Date:        date,
-				}
-			case "expense":
-				tx = accounting.Expense{
-					Description: row.Description,
-					Amount:      math.Abs(row.Amount),
-					AccountID:   req.AccountID,
-					CategoryID:  row.CategoryID,
-					Date:        date,
-				}
-			default:
-				http.Error(w, "unsupported transaction type: "+row.Type, http.StatusBadRequest)
+				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
 
@@ -239,4 +221,32 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(respJSON)
 	})
+}
+
+// transaction returns the income or expense of a row.
+func (row submitRow) transaction(accountID uint) (accounting.Transaction, error) {
+	date, err := time.Parse("2006-01-02", row.Date)
+	if err != nil {
+		return nil, fmt.Errorf("invalid date %q: %w", row.Date, err)
+	}
+	switch row.Type {
+	case "income":
+		return accounting.Income{
+			Description: row.Description,
+			Amount:      row.Amount,
+			AccountID:   accountID,
+			CategoryID:  row.CategoryID,
+			Date:        date,
+		}, nil
+	case "expense":
+		return accounting.Expense{
+			Description: row.Description,
+			Amount:      math.Abs(row.Amount),
+			AccountID:   accountID,
+			CategoryID:  row.CategoryID,
+			Date:        date,
+		}, nil
+	default:
+		return nil, errors.New("unsupported transaction type: " + row.Type)
+	}
 }

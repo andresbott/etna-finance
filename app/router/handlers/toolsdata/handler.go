@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"time"
 
@@ -221,16 +222,9 @@ func (h *Handler) UploadAttachment(toolType string, id uint) http.Handler {
 			return
 		}
 
-		r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
-		//nolint:gosec // G120: body is bounded by http.MaxBytesReader above; gosec taint analysis does not track the r.Body reassignment
-		if err := r.ParseMultipartForm(32 << 20); err != nil {
-			http.Error(w, fmt.Sprintf("unable to parse multipart form: %v", err), http.StatusBadRequest)
-			return
-		}
-
-		file, header, err := r.FormFile("file")
+		file, header, err := uploadedFile(w, r)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read file from form: %v", err), http.StatusBadRequest)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		defer func() { _ = file.Close() }()
@@ -242,15 +236,7 @@ func (h *Handler) UploadAttachment(toolType string, id uint) http.Handler {
 
 		attID, err := h.FileStore.Save(r.Context(), time.Now(), file, header)
 		if err != nil {
-			if errors.Is(err, filestore.ErrMimeNotAllowed) {
-				http.Error(w, "file type not allowed", http.StatusBadRequest)
-				return
-			}
-			if errors.Is(err, filestore.ErrTooLarge) {
-				http.Error(w, "file too large", http.StatusBadRequest)
-				return
-			}
-			http.Error(w, fmt.Sprintf("unable to save file: %v", err), http.StatusInternalServerError)
+			writeSaveError(w, err)
 			return
 		}
 
@@ -280,6 +266,31 @@ func (h *Handler) UploadAttachment(toolType string, id uint) http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(respJSON)
 	})
+}
+
+// uploadedFile returns the field "file" of a form of at most 32 MB. The caller closes the file.
+func uploadedFile(w http.ResponseWriter, r *http.Request) (multipart.File, *multipart.FileHeader, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
+	//nolint:gosec // G120: body is bounded by http.MaxBytesReader above; gosec taint analysis does not track the r.Body reassignment
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		return nil, nil, fmt.Errorf("unable to parse multipart form: %w", err)
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		return nil, nil, fmt.Errorf("unable to read file from form: %w", err)
+	}
+	return file, header, nil
+}
+
+func writeSaveError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, filestore.ErrMimeNotAllowed):
+		http.Error(w, "file type not allowed", http.StatusBadRequest)
+	case errors.Is(err, filestore.ErrTooLarge):
+		http.Error(w, "file too large", http.StatusBadRequest)
+	default:
+		http.Error(w, fmt.Sprintf("unable to save file: %v", err), http.StatusInternalServerError)
+	}
 }
 
 func (h *Handler) GetAttachment(toolType string, id uint) http.Handler {
