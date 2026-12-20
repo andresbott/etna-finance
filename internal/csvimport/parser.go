@@ -61,74 +61,43 @@ type DetectedColumns struct {
 // column count (must be > 1). For skip rows, it finds the first row matching the
 // dominant column count.
 func DetectCSVSettings(data []byte) (separator string, skipRows int) {
-	candidates := []string{",", ";", "\t"}
-
-	type result struct {
-		sep       string
-		score     int
-		modeCount int
-		rows      [][]string
-	}
-
-	var best result
-
-	for _, sep := range candidates {
+	bestScore, bestColumns := 0, 0
+	var bestRows [][]string
+	for _, sep := range []string{",", ";", "\t"} {
 		reader := csv.NewReader(bytes.NewReader(data))
 		reader.LazyQuotes = true
 		reader.FieldsPerRecord = -1
 		reader.Comma = rune(sep[0])
-
-		allRows, err := reader.ReadAll()
+		rows, err := reader.ReadAll()
 		if err != nil {
 			continue
 		}
-
-		// Count column counts per row
-		countFreq := make(map[int]int)
-		for _, row := range allRows {
-			countFreq[len(row)]++
-		}
-
-		// Find mode column count (excluding count=1)
-		modeCount := 0
-		modeFreq := 0
-		for colCount, freq := range countFreq {
-			if colCount <= 1 {
-				continue
-			}
-			if freq > modeFreq || (freq == modeFreq && colCount > modeCount) {
-				modeCount = colCount
-				modeFreq = freq
-			}
-		}
-
-		score := modeFreq
-
-		// Tie-break: prefer earlier candidate (,  >  ;  >  \t)
-		if score > best.score || (score == best.score && score > 0) {
-			// Only replace if strictly better
-			if score > best.score {
-				best = result{sep: sep, score: score, modeCount: modeCount, rows: allRows}
-			}
-		} else if best.sep == "" {
-			best = result{sep: sep, score: score, modeCount: modeCount, rows: allRows}
+		// On a tie, the first candidate stays.
+		if columns, score := dominantColumnCount(rows); separator == "" || score > bestScore {
+			separator, bestScore, bestColumns, bestRows = sep, score, columns, rows
 		}
 	}
-
-	if best.sep == "" {
+	if separator == "" {
 		return ",", 0
 	}
 
-	// Find skipRows: first row matching the dominant column count
-	skipRows = 0
-	for i, row := range best.rows {
-		if len(row) == best.modeCount {
-			skipRows = i
-			break
+	skipRows = slices.IndexFunc(bestRows, func(row []string) bool { return len(row) == bestColumns })
+	return separator, max(skipRows, 0)
+}
+
+// dominantColumnCount returns the most common number of columns, and how many rows have it. It leaves out rows with one
+// column. On a tie, the higher number wins. Without such rows, both are 0.
+func dominantColumnCount(rows [][]string) (columns, rowCount int) {
+	rowsByColumns := make(map[int]int)
+	for _, row := range rows {
+		rowsByColumns[len(row)]++
+	}
+	for n, freq := range rowsByColumns {
+		if n > 1 && (freq > rowCount || (freq == rowCount && n > columns)) {
+			columns, rowCount = n, freq
 		}
 	}
-
-	return best.sep, skipRows
+	return columns, rowCount
 }
 
 // columnProfile describes the detected type of a single CSV column based on content analysis.
@@ -365,49 +334,39 @@ func isText(v string) bool {
 // has a value). Returns the credit header (positive values), debit header (negative
 // values), and whether a split was found.
 func detectSplitPair(numericCols []columnProfile, sample [][]string) (credit, debit string, found bool) {
-	for i := range numericCols {
-		for j := i + 1; j < len(numericCols); j++ {
-			a := numericCols[i]
-			b := numericCols[j]
-
-			// Both columns must have a significant empty ratio (since they alternate)
-			if a.emptyRatio < 0.2 && b.emptyRatio < 0.2 {
+	for i, a := range numericCols {
+		for _, b := range numericCols[i+1:] {
+			if !isSplitPair(a, b, sample) {
 				continue
 			}
-
-			// Check mutual exclusivity in the sample
-			mutuallyExclusive := 0
-			bothPresent := 0
-			for _, row := range sample {
-				aEmpty := a.index >= len(row) || strings.TrimSpace(row[a.index]) == ""
-				bEmpty := b.index >= len(row) || strings.TrimSpace(row[b.index]) == ""
-				if aEmpty != bEmpty {
-					mutuallyExclusive++
-				} else if !aEmpty && !bEmpty {
-					bothPresent++
-				}
-			}
-
-			total := mutuallyExclusive + bothPresent
-			if total == 0 {
-				continue
-			}
-
-			// At least 80% of rows with any value should be mutually exclusive
-			if float64(mutuallyExclusive)/float64(total) < 0.8 {
-				continue
-			}
-
 			// Determine which is credit (positive) and which is debit (negative/expense)
-			creditCol, debitCol := a.header, b.header
 			if a.hasNegative && !b.hasNegative {
-				creditCol, debitCol = b.header, a.header
+				return b.header, a.header, true
 			}
-
-			return creditCol, debitCol, true
+			return a.header, b.header, true
 		}
 	}
 	return "", "", false
+}
+
+// isSplitPair reports whether two columns alternate: in at least 80% of the rows with a value, only one of them has it.
+func isSplitPair(a, b columnProfile, sample [][]string) bool {
+	// At least one of them must have a significant empty ratio (since they alternate)
+	if a.emptyRatio < 0.2 && b.emptyRatio < 0.2 {
+		return false
+	}
+	onlyOne, both := 0, 0
+	for _, row := range sample {
+		aEmpty := a.index >= len(row) || strings.TrimSpace(row[a.index]) == ""
+		bEmpty := b.index >= len(row) || strings.TrimSpace(row[b.index]) == ""
+		if aEmpty != bEmpty {
+			onlyOne++
+		} else if !aEmpty {
+			both++
+		}
+	}
+	total := onlyOne + both
+	return total > 0 && float64(onlyOne)/float64(total) >= 0.8
 }
 
 // ParsePreviewWithAutoDetect reads raw CSV bytes and returns a preview result.
@@ -515,59 +474,54 @@ func autoDetectDateFormat(data []byte, profile ImportProfile) string {
 // and split (credit/debit) column modes.
 // Returns (amount, type, errorString). errorString is "" on success.
 func resolveAmount(row []string, colIndex map[string]int, mode string, profile ImportProfile) (float64, string, string) {
-	switch mode {
-	case "split":
-		creditIdx, creditOK := colIndex[profile.CreditColumn]
-		debitIdx, debitOK := colIndex[profile.DebitColumn]
+	if mode == "split" {
+		return splitAmount(cell(row, colIndex, profile.CreditColumn), cell(row, colIndex, profile.DebitColumn))
+	}
 
-		var creditStr, debitStr string
-		if creditOK && creditIdx < len(row) {
-			creditStr = strings.TrimSpace(row[creditIdx])
-		}
-		if debitOK && debitIdx < len(row) {
-			debitStr = strings.TrimSpace(row[debitIdx])
-		}
+	amtIdx, ok := colIndex[profile.AmountColumn]
+	if !ok || amtIdx >= len(row) {
+		return 0, "", fmt.Sprintf("amount column %q not accessible", profile.AmountColumn)
+	}
+	rawAmount := strings.TrimSpace(row[amtIdx])
+	amount, err := parseAmount(rawAmount)
+	if err != nil {
+		return 0, "", fmt.Sprintf("invalid amount %q: %v", rawAmount, err)
+	}
+	if amount < 0 {
+		return amount, "expense", ""
+	}
+	return amount, "income", ""
+}
 
-		hasCredit := creditStr != ""
-		hasDebit := debitStr != ""
+// cell returns the trimmed text of a column, or "" when the column or the cell does not exist.
+func cell(row []string, colIndex map[string]int, column string) string {
+	i, ok := colIndex[column]
+	if !ok || i >= len(row) {
+		return ""
+	}
+	return strings.TrimSpace(row[i])
+}
 
-		if hasCredit && hasDebit {
-			return 0, "", "both credit and debit have values"
-		}
-		if !hasCredit && !hasDebit {
-			return 0, "", "no amount found"
-		}
-
-		if hasCredit {
-			amt, err := parseAmount(creditStr)
-			if err != nil {
-				return 0, "", fmt.Sprintf("invalid credit amount %q: %v", creditStr, err)
-			}
-			return math.Abs(amt), "income", ""
-		}
-
-		// hasDebit
-		amt, err := parseAmount(debitStr)
+// splitAmount reads the amount from a credit and a debit cell, of which exactly one must have a value. The column gives the
+// sign, not the text. Returns the same as resolveAmount.
+func splitAmount(credit, debit string) (float64, string, string) {
+	switch {
+	case credit != "" && debit != "":
+		return 0, "", "both credit and debit have values"
+	case credit != "":
+		amt, err := parseAmount(credit)
 		if err != nil {
-			return 0, "", fmt.Sprintf("invalid debit amount %q: %v", debitStr, err)
+			return 0, "", fmt.Sprintf("invalid credit amount %q: %v", credit, err)
+		}
+		return math.Abs(amt), "income", ""
+	case debit != "":
+		amt, err := parseAmount(debit)
+		if err != nil {
+			return 0, "", fmt.Sprintf("invalid debit amount %q: %v", debit, err)
 		}
 		return -math.Abs(amt), "expense", ""
-
-	default: // "single"
-		amtIdx, ok := colIndex[profile.AmountColumn]
-		if !ok || amtIdx >= len(row) {
-			return 0, "", fmt.Sprintf("amount column %q not accessible", profile.AmountColumn)
-		}
-		rawAmount := strings.TrimSpace(row[amtIdx])
-		amount, err := parseAmount(rawAmount)
-		if err != nil {
-			return 0, "", fmt.Sprintf("invalid amount %q: %v", rawAmount, err)
-		}
-		txType := "income"
-		if amount < 0 {
-			txType = "expense"
-		}
-		return amount, txType, ""
+	default:
+		return 0, "", "no amount found"
 	}
 }
 
@@ -704,46 +658,46 @@ func DetectDateFormat(samples []string) string {
 // the numeric components of sample values. If any value has a component > 12
 // in the day position of a format, that format is preferred.
 func disambiguateDateFormats(candidates []dateCandidate, samples []string) string {
-	// Extract the separator used in the samples
-	digitSplitter := regexp.MustCompile(`\d+`)
-
 	for _, s := range samples {
-		s = strings.TrimSpace(s)
-		if s == "" {
-			continue
-		}
-		parts := digitSplitter.FindAllString(s, -1)
+		parts := digitRun.FindAllString(s, -1)
 		if len(parts) < 3 {
 			continue
 		}
-
-		// Check if any numeric part > 12 — that part can't be a month
-		for i, p := range parts[:3] {
-			val := 0
-			for _, ch := range p {
-				val = val*10 + int(ch-'0')
+		for position, part := range parts[:3] {
+			if digitValue(part) <= 12 {
+				continue // could be a month
 			}
-			if val > 12 {
-				// This position is NOT a month. Find the candidate format where
-				// position i is a day (not a month).
-				for _, c := range candidates {
-					refParts := digitSplitter.FindAllString(c.format, -1)
-					if len(refParts) < 3 {
-						continue
-					}
-					// In Go's reference time: month=01, day=02, year=2006
-					// If the value > 12 is at position i, the format at position i
-					// must be "02" (day) or "2" (day), not "01" (month).
-					if refParts[i] == "02" || refParts[i] == "2" {
-						return c.format
-					}
-				}
+			if format, ok := formatWithDayAt(candidates, position); ok {
+				return format
 			}
 		}
 	}
 
 	// Could not disambiguate — return the first candidate (least ambiguous by order)
 	return candidates[0].format
+}
+
+// digitRun matches each number of a date, or of a Go date format.
+var digitRun = regexp.MustCompile(`[0-9]+`)
+
+func digitValue(digits string) int {
+	val := 0
+	for _, ch := range digits {
+		val = val*10 + int(ch-'0')
+	}
+	return val
+}
+
+// formatWithDayAt returns the first candidate whose number at the given position is the day. In the reference time of Go,
+// the day is "02" or "2", and the month "01".
+func formatWithDayAt(candidates []dateCandidate, position int) (string, bool) {
+	for _, c := range candidates {
+		parts := digitRun.FindAllString(c.format, -1)
+		if len(parts) >= 3 && (parts[position] == "02" || parts[position] == "2") {
+			return c.format, true
+		}
+	}
+	return "", false
 }
 
 // amountMode returns the resolved amount mode for a profile, defaulting to "single".
@@ -791,112 +745,84 @@ func ParsePreview(r io.Reader, profile ImportProfile) (PreviewResult, error) {
 		return result, nil
 	}
 
-	// Validate required columns exist
-	dateIdx, ok := colIndex[profile.DateColumn]
-	if !ok {
-		return PreviewResult{}, fmt.Errorf("required column %q not found in headers", profile.DateColumn)
-	}
-	descIdx, ok := colIndex[profile.DescriptionColumn]
-	if !ok {
-		return PreviewResult{}, fmt.Errorf("required column %q not found in headers", profile.DescriptionColumn)
-	}
-
-	mode := amountMode(profile)
-	if mode == "split" {
-		if _, ok := colIndex[profile.CreditColumn]; !ok {
-			return PreviewResult{}, fmt.Errorf("required column %q not found in headers", profile.CreditColumn)
-		}
-		if _, ok := colIndex[profile.DebitColumn]; !ok {
-			return PreviewResult{}, fmt.Errorf("required column %q not found in headers", profile.DebitColumn)
-		}
-	} else {
-		if _, ok := colIndex[profile.AmountColumn]; !ok {
-			return PreviewResult{}, fmt.Errorf("required column %q not found in headers", profile.AmountColumn)
-		}
+	cols, err := findColumns(colIndex, profile)
+	if err != nil {
+		return PreviewResult{}, err
 	}
 
 	// Parse up to 10 rows
 	maxRows := min(len(dataRows), 10)
 
-	rows := make([]ParsedRow, 0, maxRows)
-	for i := range maxRows {
-		row := dataRows[i]
-		parsed := ParsedRow{RowNumber: i + 1}
+	result.Rows = make([]ParsedRow, 0, maxRows)
+	for i, row := range dataRows[:maxRows] {
+		result.Rows = append(result.Rows, parseRow(row, i+1, cols, profile))
+	}
+	return result, nil
+}
 
-		// Safely check date/desc columns
-		if dateIdx >= len(row) || descIdx >= len(row) {
-			parsed.Error = "row has fewer columns than expected"
-			rows = append(rows, parsed)
-			continue
+// columns holds where a profile finds its values in a row.
+type columns struct {
+	index      map[string]int // by trimmed header
+	date       int
+	desc       int
+	amountMode string
+}
+
+// findColumns looks up the columns that the profile names. It returns an error if one is missing.
+func findColumns(colIndex map[string]int, profile ImportProfile) (columns, error) {
+	mode := amountMode(profile)
+	required := []string{profile.DateColumn, profile.DescriptionColumn}
+	if mode == "split" {
+		required = append(required, profile.CreditColumn, profile.DebitColumn)
+	} else {
+		required = append(required, profile.AmountColumn)
+	}
+	for _, name := range required {
+		if _, ok := colIndex[name]; !ok {
+			return columns{}, fmt.Errorf("required column %q not found in headers", name)
 		}
+	}
+	return columns{index: colIndex, date: colIndex[profile.DateColumn], desc: colIndex[profile.DescriptionColumn], amountMode: mode}, nil
+}
 
-		// Parse date
-		rawDate := strings.TrimSpace(row[dateIdx])
-		if rawDate == "" {
-			parsed.Error = "empty date"
-			rows = append(rows, parsed)
-			continue
-		}
-		t, err := time.Parse(profile.DateFormat, rawDate)
-		if err != nil {
-			parsed.Error = fmt.Sprintf("invalid date %q: %v", rawDate, err)
-			rows = append(rows, parsed)
-			continue
-		}
-		parsed.Date = t.Format("2006-01-02")
-
-		// Parse description
-		parsed.Description = strings.TrimSpace(row[descIdx])
-
-		// Parse amount via resolveAmount
-		amount, txType, errStr := resolveAmount(row, colIndex, mode, profile)
-		if errStr != "" {
-			parsed.Error = errStr
-			rows = append(rows, parsed)
-			continue
-		}
-		parsed.Amount = amount
-		parsed.Type = txType
-
-		rows = append(rows, parsed)
+// parseRow reads the date, description and amount of a row. When it cannot read one, it sets Error, and the fields that it
+// read before keep their values.
+func parseRow(row []string, rowNumber int, cols columns, profile ImportProfile) ParsedRow {
+	parsed := ParsedRow{RowNumber: rowNumber}
+	if cols.date >= len(row) || cols.desc >= len(row) {
+		parsed.Error = "row has fewer columns than expected"
+		return parsed
 	}
 
-	result.Rows = rows
-	return result, nil
+	rawDate := strings.TrimSpace(row[cols.date])
+	if rawDate == "" {
+		parsed.Error = "empty date"
+		return parsed
+	}
+	t, err := time.Parse(profile.DateFormat, rawDate)
+	if err != nil {
+		parsed.Error = fmt.Sprintf("invalid date %q: %v", rawDate, err)
+		return parsed
+	}
+	parsed.Date = t.Format("2006-01-02")
+	parsed.Description = strings.TrimSpace(row[cols.desc])
+
+	parsed.Amount, parsed.Type, parsed.Error = resolveAmount(row, cols.index, cols.amountMode, profile)
+	return parsed
 }
 
 // Parse reads a CSV from r using the given profile's column mappings, applies
 // category matching rules, and detects duplicates against existing transactions.
 // It is a pure function with no DB access.
 func Parse(r io.Reader, profile ImportProfile, groups []CategoryRuleGroup, existing []ExistingTx) ([]ParsedRow, error) {
-	header, dataRows, skip, colIndex, err := readCSV(r, profile)
+	_, dataRows, skip, colIndex, err := readCSV(r, profile)
 	if err != nil {
 		return nil, err
 	}
-	_ = header
 
-	// Validate required columns
-	dateIdx, ok := colIndex[profile.DateColumn]
-	if !ok {
-		return nil, fmt.Errorf("required column %q not found in headers", profile.DateColumn)
-	}
-	descIdx, ok := colIndex[profile.DescriptionColumn]
-	if !ok {
-		return nil, fmt.Errorf("required column %q not found in headers", profile.DescriptionColumn)
-	}
-
-	mode := amountMode(profile)
-	if mode == "split" {
-		if _, ok := colIndex[profile.CreditColumn]; !ok {
-			return nil, fmt.Errorf("required column %q not found in headers", profile.CreditColumn)
-		}
-		if _, ok := colIndex[profile.DebitColumn]; !ok {
-			return nil, fmt.Errorf("required column %q not found in headers", profile.DebitColumn)
-		}
-	} else {
-		if _, ok := colIndex[profile.AmountColumn]; !ok {
-			return nil, fmt.Errorf("required column %q not found in headers", profile.AmountColumn)
-		}
+	cols, err := findColumns(colIndex, profile)
+	if err != nil {
+		return nil, err
 	}
 
 	// Build duplicate detection set from existing transactions
@@ -910,53 +836,12 @@ func Parse(r io.Reader, profile ImportProfile, groups []CategoryRuleGroup, exist
 	result := make([]ParsedRow, 0, len(dataRows))
 
 	for i, row := range dataRows {
-		rowNum := skip + 1 + i + 1 // 1-based, accounting for skipped rows and header
-		parsed := ParsedRow{RowNumber: rowNum}
-
-		// Safely extract fields
-		if dateIdx >= len(row) || descIdx >= len(row) {
-			parsed.Error = "row has fewer columns than expected"
-			result = append(result, parsed)
-			continue
+		// 1-based, accounting for skipped rows and header
+		parsed := parseRow(row, skip+1+i+1, cols, profile)
+		if parsed.Error == "" {
+			parsed.CategoryID = MatchCategory(parsed.Description, groups)
+			_, parsed.IsDuplicate = dupSet[dupKey(parsed.Date, parsed.Amount)]
 		}
-
-		// Parse date
-		rawDate := strings.TrimSpace(row[dateIdx])
-		if rawDate == "" {
-			parsed.Error = "empty date"
-			result = append(result, parsed)
-			continue
-		}
-		t, err := time.Parse(profile.DateFormat, rawDate)
-		if err != nil {
-			parsed.Error = fmt.Sprintf("invalid date %q: %v", rawDate, err)
-			result = append(result, parsed)
-			continue
-		}
-		parsed.Date = t.Format("2006-01-02")
-
-		// Parse description
-		parsed.Description = strings.TrimSpace(row[descIdx])
-
-		// Parse amount via resolveAmount
-		amount, txType, errStr := resolveAmount(row, colIndex, mode, profile)
-		if errStr != "" {
-			parsed.Error = errStr
-			result = append(result, parsed)
-			continue
-		}
-		parsed.Amount = amount
-		parsed.Type = txType
-
-		// Match category
-		parsed.CategoryID = MatchCategory(parsed.Description, groups)
-
-		// Check duplicate
-		key := dupKey(parsed.Date, parsed.Amount)
-		if _, found := dupSet[key]; found {
-			parsed.IsDuplicate = true
-		}
-
 		result = append(result, parsed)
 	}
 
