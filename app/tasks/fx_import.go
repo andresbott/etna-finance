@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/go-bumbu/tempo"
@@ -88,19 +87,11 @@ func backfillFXRates(ctx context.Context, store *marketdata.Store, client import
 	now := time.Now().UTC()
 	end := dateRangeEnd(now)
 	start := dateRangeStart(end, FXBackfillDays)
-	pairs := 0
-	for _, c := range currencies {
-		if c != mainCurrency {
-			pairs++
-		}
-	}
-	tempo.Info(ctx, fmt.Sprintf("fx import: backfill range %s to %s, %d pairs", start.Format(dateFmt), end.Format(dateFmt), pairs))
+	pairs := fxPairs(mainCurrency, currencies)
+	tempo.Info(ctx, fmt.Sprintf("fx import: backfill range %s to %s, %d pairs", start.Format(dateFmt), end.Format(dateFmt), len(pairs)))
 	deadline := time.Now().Add(MaxFXTaskDuration)
 
-	for _, secondary := range currencies {
-		if secondary == mainCurrency {
-			continue
-		}
+	for _, secondary := range pairs {
 		existing, err := store.RateHistory(ctx, mainCurrency, secondary, start, end)
 		if err != nil {
 			tempo.Info(ctx, fmt.Sprintf("fx import: skip %s/%s — rate history failed: %v", mainCurrency, secondary, err))
@@ -113,11 +104,8 @@ func backfillFXRates(ctx context.Context, store *marketdata.Store, client import
 			return client.FetchDailyRates(ctx, mainCurrency, secondary, start, end)
 		})
 		if fetchErr != nil {
-			if strings.Contains(fetchErr.Error(), "401") {
-				return fmt.Errorf("invalid API key for %s: %w", pairLabel, fetchErr)
-			}
-			if strings.Contains(fetchErr.Error(), "429") {
-				return fmt.Errorf("429 rate limit for %s: %w", pairLabel, fetchErr)
+			if err := fatalFetchError(pairLabel, fetchErr); err != nil {
+				return err
 			}
 			tempo.Info(ctx, fmt.Sprintf("fx import: skip %s/%s — fetch failed: %v", mainCurrency, secondary, fetchErr))
 			continue

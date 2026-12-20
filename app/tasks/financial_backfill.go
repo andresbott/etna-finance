@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/andresbott/etna/internal/marketdata"
@@ -64,60 +63,65 @@ func NewFinancialBackfillTaskFn(store *marketdata.Store, l *slog.Logger, client 
 					batchEnd = end
 				}
 
-				existing, err := store.PriceHistory(ctx, inst.Symbol, batchStart, batchEnd)
-				if err != nil {
-					taskLogWarn(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch %s—%s: %v", inst.Symbol, batchStart.Format(dateFmt), batchEnd.Format(dateFmt), err),
-						slog.String("symbol", inst.Symbol), slog.String("batch", batchStart.Format(dateFmt)+" to "+batchEnd.Format(dateFmt)), slog.String("error", err.Error()))
-					continue
+				if err := backfillPriceBatch(ctx, store, l, client, inst.Symbol, batchStart, batchEnd, deadline); err != nil {
+					return err
 				}
-
-				existingTimes := daySetFromRecords(existing, func(r marketdata.PriceRecord) time.Time { return r.Time })
-				tradingDays := tradingDaysInRange(batchStart, batchEnd)
-				if tradingDays == 0 {
-					taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch — no trading days", inst.Symbol),
-						slog.String("symbol", inst.Symbol))
-					continue
-				}
-				if len(existingTimes) >= tradingDays {
-					taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch — already full (%d trading days)", inst.Symbol, tradingDays),
-						slog.String("symbol", inst.Symbol), slog.Int("existingDays", len(existingTimes)), slog.Int("tradingDaysInRange", tradingDays))
-					continue
-				}
-
-				label := "financial backfill: " + inst.Symbol
-				points, fetchErr := FetchWith429Retry(ctx, deadline, label, func() ([]importer.PricePoint, error) {
-					return client.FetchDailyPrices(ctx, inst.Symbol, batchStart, batchEnd)
-				})
-				if fetchErr != nil {
-					if strings.Contains(fetchErr.Error(), "401") {
-						return fmt.Errorf("invalid API key for %s: %w", inst.Symbol, fetchErr)
-					}
-					if strings.Contains(fetchErr.Error(), "429") {
-						return fmt.Errorf("429 rate limit for %s: %w", inst.Symbol, fetchErr)
-					}
-					taskLogWarn(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch — fetch failed: %v", inst.Symbol, fetchErr),
-						slog.String("symbol", inst.Symbol), slog.String("error", fetchErr.Error()))
-					continue
-				}
-
-				newPoints := pricePointsNewDays(points, existingTimes)
-				if len(newPoints) == 0 {
-					taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch — no new points (fetched %d)", inst.Symbol, len(points)),
-						slog.String("symbol", inst.Symbol), slog.Int("fetched", len(points)))
-					continue
-				}
-
-				if err := store.IngestPricesBulk(ctx, inst.Symbol, newPoints); err != nil {
-					taskLogError(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: ingest %s: %v", inst.Symbol, err), slog.String("symbol", inst.Symbol), slog.String("error", err.Error()))
-					return fmt.Errorf("ingest %s: %w", inst.Symbol, err)
-				}
-
-				first, last := newPoints[0].Time.Format(dateFmt), newPoints[len(newPoints)-1].Time.Format(dateFmt)
-				taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: %s — %d points (%s to %s)", inst.Symbol, len(newPoints), first, last),
-					slog.String("symbol", inst.Symbol), slog.Int("points", len(newPoints)), slog.String("dateRange", first+" to "+last))
 			}
 		}
 
 		return runMaintenance(ctx, store, l, FinancialBackfillTaskName)
 	}
+}
+
+// backfillPriceBatch fetches and stores the missing days of one instrument. It returns an error only to stop the task.
+func backfillPriceBatch(ctx context.Context, store *marketdata.Store, l *slog.Logger, client importer.Client, symbol string, batchStart, batchEnd, deadline time.Time) error {
+	existing, err := store.PriceHistory(ctx, symbol, batchStart, batchEnd)
+	if err != nil {
+		taskLogWarn(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch %s—%s: %v", symbol, batchStart.Format(dateFmt), batchEnd.Format(dateFmt), err),
+			slog.String("symbol", symbol), slog.String("batch", batchStart.Format(dateFmt)+" to "+batchEnd.Format(dateFmt)), slog.String("error", err.Error()))
+		return nil
+	}
+
+	existingTimes := daySetFromRecords(existing, func(r marketdata.PriceRecord) time.Time { return r.Time })
+	tradingDays := tradingDaysInRange(batchStart, batchEnd)
+	if tradingDays == 0 {
+		taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch — no trading days", symbol),
+			slog.String("symbol", symbol))
+		return nil
+	}
+	if len(existingTimes) >= tradingDays {
+		taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch — already full (%d trading days)", symbol, tradingDays),
+			slog.String("symbol", symbol), slog.Int("existingDays", len(existingTimes)), slog.Int("tradingDaysInRange", tradingDays))
+		return nil
+	}
+
+	label := "financial backfill: " + symbol
+	points, fetchErr := FetchWith429Retry(ctx, deadline, label, func() ([]importer.PricePoint, error) {
+		return client.FetchDailyPrices(ctx, symbol, batchStart, batchEnd)
+	})
+	if fetchErr != nil {
+		if err := fatalFetchError(symbol, fetchErr); err != nil {
+			return err
+		}
+		taskLogWarn(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch — fetch failed: %v", symbol, fetchErr),
+			slog.String("symbol", symbol), slog.String("error", fetchErr.Error()))
+		return nil
+	}
+
+	newPoints := pricePointsNewDays(points, existingTimes)
+	if len(newPoints) == 0 {
+		taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch — no new points (fetched %d)", symbol, len(points)),
+			slog.String("symbol", symbol), slog.Int("fetched", len(points)))
+		return nil
+	}
+
+	if err := store.IngestPricesBulk(ctx, symbol, newPoints); err != nil {
+		taskLogError(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: ingest %s: %v", symbol, err), slog.String("symbol", symbol), slog.String("error", err.Error()))
+		return fmt.Errorf("ingest %s: %w", symbol, err)
+	}
+
+	first, last := newPoints[0].Time.Format(dateFmt), newPoints[len(newPoints)-1].Time.Format(dateFmt)
+	taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: %s — %d points (%s to %s)", symbol, len(newPoints), first, last),
+		slog.String("symbol", symbol), slog.Int("points", len(newPoints)), slog.String("dateRange", first+" to "+last))
+	return nil
 }
