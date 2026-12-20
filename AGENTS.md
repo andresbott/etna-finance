@@ -101,6 +101,12 @@ The backend has a strict three-layer structure:
    all API routes under `/api/v0` behind auth middleware. `app/cmd/server.go` (`runServer`)
    constructs the DB, all stores, the task runner/scheduler, and the router.
 
+`make lint` checks the imports with `depguard`: `internal/` and `libs/` never import `app/`, `libs/` never imports
+`internal/`, and a module of `internal/` never imports another one. Tests follow the same rules. A module that needs
+another one declares a small interface with its own types and errors, and `app/adapter` implements it (see `MarketData` in
+`internal/accounting/marketdata.go`). Only `internal/backup` may import other modules, because it needs the data of all
+of them: name each module it needs in `.golangci.yaml`.
+
 `app/cmd` is the Cobra CLI entrypoint (`main.go` → `cmd.Execute()`). The single SQLite DB file is
 `carbon.db`. The SPA is embedded via `go:embed` in `app/spa` and served from `files/ui`.
 
@@ -127,7 +133,8 @@ stored as time series via `go-bumbu/timeseries`, keyed by name prefixes (`price:
 
 A store whose data belongs in a backup needs a `WithTx` method and a field in `backup.Stores`
 (`internal/backup/stores.go`): the export reads all stores in one transaction, and the restore replaces
-them in one.
+them in one. Set `AccountingMarketData` of `backup.Stores` to `adapter.MarketData`: it gives the accounting store the
+market data of the same transaction.
 
 ### Tasks and scheduling
 
