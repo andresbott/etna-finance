@@ -6251,3 +6251,418 @@ func TestStore_UpdateStockTransfer_fields(t *testing.T) {
 		})
 	}
 }
+
+// entryOf is an entry without its IDs and dates.
+type entryOf struct {
+	AccountID uint
+	Amount    float64
+	Type      entryType
+}
+
+// entriesOf returns the stored entries of a transaction in the order in which the store wrote them.
+func (f restoreFixture) entriesOf(t *testing.T, id uint) []entryOf {
+	t.Helper()
+	var stored []dbEntry
+	if err := f.store.db.WithContext(t.Context()).Where("transaction_id = ?", id).Order("id").Find(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	entries := make([]entryOf, len(stored))
+	for i, e := range stored {
+		entries[i] = entryOf{e.AccountID, e.Amount, e.EntryType}
+	}
+	return entries
+}
+
+// A gain or loss of one cent is an entry too. The cash entry has the amount after the fees, and all fees are in cents.
+func TestStockSellEntries(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "stockSellEntries")
+			f.add(t, f.buy(f.inv, 100, 1000))
+			granted := f.grant(f.rsu)
+			granted.FairMarketValue = 0
+			f.add(t, granted)
+
+			tcs := []struct {
+				name string
+				sell StockSell
+				want []entryOf
+			}{
+				{"a gain of one cent", f.sell(1, 10.01, 0), []entryOf{{f.cash, 10.01, stockCashInEntry}, {f.cash, 0.01, incomeEntry}, {f.inv, -10, stockSellEntry}}},
+				{"no gain", f.sell(1, 10, 0), []entryOf{{f.cash, 10, stockCashInEntry}, {f.inv, -10, stockSellEntry}}},
+				{"a loss of one cent", f.sell(1, 9.99, 0), []entryOf{{f.cash, 9.99, stockCashInEntry}, {f.cash, -0.01, expenseEntry}, {f.inv, -10, stockSellEntry}}},
+				{"a gain of less than a cent", f.sell(1, 10.004, 0), []entryOf{{f.cash, 10.004, stockCashInEntry}, {f.inv, -10, stockSellEntry}}},
+				{"fees and a gain", f.sell(0.25, 4, 0.5), []entryOf{{f.cash, 3.5, stockCashInEntry}, {f.cash, 1, incomeEntry}, {f.cash, -0.5, expenseEntry}, {f.inv, -2.5, stockSellEntry}}},
+				{"fees of one cent take the gain", f.sell(1, 10.01, 0.01), []entryOf{{f.cash, 10, stockCashInEntry}, {f.cash, -0.01, expenseEntry}, {f.inv, -10, stockSellEntry}}},
+				{"fees of three decimals", f.sell(1, 12.5, 1.254), []entryOf{{f.cash, 11.25, stockCashInEntry}, {f.cash, 1.25, incomeEntry}, {f.cash, -1.25, expenseEntry}, {f.inv, -10, stockSellEntry}}},
+				{"fees of less than a cent", f.sell(1, 12.5, 0.004), []entryOf{{f.cash, 12.5, stockCashInEntry}, {f.cash, 2.5, incomeEntry}, {f.inv, -10, stockSellEntry}}},
+			}
+			for _, tc := range tcs {
+				t.Run(tc.name, func(t *testing.T) {
+					created := f.add(t, tc.sell)
+					if diff := cmp.Diff(tc.want, f.entriesOf(t, created), cmpopts.EquateApprox(0, 1e-9)); diff != "" {
+						t.Errorf("unexpected entries of the new sell (-want +got):\n%s", diff)
+					}
+					updated := f.add(t, f.sell(2, 70, 3))
+					update := StockSellUpdate{Quantity: &tc.sell.Quantity, TotalAmount: &tc.sell.TotalAmount, Fees: &tc.sell.Fees}
+					if err := f.store.UpdateTransaction(t.Context(), update, updated); err != nil {
+						t.Fatal(err)
+					}
+					if diff := cmp.Diff(tc.want, f.entriesOf(t, updated), cmpopts.EquateApprox(0, 1e-9)); diff != "" {
+						t.Errorf("unexpected entries of the updated sell (-want +got):\n%s", diff)
+					}
+				})
+			}
+
+			// Shares without a cost have no entry for the cost. A new sell takes them from an investment account only.
+			id := f.add(t, f.sell(2, 30, 0))
+			if err := f.store.UpdateTransaction(t.Context(), StockSellUpdate{InvestmentAccountID: &f.rsu}, id); err != nil {
+				t.Fatal(err)
+			}
+			want := []entryOf{{f.cash, 30, stockCashInEntry}, {f.cash, 30, incomeEntry}}
+			if diff := cmp.Diff(want, f.entriesOf(t, id)); diff != "" {
+				t.Errorf("unexpected entries of shares without a cost (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// lotOf is a lot without its IDs and dates.
+type lotOf struct {
+	AccountID                         uint
+	Quantity, CostPerShare, CostBasis float64
+	Status                            LotStatus
+}
+
+// shares holds all lots, and the quantity of every position that has shares.
+type shares struct {
+	Lots      []lotOf
+	Positions map[uint]float64 // by account
+}
+
+func (f restoreFixture) shares(t *testing.T) shares {
+	t.Helper()
+	lots, err := f.store.ListLots(t.Context(), ListLotsOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	positions, err := f.store.ListAllPositions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := shares{Positions: map[uint]float64{}}
+	for _, l := range lots {
+		got.Lots = append(got.Lots, lotOf{l.AccountID, l.Quantity, l.CostPerShare, l.CostBasis, l.Status})
+	}
+	for _, p := range positions {
+		got.Positions[p.AccountID] += p.Quantity
+	}
+	return got
+}
+
+// newLotsFixture adds three lots of 10 shares: at 5 and at 6 in the rsu account, and at 7 in a second one. Their IDs are
+// 1 to 3.
+func newLotsFixture(t *testing.T, db testdbs.TargetDb, name string) (f restoreFixture, rsu2 uint) {
+	t.Helper()
+	f = newRestoreFixture(t, db, name)
+	rsu2, err := f.store.CreateAccount(t.Context(), Account{AccountProviderID: 1, Name: "more rsu", Currency: currency.USD, Type: RestrictedStockAccountType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, account := range []uint{f.rsu, f.rsu, rsu2} {
+		grant := f.grant(account)
+		grant.Date, grant.FairMarketValue = f.day.AddDate(0, 0, i), float64(5+i)
+		f.add(t, grant)
+	}
+	return f, rsu2
+}
+
+func (f restoreFixture) vest(lots ...LotSelection) StockVest {
+	return StockVest{
+		Description: "vest", Date: f.day.AddDate(0, 1, 0), SourceAccountID: f.rsu, TargetAccountID: f.inv,
+		InstrumentID: f.instrument, VestingPrice: 20, CategoryID: f.category, LotSelections: lots,
+	}
+}
+
+func (f restoreFixture) forfeit(lots ...LotSelection) StockForfeit {
+	return StockForfeit{Description: "forfeit", Date: f.day.AddDate(0, 1, 0), AccountID: f.rsu, InstrumentID: f.instrument, LotSelections: lots}
+}
+
+func TestStore_UpdateStockVest_lots(t *testing.T) {
+	tcs := []struct {
+		name       string
+		lots       []LotSelection
+		input      func(f restoreFixture, rsu2 uint) StockVestUpdate
+		want       func(f restoreFixture, rsu2 uint) shares
+		wantChosen []LotSelection
+		wantIncome float64
+	}{
+		{
+			name:  "without lot selections, the selected lots stay",
+			lots:  []LotSelection{{LotID: 2, Quantity: 4}},
+			input: func(restoreFixture, uint) StockVestUpdate { return StockVestUpdate{VestingPrice: ptr(30.0)} },
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 10, 5, 50, LotOpen}, {f.rsu, 6, 6, 36, LotPartial}, {rsu2, 10, 7, 70, LotOpen}, {f.inv, 4, 30, 120, LotOpen}},
+					map[uint]float64{f.rsu: 16, rsu2: 10, f.inv: 4},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 2, Quantity: 4}},
+			wantIncome: 120,
+		},
+		{
+			name:  "with an empty list of lots, the same quantity from the oldest lots",
+			lots:  []LotSelection{{LotID: 2, Quantity: 10}, {LotID: 1, Quantity: 2.5}},
+			input: func(restoreFixture, uint) StockVestUpdate { return StockVestUpdate{LotSelections: []LotSelection{}} },
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 0, 5, 0, LotClosed}, {f.rsu, 7.5, 6, 45, LotPartial}, {rsu2, 10, 7, 70, LotOpen}, {f.inv, 10, 20, 200, LotOpen}, {f.inv, 2.5, 20, 50, LotOpen}},
+					map[uint]float64{f.rsu: 7.5, rsu2: 10, f.inv: 12.5},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 1, Quantity: 10}, {LotID: 2, Quantity: 2.5}},
+			wantIncome: 250,
+		},
+		{
+			name: "to another source account, the old lots get their shares back",
+			lots: []LotSelection{{LotID: 1, Quantity: 10}, {LotID: 2, Quantity: 4}},
+			input: func(_ restoreFixture, rsu2 uint) StockVestUpdate {
+				return StockVestUpdate{SourceAccountID: &rsu2, LotSelections: []LotSelection{{LotID: 3, Quantity: 0.1}}}
+			},
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 10, 5, 50, LotOpen}, {f.rsu, 10, 6, 60, LotOpen}, {rsu2, 9.9, 7, 69.3, LotPartial}, {f.inv, 0.1, 20, 2, LotOpen}},
+					map[uint]float64{f.rsu: 20, rsu2: 9.9, f.inv: 0.1},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 3, Quantity: 0.1}},
+			wantIncome: 2,
+		},
+		{
+			name: "to another source account with an empty list of lots",
+			lots: []LotSelection{{LotID: 2, Quantity: 4}},
+			input: func(_ restoreFixture, rsu2 uint) StockVestUpdate {
+				return StockVestUpdate{SourceAccountID: &rsu2, LotSelections: []LotSelection{}}
+			},
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 10, 5, 50, LotOpen}, {f.rsu, 10, 6, 60, LotOpen}, {rsu2, 6, 7, 42, LotPartial}, {f.inv, 4, 20, 80, LotOpen}},
+					map[uint]float64{f.rsu: 20, rsu2: 6, f.inv: 4},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 3, Quantity: 4}},
+			wantIncome: 80,
+		},
+	}
+	for _, db := range testdbs.DBs() {
+		for i, tc := range tcs {
+			t.Run(db.DbType()+"/"+tc.name, func(t *testing.T) {
+				f, rsu2 := newLotsFixture(t, db, fmt.Sprint("updateStockVestLots", i))
+				id := f.add(t, f.vest(tc.lots...))
+				if err := f.store.UpdateTransaction(t.Context(), tc.input(f, rsu2), id); err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff(tc.want(f, rsu2), f.shares(t)); diff != "" {
+					t.Errorf("unexpected shares (-want +got):\n%s", diff)
+				}
+				if diff := cmp.Diff(tc.wantChosen, txAs[StockVest](t, f.get(t, id)).LotSelections); diff != "" {
+					t.Errorf("unexpected lot selections (-want +got):\n%s", diff)
+				}
+				if diff := cmp.Diff([]entryOf{{f.inv, tc.wantIncome, stockVestIncomeEntry}}, f.entriesOf(t, id)); diff != "" {
+					t.Errorf("unexpected entries (-want +got):\n%s", diff)
+				}
+			})
+		}
+
+		t.Run(db.DbType()+"/to another target account", func(t *testing.T) {
+			f, rsu2 := newLotsFixture(t, db, "updateStockVestTarget")
+			inv2, err := f.store.CreateAccount(t.Context(), Account{AccountProviderID: 1, Name: "more stocks", Currency: currency.USD, Type: InvestmentAccountType})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := f.add(t, f.vest(LotSelection{LotID: 1, Quantity: 4}))
+			if err := f.store.UpdateTransaction(t.Context(), StockVestUpdate{TargetAccountID: &inv2}, id); err != nil {
+				t.Fatal(err)
+			}
+			want := map[uint]float64{f.rsu: 16, rsu2: 10, inv2: 4}
+			if diff := cmp.Diff(want, f.shares(t).Positions); diff != "" {
+				t.Errorf("unexpected positions (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestStore_UpdateStockForfeit_lots(t *testing.T) {
+	tcs := []struct {
+		name       string
+		lots       []LotSelection
+		input      func(f restoreFixture, rsu2 uint) StockForfeitUpdate
+		want       func(f restoreFixture, rsu2 uint) shares
+		wantChosen []LotSelection
+	}{
+		{
+			name:  "without lot selections, the selected lots stay",
+			lots:  []LotSelection{{LotID: 2, Quantity: 4}},
+			input: func(restoreFixture, uint) StockForfeitUpdate { return StockForfeitUpdate{Notes: ptr("new")} },
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 10, 5, 50, LotOpen}, {f.rsu, 6, 6, 36, LotPartial}, {rsu2, 10, 7, 70, LotOpen}},
+					map[uint]float64{f.rsu: 16, rsu2: 10},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 2, Quantity: 4}},
+		},
+		{
+			name: "with an empty list of lots, the same quantity from the oldest lots",
+			lots: []LotSelection{{LotID: 2, Quantity: 10}, {LotID: 1, Quantity: 2.5}},
+			input: func(restoreFixture, uint) StockForfeitUpdate {
+				return StockForfeitUpdate{LotSelections: []LotSelection{}}
+			},
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 0, 5, 0, LotClosed}, {f.rsu, 7.5, 6, 45, LotPartial}, {rsu2, 10, 7, 70, LotOpen}},
+					map[uint]float64{f.rsu: 7.5, rsu2: 10},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 1, Quantity: 10}, {LotID: 2, Quantity: 2.5}},
+		},
+		{
+			name: "in another account, the old lots get their shares back",
+			lots: []LotSelection{{LotID: 1, Quantity: 10}, {LotID: 2, Quantity: 4}},
+			input: func(_ restoreFixture, rsu2 uint) StockForfeitUpdate {
+				return StockForfeitUpdate{AccountID: &rsu2, LotSelections: []LotSelection{{LotID: 3, Quantity: 0.1}}}
+			},
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 10, 5, 50, LotOpen}, {f.rsu, 10, 6, 60, LotOpen}, {rsu2, 9.9, 7, 69.3, LotPartial}},
+					map[uint]float64{f.rsu: 20, rsu2: 9.9},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 3, Quantity: 0.1}},
+		},
+	}
+	for _, db := range testdbs.DBs() {
+		for i, tc := range tcs {
+			t.Run(db.DbType()+"/"+tc.name, func(t *testing.T) {
+				f, rsu2 := newLotsFixture(t, db, fmt.Sprint("updateStockForfeitLots", i))
+				id := f.add(t, f.forfeit(tc.lots...))
+				if err := f.store.UpdateTransaction(t.Context(), tc.input(f, rsu2), id); err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff(tc.want(f, rsu2), f.shares(t)); diff != "" {
+					t.Errorf("unexpected shares (-want +got):\n%s", diff)
+				}
+				if diff := cmp.Diff(tc.wantChosen, txAs[StockForfeit](t, f.get(t, id)).LotSelections); diff != "" {
+					t.Errorf("unexpected lot selections (-want +got):\n%s", diff)
+				}
+			})
+		}
+	}
+}
+
+// tables holds every row that a transaction can write.
+type tables struct {
+	Transactions []dbTransaction
+	Entries      []dbEntry
+	Trades       []dbTrade
+	Lots         []dbLot
+	Disposals    []dbLotDisposal
+	Positions    []dbPosition
+}
+
+func (f restoreFixture) tables(t *testing.T) tables {
+	t.Helper()
+	var got tables
+	for _, rows := range []any{&got.Transactions, &got.Entries, &got.Trades, &got.Lots, &got.Disposals, &got.Positions} {
+		if err := f.store.db.WithContext(t.Context()).Order("id").Find(rows).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	return got
+}
+
+// Every change of a transaction writes several rows. When one of the writes fails, none of them may stay.
+func TestChangesRollBack(t *testing.T) {
+	errWrite := errors.New("cannot write")
+	tcs := []struct {
+		name   string
+		tx     func(f restoreFixture) Transaction
+		change func(f restoreFixture, rsu2 uint) TransactionUpdate // nil deletes the transaction
+		writes int                                                 // at least this many writes
+	}{
+		{"update of an income", func(f restoreFixture) Transaction {
+			return Income{Description: "income", Amount: 1, AccountID: f.cash, CategoryID: f.category, Date: f.day}
+		}, func(restoreFixture, uint) TransactionUpdate { return IncomeUpdate{Notes: ptr("new"), Amount: ptr(2.0)} }, 2},
+		{"update of a transfer", func(f restoreFixture) Transaction {
+			return Transfer{Description: "transfer", OriginAccountID: f.cash, TargetAccountID: f.pension, OriginAmount: 1, TargetAmount: 1, Date: f.day}
+		}, func(restoreFixture, uint) TransactionUpdate {
+			return TransferUpdate{Notes: ptr("new"), OriginAmount: ptr(2.0), TargetAmount: ptr(2.0)}
+		}, 3},
+		{"update of a sell", func(f restoreFixture) Transaction { return f.sell(2, 50, 1) }, func(restoreFixture, uint) TransactionUpdate { return StockSellUpdate{Quantity: ptr(3.0)} }, 10},
+		{"update of a stock transfer", func(f restoreFixture) Transaction { return f.move(f.inv, f.rsu, 2) }, func(_ restoreFixture, rsu2 uint) TransactionUpdate {
+			return StockTransferUpdate{TargetAccountID: &rsu2}
+		}, 10},
+		{"update of a vest", func(f restoreFixture) Transaction { return f.vest(LotSelection{LotID: 1, Quantity: 4}) }, func(restoreFixture, uint) TransactionUpdate {
+			return StockVestUpdate{LotSelections: []LotSelection{{LotID: 2, Quantity: 3}}}
+		}, 10},
+		{"update of a forfeit", func(f restoreFixture) Transaction { return f.forfeit(LotSelection{LotID: 1, Quantity: 4}) }, func(restoreFixture, uint) TransactionUpdate {
+			return StockForfeitUpdate{LotSelections: []LotSelection{{LotID: 2, Quantity: 3}}}
+		}, 10},
+		{"delete of a sell", func(f restoreFixture) Transaction { return f.sell(2, 50, 1) }, nil, 6},
+		{"delete of a vest", func(f restoreFixture) Transaction { return f.vest(LotSelection{LotID: 1, Quantity: 4}) }, nil, 10},
+	}
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f, rsu2 := newLotsFixture(t, db, "changesRollBack")
+			f.add(t, f.buy(f.inv, 100, 1000))
+
+			var count, failAt int
+			fail := func(tx *gorm.DB) {
+				if count++; count == failAt {
+					_ = tx.AddError(errWrite)
+				}
+			}
+			callback := f.store.db.Callback()
+			if err := errors.Join(
+				callback.Create().Before("gorm:create").Register("fail", fail),
+				callback.Update().Before("gorm:update").Register("fail", fail),
+				callback.Delete().Before("gorm:delete").Register("fail", fail),
+			); err != nil {
+				t.Fatal(err)
+			}
+
+			for _, tc := range tcs {
+				t.Run(tc.name, func(t *testing.T) {
+					failAt = 0
+					id := f.add(t, tc.tx(f))
+					run := func() error { return f.store.DeleteTransaction(t.Context(), id) }
+					if tc.change != nil {
+						run = func() error { return f.store.UpdateTransaction(t.Context(), tc.change(f, rsu2), id) }
+					}
+					before := f.tables(t)
+					writes := 0
+					for {
+						count, failAt = 0, writes+1
+						err := run()
+						if count < failAt {
+							if err != nil {
+								t.Fatalf("got error %v without a failed write", err)
+							}
+							break
+						}
+						if !errors.Is(err, errWrite) {
+							t.Errorf("write %d failed, but the error is %v", failAt, err)
+						}
+						if diff := cmp.Diff(before, f.tables(t)); diff != "" {
+							t.Fatalf("write %d failed, but the tables changed (-before +after):\n%s", failAt, diff)
+						}
+						writes++
+					}
+					if writes < tc.writes {
+						t.Errorf("got %d writes, want at least %d", writes, tc.writes)
+					}
+				})
+			}
+		})
+	}
+}

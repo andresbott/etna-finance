@@ -993,3 +993,55 @@ func TestAccountBalance_InvestmentAfterPartialSell(t *testing.T) {
 		})
 	}
 }
+
+// The value of an account comes from the shares that its lots had at that date.
+func TestAccountBalance_InvestmentPositionsAtDate(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "positionsAtDate")
+			date := func(days int) time.Time { return f.day.AddDate(0, 0, days) }
+			other := f.market.addInstrument("BBB", currency.EUR)
+			f.store.mainCurrency = "CHF"
+			f.market.addRate("USD", f.day, 2)
+			f.market.addRate("EUR", f.day, 4)
+			f.market.addPrice("AAA", f.day, 10)
+			f.market.addPrice("BBB", date(2), 8)
+
+			// Two lots of one instrument and one of the other, which has no price on the first two days
+			second, sell := f.buy(f.inv, 5, 50), f.sell(6.5, 100, 0)
+			second.Date, sell.Date = date(1), date(3)
+			f.add(t, f.buy(f.inv, 4, 40))
+			f.add(t, second)
+			if err := f.store.db.Create(&dbLot{AccountID: f.inv, InstrumentID: other, OpenDate: f.day, Quantity: 10, OriginalQty: 10, Status: LotOpen}).Error; err != nil {
+				t.Fatal(err)
+			}
+			f.add(t, sell)
+
+			tcs := []struct {
+				name string
+				day  int
+				want AccountBalance
+			}{
+				{"before the first lot", -1, AccountBalance{}},
+				{"one lot, and one without a price", 0, AccountBalance{NativeBalance: 40, MainCurrencyBalance: 20, HasUnconvertedAmounts: true}},
+				{"two lots, and one without a price", 1, AccountBalance{NativeBalance: 90, MainCurrencyBalance: 45, HasUnconvertedAmounts: true}},
+				// 10 shares at 8 EUR are 20 CHF, or 40 USD
+				{"all lots, before the sell", 2, AccountBalance{NativeBalance: 130, MainCurrencyBalance: 65}},
+				{"on the day of the sell", 3, AccountBalance{NativeBalance: 65, MainCurrencyBalance: 32.5}},
+				{"after the sell", 4, AccountBalance{NativeBalance: 65, MainCurrencyBalance: 32.5}},
+			}
+			for _, tc := range tcs {
+				t.Run(tc.name, func(t *testing.T) {
+					got, err := f.store.AccountBalance(t.Context(), f.inv, 0, time.Time{}, date(tc.day))
+					if err != nil || len(got) != 1 {
+						t.Fatalf("got the balances %v and error %v, want one balance", got, err)
+					}
+					tc.want.Date = date(tc.day)
+					if diff := cmp.Diff(tc.want, got[0]); diff != "" {
+						t.Errorf("unexpected balance (-want +got):\n%s", diff)
+					}
+				})
+			}
+		})
+	}
+}

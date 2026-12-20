@@ -3,11 +3,14 @@ package accounting
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-bumbu/testdbs"
+	"github.com/google/go-cmp/cmp"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 )
@@ -1253,6 +1256,143 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 			}
 			if !strings.Contains(string(validationErr), "does not belong to the source account") {
 				t.Errorf("unexpected error message: %q", validationErr)
+			}
+		})
+	}
+}
+
+// A vest and a forfeit refuse the same lots. A refused one changes nothing.
+func TestVestAndForfeitRefuseLots(t *testing.T) {
+	tcs := []struct {
+		name    string
+		lots    []LotSelection
+		wantErr string // for a forfeit, with the word forfeit instead of vest
+	}{
+		{"unknown lot", []LotSelection{{LotID: 1, Quantity: 1}, {LotID: 99, Quantity: 1}}, "lot 99 not found"},
+		{"lot of another account", []LotSelection{{LotID: 1, Quantity: 1}, {LotID: 3, Quantity: 1}}, "lot 3 does not belong to the source account"},
+		{"lot of another instrument", []LotSelection{{LotID: 1, Quantity: 1}, {LotID: 4, Quantity: 1}}, "lot 4 instrument does not match the vest instrument"},
+		{"closed lot", []LotSelection{{LotID: 1, Quantity: 1}, {LotID: 5, Quantity: 1}}, "lot 5 is already closed"},
+		{"lot that the first selection closes", []LotSelection{{LotID: 1, Quantity: 10}, {LotID: 1, Quantity: 1}}, "lot 1 is already closed"},
+		{"too many shares", []LotSelection{{LotID: 1, Quantity: 1}, {LotID: 2, Quantity: 10.0002}}, "lot 2 has only 10.0000 shares available, requested 10.0002"},
+		{"too many shares of a closed lot", []LotSelection{{LotID: 5, Quantity: 99}}, "lot 5 is already closed"},
+		{"too many shares of a closed lot of another instrument", []LotSelection{{LotID: 6, Quantity: 99}}, "lot 6 instrument does not match the vest instrument"},
+		{"too many shares of a closed lot of another instrument and account", []LotSelection{{LotID: 7, Quantity: 99}}, "lot 7 does not belong to the source account"},
+	}
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f, rsu2 := newLotsFixture(t, db, "refuseLots") // lots 1 to 3, the last one in another account
+			other := f.market.addInstrument("BBB", currency.USD)
+			add := func(account, instrument uint) {
+				t.Helper()
+				grant := f.grant(account)
+				grant.InstrumentID = instrument
+				f.add(t, grant)
+			}
+			add(f.rsu, other)        // lot 4
+			add(f.rsu, f.instrument) // lot 5
+			add(f.rsu, other)        // lot 6
+			add(rsu2, other)         // lot 7
+			if err := f.store.db.Model(&dbLot{}).Where("id >= 5").Update("status", LotClosed).Error; err != nil {
+				t.Fatal(err)
+			}
+			before := f.tables(t)
+
+			for _, tc := range tcs {
+				for _, tx := range []Transaction{f.vest(tc.lots...), f.forfeit(tc.lots...)} {
+					want := tc.wantErr
+					if _, ok := tx.(StockForfeit); ok {
+						want = strings.Replace(want, "vest", "forfeit", 1)
+					}
+					t.Run(fmt.Sprintf("%T/%s", tx, tc.name), func(t *testing.T) {
+						_, err := f.store.CreateTransaction(t.Context(), tx)
+						checkRefused(t, err, want, nil)
+						if diff := cmp.Diff(before, f.tables(t)); diff != "" {
+							t.Errorf("the refused transaction changed the tables (-before +after):\n%s", diff)
+						}
+					})
+				}
+			}
+		})
+	}
+}
+
+// The quantity of a selection can be up to LotQtyEpsilon above the lot. A selection without shares does nothing.
+func TestVestAndForfeitTakeLots(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		for i, kind := range []string{"vest", "forfeit"} {
+			t.Run(db.DbType()+"/"+kind, func(t *testing.T) {
+				f, rsu2 := newLotsFixture(t, db, fmt.Sprint("takeLots", i))
+				selected := []LotSelection{{LotID: 1, Quantity: 10.0001}, {LotID: 99}, {LotID: 2, Quantity: 0.1}}
+				want := []lotOf{{f.rsu, 0, 5, 0, LotClosed}, {f.rsu, 9.9, 6, 59.4, LotPartial}, {rsu2, 10, 7, 70, LotOpen}}
+				var tx Transaction = f.forfeit(selected...)
+				if kind == "vest" {
+					tx = f.vest(selected...)
+					want = append(want, lotOf{f.inv, 10.0001, 20, 200, LotOpen}, lotOf{f.inv, 0.1, 20, 2, LotOpen})
+				}
+				f.add(t, tx)
+				if diff := cmp.Diff(want, f.shares(t).Lots); diff != "" {
+					t.Errorf("unexpected lots (-want +got):\n%s", diff)
+				}
+
+				day := f.day.AddDate(0, 1, 0)
+				got := f.tables(t)
+				if closed := got.Lots[0].ClosedDate; closed == nil || !closed.Equal(day) || got.Lots[1].ClosedDate != nil {
+					t.Errorf("got the closed dates %v and %v, want %v and none", closed, got.Lots[1].ClosedDate, day)
+				}
+				trade := got.Trades[len(got.Trades)-1].ID
+				wantDisposals := []dbLotDisposal{{ID: 1, LotID: 1, SellTradeID: trade, Quantity: 10.0001, Date: day}, {ID: 2, LotID: 2, SellTradeID: trade, Quantity: 0.1, Date: day}}
+				if diff := cmp.Diff(wantDisposals, got.Disposals); diff != "" {
+					t.Errorf("unexpected disposals (-want +got):\n%s", diff)
+				}
+			})
+		}
+	}
+}
+
+func TestListInstrumentReturns(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f, rsu2 := newLotsFixture(t, db, "instrumentReturns") // 30 shares for 180, from f.day to 2 days later
+			date := func(days int) time.Time { return f.day.AddDate(0, 0, days) }
+			buy, earlyBuy, sell, late := f.buy(f.inv, 10, 100), f.buy(f.inv, 10, 200), f.sell(15, 400, 0), f.grant(rsu2)
+			buy.Date, earlyBuy.Date, sell.Date, late.Date = date(3), date(-5), date(9), date(1)
+			for _, tx := range []Transaction{buy, earlyBuy, sell, late} { // not in the order of their dates
+				f.add(t, tx)
+			}
+			granted := f.grant(f.rsu)
+			granted.InstrumentID = f.market.addInstrument("BBB", currency.USD)
+			f.add(t, granted)
+
+			// Instruments without a buy or grant: one with shares that moved in, one that is sold, and one without trades.
+			moved, sold, lost := f.market.addInstrument("CCC", currency.USD), f.market.addInstrument("DDD", currency.USD), f.market.addInstrument("EEE", currency.USD)
+			for _, row := range []any{
+				&dbTrade{AccountID: f.inv, InstrumentID: moved, TradeType: TransferInTrade, Quantity: 2, Date: date(20)},
+				&dbPosition{AccountID: f.inv, InstrumentID: moved, Quantity: 2, CostBasis: 8},
+				&dbTrade{ID: 100, AccountID: f.inv, InstrumentID: sold, TradeType: SellTrade, Quantity: 1, Date: date(30)},
+				&dbLot{ID: 100, AccountID: f.inv, InstrumentID: sold, OpenDate: f.day, Status: LotClosed},
+				&dbLotDisposal{LotID: 100, SellTradeID: 100, Quantity: 1, Proceeds: 9, RealizedGL: 4, Date: date(30)},
+				&dbPosition{AccountID: f.inv, InstrumentID: lost, Quantity: 1, CostBasis: 1},
+			} {
+				if err := f.store.db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			got, err := f.store.ListInstrumentReturns(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			slices.SortFunc(got, func(a, b InstrumentReturn) int { return int(a.InstrumentID) - int(b.InstrumentID) })
+			want := []InstrumentReturn{
+				// the sell takes 10 shares at 20 and 5 at 10
+				{InstrumentID: f.instrument, TotalInvested: 530, RealizedProceeds: 400, RealizedGL: 150, CurrentQuantity: 45, CurrentCostBasis: 280, FirstTradeDate: date(-5), LastTradeDate: date(9)},
+				{InstrumentID: granted.InstrumentID, TotalInvested: 50, CurrentQuantity: 10, CurrentCostBasis: 50, FirstTradeDate: f.day, LastTradeDate: f.day},
+				{InstrumentID: moved, CurrentQuantity: 2, CurrentCostBasis: 8, FirstTradeDate: date(20), LastTradeDate: date(20)},
+				{InstrumentID: sold, RealizedProceeds: 9, RealizedGL: 4, FirstTradeDate: date(30), LastTradeDate: date(30)},
+				{InstrumentID: lost, CurrentQuantity: 1, CurrentCostBasis: 1},
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("unexpected returns (-want +got):\n%s", diff)
 			}
 		})
 	}
