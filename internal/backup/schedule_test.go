@@ -33,7 +33,7 @@ type scheduleTestStores struct {
 // stores returns the stores in the form that the export and the import take.
 func (s scheduleTestStores) stores() Stores {
 	return Stores{
-		DB: s.db, Accounting: s.accounting, MarketData: s.marketdata, CSVImport: s.csvimport,
+		DB: s.db, Accounting: s.accounting, MarketData: s.marketdata, AccountingMarketData: testMarketData, CSVImport: s.csvimport,
 		Files: s.filestore, ToolsData: s.toolsdata, Schedules: s.schedules,
 	}
 }
@@ -48,7 +48,7 @@ func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
 	if err != nil {
 		t.Fatalf("unable to create marketdata store: %v", err)
 	}
-	store, err := accounting.NewStore(db, mdStore)
+	store, err := accounting.NewStore(db, testMarketData(mdStore))
 	if err != nil {
 		t.Fatalf("unable to connect to finance: %v", err)
 	}

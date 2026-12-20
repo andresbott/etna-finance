@@ -24,6 +24,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	"github.com/andresbott/etna/app/adapter"
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/backup"
 	"github.com/andresbott/etna/internal/csvimport"
@@ -585,7 +586,7 @@ func restoreHandlers(t *testing.T, test func(t *testing.T, h *Handler, serve fun
 		if h.MdStore, err = marketdata.NewStore(db); err != nil {
 			t.Fatal(err)
 		}
-		if h.Store, err = accounting.NewStore(db, h.MdStore); err != nil {
+		if h.Store, err = accounting.NewStore(db, adapter.MarketData(h.MdStore)); err != nil {
 			t.Fatal(err)
 		}
 		if h.CsvStore, err = csvimport.NewStore(db); err != nil {
@@ -767,11 +768,12 @@ func TestGenerateRandomFilename(t *testing.T) {
 func generateTestBackup(t *testing.T) []byte {
 	t.Helper()
 	stores := backup.Stores{
-		DB:         newTestDB(t),
-		Accounting: newTestAccountingStore(t),
-		MarketData: newTestMdStore(t),
-		CSVImport:  newTestCsvStore(t),
-		ToolsData:  newTestToolsDataStore(t),
+		DB:                   newTestDB(t),
+		Accounting:           newTestAccountingStore(t),
+		MarketData:           newTestMdStore(t),
+		AccountingMarketData: adapter.MarketData,
+		CSVImport:            newTestCsvStore(t),
+		ToolsData:            newTestToolsDataStore(t),
 	}
 
 	tmpDir := t.TempDir()

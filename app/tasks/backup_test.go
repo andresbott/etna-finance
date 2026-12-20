@@ -13,6 +13,7 @@ import (
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 
+	"github.com/andresbott/etna/app/adapter"
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/backup"
 	"github.com/andresbott/etna/internal/csvimport"
@@ -79,7 +80,7 @@ func sellDeletedShares(t *testing.T, conn *gorm.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := accounting.NewStore(conn, md)
+	store, err := accounting.NewStore(conn, adapter.MarketData(md))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +203,7 @@ func TestBackupTask(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				store, err := accounting.NewStore(conn, md)
+				store, err := accounting.NewStore(conn, adapter.MarketData(md))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -237,7 +238,7 @@ func TestBackupTask(t *testing.T) {
 
 				destination := t.TempDir()
 				status, lines := runBackupTask(t, destination, backup.Stores{
-					DB: conn, Accounting: store, MarketData: md, CSVImport: csv, Files: files, ToolsData: td,
+					DB: conn, Accounting: store, MarketData: md, AccountingMarketData: adapter.MarketData, CSVImport: csv, Files: files, ToolsData: td,
 				})
 				if status != tc.wantStatus {
 					t.Errorf("got status %q, want %q", status, tc.wantStatus)

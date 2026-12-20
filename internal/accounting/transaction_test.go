@@ -15,17 +15,12 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
-
-	"github.com/andresbott/etna/internal/marketdata"
 )
 
-// newAccountingStoreWithMarketData creates an accounting store with a marketdata store for tests that need instruments.
-func newAccountingStoreWithMarketData(t *testing.T, db *gorm.DB) (*Store, *marketdata.Store) {
+// newAccountingStoreWithMarketData creates an accounting store with market data in memory, for tests that need instruments.
+func newAccountingStoreWithMarketData(t *testing.T, db *gorm.DB) (*Store, *fakeMarket) {
 	t.Helper()
-	mktStore, err := marketdata.NewStore(db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	mktStore := newFakeMarket()
 	store, err := NewStore(db, mktStore)
 	if err != nil {
 		t.Fatal(err)
@@ -1397,7 +1392,7 @@ var ignoreUnexportedAndIDs = []cmp.Option{
 }
 
 // setupStockBuySellTest creates provider, investment account, cash account and instrument for stock buy/sell tests.
-func setupStockBuySellTest(ctx context.Context, t *testing.T, store *Store, mktStore *marketdata.Store) (investmentAccountID, cashAccountID, instrumentID uint) {
+func setupStockBuySellTest(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) (investmentAccountID, cashAccountID, instrumentID uint) {
 	t.Helper()
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker"})
 	if err != nil {
@@ -1421,14 +1416,7 @@ func setupStockBuySellTest(ctx context.Context, t *testing.T, store *Store, mktS
 	if err != nil {
 		t.Fatal(err)
 	}
-	instrumentID, err = mktStore.CreateInstrument(ctx, marketdata.Instrument{
-		Symbol:   "AAPL",
-		Name:     "Apple Inc.",
-		Currency: currency.USD,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	instrumentID = mktStore.addInstrument("AAPL", currency.USD)
 	return investmentAccountID, cashAccountID, instrumentID
 }
 
@@ -2101,10 +2089,7 @@ func TestStore_UpdateStockTransfer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instrumentID := mktStore.addInstrument("RSU", currency.USD)
 
 			// First create a grant so there are lots to transfer
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -2249,7 +2234,7 @@ func TestStore_UpdateTransaction(t *testing.T) {
 	}
 }
 
-func setupStockGrantTransferTest(ctx context.Context, t *testing.T, store *Store, mktStore *marketdata.Store) (grantAccountID, investmentAccountID, instrumentID uint) {
+func setupStockGrantTransferTest(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) (grantAccountID, investmentAccountID, instrumentID uint) {
 	t.Helper()
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker"})
 	if err != nil {
@@ -2273,14 +2258,7 @@ func setupStockGrantTransferTest(ctx context.Context, t *testing.T, store *Store
 	if err != nil {
 		t.Fatal(err)
 	}
-	instrumentID, err = mktStore.CreateInstrument(ctx, marketdata.Instrument{
-		Symbol:   "RSU",
-		Name:     "Company RSU",
-		Currency: currency.USD,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	instrumentID = mktStore.addInstrument("RSU", currency.USD)
 	return grantAccountID, investmentAccountID, instrumentID
 }
 
@@ -2328,10 +2306,7 @@ func TestStore_CreateStockGrant_CreateStockTransfer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instrumentID := mktStore.addInstrument("RSU", currency.USD)
 
 			grant := StockGrant{
 				Description:  "RSU grant",
@@ -2398,7 +2373,7 @@ func TestStore_CreateStockBuy_validationErrors(t *testing.T) {
 			store, mktStore := newAccountingStoreWithMarketData(t, dbCon)
 			providerID, _ := store.CreateAccountProvider(ctx, AccountProvider{Name: "p"})
 			accountID, _ := store.CreateAccount(ctx, Account{AccountProviderID: providerID, Name: "inv", Currency: currency.USD, Type: InvestmentAccountType})
-			instrumentID, _ := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "X", Name: "X", Currency: currency.USD})
+			instrumentID := mktStore.addInstrument("X", currency.USD)
 
 			cashAccountID, _ := store.CreateAccount(ctx, Account{AccountProviderID: providerID, Name: "cash", Currency: currency.USD, Type: CashAccountType})
 
@@ -2836,12 +2811,7 @@ func TestStore_BalanceConsistentAcrossDateRanges(t *testing.T) {
 			if err != nil {
 				t.Fatalf("create CHF cash account: %v", err)
 			}
-			instID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
-				Symbol: "TST", Name: "Test Stock", Currency: currency.CHF,
-			})
-			if err != nil {
-				t.Fatalf("create instrument: %v", err)
-			}
+			instID := mktStore.addInstrument("TST", currency.CHF)
 			investmentAccID := uint(5) // acc5, investment CHF
 
 			// --- Build a transaction history on chfCashID ---
@@ -3579,7 +3549,7 @@ func TestCreateStockVest_RejectsZeroQuantity(t *testing.T) {
 
 // rsuTestSetup is a helper that creates unvested + investment + cash accounts,
 // an instrument, and an income category. It returns all IDs needed for RSU tests.
-func rsuTestSetup(ctx context.Context, t *testing.T, store *Store, mktStore *marketdata.Store) (
+func rsuTestSetup(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) (
 	unvestedID, investmentID, cashID, instrumentID, categoryID uint,
 ) {
 	t.Helper()
@@ -4793,10 +4763,7 @@ func TestRSU2_DeleteStockTransferRestoresSourceLots(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instrumentID := mktStore.addInstrument("RSU", currency.USD)
 
 			// Grant 100 shares into investment A
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -4882,10 +4849,7 @@ func TestRSU2_UpdateStockTransferRestoresSourceLots(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instrumentID := mktStore.addInstrument("RSU", currency.USD)
 
 			// Grant 100 into investment A
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -5094,10 +5058,7 @@ func TestRSU2_DeleteTransferBlockedWhenSharesSold(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instrumentID := mktStore.addInstrument("RSU", currency.USD)
 
 			// Grant 100 into investment A
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -5158,17 +5119,10 @@ func TestRSU2_VestLotInstrumentMismatch(t *testing.T) {
 			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create a second instrument
-			instrumentID2, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
-				Symbol:   "OTHER",
-				Name:     "Other Stock",
-				Currency: currency.USD,
-			})
-			if err != nil {
-				t.Fatalf("CreateInstrument: %v", err)
-			}
+			instrumentID2 := mktStore.addInstrument("OTHER", currency.USD)
 
 			// Grant 100 of instrument 1
-			_, err = store.CreateStockGrant(ctx, StockGrant{
+			_, err := store.CreateStockGrant(ctx, StockGrant{
 				Description:     "Grant Inst1",
 				Date:            getDate("2025-01-01"),
 				AccountID:       unvestedID,

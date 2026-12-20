@@ -11,8 +11,6 @@ import (
 
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
-
-	"github.com/andresbott/etna/internal/marketdata"
 )
 
 type TxType int
@@ -547,7 +545,7 @@ func (store *Store) resolveAccountCurrencyFromTx(ctx context.Context, txID uint)
 func (store *Store) validateStockCurrencyMatch(
 	ctx context.Context, txID uint,
 	newAccountID *uint, newInstrumentID *uint,
-	newInstrument *marketdata.Instrument,
+	newInstrument *Instrument,
 ) error {
 	if newAccountID == nil && newInstrumentID == nil {
 		return nil
@@ -628,7 +626,7 @@ func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, er
 
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
-		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
+		if errors.Is(err, ErrInstrumentNotFound) {
 			return 0, ValidationError("instrument not found")
 		}
 		return 0, fmt.Errorf("error creating stock buy: %w", err)
@@ -709,58 +707,58 @@ func roundMoney(v float64) float64 {
 }
 
 // validateStockSell validates all inputs for a stock sell and returns the resolved instrument and computed fees.
-func (store *Store) validateStockSell(ctx context.Context, item StockSell) (marketdata.Instrument, float64, error) {
+func (store *Store) validateStockSell(ctx context.Context, item StockSell) (Instrument, float64, error) {
 	if item.InvestmentAccountID == 0 {
-		return marketdata.Instrument{}, 0, ValidationError("investment account id is required")
+		return Instrument{}, 0, ValidationError("investment account id is required")
 	}
 	if item.CashAccountID == 0 {
-		return marketdata.Instrument{}, 0, ValidationError("cash account id is required")
+		return Instrument{}, 0, ValidationError("cash account id is required")
 	}
 	if item.InstrumentID == 0 {
-		return marketdata.Instrument{}, 0, ValidationError("instrument id is required")
+		return Instrument{}, 0, ValidationError("instrument id is required")
 	}
 	if item.Quantity <= 0 {
-		return marketdata.Instrument{}, 0, ValidationError("quantity must be positive")
+		return Instrument{}, 0, ValidationError("quantity must be positive")
 	}
 	if item.TotalAmount <= 0 {
-		return marketdata.Instrument{}, 0, ValidationError("total amount must be positive")
+		return Instrument{}, 0, ValidationError("total amount must be positive")
 	}
 	fees := roundMoney(item.Fees)
 	if fees < 0 {
-		return marketdata.Instrument{}, 0, ValidationError("fees cannot be negative")
+		return Instrument{}, 0, ValidationError("fees cannot be negative")
 	}
 
 	invAcc, err := store.GetAccount(ctx, item.InvestmentAccountID)
 	if err != nil {
-		return marketdata.Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
+		return Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
 	}
 	if invAcc.Type != InvestmentAccountType {
-		return marketdata.Instrument{}, 0, NewValidationErr("investment account must be an Investment account for stock sell")
+		return Instrument{}, 0, NewValidationErr("investment account must be an Investment account for stock sell")
 	}
 
 	cashAcc, err := store.GetAccount(ctx, item.CashAccountID)
 	if err != nil {
-		return marketdata.Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
+		return Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
 	}
 	if !slices.Contains(allowedStockCashAccountTypes, cashAcc.Type) {
-		return marketdata.Instrument{}, 0, NewValidationErr("cash account must be Cash, Checkin or Savings for stock sell")
+		return Instrument{}, 0, NewValidationErr("cash account must be Cash, Checkin or Savings for stock sell")
 	}
 
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
-		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-			return marketdata.Instrument{}, 0, ValidationError("instrument not found")
+		if errors.Is(err, ErrInstrumentNotFound) {
+			return Instrument{}, 0, ValidationError("instrument not found")
 		}
-		return marketdata.Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
+		return Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
 	}
 
 	if instrument.Currency != invAcc.Currency {
-		return marketdata.Instrument{}, 0, NewValidationErr(fmt.Sprintf(
+		return Instrument{}, 0, NewValidationErr(fmt.Sprintf(
 			"instrument currency %s does not match investment account currency %s",
 			instrument.Currency, invAcc.Currency))
 	}
 	if instrument.Currency != cashAcc.Currency {
-		return marketdata.Instrument{}, 0, NewValidationErr(fmt.Sprintf(
+		return Instrument{}, 0, NewValidationErr(fmt.Sprintf(
 			"instrument currency %s does not match cash account currency %s",
 			instrument.Currency, cashAcc.Currency))
 	}
@@ -908,7 +906,7 @@ func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint
 
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
-		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
+		if errors.Is(err, ErrInstrumentNotFound) {
 			return 0, ValidationError("instrument not found")
 		}
 		return 0, fmt.Errorf("error creating stock grant: %w", err)
@@ -1007,7 +1005,7 @@ func (store *Store) validateStockTransfer(ctx context.Context, item StockTransfe
 
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
-		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
+		if errors.Is(err, ErrInstrumentNotFound) {
 			return ValidationError("instrument not found")
 		}
 		return fmt.Errorf("error creating stock transfer: %w", err)
@@ -2593,7 +2591,7 @@ func (store *Store) mergeStockBuyFields(ctx context.Context, buy *StockBuy, inpu
 			return NewValidationErr("instrument is required")
 		}
 		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
+			if errors.Is(err, ErrInstrumentNotFound) {
 				return ValidationError("instrument not found")
 			}
 			return fmt.Errorf("error updating stock buy: %w", err)
@@ -2761,7 +2759,7 @@ func (store *Store) mergeStockSellFields(ctx context.Context, sell *StockSell, i
 			return NewValidationErr("instrument is required")
 		}
 		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
+			if errors.Is(err, ErrInstrumentNotFound) {
 				return ValidationError("instrument not found")
 			}
 			return fmt.Errorf("error updating stock sell: %w", err)
@@ -2932,7 +2930,7 @@ func (store *Store) mergeStockGrantFields(ctx context.Context, grant *StockGrant
 			return NewValidationErr("instrument is required")
 		}
 		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
+			if errors.Is(err, ErrInstrumentNotFound) {
 				return ValidationError("instrument not found")
 			}
 			return fmt.Errorf("error updating stock grant: %w", err)
@@ -3051,7 +3049,7 @@ func (store *Store) mergeStockTransferFields(ctx context.Context, transfer *Stoc
 			return NewValidationErr("instrument is required")
 		}
 		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
+			if errors.Is(err, ErrInstrumentNotFound) {
 				return ValidationError("instrument not found")
 			}
 			return fmt.Errorf("error updating stock transfer: %w", err)

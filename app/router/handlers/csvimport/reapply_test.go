@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	"github.com/andresbott/etna/app/adapter"
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/marketdata"
@@ -31,7 +32,7 @@ func TestCategoryRulesPreview(t *testing.T) {
 	defer func() { _ = uDb.Close() }()
 
 	mktStore, _ := marketdata.NewStore(db)
-	finStore, _ := accounting.NewStore(db, mktStore)
+	finStore, _ := accounting.NewStore(db, adapter.MarketData(mktStore))
 	csvStore, _ := csvimport.NewStore(db)
 
 	ctx := context.Background()
@@ -166,7 +167,7 @@ func TestCategoryRulesPreviewAdhoc(t *testing.T) {
 	defer func() { _ = uDb.Close() }()
 
 	mktStore, _ := marketdata.NewStore(db)
-	finStore, _ := accounting.NewStore(db, mktStore)
+	finStore, _ := accounting.NewStore(db, adapter.MarketData(mktStore))
 	csvStore, _ := csvimport.NewStore(db)
 
 	ctx := context.Background()
@@ -285,7 +286,7 @@ func TestCategoryRulesSubmit(t *testing.T) {
 	defer func() { _ = uDb.Close() }()
 
 	mktStore, _ := marketdata.NewStore(db)
-	finStore, _ := accounting.NewStore(db, mktStore)
+	finStore, _ := accounting.NewStore(db, adapter.MarketData(mktStore))
 	csvStore, _ := csvimport.NewStore(db)
 
 	ctx := context.Background()

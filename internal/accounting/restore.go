@@ -7,8 +7,6 @@ import (
 	"math"
 	"slices"
 	"time"
-
-	"github.com/andresbott/etna/internal/marketdata"
 )
 
 // RestoreTransaction stores a transaction of a backup as it was, and returns its new ID. It does not apply the
@@ -431,7 +429,7 @@ func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint
 // tradeCurrency returns the currency of an instrument, or no currency for a deleted one.
 func (store *Store) tradeCurrency(ctx context.Context, instrumentID uint) (string, error) {
 	instrument, err := store.GetInstrument(ctx, instrumentID)
-	if errors.Is(err, marketdata.ErrInstrumentNotFound) {
+	if errors.Is(err, ErrInstrumentNotFound) {
 		return "", nil
 	}
 	if err != nil {

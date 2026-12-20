@@ -624,6 +624,12 @@ func TestImportNeedsStores(t *testing.T) {
 		t.Error("expected an error without a database, got nil")
 	}
 	s.checkUnchanged(t, before)
+	stores = s.stores()
+	stores.AccountingMarketData = nil
+	if err := Import(t.Context(), stores, oldBackup, nil); err == nil {
+		t.Error("expected an error without a market data adapter, got nil")
+	}
+	s.checkUnchanged(t, before)
 
 	// The other stores are optional
 	stores = s.stores()

@@ -12,8 +12,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
-
-	"github.com/andresbott/etna/internal/marketdata"
 )
 
 type restoreFixture struct {
@@ -45,10 +43,10 @@ func newRestoreFixture(t *testing.T, db testdbs.TargetDb, name string) restoreFi
 	f.pension = account("pension", currency.USD, PensionAccountType)
 	f.rsu = account("rsu", currency.USD, RestrictedStockAccountType)
 	f.eur = account("euro", currency.EUR, CashAccountType)
-	f.instrument = must(mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "AAA", Name: "AAA", Currency: currency.USD}))
+	f.instrument = mktStore.addInstrument("AAA", currency.USD)
 	f.category = must(store.CreateCategory(ctx, CategoryData{Name: "salary", Type: IncomeCategory}, 0))
 	f.deletedAccount = must(store.CreateDeletedAccount(ctx))
-	f.deletedInstrument = must(mktStore.CreateDeletedInstrument(ctx))
+	f.deletedInstrument = mktStore.addDeletedInstrument()
 	return f
 }
 

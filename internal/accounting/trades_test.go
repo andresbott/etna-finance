@@ -10,8 +10,6 @@ import (
 	"github.com/go-bumbu/testdbs"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
-
-	"github.com/andresbott/etna/internal/marketdata"
 )
 
 // ---------------------------------------------------------------------------
@@ -104,8 +102,8 @@ func TestListTrades(t *testing.T) {
 			inv1, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "inv1", Currency: currency.USD, Type: InvestmentAccountType})
 			inv2, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "inv2", Currency: currency.USD, Type: InvestmentAccountType})
 			cash, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "cash", Currency: currency.USD, Type: CashAccountType})
-			inst1, _ := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "AAA", Name: "AAA Inc", Currency: currency.USD})
-			inst2, _ := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "BBB", Name: "BBB Inc", Currency: currency.USD})
+			inst1 := mktStore.addInstrument("AAA", currency.USD)
+			inst2 := mktStore.addInstrument("BBB", currency.USD)
 
 			buy := func(invID, instID uint, qty, amount float64, date string) {
 				t.Helper()
@@ -273,8 +271,8 @@ func TestListLots_Filters(t *testing.T) {
 			inv1, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "inv1", Currency: currency.USD, Type: InvestmentAccountType})
 			inv2, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "inv2", Currency: currency.USD, Type: InvestmentAccountType})
 			cash, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "cash", Currency: currency.USD, Type: CashAccountType})
-			inst1, _ := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "AAA", Name: "AAA Inc", Currency: currency.USD})
-			inst2, _ := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "BBB", Name: "BBB Inc", Currency: currency.USD})
+			inst1 := mktStore.addInstrument("AAA", currency.USD)
+			inst2 := mktStore.addInstrument("BBB", currency.USD)
 
 			// inv1: 10 inst1 (open), 5 inst2 (open); inv2: 8 inst1, sold 4 → partial.
 			_, err := store.CreateStockBuy(ctx, StockBuy{Description: "b", Date: getDate("2025-01-01"), InvestmentAccountID: inv1, CashAccountID: cash, InstrumentID: inst1, Quantity: 10, TotalAmount: 1000, StockAmount: 1000})
@@ -720,10 +718,7 @@ func TestPosition_AfterTransfer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instID := mktStore.addInstrument("RSU", currency.USD)
 
 			// Grant 100 shares @ FMV $50 into investment A.
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -908,7 +903,7 @@ func TestManualLotAllocation(t *testing.T) {
 
 // setupVestLotsTest creates accounts, instrument, grants shares, and vests 60 of them.
 // Returns the unvested account ID, investment account ID, instrument ID, and vest date.
-func setupVestLotsTest(ctx context.Context, t *testing.T, store *Store, mktStore *marketdata.Store) (
+func setupVestLotsTest(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) (
 	unvestedID, investID, instID uint, vestDate time.Time,
 ) {
 	t.Helper()
@@ -930,12 +925,7 @@ func setupVestLotsTest(ctx context.Context, t *testing.T, store *Store, mktStore
 	if err != nil {
 		t.Fatal(err)
 	}
-	instID, err = mktStore.CreateInstrument(ctx, marketdata.Instrument{
-		Symbol: "VEST", Name: "Vest Corp", Currency: currency.USD,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	instID = mktStore.addInstrument("VEST", currency.USD)
 
 	_, err = store.CreateStockGrant(ctx, StockGrant{
 		Description: "RSU grant", Date: getDate("2025-01-15"),
@@ -1071,14 +1061,7 @@ func TestForfeitLots(t *testing.T) {
 			}
 
 			// Create instrument.
-			instID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
-				Symbol:   "FORF",
-				Name:     "Forfeit Corp",
-				Currency: currency.USD,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instID := mktStore.addInstrument("FORF", currency.USD)
 
 			// Grant 100 shares at FMV $50 into unvested account.
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -1204,14 +1187,7 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 			}
 
 			// Create instrument.
-			instID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
-				Symbol:   "XACCT",
-				Name:     "Cross Account Corp",
-				Currency: currency.USD,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instID := mktStore.addInstrument("XACCT", currency.USD)
 
 			// Grant 100 shares into account A.
 			_, err = store.CreateStockGrant(ctx, StockGrant{

@@ -20,6 +20,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/andresbott/etna/app/adapter"
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/backup"
 	"github.com/andresbott/etna/internal/csvimport"
@@ -44,13 +45,14 @@ type Handler struct {
 
 func (h *Handler) stores() backup.Stores {
 	return backup.Stores{
-		DB:         h.DB,
-		Accounting: h.Store,
-		MarketData: h.MdStore,
-		CSVImport:  h.CsvStore,
-		Files:      h.FileStore,
-		ToolsData:  h.ToolsDataStore,
-		Schedules:  h.ScheduleStore,
+		DB:                   h.DB,
+		Accounting:           h.Store,
+		MarketData:           h.MdStore,
+		AccountingMarketData: adapter.MarketData,
+		CSVImport:            h.CsvStore,
+		Files:                h.FileStore,
+		ToolsData:            h.ToolsDataStore,
+		Schedules:            h.ScheduleStore,
 	}
 }
 

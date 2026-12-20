@@ -290,10 +290,10 @@ func (store *Store) computeStepDates(steps int, startDate, endDate time.Time) []
 // so an amount in X converts to the main currency as amount / rate, and a conversion between two
 // non-main currencies goes through the main currency.
 // Returns the original amount and unconverted=false when there is nothing to convert: same currency,
-// or no market store or main currency configured. Returns the original amount and unconverted=true when
+// or no market data or main currency configured. Returns the original amount and unconverted=true when
 // a needed rate is missing or zero.
 func (store *Store) convertAmount(ctx context.Context, amount float64, from, to string, t time.Time) (float64, bool) {
-	if from == to || store.marketStore == nil || store.mainCurrency == "" {
+	if from == to || store.marketData == nil || store.mainCurrency == "" {
 		return amount, false
 	}
 	// The market store (timeseries) rejects non-UTC times. t may be in a non-UTC zone
@@ -321,11 +321,11 @@ func (store *Store) convertAmount(ctx context.Context, amount float64, from, to 
 
 // mainCurrencyRate returns the "main/secondary" FX rate at time t, or false when it is missing or zero.
 func (store *Store) mainCurrencyRate(ctx context.Context, secondary string, t time.Time) (float64, bool) {
-	rec, found, err := store.marketStore.RateAt(ctx, store.mainCurrency, secondary, t)
-	if err != nil || !found || rec.Rate == 0 {
+	rate, found, err := store.marketData.RateAt(ctx, store.mainCurrency, secondary, t)
+	if err != nil || !found || rate == 0 {
 		return 0, false
 	}
-	return rec.Rate, true
+	return rate, true
 }
 
 // cashBalanceSteps calculates cash-flow-based balance for cash-like accounts at each step date.
@@ -381,7 +381,7 @@ func (store *Store) cashBalanceSteps(ctx context.Context, accountID uint, accoun
 // The returned AccountBalance has no Date set. HasUnconvertedAmounts is true if any position could
 // not be fully converted (missing price or FX rate).
 func (store *Store) investmentValueAtDate(ctx context.Context, accountID uint, accountCurrency string, date time.Time) (AccountBalance, error) {
-	if store.marketStore == nil {
+	if store.marketData == nil {
 		return AccountBalance{HasUnconvertedAmounts: true}, nil
 	}
 
@@ -437,7 +437,7 @@ func (store *Store) investmentValueAtDate(ctx context.Context, accountID uint, a
 	var total AccountBalance
 
 	for instrumentID, pos := range positions {
-		inst, err := store.marketStore.GetInstrument(ctx, instrumentID)
+		inst, err := store.marketData.GetInstrument(ctx, instrumentID)
 		if err != nil {
 			total.HasUnconvertedAmounts = true
 			continue
@@ -445,13 +445,13 @@ func (store *Store) investmentValueAtDate(ctx context.Context, accountID uint, a
 
 		// .UTC() satisfies the market store's UTC-only contract without shifting the instant
 		// (date may be in a non-UTC zone from the handler's default time.Now()).
-		priceRec, found, err := store.marketStore.PriceAt(ctx, inst.Symbol, endOfDay(date).UTC())
+		price, found, err := store.marketData.PriceAt(ctx, inst.Symbol, endOfDay(date).UTC())
 		if err != nil || !found {
 			total.HasUnconvertedAmounts = true
 			continue
 		}
 
-		value := pos.quantity * priceRec.Close
+		value := pos.quantity * price
 		instCurrency := inst.Currency.String()
 
 		native, nativeUnconverted := store.convertAmount(ctx, value, instCurrency, accountCurrency, date)

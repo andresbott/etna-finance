@@ -10,8 +10,6 @@ import (
 	"github.com/go-bumbu/testdbs"
 	"github.com/google/go-cmp/cmp"
 	"golang.org/x/text/currency"
-
-	"github.com/andresbott/etna/internal/marketdata"
 )
 
 func TestGetCategoryReport(t *testing.T) {
@@ -561,7 +559,7 @@ var balanceSampleDataProgression = map[int]Transaction{
 }
 
 // setupInvestmentBalanceTest creates a broker with an investment account, buys stock, and ingests prices.
-func setupInvestmentBalanceTest(ctx context.Context, t *testing.T, store *Store, mktStore *marketdata.Store) (investmentAccountID, cashAccountID uint) {
+func setupInvestmentBalanceTest(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) (investmentAccountID, cashAccountID uint) {
 	t.Helper()
 
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker"})
@@ -587,14 +585,7 @@ func setupInvestmentBalanceTest(ctx context.Context, t *testing.T, store *Store,
 		t.Fatal(err)
 	}
 
-	instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
-		Symbol:   "TEST",
-		Name:     "Test Corp",
-		Currency: currency.USD,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	instrumentID := mktStore.addInstrument("TEST", currency.USD)
 
 	// Buy 10 shares at $100 on Jan 15 (total $1000)
 	_, err = store.CreateTransaction(ctx, StockBuy{
@@ -620,9 +611,7 @@ func setupInvestmentBalanceTest(ctx context.Context, t *testing.T, store *Store,
 		{"2025-02-01", 120},
 		{"2025-03-01", 150},
 	} {
-		if err := mktStore.IngestPrice(ctx, "TEST", marketdata.PricePoint{Time: getDate(pp.date), Close: pp.price}); err != nil {
-			t.Fatal(err)
-		}
+		mktStore.addPrice("TEST", getDate(pp.date), pp.price)
 	}
 
 	return investmentAccountID, cashAccountID
@@ -686,10 +675,7 @@ func TestAccountBalance_InvestmentMarketValue(t *testing.T) {
 			})
 
 			t.Run("a position without a price is reported and not valued at zero", func(t *testing.T) {
-				instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "NOPRICE", Name: "No Price Corp", Currency: currency.USD})
-				if err != nil {
-					t.Fatal(err)
-				}
+				instrumentID := mktStore.addInstrument("NOPRICE", currency.USD)
 				if _, err := store.CreateTransaction(ctx, StockBuy{
 					Description:         "buy NOPRICE",
 					Date:                getDateTime("2025-01-15 10:00:00"),
@@ -737,12 +723,7 @@ func TestAccountBalance_InvestmentNonUTCEndDate(t *testing.T) {
 
 			investmentAccountID, _ := setupInvestmentBalanceTest(ctx, t, store, mktStore)
 
-			if err := mktStore.RegisterPair(ctx, "CHF", "USD"); err != nil {
-				t.Fatal(err)
-			}
-			if err := mktStore.IngestRate(ctx, "CHF", "USD", getDate("2025-03-01"), 0.85); err != nil {
-				t.Fatal(err)
-			}
+			mktStore.addRate("USD", getDate("2025-03-01"), 0.85)
 
 			// endDate is the 2025-03-01 calendar day, but in a non-UTC zone (UTC+2 at noon),
 			// matching what the handler produces from a local time.Now().
@@ -781,15 +762,8 @@ func TestAccountBalance_InvestmentWithFX(t *testing.T) {
 			investmentAccountID, _ := setupInvestmentBalanceTest(ctx, t, store, mktStore)
 
 			// Ingest CHF/USD FX rate: 0.90 (1 CHF = 0.90 USD, so $1 = 1/0.90 CHF)
-			if err := mktStore.RegisterPair(ctx, "CHF", "USD"); err != nil {
-				t.Fatal(err)
-			}
-			if err := mktStore.IngestRate(ctx, "CHF", "USD", getDate("2025-01-01"), 0.90); err != nil {
-				t.Fatal(err)
-			}
-			if err := mktStore.IngestRate(ctx, "CHF", "USD", getDate("2025-03-01"), 0.85); err != nil {
-				t.Fatal(err)
-			}
+			mktStore.addRate("USD", getDate("2025-01-01"), 0.90)
+			mktStore.addRate("USD", getDate("2025-03-01"), 0.85)
 
 			t.Run("investment value converted via FX", func(t *testing.T) {
 				got, err := store.AccountBalance(ctx, investmentAccountID, 1, time.Time{}, getDate("2025-03-01"))
@@ -856,15 +830,8 @@ func TestAccountBalance_CashWithFX(t *testing.T) {
 			}
 
 			// FX rates: Jan = 0.90, Mar = 0.85
-			if err := mktStore.RegisterPair(ctx, "CHF", "USD"); err != nil {
-				t.Fatal(err)
-			}
-			if err := mktStore.IngestRate(ctx, "CHF", "USD", getDate("2025-01-01"), 0.90); err != nil {
-				t.Fatal(err)
-			}
-			if err := mktStore.IngestRate(ctx, "CHF", "USD", getDate("2025-03-01"), 0.85); err != nil {
-				t.Fatal(err)
-			}
+			mktStore.addRate("USD", getDate("2025-01-01"), 0.90)
+			mktStore.addRate("USD", getDate("2025-03-01"), 0.85)
 
 			t.Run("cash balance uses current FX rate on full balance", func(t *testing.T) {
 				got, err := store.AccountBalance(ctx, accountID, 1, time.Time{}, getDate("2025-03-01"))
@@ -936,12 +903,7 @@ func TestStore_ConvertAmount(t *testing.T) {
 				{"USD", 0.80},
 				{"EUR", 0.95},
 			} {
-				if err := mktStore.RegisterPair(ctx, "CHF", r.secondary); err != nil {
-					t.Fatal(err)
-				}
-				if err := mktStore.IngestRate(ctx, "CHF", r.secondary, getDate("2025-01-01"), r.rate); err != nil {
-					t.Fatal(err)
-				}
+				mktStore.addRate(r.secondary, getDate("2025-01-01"), r.rate)
 			}
 
 			tcs := []struct {

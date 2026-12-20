@@ -8,14 +8,12 @@ import (
 
 	closuretree "github.com/go-bumbu/closure-tree"
 	"gorm.io/gorm"
-
-	"github.com/andresbott/etna/internal/marketdata"
 )
 
 type Store struct {
 	db           *gorm.DB
 	categoryTree *closuretree.Tree
-	marketStore  *marketdata.Store
+	marketData   MarketData // nil: no market data
 	mainCurrency string
 }
 
@@ -29,14 +27,14 @@ func WithMainCurrency(c string) Option {
 	}
 }
 
-func NewStore(db *gorm.DB, marketStore *marketdata.Store, opts ...Option) (*Store, error) {
+func NewStore(db *gorm.DB, marketData MarketData, opts ...Option) (*Store, error) {
 	if db == nil {
 		return nil, errors.New("db cannot be nil")
 	}
 
 	b := Store{
-		db:          db,
-		marketStore: marketStore,
+		db:         db,
+		marketData: marketData,
 	}
 	for _, opt := range opts {
 		opt(&b)
@@ -86,11 +84,11 @@ func NewStore(db *gorm.DB, marketStore *marketdata.Store, opts ...Option) (*Stor
 }
 
 // WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
-// Pass the market data store bound to the same tx: the store reads instruments and prices through it.
+// Pass the market data bound to the same tx: the store reads instruments and prices through it.
 //
 // It reads the schema first. In SQLite, a transaction that starts with a read cannot write after
 // another connection has committed, so write in tx before this call when the transaction writes.
-func (store *Store) WithTx(tx *gorm.DB, marketStore *marketdata.Store) (*Store, error) {
+func (store *Store) WithTx(tx *gorm.DB, marketData MarketData) (*Store, error) {
 	categoryTree, err := closuretree.New(tx, dbCategory{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to bind category tree: %w", err)
@@ -98,17 +96,16 @@ func (store *Store) WithTx(tx *gorm.DB, marketStore *marketdata.Store) (*Store, 
 	bound := *store
 	bound.db = tx
 	bound.categoryTree = categoryTree
-	bound.marketStore = marketStore
+	bound.marketData = marketData
 	return &bound, nil
 }
 
-// GetInstrument returns instrument info by id from the marketdata store.
-// Returns marketdata.ErrInstrumentNotFound if no marketdata store is set or the instrument is missing.
-func (store *Store) GetInstrument(ctx context.Context, id uint) (marketdata.Instrument, error) {
-	if store.marketStore == nil {
-		return marketdata.Instrument{}, marketdata.ErrInstrumentNotFound
+// GetInstrument returns an instrument by id, or ErrInstrumentNotFound if it is missing or if the store has no market data.
+func (store *Store) GetInstrument(ctx context.Context, id uint) (Instrument, error) {
+	if store.marketData == nil {
+		return Instrument{}, ErrInstrumentNotFound
 	}
-	return store.marketStore.GetInstrument(ctx, id)
+	return store.marketData.GetInstrument(ctx, id)
 }
 
 func NewValidationErr(in string) ValidationError {

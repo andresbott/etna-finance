@@ -10,26 +10,22 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
-
-	"github.com/andresbott/etna/internal/marketdata"
 )
 
 // storeContent is the part of the data that TestWithTx compares.
 type storeContent struct {
-	Categories  []Category
-	Accounts    []Account
-	Positions   []Position
-	Instruments []marketdata.Instrument
+	Categories []Category
+	Accounts   []Account
+	Positions  []Position
 }
 
-func readStoreContent(ctx context.Context, t *testing.T, store *Store, md *marketdata.Store) storeContent {
+func readStoreContent(ctx context.Context, t *testing.T, store *Store) storeContent {
 	t.Helper()
 	var got storeContent
-	var errs [4]error
+	var errs [3]error
 	got.Categories, errs[0] = store.ListDescendantCategories(ctx, 0, -1, ExpenseCategory)
 	got.Accounts, errs[1] = store.ListAccounts(ctx)
 	got.Positions, errs[2] = store.ListAllPositions(ctx)
-	got.Instruments, errs[3] = md.ListInstruments(ctx)
 	if err := errors.Join(errs[:]...); err != nil {
 		t.Fatal(err)
 	}
@@ -37,8 +33,8 @@ func readStoreContent(ctx context.Context, t *testing.T, store *Store, md *marke
 }
 
 // fillStores adds a nested category and a stock purchase, which reads the instrument through the
-// market data store.
-func fillStores(ctx context.Context, t *testing.T, store *Store, md *marketdata.Store, name string, quantity float64) {
+// market data.
+func fillStores(ctx context.Context, t *testing.T, store *Store, md *fakeMarket, name string, quantity float64) {
 	t.Helper()
 	parent, err := store.CreateCategory(ctx, CategoryData{Name: name, Type: ExpenseCategory}, 0)
 	if err != nil {
@@ -73,23 +69,22 @@ func TestWithTx(t *testing.T) {
 			sameCurrency := cmp.Comparer(func(a, b currency.Unit) bool { return a == b })
 			store, md := newAccountingStoreWithMarketData(t, conn)
 			fillStores(ctx, t, store, md, "old", 10)
-			before := readStoreContent(ctx, t, store, md)
+			before := readStoreContent(ctx, t, store)
 
 			var inTx storeContent
 			replace := func(tx *gorm.DB) error {
-				boundMd, err := md.WithTx(tx)
-				if err != nil {
-					return err
-				}
+				// The bound store must read the new market data: only that has the instrument of the second fill.
+				boundMd := newFakeMarket()
+				boundMd.lastID = 100
 				bound, err := store.WithTx(tx, boundMd)
 				if err != nil {
 					return err
 				}
-				if err := errors.Join(bound.WipeData(ctx), boundMd.WipeData(ctx)); err != nil {
+				if err := bound.WipeData(ctx); err != nil {
 					return err
 				}
 				fillStores(ctx, t, bound, boundMd, "new", 7)
-				inTx = readStoreContent(ctx, t, bound, boundMd)
+				inTx = readStoreContent(ctx, t, bound)
 				return nil
 			}
 
@@ -103,14 +98,14 @@ func TestWithTx(t *testing.T) {
 			if !errors.Is(err, errForced) {
 				t.Fatalf("got error %v, want the forced one", err)
 			}
-			if diff := cmp.Diff(before, readStoreContent(ctx, t, store, md), sameCurrency); diff != "" {
+			if diff := cmp.Diff(before, readStoreContent(ctx, t, store), sameCurrency); diff != "" {
 				t.Errorf("the rollback did not restore the data (-want +got):\n%s", diff)
 			}
 
 			if err := conn.WithContext(ctx).Transaction(replace); err != nil {
 				t.Fatal(err)
 			}
-			after := readStoreContent(ctx, t, store, md)
+			after := readStoreContent(ctx, t, store)
 			if diff := cmp.Diff(inTx, after, sameCurrency); diff != "" {
 				t.Errorf("the original store does not read the committed data (-want +got):\n%s", diff)
 			}
@@ -124,7 +119,7 @@ func TestWithTx(t *testing.T) {
 	}
 }
 
-// The bound store keeps the options of the original, and works without a market data store.
+// The bound store keeps the options of the original, and works without market data.
 func TestWithTxKeepsOptions(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {

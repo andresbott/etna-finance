@@ -20,6 +20,7 @@ import (
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 
+	"github.com/andresbott/etna/app/adapter"
 	"github.com/andresbott/etna/app/metainfo"
 	"github.com/andresbott/etna/app/router"
 	handlers "github.com/andresbott/etna/app/router/handlers"
@@ -210,7 +211,7 @@ func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, 
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("market data store: %w", err)
 	}
-	finStore, err := accounting.NewStore(db, marketStore, accounting.WithMainCurrency(cfg.Settings.MainCurrency))
+	finStore, err := accounting.NewStore(db, adapter.MarketData(marketStore), accounting.WithMainCurrency(cfg.Settings.MainCurrency))
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("accounting store: %w", err)
 	}
@@ -434,13 +435,14 @@ func initTaskRunnerAndScheduler(
 
 	// Register tasks once; enqueue later via runner.AddRun(name) (scheduler and API).
 	backupStores := backup.Stores{
-		DB:         db,
-		Accounting: finStore,
-		MarketData: marketStore,
-		CSVImport:  csvImportStore,
-		Files:      attachmentStore,
-		ToolsData:  toolsDataStore,
-		Schedules:  scheduleStore,
+		DB:                   db,
+		Accounting:           finStore,
+		MarketData:           marketStore,
+		AccountingMarketData: adapter.MarketData,
+		CSVImport:            csvImportStore,
+		Files:                attachmentStore,
+		ToolsData:            toolsDataStore,
+		Schedules:            scheduleStore,
 	}
 	runner.RegisterTask(tasks.NewBackupTaskFn(backupStores, backupDest, l), tasks.BackupTaskName, 0)
 	runner.RegisterTask(tasks.NewFinancialImportTaskFn(marketStore, marketDataClient), tasks.FinancialImportTaskName, 0)

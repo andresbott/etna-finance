@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	"github.com/andresbott/etna/app/adapter"
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/marketdata"
 )
@@ -33,7 +34,7 @@ func TestLoadExistingTransactions_PaginatesAll(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unable to create marketdata store: %v", err)
 	}
-	store, err := accounting.NewStore(db, mktStore)
+	store, err := accounting.NewStore(db, adapter.MarketData(mktStore))
 	if err != nil {
 		t.Fatalf("unable to create accounting store: %v", err)
 	}

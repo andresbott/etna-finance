@@ -18,10 +18,12 @@ type Stores struct {
 	DB         *gorm.DB
 	Accounting *accounting.Store
 	MarketData *marketdata.Store
-	CSVImport  *csvimport.Store
-	Files      *filestore.Store          // optional
-	ToolsData  *toolsdata.Store          // optional
-	Schedules  *taskrunner.ScheduleStore // optional
+	// AccountingMarketData adapts MarketData for the accounting store. A transaction needs it to bind both to itself.
+	AccountingMarketData func(*marketdata.Store) accounting.MarketData
+	CSVImport            *csvimport.Store
+	Files                *filestore.Store          // optional
+	ToolsData            *toolsdata.Store          // optional
+	Schedules            *taskrunner.ScheduleStore // optional
 }
 
 func (s Stores) validate() error {
@@ -33,6 +35,9 @@ func (s Stores) validate() error {
 	}
 	if s.MarketData == nil {
 		return errors.New("market data store was not initialized")
+	}
+	if s.AccountingMarketData == nil {
+		return errors.New("market data adapter was not initialized")
 	}
 	if s.CSVImport == nil {
 		return errors.New("csv import store was not initialized")
@@ -48,15 +53,16 @@ func (s Stores) withTx(tx *gorm.DB) (Stores, error) {
 	if err != nil {
 		return Stores{}, err
 	}
-	finance, err := s.Accounting.WithTx(tx, marketData)
+	finance, err := s.Accounting.WithTx(tx, s.AccountingMarketData(marketData))
 	if err != nil {
 		return Stores{}, err
 	}
 	bound := Stores{
-		DB:         tx,
-		Accounting: finance,
-		MarketData: marketData,
-		CSVImport:  s.CSVImport.WithTx(tx),
+		DB:                   tx,
+		Accounting:           finance,
+		MarketData:           marketData,
+		AccountingMarketData: s.AccountingMarketData,
+		CSVImport:            s.CSVImport.WithTx(tx),
 	}
 	if s.Files != nil {
 		bound.Files = s.Files.WithTx(tx)

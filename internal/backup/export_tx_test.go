@@ -10,6 +10,7 @@ import (
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 
+	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/marketdata"
 )
 
@@ -83,7 +84,7 @@ func TestExportReadsInOneTransaction(t *testing.T) {
 	}
 }
 
-// The accounting store reads the instruments through the market data store, so it needs the bound one.
+// The accounting store reads the instruments through its market data, which must read in the same transaction.
 func TestStoresWithTxBindsMarketDataOfAccounting(t *testing.T) {
 	src := newScheduleTestStores(t, "file:"+filepath.Join(t.TempDir(), "etna.db"))
 	err := src.db.Transaction(func(tx *gorm.DB) error {
@@ -107,6 +108,65 @@ func TestStoresWithTxBindsMarketDataOfAccounting(t *testing.T) {
 	}
 }
 
+// An export and a restore give the accounting store the market data of their transaction. The database has one
+// connection, so a read outside the transaction waits until the timeout.
+func TestBackupBindsMarketDataOfAccounting(t *testing.T) {
+	s := newRestoreTarget(t)
+	path := filepath.Join(t.TempDir(), "backup.zip")
+	for _, tc := range []struct {
+		name string
+		run  func(context.Context, Stores) error
+	}{
+		{name: "export", run: func(ctx context.Context, stores Stores) error { return ExportToFile(ctx, stores, path) }},
+		{name: "restore", run: func(ctx context.Context, stores Stores) error { return Import(ctx, stores, oldBackup, nil) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			stores, adapted := s.stores(), 0
+			stores.AccountingMarketData = func(store *marketdata.Store) accounting.MarketData {
+				adapted++
+				market := testMarketData(store)
+				readCtx, cancelRead := context.WithTimeout(ctx, time.Second)
+				defer cancelRead()
+				if _, _, err := market.PriceAt(readCtx, "AAPL", getDate("2024-02-01")); err != nil {
+					t.Errorf("the market data does not read in the transaction: %v", err)
+				}
+				return market
+			}
+			if err := tc.run(ctx, stores); err != nil {
+				t.Fatal(err)
+			}
+			if adapted != 1 {
+				t.Errorf("the accounting store got its market data %d times, want once", adapted)
+			}
+		})
+	}
+
+	// The restore takes the currency of a buy, sell or grant from an instrument that it created in the same transaction
+	trades, err := s.accounting.ListTrades(t.Context(), accounting.ListTradesOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, trade := range trades {
+		if trade.TradeType != accounting.BuyTrade && trade.TradeType != accounting.SellTrade && trade.TradeType != accounting.GrantTrade {
+			continue // etna stores no currency for these
+		}
+		checked++
+		instrument, err := s.marketdata.GetInstrument(t.Context(), trade.InstrumentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if trade.Currency != instrument.Currency.String() {
+			t.Errorf("trade %d has the currency %q, want %v", trade.ID, trade.Currency, instrument.Currency)
+		}
+	}
+	if checked == 0 {
+		t.Error("the restore created no trade with a currency")
+	}
+}
+
 func TestExportNeedsStores(t *testing.T) {
 	complete := newScheduleTestStores(t, "file:exportNeedsStores?mode=memory&cache=shared").stores()
 	tcs := []struct {
@@ -116,6 +176,7 @@ func TestExportNeedsStores(t *testing.T) {
 		{name: "database", remove: func(s *Stores) { s.DB = nil }},
 		{name: "accounting", remove: func(s *Stores) { s.Accounting = nil }},
 		{name: "market data", remove: func(s *Stores) { s.MarketData = nil }},
+		{name: "market data adapter", remove: func(s *Stores) { s.AccountingMarketData = nil }},
 		{name: "csv import", remove: func(s *Stores) { s.CSVImport = nil }},
 	}
 	for _, tc := range tcs {

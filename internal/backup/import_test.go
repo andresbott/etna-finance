@@ -40,7 +40,7 @@ func setupImportTest(t *testing.T) testStores {
 	if err != nil {
 		t.Fatalf("unable to create marketdata store: %v", err)
 	}
-	store, err := accounting.NewStore(db, mdStore)
+	store, err := accounting.NewStore(db, testMarketData(mdStore))
 	if err != nil {
 		t.Fatalf("unable to connect to finance: %v", err)
 	}
@@ -60,7 +60,7 @@ func setupImportTest(t *testing.T) testStores {
 	sampleDataNoise(t, store, mdStore, csvStore)
 
 	backupFile := "testdata/backup-v1.zip"
-	err = Import(t.Context(), Stores{DB: db, Accounting: store, MarketData: mdStore, CSVImport: csvStore, Files: fileStore, ToolsData: tdStore}, backupFile, nil)
+	err = Import(t.Context(), Stores{DB: db, Accounting: store, MarketData: mdStore, AccountingMarketData: testMarketData, CSVImport: csvStore, Files: fileStore, ToolsData: tdStore}, backupFile, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

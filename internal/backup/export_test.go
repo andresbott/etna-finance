@@ -36,7 +36,7 @@ func TestExport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unable to create marketdata store: %v", err)
 	}
-	store, err := accounting.NewStore(db, mdStore)
+	store, err := accounting.NewStore(db, testMarketData(mdStore))
 	if err != nil {
 		t.Fatalf("unable to connect to finance: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestExport(t *testing.T) {
 
 	tmpdir := t.TempDir()
 	target := filepath.Join(tmpdir, "backup.zip")
-	err = export(t.Context(), Stores{DB: db, Accounting: store, MarketData: mdStore, CSVImport: csvStore, Files: fileStore, ToolsData: tdStore}, target)
+	err = export(t.Context(), Stores{DB: db, Accounting: store, MarketData: mdStore, AccountingMarketData: testMarketData, CSVImport: csvStore, Files: fileStore, ToolsData: tdStore}, target)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -507,7 +507,7 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store1, err := accounting.NewStore(db1, mdStore1)
+	store1, err := accounting.NewStore(db1, testMarketData(mdStore1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -528,7 +528,7 @@ func TestRoundTrip(t *testing.T) {
 	// Export 1
 	tmpdir := t.TempDir()
 	target1 := filepath.Join(tmpdir, "export1.zip")
-	err = export(t.Context(), Stores{DB: db1, Accounting: store1, MarketData: mdStore1, CSVImport: csvStore1, Files: fileStore1, ToolsData: tdStore1}, target1)
+	err = export(t.Context(), Stores{DB: db1, Accounting: store1, MarketData: mdStore1, AccountingMarketData: testMarketData, CSVImport: csvStore1, Files: fileStore1, ToolsData: tdStore1}, target1)
 	if err != nil {
 		t.Fatalf("export1 failed: %v", err)
 	}
@@ -542,7 +542,7 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store2, err := accounting.NewStore(db2, mdStore2)
+	store2, err := accounting.NewStore(db2, testMarketData(mdStore2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,14 +560,14 @@ func TestRoundTrip(t *testing.T) {
 	}
 
 	// Import
-	err = Import(t.Context(), Stores{DB: db2, Accounting: store2, MarketData: mdStore2, CSVImport: csvStore2, Files: fileStore2, ToolsData: tdStore2}, target1, nil)
+	err = Import(t.Context(), Stores{DB: db2, Accounting: store2, MarketData: mdStore2, AccountingMarketData: testMarketData, CSVImport: csvStore2, Files: fileStore2, ToolsData: tdStore2}, target1, nil)
 	if err != nil {
 		t.Fatalf("import failed: %v", err)
 	}
 
 	// Export 2
 	target2 := filepath.Join(tmpdir, "export2.zip")
-	err = export(t.Context(), Stores{DB: db2, Accounting: store2, MarketData: mdStore2, CSVImport: csvStore2, Files: fileStore2, ToolsData: tdStore2}, target2)
+	err = export(t.Context(), Stores{DB: db2, Accounting: store2, MarketData: mdStore2, AccountingMarketData: testMarketData, CSVImport: csvStore2, Files: fileStore2, ToolsData: tdStore2}, target2)
 	if err != nil {
 		t.Fatalf("export2 failed: %v", err)
 	}
