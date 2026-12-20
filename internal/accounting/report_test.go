@@ -1009,7 +1009,7 @@ func TestAccountBalance_InvestmentPositionsAtDate(t *testing.T) {
 
 			// Two lots of one instrument and one of the other, which has no price on the first two days
 			second, sell := f.buy(f.inv, 5, 50), f.sell(6.5, 100, 0)
-			second.Date, sell.Date = date(1), date(3)
+			second.Date, sell.Date = date(1).Add(10*time.Hour), date(3).Add(10*time.Hour) // a balance counts the whole day
 			f.add(t, f.buy(f.inv, 4, 40))
 			f.add(t, second)
 			if err := f.store.db.Create(&dbLot{AccountID: f.inv, InstrumentID: other, OpenDate: f.day, Quantity: 10, OriginalQty: 10, Status: LotOpen}).Error; err != nil {
