@@ -223,23 +223,24 @@ func (h *Handler) UpdateInstrument(id uint) http.Handler {
 		}
 		err := h.InstrumentStore.UpdateInstrument(r.Context(), id, item)
 		if err != nil {
-			if isInstrumentValidationError(err) {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			if errors.Is(err, marketdata.ErrNoChanges) {
-				http.Error(w, "no changes applied", http.StatusBadRequest)
-				return
-			}
-			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-				http.Error(w, err.Error(), http.StatusNotFound)
-				return
-			}
-			http.Error(w, "unable to update instrument: "+err.Error(), http.StatusInternalServerError)
+			writeInstrumentUpdateError(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
 	})
+}
+
+func writeInstrumentUpdateError(w http.ResponseWriter, err error) {
+	switch {
+	case isInstrumentValidationError(err):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, marketdata.ErrNoChanges):
+		http.Error(w, "no changes applied", http.StatusBadRequest)
+	case errors.Is(err, marketdata.ErrInstrumentNotFound):
+		http.Error(w, err.Error(), http.StatusNotFound)
+	default:
+		http.Error(w, "unable to update instrument: "+err.Error(), http.StatusInternalServerError)
+	}
 }
 
 func (h *Handler) DeleteInstrument(id uint) http.Handler {

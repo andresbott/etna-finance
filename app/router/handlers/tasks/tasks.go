@@ -165,13 +165,8 @@ func (h *Handler) GetExecutionLog() http.Handler {
 // GetTask returns a handler that returns a single task by name with its schedule (if any).
 func (h *Handler) GetTask() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := mux.Vars(r)["name"]
-		if name == "" {
-			http.Error(w, "task name required", http.StatusBadRequest)
-			return
-		}
-		if !tasks.TaskNameExists(name, h.ProductionMode) {
-			http.Error(w, "unknown task: "+name, http.StatusNotFound)
+		name, ok := h.taskName(w, r)
+		if !ok {
 			return
 		}
 		var def tasks.TaskDef
@@ -218,13 +213,8 @@ func (h *Handler) UpsertTask() http.Handler {
 			http.Error(w, "schedules not available", http.StatusServiceUnavailable)
 			return
 		}
-		name := mux.Vars(r)["name"]
-		if name == "" {
-			http.Error(w, "task name required", http.StatusBadRequest)
-			return
-		}
-		if !tasks.TaskNameExists(name, h.ProductionMode) {
-			http.Error(w, "unknown task: "+name, http.StatusNotFound)
+		name, ok := h.taskName(w, r)
+		if !ok {
 			return
 		}
 		var body UpsertTaskRequest
@@ -251,18 +241,7 @@ func (h *Handler) UpsertTask() http.Handler {
 			return
 		}
 		h.refreshScheduler(r.Context())
-		var def tasks.TaskDef
-		for _, t := range tasks.AvailableTaskDefs(h.ProductionMode) {
-			if t.ID == name {
-				def = t
-				break
-			}
-		}
-		out := TaskWithSchedule{TaskDef: def, Schedule: &sch}
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(out); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-		}
+		h.writeTask(w, name, &sch)
 	})
 }
 
@@ -279,13 +258,8 @@ func (h *Handler) PatchTask() http.Handler {
 			http.Error(w, "schedules not available", http.StatusServiceUnavailable)
 			return
 		}
-		name := mux.Vars(r)["name"]
-		if name == "" {
-			http.Error(w, "task name required", http.StatusBadRequest)
-			return
-		}
-		if !tasks.TaskNameExists(name, h.ProductionMode) {
-			http.Error(w, "unknown task: "+name, http.StatusNotFound)
+		name, ok := h.taskName(w, r)
+		if !ok {
 			return
 		}
 		sch, err := h.ScheduleStore.GetByTaskName(r.Context(), name)
@@ -319,19 +293,37 @@ func (h *Handler) PatchTask() http.Handler {
 		}
 		sch, _ = h.ScheduleStore.GetByTaskName(r.Context(), name)
 		h.refreshScheduler(r.Context())
-		var def tasks.TaskDef
-		for _, t := range tasks.AvailableTaskDefs(h.ProductionMode) {
-			if t.ID == name {
-				def = t
-				break
-			}
-		}
-		out := TaskWithSchedule{TaskDef: def, Schedule: &sch}
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(out); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-		}
+		h.writeTask(w, name, &sch)
 	})
+}
+
+// taskName returns the task name of the path. Without a known one, it writes the answer and returns false.
+func (h *Handler) taskName(w http.ResponseWriter, r *http.Request) (string, bool) {
+	name := mux.Vars(r)["name"]
+	if name == "" {
+		http.Error(w, "task name required", http.StatusBadRequest)
+		return "", false
+	}
+	if !tasks.TaskNameExists(name, h.ProductionMode) {
+		http.Error(w, "unknown task: "+name, http.StatusNotFound)
+		return "", false
+	}
+	return name, true
+}
+
+// writeTask answers with the definition of a task and its schedule.
+func (h *Handler) writeTask(w http.ResponseWriter, name string, schedule *taskrunner.Schedule) {
+	out := TaskWithSchedule{Schedule: schedule}
+	for _, t := range tasks.AvailableTaskDefs(h.ProductionMode) {
+		if t.ID == name {
+			out.TaskDef = t
+			break
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(out); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 // DeleteTaskSchedule removes the schedule for a task by name (task definition remains).
@@ -341,13 +333,8 @@ func (h *Handler) DeleteTaskSchedule() http.Handler {
 			http.Error(w, "schedules not available", http.StatusServiceUnavailable)
 			return
 		}
-		name := mux.Vars(r)["name"]
-		if name == "" {
-			http.Error(w, "task name required", http.StatusBadRequest)
-			return
-		}
-		if !tasks.TaskNameExists(name, h.ProductionMode) {
-			http.Error(w, "unknown task: "+name, http.StatusNotFound)
+		name, ok := h.taskName(w, r)
+		if !ok {
 			return
 		}
 		if err := h.ScheduleStore.DeleteByTaskName(r.Context(), name); err != nil {

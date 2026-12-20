@@ -159,14 +159,10 @@ func (h *Handler) AccountBalance() http.Handler {
 		}
 
 		// calculate the steps
-		stepsStr := r.URL.Query().Get("steps")
-		steps := 0
-		if stepsStr != "" {
-			steps, err = strconv.Atoi(stepsStr)
-			if err != nil {
-				http.Error(w, "unable to parse query parameter 'steps': "+err.Error(), http.StatusBadRequest)
-				return
-			}
+		steps, err := parseSteps(r.URL.Query().Get("steps"))
+		if err != nil {
+			http.Error(w, "unable to parse query parameter 'steps': "+err.Error(), http.StatusBadRequest)
+			return
 		}
 
 		accountIDs := r.URL.Query().Get("accountIds")
@@ -204,6 +200,14 @@ func (h *Handler) AccountBalance() http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(respJSON)
 	})
+}
+
+// parseSteps returns the number of steps of a report, or 0 for an empty text.
+func parseSteps(s string) (int, error) {
+	if s == "" {
+		return 0, nil
+	}
+	return strconv.Atoi(s)
 }
 
 func transformAccountBalance(in []accounting.AccountBalance) []accountBalance {

@@ -321,52 +321,19 @@ func (h *Handler) UpdateAccount(id uint) http.Handler {
 			return
 		}
 
+		cur, ok := h.updatedCurrency(w, r, id, payload)
+		if !ok {
+			return
+		}
 		account := accounting.AccountUpdatePayload{
-			Name: payload.Name,
+			Name:            payload.Name,
+			Icon:            payload.Icon,
+			Notes:           payload.Notes,
+			ProviderID:      payload.ProviderID,
+			ImportProfileID: payload.ImportProfileID,
+			Favorite:        payload.Favorite,
+			Currency:        cur,
 		}
-
-		if payload.Icon != nil {
-			account.Icon = payload.Icon
-		}
-
-		if payload.Notes != nil {
-			account.Notes = payload.Notes
-		}
-
-		if payload.ProviderID != nil {
-			account.ProviderID = payload.ProviderID
-		}
-
-		if payload.ImportProfileID != nil {
-			account.ImportProfileID = payload.ImportProfileID
-		}
-
-		if payload.Favorite != nil {
-			account.Favorite = payload.Favorite
-		}
-
-		// Resolve target type for currency: from payload or current account
-		targetType := accounting.UnknownAccountType
-		if payload.Type != "" {
-			targetType = parseAccountType(payload.Type)
-		}
-		if targetType == accounting.UnknownAccountType && payload.Currency != nil {
-			current, err := h.Store.GetAccount(r.Context(), id)
-			if err != nil {
-				http.Error(w, "unable to get account: "+err.Error(), http.StatusInternalServerError)
-				return
-			}
-			targetType = current.Type
-		}
-		if payload.Currency != nil && targetType.RequiresCurrency() {
-			cur, err := currency.ParseISO(*payload.Currency)
-			if err != nil {
-				http.Error(w, "unable to parse currency: "+err.Error(), http.StatusBadRequest)
-				return
-			}
-			account.Currency = &cur
-		}
-		// Investment/RestrictedStock: ignore currency in request (handler does not set it; store will clear if needed)
 
 		if payload.Type != "" {
 			t := parseAccountType(payload.Type)
@@ -393,6 +360,33 @@ func (h *Handler) UpdateAccount(id uint) http.Handler {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
+}
+
+// updatedCurrency returns the new currency of an account, or nil when there is none to set: the request has no currency,
+// or the account has the unknown type, the only one without a currency. The type is the one of the request, or else the one
+// of the account. On an error it writes the answer and returns false.
+func (h *Handler) updatedCurrency(w http.ResponseWriter, r *http.Request, id uint, payload accountUpdatePayload) (*currency.Unit, bool) {
+	if payload.Currency == nil {
+		return nil, true
+	}
+	targetType := parseAccountType(payload.Type)
+	if targetType == accounting.UnknownAccountType {
+		current, err := h.Store.GetAccount(r.Context(), id)
+		if err != nil {
+			http.Error(w, "unable to get account: "+err.Error(), http.StatusInternalServerError)
+			return nil, false
+		}
+		targetType = current.Type
+	}
+	if !targetType.RequiresCurrency() {
+		return nil, true
+	}
+	cur, err := currency.ParseISO(*payload.Currency)
+	if err != nil {
+		http.Error(w, "unable to parse currency: "+err.Error(), http.StatusBadRequest)
+		return nil, false
+	}
+	return &cur, true
 }
 
 func (h *Handler) DeleteAccount(id uint) http.Handler {

@@ -284,58 +284,30 @@ func (h *CategoryHandler) listCategory(id uint, categoryType string) http.Handle
 			Items []categoryPayload `json:"items"`
 		}
 
-		var (
-			outItems []categoryPayload
-			err      error
-		)
-
+		var category accounting.CategoryType
 		switch categoryType {
 		case IncomeCategoryType:
-
-			items, err := h.Store.ListDescendantCategories(r.Context(), id, depth, accounting.IncomeCategory)
-			if err != nil {
-				break
-			}
-			outItems = make([]categoryPayload, len(items))
-			for i, item := range items {
-				outItems[i] = categoryPayload{
-					ID:          item.ID,
-					Name:        item.Name,
-					Description: item.Description,
-					Icon:        item.Icon,
-					ParentID:    item.ParentID,
-				}
-			}
-
+			category = accounting.IncomeCategory
 		case ExpenseCategoryType:
-
-			items, err := h.Store.ListDescendantCategories(r.Context(), id, depth, accounting.ExpenseCategory)
-			if err != nil {
-				break
-			}
-			outItems = make([]categoryPayload, len(items))
-			for i, item := range items {
-				outItems[i] = categoryPayload{
-					ID:          item.ID,
-					Name:        item.Name,
-					Description: item.Description,
-					Icon:        item.Icon,
-					ParentID:    item.ParentID,
-				}
-			}
-
+			category = accounting.ExpenseCategory
 		default:
 			http.Error(w, "invalid category type: "+categoryType, http.StatusBadRequest)
 			return
 		}
 
-		if err != nil {
-			if errors.Is(err, accounting.ErrCategoryNotFound) {
-				http.Error(w, err.Error(), http.StatusNotFound)
-			} else {
-				http.Error(w, "unable to delete category: "+err.Error(), http.StatusInternalServerError)
+		// TODO: an error answers 200 with "items": null, so the client cannot tell it from a missing list.
+		var outItems []categoryPayload
+		if items, err := h.Store.ListDescendantCategories(r.Context(), id, depth, category); err == nil {
+			outItems = make([]categoryPayload, len(items))
+			for i, item := range items {
+				outItems[i] = categoryPayload{
+					ID:          item.ID,
+					Name:        item.Name,
+					Description: item.Description,
+					Icon:        item.Icon,
+					ParentID:    item.ParentID,
+				}
 			}
-			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")

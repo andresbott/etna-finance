@@ -2,6 +2,7 @@ package finance
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -169,22 +170,16 @@ func (h *Handler) GetPositionDetail() http.Handler {
 func (h *Handler) ListLots() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var opts accounting.ListLotsOpts
-
-		if s := r.URL.Query().Get("accountId"); s != "" {
-			id, err := strconv.ParseUint(s, 10, 64)
-			if err != nil {
-				http.Error(w, "invalid accountId", http.StatusBadRequest)
-				return
-			}
-			opts.AccountID = uint(id)
+		var err error
+		opts.AccountID, err = queryID(r, "accountId")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
-		if s := r.URL.Query().Get("instrumentId"); s != "" {
-			id, err := strconv.ParseUint(s, 10, 64)
-			if err != nil {
-				http.Error(w, "invalid instrumentId", http.StatusBadRequest)
-				return
-			}
-			opts.InstrumentID = uint(id)
+		opts.InstrumentID, err = queryID(r, "instrumentId")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
 		if s := r.URL.Query().Get("beforeDate"); s != "" {
 			t, err := time.Parse("2006-01-02", s)
@@ -236,22 +231,16 @@ func (h *Handler) ListLots() http.Handler {
 func (h *Handler) ListPortfolioTrades() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var opts accounting.ListTradesOpts
-
-		if s := r.URL.Query().Get("accountId"); s != "" {
-			id, err := strconv.ParseUint(s, 10, 64)
-			if err != nil {
-				http.Error(w, "invalid accountId", http.StatusBadRequest)
-				return
-			}
-			opts.AccountID = uint(id)
+		var err error
+		opts.AccountID, err = queryID(r, "accountId")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
-		if s := r.URL.Query().Get("instrumentId"); s != "" {
-			id, err := strconv.ParseUint(s, 10, 64)
-			if err != nil {
-				http.Error(w, "invalid instrumentId", http.StatusBadRequest)
-				return
-			}
-			opts.InstrumentID = uint(id)
+		opts.InstrumentID, err = queryID(r, "instrumentId")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
 
 		// Parse optional date range
@@ -352,4 +341,17 @@ func (h *Handler) ListInstrumentReturns() http.Handler {
 func parseDateParam(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
 	return time.Parse("2006-01-02", s)
+}
+
+// queryID returns the ID of a query parameter, or 0 without one.
+func queryID(r *http.Request, name string) (uint, error) {
+	s := r.URL.Query().Get(name)
+	if s == "" {
+		return 0, nil
+	}
+	id, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid %s", name) // the answer does not tell the cause
+	}
+	return uint(id), nil
 }

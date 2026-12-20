@@ -78,50 +78,18 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 	r.Path(finProviderPath).Methods(http.MethodPost).Handler(finHndlr.CreateAccountProvider())
 
-	r.Path(finProviderPath + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
+	r.Path(finProviderPath + "/{id}").Methods(http.MethodPut).HandlerFunc(byID(finHndlr.UpdateAccountProvider))
 
-		finHndlr.UpdateAccountProvider(itemID).ServeHTTP(w, r)
-	})
-
-	r.Path(finProviderPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-
-		finHndlr.DeleteAccountProvider(itemID).ServeHTTP(w, r)
-	})
+	r.Path(finProviderPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(byID(finHndlr.DeleteAccountProvider))
 	// ==========================================================================
 	// Accounts
 	// ==========================================================================
 
 	r.Path(finAccountPath).Methods(http.MethodPost).Handler(finHndlr.CreateAccount())
 
-	r.Path(finAccountPath + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
+	r.Path(finAccountPath + "/{id}").Methods(http.MethodPut).HandlerFunc(byID(finHndlr.UpdateAccount))
 
-		finHndlr.UpdateAccount(itemID).ServeHTTP(w, r)
-	})
-
-	r.Path(finAccountPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-
-		finHndlr.DeleteAccount(itemID).ServeHTTP(w, r)
-	})
+	r.Path(finAccountPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(byID(finHndlr.DeleteAccount))
 	// ==========================================================================
 	// Entry Category
 	// ==========================================================================
@@ -135,25 +103,11 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	r.Path(finCategoryIncome).Methods(http.MethodPost).Handler(catHandler.CreateIncome())
 
 	// Update income categories
-	r.Path(finCategoryIncome + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-		catHandler.UpdateIncome(itemID).ServeHTTP(w, r)
-	})
+	r.Path(finCategoryIncome + "/{id}").Methods(http.MethodPut).HandlerFunc(byID(catHandler.UpdateIncome))
 	// TODO Move exposed as API yet
 
 	// delete income category
-	r.Path(finCategoryIncome + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-		catHandler.DeleteIncome(itemID).ServeHTTP(w, r)
-	})
+	r.Path(finCategoryIncome + "/{id}").Methods(http.MethodDelete).HandlerFunc(byID(catHandler.DeleteIncome))
 
 	// list expense categories
 	r.Path(finCategoryExpense).Methods(http.MethodGet).Handler(catHandler.ListExpense(0))
@@ -162,25 +116,11 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	r.Path(finCategoryExpense).Methods(http.MethodPost).Handler(catHandler.CreateExpense())
 
 	// Update expense categories
-	r.Path(finCategoryExpense + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-		catHandler.UpdateExpense(itemID).ServeHTTP(w, r)
-	})
+	r.Path(finCategoryExpense + "/{id}").Methods(http.MethodPut).HandlerFunc(byID(catHandler.UpdateExpense))
 	// TODO Move exposed as API yet
 
 	// delete expense category
-	r.Path(finCategoryExpense + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-		catHandler.DeleteExpense(itemID).ServeHTTP(w, r)
-	})
+	r.Path(finCategoryExpense + "/{id}").Methods(http.MethodDelete).HandlerFunc(byID(catHandler.DeleteExpense))
 
 	// ==========================================================================
 	// Entries
@@ -188,70 +128,23 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 	r.Path(finEntries).Methods(http.MethodGet).Handler(finHndlr.ListTx())
 
-	r.Path(finEntries + "/{id}").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-		finHndlr.GetTx(itemID).ServeHTTP(w, r)
-	})
+	r.Path(finEntries + "/{id}").Methods(http.MethodGet).HandlerFunc(byID(finHndlr.GetTx))
 
 	r.Path(finEntries).Methods(http.MethodPost).Handler(finHndlr.CreateTx())
 
-	r.Path(finEntries + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
+	r.Path(finEntries + "/{id}").Methods(http.MethodPut).HandlerFunc(byID(finHndlr.UpdateTx))
 
-		finHndlr.UpdateTx(itemID).ServeHTTP(w, r)
-	})
-
-	r.Path(finEntries + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-
-		finHndlr.DeleteTx(itemID).ServeHTTP(w, r)
-	})
+	r.Path(finEntries + "/{id}").Methods(http.MethodDelete).HandlerFunc(byID(finHndlr.DeleteTx))
 
 	// ==========================================================================
 	// Attachments
 	// ==========================================================================
 
-	r.Path(finEntries + "/{id}/attachment").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
+	r.Path(finEntries + "/{id}/attachment").Methods(http.MethodPost).HandlerFunc(byID(finHndlr.UploadAttachment))
 
-		finHndlr.UploadAttachment(itemID).ServeHTTP(w, r)
-	})
+	r.Path(finEntries + "/{id}/attachment").Methods(http.MethodGet).HandlerFunc(byID(finHndlr.GetAttachment))
 
-	r.Path(finEntries + "/{id}/attachment").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-
-		finHndlr.GetAttachment(itemID).ServeHTTP(w, r)
-	})
-
-	r.Path(finEntries + "/{id}/attachment").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		itemID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-
-		finHndlr.DeleteAttachment(itemID).ServeHTTP(w, r)
-	})
+	r.Path(finEntries + "/{id}/attachment").Methods(http.MethodDelete).HandlerFunc(byID(finHndlr.DeleteAttachment))
 
 	// ==========================================================================
 	// Instruments
@@ -264,32 +157,11 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 
 		r.Path(finInstrumentPath + "/lookup").Methods(http.MethodGet).Handler(finHndlr.LookupInstrument())
 
-		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			itemID, httpErr := getID(r)
-			if httpErr != nil {
-				http.Error(w, httpErr.Error, httpErr.Code)
-				return
-			}
-			finHndlr.GetInstrument(itemID).ServeHTTP(w, r)
-		})
+		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodGet).HandlerFunc(byID(finHndlr.GetInstrument))
 
-		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			itemID, httpErr := getID(r)
-			if httpErr != nil {
-				http.Error(w, httpErr.Error, httpErr.Code)
-				return
-			}
-			finHndlr.UpdateInstrument(itemID).ServeHTTP(w, r)
-		})
+		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodPut).HandlerFunc(byID(finHndlr.UpdateInstrument))
 
-		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			itemID, httpErr := getID(r)
-			if httpErr != nil {
-				http.Error(w, httpErr.Error, httpErr.Code)
-				return
-			}
-			finHndlr.DeleteInstrument(itemID).ServeHTTP(w, r)
-		})
+		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(byID(finHndlr.DeleteInstrument))
 	} else {
 		instrumentsDisabled := StatusErrText(http.StatusForbidden, "financial instruments are disabled")
 		r.PathPrefix(finInstrumentPath).HandlerFunc(instrumentsDisabled)
@@ -654,6 +526,18 @@ func (h *MainAppHandler) backupAPI(r *mux.Router) {
 		}
 		backupHndl.RestoreFromExisting(itemID).ServeHTTP(w, r)
 	})
+}
+
+// byID serves the handler for the ID in the path, or the error of getID.
+func byID(handler func(id uint) http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		itemID, httpErr := getID(r)
+		if httpErr != nil {
+			http.Error(w, httpErr.Error, httpErr.Code)
+			return
+		}
+		handler(itemID).ServeHTTP(w, r)
+	}
 }
 
 // Extract the id from the request url. based on gorilla url path vars.
