@@ -73,8 +73,10 @@ linters:
     depguard:
       # The layers are app/ -> internal/ -> libs/, and a module of internal/ never imports another one: it declares an
       # interface, and app/ passes the implementation in. Every rule whose files match applies. A pkg is a prefix: it
-      # covers every package below it, and where allow and deny both match, the longer one wins. config-path is the
-      # folder of this file: a plain **/internal/** would also match app/ in a checkout below a folder named internal.
+      # covers every package below it, and where allow and deny both match, the longer one wins. An allow entry ends in
+      # $ (the package itself) or in / (the packages below it): a module whose name only starts the same stays denied.
+      # config-path is the folder of this file: a plain **/internal/** would also match app/ in a checkout below a
+      # folder named internal.
       # Tests get no exemption. No rule for app/, which may import both.
       rules:
         internal-layer:
@@ -99,12 +101,18 @@ linters:
           files:
             - "${config-path}/internal/backup/**"
           allow:
-            - github.com/andresbott/etna/internal/accounting
-            - github.com/andresbott/etna/internal/csvimport
-            - github.com/andresbott/etna/internal/filestore
-            - github.com/andresbott/etna/internal/marketdata
-            - github.com/andresbott/etna/internal/taskrunner
-            - github.com/andresbott/etna/internal/toolsdata
+            - github.com/andresbott/etna/internal/accounting$
+            - github.com/andresbott/etna/internal/accounting/
+            - github.com/andresbott/etna/internal/csvimport$
+            - github.com/andresbott/etna/internal/csvimport/
+            - github.com/andresbott/etna/internal/filestore$
+            - github.com/andresbott/etna/internal/filestore/
+            - github.com/andresbott/etna/internal/marketdata$
+            - github.com/andresbott/etna/internal/marketdata/
+            - github.com/andresbott/etna/internal/taskrunner$
+            - github.com/andresbott/etna/internal/taskrunner/
+            - github.com/andresbott/etna/internal/toolsdata$
+            - github.com/andresbott/etna/internal/toolsdata/
           deny:
             - pkg: github.com/andresbott/etna/internal
               desc: "layers: backup may import only the modules whose data it exports, see allow in .golangci.yaml"
@@ -114,7 +122,8 @@ linters:
           files:
             - "${config-path}/internal/marketdata/**"
           allow:
-            - github.com/andresbott/etna/internal/marketdata
+            - github.com/andresbott/etna/internal/marketdata$
+            - github.com/andresbott/etna/internal/marketdata/
           deny:
             - pkg: github.com/andresbott/etna/internal
               desc: "layers: a module never imports another; declare an interface, app/ passes the implementation in"
