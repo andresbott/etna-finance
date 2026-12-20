@@ -1,3 +1,4 @@
+// Command sampleData fills a running etna with sample data.
 package main
 
 import (

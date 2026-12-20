@@ -1,3 +1,4 @@
+// Package accounting stores accounts, categories and transactions, and calculates balances, share lots and reports.
 package accounting
 
 import (
@@ -103,11 +104,11 @@ func (store *Store) WithTx(tx *gorm.DB, marketStore *marketdata.Store) (*Store, 
 
 // GetInstrument returns instrument info by id from the marketdata store.
 // Returns marketdata.ErrInstrumentNotFound if no marketdata store is set or the instrument is missing.
-func (s *Store) GetInstrument(ctx context.Context, id uint) (marketdata.Instrument, error) {
-	if s.marketStore == nil {
+func (store *Store) GetInstrument(ctx context.Context, id uint) (marketdata.Instrument, error) {
+	if store.marketStore == nil {
 		return marketdata.Instrument{}, marketdata.ErrInstrumentNotFound
 	}
-	return s.marketStore.GetInstrument(ctx, id)
+	return store.marketStore.GetInstrument(ctx, id)
 }
 
 func NewValidationErr(in string) ValidationError {

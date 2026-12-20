@@ -1,3 +1,4 @@
+// Command etna runs the personal finance app.
 package main
 
 import (

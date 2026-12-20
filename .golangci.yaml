@@ -71,12 +71,6 @@ linters:
         # nobody imports etna as a library: a package needs a doc comment, an exported name does not
         - name: exported
           disabled: true
-        - name: blank-imports
-          disabled: true
-        - name: package-comments
-          disabled: true
-        - name: receiver-naming
-          disabled: true
 
 # `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.
 formatters:

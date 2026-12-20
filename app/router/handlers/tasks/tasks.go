@@ -1,3 +1,4 @@
+// Package tasks holds the HTTP handlers to list, run and schedule the background tasks.
 package tasks
 
 import (

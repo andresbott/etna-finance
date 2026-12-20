@@ -1,3 +1,4 @@
+// Package tasks defines the background tasks of etna, such as the backup and the import of market data.
 package tasks
 
 import (

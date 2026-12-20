@@ -1,3 +1,4 @@
+// Package spa embeds the built web UI and serves it.
 package spa
 
 import (

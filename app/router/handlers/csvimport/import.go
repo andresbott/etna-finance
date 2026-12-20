@@ -1,3 +1,4 @@
+// Package csvimport holds the HTTP handlers of the CSV import.
 package csvimport
 
 import (

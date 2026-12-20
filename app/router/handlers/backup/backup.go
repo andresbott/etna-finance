@@ -1,3 +1,4 @@
+// Package backup holds the HTTP handlers to list, download, delete and restore backups.
 package backup
 
 import (

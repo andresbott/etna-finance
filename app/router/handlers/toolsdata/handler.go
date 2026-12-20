@@ -1,3 +1,4 @@
+// Package toolsdata holds the HTTP handlers for the saved cases of the financial tools.
 package toolsdata
 
 import (

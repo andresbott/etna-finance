@@ -1,3 +1,4 @@
+// Package filestore keeps uploaded files on disk and their details in the database.
 package filestore
 
 import (

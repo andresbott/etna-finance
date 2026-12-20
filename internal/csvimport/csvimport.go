@@ -1,3 +1,4 @@
+// Package csvimport parses CSV files of banks and stores the import profiles and the category rules.
 package csvimport
 
 import (

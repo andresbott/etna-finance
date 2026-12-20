@@ -1,3 +1,4 @@
+// Package cmd holds the command line of etna: it reads the config and starts the server.
 package cmd
 
 import (

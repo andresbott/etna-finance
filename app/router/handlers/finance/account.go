@@ -1,3 +1,4 @@
+// Package finance holds the HTTP handlers for accounts, categories, transactions, instruments, the portfolio and the reports.
 package finance
 
 import (

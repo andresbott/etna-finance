@@ -1,3 +1,4 @@
+// Package toolsdata stores the saved cases of the financial tools.
 package toolsdata
 
 import (

@@ -1,3 +1,4 @@
+// Package handlrs holds the small HTTP handlers that belong to no domain, such as the settings and the metrics.
 package handlrs
 
 import (

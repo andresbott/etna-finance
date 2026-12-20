@@ -1,3 +1,4 @@
+// Package marketdata stores instruments and their prices, earnings per share and exchange rates as time series.
 package marketdata
 
 import (

@@ -1,3 +1,4 @@
+// Package marketdata holds the HTTP handlers for prices, earnings per share and exchange rates.
 package marketdata
 
 import (

@@ -1,7 +1,7 @@
+// Package router connects the handlers to the URL paths of the API and the web UI.
 package router
 
 import (
-	_ "embed"
 	"errors"
 	"fmt"
 	"log/slog"

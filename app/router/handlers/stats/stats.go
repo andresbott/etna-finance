@@ -1,3 +1,4 @@
+// Package stats holds the HTTP handler for the figures of the about page.
 package stats
 
 import (

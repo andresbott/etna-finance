@@ -1,3 +1,4 @@
+// Package metainfo holds the version data that the build writes into the binary.
 package metainfo
 
 import "time"

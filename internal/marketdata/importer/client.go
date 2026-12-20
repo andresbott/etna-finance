@@ -1,3 +1,4 @@
+// Package importer reads market data from external providers.
 package importer
 
 import (

@@ -1,3 +1,4 @@
+// Package backup writes all data of etna to a zip file and restores it.
 package backup
 
 import (
