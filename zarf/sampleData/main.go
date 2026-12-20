@@ -26,10 +26,17 @@ func main() {
 		apiBase = "http://localhost:8085"
 	}
 
-	// ======================================================================
-	// Create account provider
-	// ======================================================================
+	createAccounts(apiBase)
+	expenseCategoryIDs, incomeCategoryIDs := createCategories(apiBase)
+	createInstruments(apiBase)
+	createEntries(apiBase, expenseCategoryIDs, incomeCategoryIDs)
+	createStockEntries(apiBase)
 
+	slog.Info("Sample data creation completed successfully")
+}
+
+// createAccounts creates the account providers with their accounts, and keeps the new IDs in Accounts.
+func createAccounts(apiBase string) {
 	for i, provider := range Accounts {
 		providerID, err := createProvider(apiBase, provider)
 		if err != nil {
@@ -48,27 +55,25 @@ func main() {
 			slog.Info(fmt.Sprintf("✅ Account '%s' created successfully\n", acc.Name))
 		}
 	}
+}
 
-	// ======================================================================
-	// Create categories
-	// ======================================================================
-
+func createCategories(apiBase string) (expenseIDs, incomeIDs map[string]uint) {
 	// Create expense categories from nested structure
-	expenseCategoryIDs, err := createCategoriesRecursive(apiBase, "expense", ExpenseCategories, 0)
+	expenseIDs, err := createCategoriesRecursive(apiBase, "expense", ExpenseCategories, 0)
 	if err != nil {
 		slog.Error(fmt.Sprintf("Failed to create expense categories: %v", err))
 	}
 
 	// Create income categories from nested structure
-	incomeCategoryIDs, err := createCategoriesRecursive(apiBase, "income", IncomeCategories, 0)
+	incomeIDs, err = createCategoriesRecursive(apiBase, "income", IncomeCategories, 0)
 	if err != nil {
 		slog.Error(fmt.Sprintf("Failed to create income categories: %v", err))
 	}
+	return expenseIDs, incomeIDs
+}
 
-	// ======================================================================
-	// Create instruments
-	// ======================================================================
-
+// createInstruments creates the instruments, and keeps the new IDs in Instruments.
+func createInstruments(apiBase string) {
 	for i := range Instruments {
 		instID, err := createInstrument(apiBase, Instruments[i])
 		if err != nil {
@@ -78,11 +83,10 @@ func main() {
 		Instruments[i].ID = instID
 		slog.Info("✅ Instrument created", "symbol", Instruments[i].Symbol, "id", instID)
 	}
+}
 
-	// ======================================================================
-	// Create sample entries
-	// ======================================================================
-
+// createEntries creates the sample entries.
+func createEntries(apiBase string, expenseCategoryIDs, incomeCategoryIDs map[string]uint) {
 	// Create entries from the Entries package variable
 	for _, entryDef := range Entries {
 		entry, err := convertEntryDefinitionToEntry(entryDef, expenseCategoryIDs, incomeCategoryIDs)
@@ -98,11 +102,10 @@ func main() {
 			slog.Info("✅ Entry created", "description", entry.Description, "id", entryID)
 		}
 	}
+}
 
-	// ======================================================================
-	// Create stock / instrument entries
-	// ======================================================================
-
+// createStockEntries creates the stock and instrument entries.
+func createStockEntries(apiBase string) {
 	for _, stockDef := range StockEntries {
 		payload, err := convertStockEntryDefinitionToPayload(stockDef)
 		if err != nil {
@@ -116,8 +119,6 @@ func main() {
 			slog.Info("✅ Stock entry created", "description", stockDef.Description, "id", entryID)
 		}
 	}
-
-	slog.Info("Sample data creation completed successfully")
 }
 
 // postJSON is a helper that performs JSON POST requests.
