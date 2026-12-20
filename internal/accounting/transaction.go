@@ -783,77 +783,17 @@ func (store *Store) CreateStockSell(ctx context.Context, item StockSell) (uint, 
 // shares. A lot selection can have up to tolerance more than its lot. Without lot selections, it takes the shares from
 // the oldest lots.
 func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrumentCurrency string, tolerance float64, check func(dbTransaction) error) (uint, error) {
-	fees := item.Fees
 	var txID uint
 	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		// Create the sell trade first (to get its ID for lot disposals)
-		pricePerShare := item.PricePerShare
-		if pricePerShare == 0 && item.Quantity > 0 {
-			pricePerShare = item.TotalAmount / item.Quantity
-		}
-		trade := dbTrade{
-			AccountID:     item.InvestmentAccountID,
-			InstrumentID:  item.InstrumentID,
-			TradeType:     SellTrade,
-			Quantity:      item.Quantity,
-			PricePerShare: pricePerShare,
-			TotalAmount:   item.TotalAmount,
-			Currency:      instrumentCurrency,
-			Date:          item.Date,
-		}
+		trade := sellTrade(item)
+		trade.Currency = instrumentCurrency
 		if err := dbTx.Create(&trade).Error; err != nil {
 			return err
 		}
-
-		// Lot allocation: manual if selections provided, otherwise FIFO
-		var costBasis float64
-		var lotErr error
-		if len(item.LotSelections) > 0 {
-			costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, item.LotSelections, tolerance, item.TotalAmount, item.Quantity, item.Date, trade.ID)
-		} else {
-			costBasis, lotErr = store.allocateLotsForSell(ctx, dbTx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, item.TotalAmount, item.Date, trade.ID)
-		}
-		if lotErr != nil {
-			return lotErr
-		}
-		costBasis = roundMoney(costBasis)
-		realizedGainLoss := roundMoney(item.TotalAmount - fees - costBasis)
-
-		// Cash entries
-		entries := []dbEntry{
-			{
-				AccountID: item.CashAccountID,
-				Amount:    item.TotalAmount - fees,
-				EntryType: stockCashInEntry,
-			},
-		}
-		if realizedGainLoss > 0 {
-			entries = append(entries, dbEntry{
-				AccountID: item.CashAccountID,
-				Amount:    realizedGainLoss,
-				EntryType: incomeEntry,
-			})
-		} else if realizedGainLoss < 0 {
-			entries = append(entries, dbEntry{
-				AccountID: item.CashAccountID,
-				Amount:    realizedGainLoss, // negative, consistent with regular expense convention
-				EntryType: expenseEntry,
-			})
-		}
-		if fees > 0 {
-			entries = append(entries, dbEntry{
-				AccountID: item.CashAccountID,
-				Amount:    -fees, // negative, consistent with regular expense convention
-				EntryType: expenseEntry,
-			})
-		}
-		// Investment account entry: cost basis leaving the position
-		if costBasis != 0 {
-			entries = append(entries, dbEntry{
-				AccountID: item.InvestmentAccountID,
-				Amount:    -costBasis,
-				EntryType: stockSellEntry,
-			})
+		costBasis, err := store.allocateSell(ctx, dbTx, item, tolerance, trade.ID)
+		if err != nil {
+			return err
 		}
 
 		tx := dbTransaction{
@@ -861,7 +801,7 @@ func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrume
 			Notes:       item.Notes,
 			Date:        item.Date,
 			Type:        StockSellTransaction,
-			Entries:     entries,
+			Entries:     sellEntries(item, item.Fees, costBasis),
 		}
 		if err := check(tx); err != nil {
 			return err
@@ -883,6 +823,59 @@ func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrume
 		return 0, err
 	}
 	return txID, nil
+}
+
+// sellTrade returns the trade of a sell, without the transaction and the currency. Without a price per share, it
+// calculates it from the total amount.
+func sellTrade(item StockSell) dbTrade {
+	pricePerShare := item.PricePerShare
+	if pricePerShare == 0 && item.Quantity > 0 {
+		pricePerShare = item.TotalAmount / item.Quantity
+	}
+	return dbTrade{
+		AccountID:     item.InvestmentAccountID,
+		InstrumentID:  item.InstrumentID,
+		TradeType:     SellTrade,
+		Quantity:      item.Quantity,
+		PricePerShare: pricePerShare,
+		TotalAmount:   item.TotalAmount,
+		Date:          item.Date,
+	}
+}
+
+// allocateSell takes the shares of a sell from the selected lots, or from the oldest ones without a selection. It
+// returns their cost, rounded to cents.
+func (store *Store) allocateSell(ctx context.Context, dbTx *gorm.DB, item StockSell, tolerance float64, tradeID uint) (float64, error) {
+	var costBasis float64
+	var err error
+	if len(item.LotSelections) > 0 {
+		costBasis, err = store.allocateLotsManual(ctx, dbTx, item.LotSelections, tolerance, item.TotalAmount, item.Quantity, item.Date, tradeID)
+	} else {
+		costBasis, err = store.allocateLotsForSell(ctx, dbTx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, item.TotalAmount, item.Date, tradeID)
+	}
+	if err != nil {
+		return 0, err
+	}
+	return roundMoney(costBasis), nil
+}
+
+// sellEntries returns the entries of a sell: the cash, the gain or loss, the fees, and the cost that leaves the position.
+// A loss and the fees are negative, as in a regular expense.
+func sellEntries(item StockSell, fees, costBasis float64) []dbEntry {
+	entries := []dbEntry{{AccountID: item.CashAccountID, Amount: item.TotalAmount - fees, EntryType: stockCashInEntry}}
+	realizedGainLoss := roundMoney(item.TotalAmount - fees - costBasis)
+	if realizedGainLoss > 0 {
+		entries = append(entries, dbEntry{AccountID: item.CashAccountID, Amount: realizedGainLoss, EntryType: incomeEntry})
+	} else if realizedGainLoss < 0 {
+		entries = append(entries, dbEntry{AccountID: item.CashAccountID, Amount: realizedGainLoss, EntryType: expenseEntry})
+	}
+	if fees > 0 {
+		entries = append(entries, dbEntry{AccountID: item.CashAccountID, Amount: -fees, EntryType: expenseEntry})
+	}
+	if costBasis != 0 {
+		entries = append(entries, dbEntry{AccountID: item.InvestmentAccountID, Amount: -costBasis, EntryType: stockSellEntry})
+	}
+	return entries
 }
 
 func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint, error) {
@@ -2816,84 +2809,55 @@ func (store *Store) UpdateStockSell(ctx context.Context, input StockSellUpdate, 
 
 func (store *Store) recreateStockSell(ctx context.Context, id uint, sell StockSell) error {
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		// Delete old trades/lots/disposals
 		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
 			return err
 		}
-		// Delete old entries
-		if err := dbTx.Where("transaction_id = ?", id).Delete(&dbEntry{}).Error; err != nil {
+		if err := replaceTxHeader(dbTx, id, sell.Description, sell.Notes, sell.Date); err != nil {
 			return err
 		}
 
-		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
-			"description": sell.Description,
-			"notes":       sell.Notes,
-			"date":        sell.Date,
-		}).Error; err != nil {
-			return err
-		}
-
-		// Create sell trade
-		pricePerShare := sell.PricePerShare
-		if pricePerShare == 0 && sell.Quantity > 0 {
-			pricePerShare = sell.TotalAmount / sell.Quantity
-		}
-		trade := dbTrade{
-			TransactionID: id,
-			AccountID:     sell.InvestmentAccountID,
-			InstrumentID:  sell.InstrumentID,
-			TradeType:     SellTrade,
-			Quantity:      sell.Quantity,
-			PricePerShare: pricePerShare,
-			TotalAmount:   sell.TotalAmount,
-			Date:          sell.Date,
-		}
+		trade := sellTrade(sell)
+		trade.TransactionID = id
 		if err := dbTx.Create(&trade).Error; err != nil {
 			return err
 		}
-
-		// Lot allocation: manual if selections provided, otherwise FIFO
-		var costBasis float64
-		var lotErr error
 		if len(sell.LotSelections) > 0 {
 			if err := checkLotTotal(sell.LotSelections, sell.Quantity); err != nil {
 				return err
 			}
-			costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, sell.LotSelections, LotQtyEpsilon, sell.TotalAmount, sell.Quantity, sell.Date, trade.ID)
-		} else {
-			costBasis, lotErr = store.allocateLotsForSell(ctx, dbTx, sell.InvestmentAccountID, sell.InstrumentID, sell.Quantity, sell.TotalAmount, sell.Date, trade.ID)
 		}
-		if lotErr != nil {
-			return lotErr
+		costBasis, err := store.allocateSell(ctx, dbTx, sell, LotQtyEpsilon, trade.ID)
+		if err != nil {
+			return err
 		}
-		costBasis = roundMoney(costBasis)
-		fees := roundMoney(sell.Fees)
-		realizedGainLoss := roundMoney(sell.TotalAmount - fees - costBasis)
 
-		// Cash entries
-		entries := []dbEntry{
-			{TransactionID: id, AccountID: sell.CashAccountID, Amount: sell.TotalAmount - fees, EntryType: stockCashInEntry},
-		}
-		if realizedGainLoss > 0 {
-			entries = append(entries, dbEntry{TransactionID: id, AccountID: sell.CashAccountID, Amount: realizedGainLoss, EntryType: incomeEntry})
-		} else if realizedGainLoss < 0 {
-			entries = append(entries, dbEntry{TransactionID: id, AccountID: sell.CashAccountID, Amount: realizedGainLoss, EntryType: expenseEntry})
-		}
-		if fees > 0 {
-			entries = append(entries, dbEntry{TransactionID: id, AccountID: sell.CashAccountID, Amount: -fees, EntryType: expenseEntry})
-		}
-		// Investment account entry: cost basis leaving the position
-		if costBasis != 0 {
-			entries = append(entries, dbEntry{TransactionID: id, AccountID: sell.InvestmentAccountID, Amount: -costBasis, EntryType: stockSellEntry})
+		entries := sellEntries(sell, roundMoney(sell.Fees), costBasis)
+		for i := range entries {
+			entries[i].TransactionID = id
 		}
 		if err := dbTx.Create(&entries).Error; err != nil {
 			return err
 		}
-
-		// Update position
 		return store.updatePosition(ctx, dbTx, sell.InvestmentAccountID, sell.InstrumentID)
 	})
+}
+
+// replaceTxHeader deletes the entries of a transaction, and writes the fields that every transaction has. An update of a
+// stock transaction uses it, before it writes the entries and trades again.
+func replaceTxHeader(dbTx *gorm.DB, id uint, description, notes string, date time.Time) error {
+	if err := dbTx.Where("transaction_id = ?", id).Delete(&dbEntry{}).Error; err != nil {
+		return err
+	}
+	return updateTxHeader(dbTx, id, description, notes, date)
+}
+
+// updateTxHeader writes the fields that every transaction has.
+func updateTxHeader(dbTx *gorm.DB, id uint, description, notes string, date time.Time) error {
+	return dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
+		"description": description,
+		"notes":       notes,
+		"date":        date,
+	}).Error
 }
 
 func (store *Store) mergeStockGrantFields(ctx context.Context, grant *StockGrant, input StockGrantUpdate) error {
