@@ -16,6 +16,7 @@ import (
 
 type restoreFixture struct {
 	store                                              *Store
+	market                                             *fakeMarket
 	cash, inv, pension, rsu, eur, instrument, category uint
 	deletedAccount, deletedInstrument                  uint
 	day                                                time.Time
@@ -32,7 +33,7 @@ func newRestoreFixture(t *testing.T, db testdbs.TargetDb, name string) restoreFi
 		}
 		return id
 	}
-	f := restoreFixture{store: store, day: time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC)}
+	f := restoreFixture{store: store, market: mktStore, day: time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC)}
 	provider := must(store.CreateAccountProvider(ctx, AccountProvider{Name: "broker"}))
 	account := func(name string, cur currency.Unit, accountType AccountType) uint {
 		t.Helper()

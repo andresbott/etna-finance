@@ -5934,3 +5934,320 @@ func TestStore_UpdateStockForfeit(t *testing.T) {
 		})
 	}
 }
+
+// updateCase is one update of a stock transaction, or one that the store refuses.
+type updateCase[T Transaction] struct {
+	name    string
+	input   TransactionUpdate
+	change  func(tx *T) // what the update changes in the stored transaction
+	wantErr string      // the text of a refused update
+	wantIs  error       // the cause, for an error that is not a ValidationError
+}
+
+// checkUpdates runs every update on a new copy of tx. A field that was not sent, and every field of a refused update, stays.
+func checkUpdates[T Transaction](t *testing.T, f restoreFixture, tx T, tcs []updateCase[T]) {
+	t.Helper()
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			id := f.add(t, tx)
+			want := f.get(t, id)
+			if tc.change != nil {
+				stored := txAs[T](t, want)
+				tc.change(&stored)
+				want = stored
+			}
+			err := f.store.UpdateTransaction(t.Context(), tc.input, id)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				checkRefused(t, err, tc.wantErr, tc.wantIs)
+			}
+			if diff := cmp.Diff(want, f.get(t, id), ignoreUnexportedTxFields...); diff != "" {
+				t.Errorf("unexpected transaction (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// checkRefused checks the text of an error, and that it is a ValidationError or has the given cause: the handlers choose
+// the status code by it.
+func checkRefused(t *testing.T, err error, want string, cause error) {
+	t.Helper()
+	if err == nil || err.Error() != want {
+		t.Fatalf("got error %v, want %q", err, want)
+	}
+	var invalid ValidationError
+	if got := errors.As(err, &invalid); got != (cause == nil) {
+		t.Errorf("got a ValidationError: %v, want %v", got, cause == nil)
+	}
+	if cause != nil && !errors.Is(err, cause) {
+		t.Errorf("got error %v, want the cause %v", err, cause)
+	}
+}
+
+func (f restoreFixture) get(t *testing.T, id uint) Transaction {
+	t.Helper()
+	tx, err := f.store.GetTransaction(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tx
+}
+
+func (f restoreFixture) savings(t *testing.T) uint {
+	t.Helper()
+	id, err := f.store.CreateAccount(t.Context(), Account{AccountProviderID: 1, Name: "savings", Currency: currency.USD, Type: SavingsAccountType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// badField is a field of an update with a value that the store refuses.
+type badField[U TransactionUpdate] struct {
+	set     func(u *U)
+	wantErr string
+}
+
+// checkOrderOfChecks sends every bad field together with all the later ones: the error is always the one of the first field.
+func checkOrderOfChecks[U TransactionUpdate](t *testing.T, f restoreFixture, tx Transaction, fields []badField[U]) {
+	t.Helper()
+	id := f.add(t, tx)
+	for i, first := range fields {
+		var input U
+		for _, field := range fields[i:] {
+			field.set(&input)
+		}
+		checkRefused(t, f.store.UpdateTransaction(t.Context(), input, id), first.wantErr, nil)
+	}
+}
+
+var errMarketDown = errors.New("market data is down")
+
+// brokenMarket is market data that cannot read one instrument.
+type brokenMarket struct {
+	MarketData
+	broken uint
+}
+
+func (m brokenMarket) GetInstrument(ctx context.Context, id uint) (Instrument, error) {
+	if id == m.broken {
+		return Instrument{}, errMarketDown
+	}
+	return m.MarketData.GetInstrument(ctx, id)
+}
+
+// breakInstrument returns the ID of an instrument that the store cannot read.
+func (f restoreFixture) breakInstrument() uint {
+	id := f.market.addInstrument("DOWN", currency.USD)
+	f.store.marketData = brokenMarket{MarketData: f.market, broken: id}
+	return id
+}
+
+func TestStore_UpdateStockBuy_fields(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "updateStockBuyFields")
+			savings, other, broken := f.savings(t), f.market.addInstrument("BBB", currency.USD), f.breakInstrument()
+			buy := f.buy(f.inv, 10, 100)
+			buy.Notes = "note"
+			later := f.day.AddDate(0, 0, 3)
+
+			checkUpdates(t, f, buy, []updateCase[StockBuy]{
+				{name: "nothing", input: StockBuyUpdate{}},
+				{name: "description", input: StockBuyUpdate{Description: ptr("new")}, change: func(tx *StockBuy) { tx.Description = "new" }},
+				{name: "notes", input: StockBuyUpdate{Notes: ptr("new")}, change: func(tx *StockBuy) { tx.Notes = "new" }},
+				{name: "empty notes", input: StockBuyUpdate{Notes: ptr("")}, change: func(tx *StockBuy) { tx.Notes = "" }},
+				{name: "date", input: StockBuyUpdate{Date: &later}, change: func(tx *StockBuy) { tx.Date = later }},
+				{name: "investment account", input: StockBuyUpdate{InvestmentAccountID: &f.rsu}, change: func(tx *StockBuy) { tx.InvestmentAccountID = f.rsu }},
+				{name: "instrument", input: StockBuyUpdate{InstrumentID: &other}, change: func(tx *StockBuy) { tx.InstrumentID = other }},
+				{name: "cash account", input: StockBuyUpdate{CashAccountID: &savings}, change: func(tx *StockBuy) { tx.CashAccountID = savings }},
+				{name: "quantity", input: StockBuyUpdate{Quantity: ptr(0.0001)}, change: func(tx *StockBuy) { tx.Quantity = 0.0001 }},
+				{name: "total amount", input: StockBuyUpdate{TotalAmount: ptr(120.5)}, change: func(tx *StockBuy) { tx.TotalAmount = 120.5 }},
+				{name: "stock amount", input: StockBuyUpdate{StockAmount: ptr(99.5)}, change: func(tx *StockBuy) { tx.StockAmount = 99.5 }},
+
+				{name: "unknown investment account", input: StockBuyUpdate{InvestmentAccountID: ptr(uint(999))}, wantErr: "error updating stock buy: account not found", wantIs: ErrAccountNotFound},
+				{name: "investment account of a wrong type", input: StockBuyUpdate{InvestmentAccountID: &f.cash}, wantErr: "investment account must be Investment or RestrictedStock"},
+				{name: "deleted instrument", input: StockBuyUpdate{InstrumentID: &f.deletedInstrument}, wantErr: "instrument not found"},
+				{name: "no market data", input: StockBuyUpdate{InstrumentID: &broken}, wantErr: "error updating stock buy: market data is down", wantIs: errMarketDown},
+				{name: "unknown cash account", input: StockBuyUpdate{CashAccountID: ptr(uint(999))}, wantErr: "error updating stock buy: account not found", wantIs: ErrAccountNotFound},
+				{name: "cash account of a wrong type", input: StockBuyUpdate{CashAccountID: &f.pension}, wantErr: "cash account must be Cash, Checkin, Savings or Lent"},
+				{name: "negative quantity", input: StockBuyUpdate{Quantity: ptr(-1.0)}, wantErr: "quantity must be positive"},
+				{name: "negative total amount", input: StockBuyUpdate{TotalAmount: ptr(-1.0)}, wantErr: "total amount must be positive"},
+				{name: "negative stock amount", input: StockBuyUpdate{StockAmount: ptr(-1.0)}, wantErr: "stock amount must be positive"},
+			})
+			checkOrderOfChecks(t, f, buy, []badField[StockBuyUpdate]{
+				{func(u *StockBuyUpdate) { u.Description = ptr("") }, "description cannot be empty"},
+				{func(u *StockBuyUpdate) { u.Date = &time.Time{} }, "date cannot be zero"},
+				{func(u *StockBuyUpdate) { u.InvestmentAccountID = ptr(uint(0)) }, "investment account is required"},
+				{func(u *StockBuyUpdate) { u.InstrumentID = ptr(uint(0)) }, "instrument is required"},
+				{func(u *StockBuyUpdate) { u.CashAccountID = ptr(uint(0)) }, "cash account is required"},
+				{func(u *StockBuyUpdate) { u.Quantity = ptr(0.0) }, "quantity must be positive"},
+				{func(u *StockBuyUpdate) { u.TotalAmount = ptr(0.0) }, "total amount must be positive"},
+				{func(u *StockBuyUpdate) { u.StockAmount = ptr(0.0) }, "stock amount must be positive"},
+			})
+		})
+	}
+}
+
+func TestStore_UpdateStockSell_fields(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "updateStockSellFields")
+			savings, other, broken := f.savings(t), f.market.addInstrument("BBB", currency.USD), f.breakInstrument()
+			// lots 1 and 2 at 10, lot 3 of the other instrument at 20, and lot 4 in the other account at 5
+			f.add(t, f.buy(f.inv, 1000, 10000))
+			f.add(t, f.buy(f.inv, 1000, 10000))
+			otherBuy := f.buy(f.inv, 10, 200)
+			otherBuy.InstrumentID = other
+			f.add(t, otherBuy)
+			f.add(t, f.grant(f.rsu))
+			sell := f.sell(2, 50, 1)
+			sell.Notes = "note"
+			later := f.day.AddDate(0, 0, 3)
+
+			checkUpdates(t, f, sell, []updateCase[StockSell]{
+				{name: "nothing", input: StockSellUpdate{}},
+				{name: "description", input: StockSellUpdate{Description: ptr("new")}, change: func(tx *StockSell) { tx.Description = "new" }},
+				{name: "notes", input: StockSellUpdate{Notes: ptr("new")}, change: func(tx *StockSell) { tx.Notes = "new" }},
+				{name: "empty notes", input: StockSellUpdate{Notes: ptr("")}, change: func(tx *StockSell) { tx.Notes = "" }},
+				{name: "date", input: StockSellUpdate{Date: &later}, change: func(tx *StockSell) { tx.Date = later }},
+				{name: "investment account", input: StockSellUpdate{InvestmentAccountID: &f.rsu}, change: func(tx *StockSell) {
+					tx.InvestmentAccountID, tx.CostBasis, tx.RealizedGainLoss = f.rsu, 10, 39
+					tx.LotSelections = []LotSelection{{LotID: 4, Quantity: 2}}
+				}},
+				{name: "cash account", input: StockSellUpdate{CashAccountID: &savings}, change: func(tx *StockSell) { tx.CashAccountID = savings }},
+				{name: "instrument", input: StockSellUpdate{InstrumentID: &other}, change: func(tx *StockSell) {
+					tx.InstrumentID, tx.CostBasis, tx.RealizedGainLoss = other, 40, 9
+					tx.LotSelections = []LotSelection{{LotID: 3, Quantity: 2}}
+				}},
+				// the price per share stays, also when it does not fit the new quantity or amount
+				{name: "quantity", input: StockSellUpdate{Quantity: ptr(3.0)}, change: func(tx *StockSell) {
+					tx.Quantity, tx.CostBasis, tx.RealizedGainLoss = 3, 30, 19
+					tx.LotSelections = []LotSelection{{LotID: 1, Quantity: 3}}
+				}},
+				{name: "price per share", input: StockSellUpdate{PricePerShare: ptr(26.0)}, change: func(tx *StockSell) { tx.PricePerShare = 26 }},
+				{name: "price per share of 0", input: StockSellUpdate{PricePerShare: ptr(0.0), TotalAmount: ptr(60.0)}, change: func(tx *StockSell) {
+					tx.PricePerShare, tx.TotalAmount, tx.RealizedGainLoss = 30, 60, 39
+				}},
+				{name: "total amount", input: StockSellUpdate{TotalAmount: ptr(60.0)}, change: func(tx *StockSell) { tx.TotalAmount, tx.RealizedGainLoss = 60, 39 }},
+				{name: "fees", input: StockSellUpdate{Fees: ptr(2.5)}, change: func(tx *StockSell) { tx.Fees, tx.RealizedGainLoss = 2.5, 27.5 }},
+				{name: "no fees", input: StockSellUpdate{Fees: ptr(0.0)}, change: func(tx *StockSell) { tx.Fees, tx.RealizedGainLoss = 0, 30 }},
+				{name: "lot selections", input: StockSellUpdate{LotSelections: []LotSelection{{LotID: 2, Quantity: 2}}}, change: func(tx *StockSell) {
+					tx.LotSelections = []LotSelection{{LotID: 2, Quantity: 2}}
+				}},
+
+				{name: "unknown investment account", input: StockSellUpdate{InvestmentAccountID: ptr(uint(999))}, wantErr: "error updating stock sell: account not found", wantIs: ErrAccountNotFound},
+				{name: "investment account of a wrong type", input: StockSellUpdate{InvestmentAccountID: &f.cash}, wantErr: "investment account must be Investment or RestrictedStock"},
+				{name: "unknown cash account", input: StockSellUpdate{CashAccountID: ptr(uint(999))}, wantErr: "error updating stock sell: account not found", wantIs: ErrAccountNotFound},
+				{name: "cash account of a wrong type", input: StockSellUpdate{CashAccountID: &f.pension}, wantErr: "cash account must be Cash, Checkin, Savings or Lent"},
+				{name: "deleted instrument", input: StockSellUpdate{InstrumentID: &f.deletedInstrument}, wantErr: "instrument not found"},
+				{name: "no market data", input: StockSellUpdate{InstrumentID: &broken}, wantErr: "error updating stock sell: market data is down", wantIs: errMarketDown},
+				{name: "negative quantity", input: StockSellUpdate{Quantity: ptr(-1.0)}, wantErr: "quantity must be positive"},
+				{name: "negative total amount", input: StockSellUpdate{TotalAmount: ptr(-1.0)}, wantErr: "total amount must be positive"},
+				{name: "other total of the lots", input: StockSellUpdate{LotSelections: []LotSelection{{LotID: 2, Quantity: 2.0002}}}, wantErr: "manual lot allocation total (2.0002) does not equal sell quantity (2.0000)"},
+			})
+			checkOrderOfChecks(t, f, sell, []badField[StockSellUpdate]{
+				{func(u *StockSellUpdate) { u.Description = ptr("") }, "description cannot be empty"},
+				{func(u *StockSellUpdate) { u.Date = &time.Time{} }, "date cannot be zero"},
+				{func(u *StockSellUpdate) { u.InvestmentAccountID = ptr(uint(0)) }, "investment account is required"},
+				{func(u *StockSellUpdate) { u.CashAccountID = ptr(uint(0)) }, "cash account is required"},
+				{func(u *StockSellUpdate) { u.InstrumentID = ptr(uint(0)) }, "instrument is required"},
+				{func(u *StockSellUpdate) { u.Quantity = ptr(0.0) }, "quantity must be positive"},
+				{func(u *StockSellUpdate) { u.TotalAmount = ptr(0.0) }, "total amount must be positive"},
+				{func(u *StockSellUpdate) { u.Fees = ptr(-0.01) }, "fees cannot be negative"},
+			})
+		})
+	}
+}
+
+func TestStore_UpdateStockGrant_fields(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "updateStockGrantFields")
+			other, broken := f.market.addInstrument("BBB", currency.USD), f.breakInstrument()
+			grant := f.grant(f.rsu)
+			grant.Notes = "note"
+			later := f.day.AddDate(0, 0, 3)
+
+			checkUpdates(t, f, grant, []updateCase[StockGrant]{
+				{name: "nothing", input: StockGrantUpdate{}},
+				{name: "description", input: StockGrantUpdate{Description: ptr("new")}, change: func(tx *StockGrant) { tx.Description = "new" }},
+				{name: "notes", input: StockGrantUpdate{Notes: ptr("new")}, change: func(tx *StockGrant) { tx.Notes = "new" }},
+				{name: "empty notes", input: StockGrantUpdate{Notes: ptr("")}, change: func(tx *StockGrant) { tx.Notes = "" }},
+				{name: "date", input: StockGrantUpdate{Date: &later}, change: func(tx *StockGrant) { tx.Date = later }},
+				{name: "account", input: StockGrantUpdate{AccountID: &f.inv}, change: func(tx *StockGrant) { tx.AccountID = f.inv }},
+				{name: "instrument", input: StockGrantUpdate{InstrumentID: &other}, change: func(tx *StockGrant) { tx.InstrumentID = other }},
+				{name: "quantity", input: StockGrantUpdate{Quantity: ptr(0.25)}, change: func(tx *StockGrant) { tx.Quantity = 0.25 }},
+				{name: "fair market value", input: StockGrantUpdate{FairMarketValue: ptr(7.5)}, change: func(tx *StockGrant) { tx.FairMarketValue = 7.5 }},
+				{name: "fair market value of 0", input: StockGrantUpdate{FairMarketValue: ptr(0.0)}, change: func(tx *StockGrant) { tx.FairMarketValue = 0 }},
+
+				{name: "unknown account", input: StockGrantUpdate{AccountID: ptr(uint(999))}, wantErr: "error updating stock grant: account not found", wantIs: ErrAccountNotFound},
+				{name: "account of a wrong type", input: StockGrantUpdate{AccountID: &f.cash}, wantErr: "account must be Investment or RestrictedStock"},
+				{name: "deleted instrument", input: StockGrantUpdate{InstrumentID: &f.deletedInstrument}, wantErr: "instrument not found"},
+				{name: "no market data", input: StockGrantUpdate{InstrumentID: &broken}, wantErr: "error updating stock grant: market data is down", wantIs: errMarketDown},
+				{name: "negative quantity", input: StockGrantUpdate{Quantity: ptr(-1.0)}, wantErr: "quantity must be positive"},
+			})
+			checkOrderOfChecks(t, f, grant, []badField[StockGrantUpdate]{
+				{func(u *StockGrantUpdate) { u.Description = ptr("") }, "description cannot be empty"},
+				{func(u *StockGrantUpdate) { u.Date = &time.Time{} }, "date cannot be zero"},
+				{func(u *StockGrantUpdate) { u.AccountID = ptr(uint(0)) }, "account is required"},
+				{func(u *StockGrantUpdate) { u.InstrumentID = ptr(uint(0)) }, "instrument is required"},
+				{func(u *StockGrantUpdate) { u.Quantity = ptr(0.0) }, "quantity must be positive"},
+				{func(u *StockGrantUpdate) { u.FairMarketValue = ptr(-0.01) }, "fair market value cannot be negative"},
+			})
+		})
+	}
+}
+
+func TestStore_UpdateStockTransfer_fields(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "updateStockTransferFields")
+			other, broken := f.market.addInstrument("BBB", currency.USD), f.breakInstrument()
+			secondInv, err := f.store.CreateAccount(t.Context(), Account{AccountProviderID: 1, Name: "more stocks", Currency: currency.USD, Type: InvestmentAccountType})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, account := range []uint{f.inv, secondInv} {
+				f.add(t, f.buy(account, 1000, 10000))
+			}
+			otherBuy := f.buy(f.inv, 10, 200)
+			otherBuy.InstrumentID = other
+			f.add(t, otherBuy)
+			move := f.move(f.inv, f.rsu, 2)
+			move.Notes = "note"
+			later := f.day.AddDate(0, 0, 3)
+
+			checkUpdates(t, f, move, []updateCase[StockTransfer]{
+				{name: "nothing", input: StockTransferUpdate{}},
+				{name: "description", input: StockTransferUpdate{Description: ptr("new")}, change: func(tx *StockTransfer) { tx.Description = "new" }},
+				{name: "notes", input: StockTransferUpdate{Notes: ptr("new")}, change: func(tx *StockTransfer) { tx.Notes = "new" }},
+				{name: "empty notes", input: StockTransferUpdate{Notes: ptr("")}, change: func(tx *StockTransfer) { tx.Notes = "" }},
+				{name: "date", input: StockTransferUpdate{Date: &later}, change: func(tx *StockTransfer) { tx.Date = later }},
+				{name: "source account", input: StockTransferUpdate{SourceAccountID: &secondInv}, change: func(tx *StockTransfer) { tx.SourceAccountID = secondInv }},
+				{name: "target account", input: StockTransferUpdate{TargetAccountID: &secondInv}, change: func(tx *StockTransfer) { tx.TargetAccountID = secondInv }},
+				{name: "instrument", input: StockTransferUpdate{InstrumentID: &other}, change: func(tx *StockTransfer) { tx.InstrumentID = other }},
+				{name: "quantity", input: StockTransferUpdate{Quantity: ptr(0.1)}, change: func(tx *StockTransfer) { tx.Quantity = 0.1 }},
+
+				{name: "unknown source account", input: StockTransferUpdate{SourceAccountID: ptr(uint(999))}, wantErr: "error updating stock transfer: account not found", wantIs: ErrAccountNotFound},
+				{name: "source account of a wrong type", input: StockTransferUpdate{SourceAccountID: &f.cash}, wantErr: "source account must be Investment or RestrictedStock"},
+				{name: "unknown target account", input: StockTransferUpdate{TargetAccountID: ptr(uint(999))}, wantErr: "error updating stock transfer: account not found", wantIs: ErrAccountNotFound},
+				{name: "target account of a wrong type", input: StockTransferUpdate{TargetAccountID: &f.cash}, wantErr: "target account must be Investment or RestrictedStock"},
+				{name: "deleted instrument", input: StockTransferUpdate{InstrumentID: &f.deletedInstrument}, wantErr: "instrument not found"},
+				{name: "no market data", input: StockTransferUpdate{InstrumentID: &broken}, wantErr: "error updating stock transfer: market data is down", wantIs: errMarketDown},
+				{name: "negative quantity", input: StockTransferUpdate{Quantity: ptr(-1.0)}, wantErr: "quantity must be positive"},
+			})
+			checkOrderOfChecks(t, f, move, []badField[StockTransferUpdate]{
+				{func(u *StockTransferUpdate) { u.Description = ptr("") }, "description cannot be empty"},
+				{func(u *StockTransferUpdate) { u.Date = &time.Time{} }, "date cannot be zero"},
+				{func(u *StockTransferUpdate) { u.SourceAccountID = ptr(uint(0)) }, "source account is required"},
+				{func(u *StockTransferUpdate) { u.TargetAccountID = ptr(uint(0)) }, "target account is required"},
+				{func(u *StockTransferUpdate) { u.InstrumentID = ptr(uint(0)) }, "instrument is required"},
+				{func(u *StockTransferUpdate) { u.Quantity = ptr(0.0) }, "quantity must be positive"},
+			})
+		})
+	}
+}
