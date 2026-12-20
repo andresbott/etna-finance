@@ -32,7 +32,7 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | Check of the Go modules against `go.sum`, and of `vendor/` against `go mod vendor` | `make mod-verify`, `make vendor-check` |
 | License check of the Go modules and the production npm packages | `make license-check` (the policy is `allowedLicenses.json`) |
 | Coverage gate (70% per package and 75% in total, on `internal/` + `libs/`) | `make coverage` (reads the `coverage.out` of `make test`, so run that first) |
-| Full verification suite | `make verify` (every gate of `VERIFY_TARGETS`: tidy-check, mod-verify, vendor-check, test, license-check, lint, lint-sh, lint-actions, spell, secrets, coverage, ui-lint, ui-fmt-check, ui-type-check, ui-coverage, ui-build) |
+| Full verification suite | `make verify` (every gate of `VERIFY_TARGETS` in the `Makefile`) |
 | Known vulnerabilities that the Go code reaches, per release platform | `make vuln` (the pinned `govulncheck`) |
 | High and critical advisories of the production npm packages | `make ui-audit` (`npm audit`) |
 | Fuzz the parsers of untrusted input | `make fuzz` (10 seconds per target, `FUZZTIME=5m` for more) |
@@ -106,7 +106,8 @@ The backend has a strict three-layer structure:
 another one declares a small interface with its own types and errors, and `app/adapter` implements it (see `MarketData` in
 `internal/accounting/marketdata.go`). Only `internal/backup` may import other modules, because it needs the data of all
 of them: name each module it needs in `.golangci.yaml`. `internal/marketdata` has its own rule there, so that it can import
-its subpackage `importer`.
+its subpackage `importer`. Another module that imports its own subpackage, or whose external tests (`package x_test`) import
+the module itself, needs a rule like `module-marketdata` too, and its path excluded from the files of the rule `modules`.
 
 `app/cmd` is the Cobra CLI entrypoint (`main.go` → `cmd.Execute()`). The single SQLite DB file is
 `carbon.db`. The SPA is embedded via `go:embed` in `app/spa` and served from `files/ui`.

@@ -15,14 +15,14 @@ export default mergeConfig(
             // `make ui-coverage` (npm run test:coverage) gates on these. Report in webui/coverage/ (gitignored).
             coverage: {
                 provider: 'v8',
-                // Without include, only files that a test loads count, and the total reads about 77%.
+                // Without include, only files that a test loads count, and the total reads far too high.
                 include: ['src/**', 'scripts/**'],
                 // `make license-check` runs scripts/license-check.mjs itself.
                 exclude: ['src/test/**', 'src/main.ts', 'scripts/license-check.mjs', '**/*.d.ts'],
                 reporter: ['text-summary', 'html'],
-                // A floor, not a target: the coverage measured on 2026-12-19 (statements 33.46, branches
-                // 29.47, functions 26.35, lines 33.51), each rounded down to a multiple of 5. Raise them as
-                // coverage grows; never lower one to make a change pass.
+                // A floor, not a target: each was set to the measured coverage, rounded down to a multiple
+                // of 5. `make ui-coverage` prints the current coverage. Raise them as it grows; never lower
+                // one to make a change pass.
                 thresholds: {
                     statements: 30,
                     branches: 25,
