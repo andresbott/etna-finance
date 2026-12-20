@@ -1070,6 +1070,12 @@ func TestExportReportsMissingShares(t *testing.T) {
 			b.update(buy, accounting.StockBuyUpdate{Notes: ptr("typo")})
 			b.sell("my sell", "2024-03-01", 10, 120)
 		}, []string{`transaction 3 (stocksell, 2024-03-01, "my sell") needs 10 shares, but there are only 0`}},
+		{"sell moved to an account without shares", func(b *book) {
+			b.buy("buy", "2024-01-01", 10, 100)
+			lots := b.openLots(b.inv)
+			sell := b.sell("my sell", "2024-02-01", 10, 120)
+			b.update(sell, accounting.StockSellUpdate{InvestmentAccountID: &b.inv2, LotSelections: lots})
+		}, []string{`transaction 2 (stocksell, 2024-02-01, "my sell") needs 10 shares, but there are only 0`}},
 		{"buy deleted after the transfer and the sell", func(b *book) {
 			buy := b.buy("buy", "2024-01-01", 10, 100)
 			b.move("2024-02-01", 10)
@@ -1136,18 +1142,28 @@ func TestMissingSharesHintWorks(t *testing.T) {
 		})
 	}
 	tcs := []struct {
-		name        string
-		spoil, undo func(b *book, buy uint)
+		name  string
+		spoil func(b *book, buy, sell uint, lots []accounting.LotSelection)
+		undo  func(b *book, buy uint)
 	}{
 		{
 			"buy deleted",
-			func(b *book, buy uint) { b.deleteTx(buy) },
+			func(b *book, buy, _ uint, _ []accounting.LotSelection) { b.deleteTx(buy) },
 			func(b *book, _ uint) { b.buy("buy", "2024-01-01", 10, 100) },
 		},
 		{
 			"buy reduced",
-			func(b *book, buy uint) { b.update(buy, accounting.StockBuyUpdate{Quantity: ptr(5.0)}) },
+			func(b *book, buy, _ uint, _ []accounting.LotSelection) {
+				b.update(buy, accounting.StockBuyUpdate{Quantity: ptr(5.0)})
+			},
 			func(b *book, buy uint) { b.update(buy, accounting.StockBuyUpdate{Quantity: ptr(10.0)}) },
+		},
+		{
+			"sell moved to an account without shares",
+			func(b *book, _, sell uint, lots []accounting.LotSelection) {
+				b.update(sell, accounting.StockSellUpdate{InvestmentAccountID: &b.inv, LotSelections: lots})
+			},
+			func(_ *book, _ uint) {}, // the purchase is right
 		},
 	}
 	for _, tc := range tcs {
@@ -1155,9 +1171,10 @@ func TestMissingSharesHintWorks(t *testing.T) {
 			b := newBook(t)
 			buy := b.buy("buy", "2024-01-01", 10, 100)
 			move := b.move("2024-02-01", 10)
+			lots := b.openLots(b.inv2)
 			sell := sellMoved(b)
 			want := b.s.readState(t)
-			tc.spoil(b, buy)
+			tc.spoil(b, buy, sell, lots)
 			err := ExportToFile(t.Context(), b.s.stores(), filepath.Join(t.TempDir(), "backup.zip"))
 			if err == nil || !strings.Contains(err.Error(), MissingSharesHint) {
 				t.Fatalf("got error %v, want the hint", err)

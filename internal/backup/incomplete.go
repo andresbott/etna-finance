@@ -28,7 +28,7 @@ func (m MissingAttachment) String() string {
 
 // MissingSharesHint tells the user how to get a backup that can be restored. The last transaction is the first to delete,
 // because etna refuses to delete a transfer whose shares were used later.
-const MissingSharesHint = "etna has no purchase or grant for these shares, so their cost is unknown. This happens when a purchase or grant is deleted or changed after its shares were used. To solve this, delete each of these transactions, the last one first. Then enter the missing purchase or grant, or correct it, and enter the transactions again."
+const MissingSharesHint = "etna has no purchase or grant for these shares, so their cost is unknown. This happens when a purchase or grant is deleted or changed after its shares were used, or when a sell moves to an account without the shares. To solve this, delete each of these transactions, the last one first. Then enter the missing purchase or grant, or correct it, and enter the transactions again, each in the account that has the shares."
 
 // MissingShares is a transaction that takes more shares from an account than the account had.
 type MissingShares struct {
