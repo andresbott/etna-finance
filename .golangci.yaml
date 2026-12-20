@@ -30,6 +30,7 @@ linters:
     - errname # error types named XxxError, sentinel errors named ErrXxx
     # tests
     - thelper # a helper taking *testing.T that does not call t.Helper() first, takes t later than first, or names it not t
+    - tparallel # t.Parallel in a subtest but not in its test, or the other way round
     # docs
     - godot # a doc comment that does not end in a period; its default scope skips inline comments, which are notes
     - misspell # a commonly misspelled English word in a comment or string

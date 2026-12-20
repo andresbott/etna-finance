@@ -25,6 +25,7 @@ import (
 // A client that disconnects right after its change is stored must not leave the scheduler without jobs: the refresh
 // clears all of them before it reads the schedules again.
 func TestScheduleChange_ClientDisconnects(t *testing.T) {
+	t.Parallel()
 	const everySecond = "* * * * * *"
 	cases := []struct {
 		name    string
