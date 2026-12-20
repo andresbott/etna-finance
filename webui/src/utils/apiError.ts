@@ -1,3 +1,6 @@
+/** A proxy answers with an HTML page of its own, the server never does. */
+const isHtml = (text: string) => /^\s*<[!a-z]/i.test(text)
+
 /**
  * Extracts a user-facing error message from an API/axios error (e.g. 4xx/5xx response body).
  */
@@ -6,7 +9,7 @@ export function getApiErrorMessage(err: unknown): string {
     const anyErr = err as { response?: { data?: unknown; status?: number }; message?: string }
     const data = anyErr.response?.data
     if (data != null) {
-        if (typeof data === 'string') return data
+        if (typeof data === 'string' && !isHtml(data)) return data
         if (
             typeof data === 'object' &&
             data !== null &&

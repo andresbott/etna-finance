@@ -60,6 +60,11 @@ watch(lastBackupStatus, (status) => {
     }
 })
 
+// The server starts its answer with the same words, and the message shows them once.
+const restoreErrorMessage = (error) =>
+    'Failed to restore backup: ' +
+    getApiErrorMessage(error).replace(/^failed to restore backup: /i, '')
+
 const openUploadRestoreDialog = () => {
     selectedFile.value = null
     uploadRestoreDialogVisible.value = true
@@ -71,11 +76,11 @@ const handleUploadRestore = async () => {
 
     try {
         await restoreBackup(selectedFile.value)
-        uploadRestoreDialogVisible.value = false
         successMessage.value = 'Data restored successfully from uploaded backup!'
     } catch (error) {
-        errorMessage.value = 'Failed to restore data: ' + getApiErrorMessage(error)
+        errorMessage.value = restoreErrorMessage(error)
     } finally {
+        uploadRestoreDialogVisible.value = false // after an error too, or it covers the message
         selectedFile.value = null
     }
 }
@@ -118,10 +123,11 @@ const handleRestoreBackup = async () => {
 
     try {
         await restoreBackupFromExisting(backupToRestore.value.id)
-        restoreDialogVisible.value = false
         successMessage.value = `Data restored successfully from "${backupToRestore.value.filename}"!`
     } catch (error) {
-        errorMessage.value = 'Failed to restore backup: ' + getApiErrorMessage(error)
+        errorMessage.value = restoreErrorMessage(error)
+    } finally {
+        restoreDialogVisible.value = false // after an error too, or it covers the message
     }
 }
 

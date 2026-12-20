@@ -17,6 +17,15 @@ describe('getApiErrorMessage', () => {
         expect(getApiErrorMessage(err)).toBe('Something broke')
     })
 
+    it.each([
+        ['<html>\r\n<head><title>413</title></head></html>', 413, 'Request failed'],
+        ['\n<!DOCTYPE html><p>Bad Gateway</p>', 502, 'Server error. Please try again later.']
+    ])('leaves out the HTML page %j of a proxy', (data, status, want) => {
+        expect(getApiErrorMessage({ response: { data, status }, message: 'Request failed' })).toBe(
+            want
+        )
+    })
+
     it('returns response.data.message when present', () => {
         const err = { response: { data: { message: 'Validation failed' } } }
         expect(getApiErrorMessage(err)).toBe('Validation failed')
