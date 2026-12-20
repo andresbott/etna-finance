@@ -1397,3 +1397,41 @@ func TestListInstrumentReturns(t *testing.T) {
 		})
 	}
 }
+
+// A new and an edited sell can take up to LotQtyEpsilon more than the selected lot has, and not more.
+func TestSellSelectedLotTolerance(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "sellSelectedLotTolerance")
+			f.add(t, f.buy(f.inv, 10, 100))
+			f.add(t, f.buy(f.inv, 10, 200))
+			sellOf := func(lot uint, quantity float64) StockSell {
+				sell := f.sell(quantity, 300, 0)
+				sell.LotSelections = []LotSelection{{LotID: lot, Quantity: quantity}}
+				return sell
+			}
+			edited := f.add(t, sellOf(2, 4))
+			edit := func(quantity float64) error {
+				update := StockSellUpdate{Quantity: &quantity, LotSelections: []LotSelection{{LotID: 2, Quantity: quantity}}}
+				return f.store.UpdateTransaction(t.Context(), update, edited)
+			}
+
+			before := f.tables(t)
+			_, err := f.store.CreateTransaction(t.Context(), sellOf(1, 10.0002))
+			checkRefused(t, err, "lot 1 has only 10.0000 shares available, requested 10.0002", nil)
+			checkRefused(t, edit(10.0002), "lot 2 has only 10.0000 shares available, requested 10.0002", nil)
+			if diff := cmp.Diff(before, f.tables(t)); diff != "" {
+				t.Errorf("the refused sells changed the tables (-before +after):\n%s", diff)
+			}
+
+			f.add(t, sellOf(1, 10.0001))
+			if err := edit(10.0001); err != nil {
+				t.Fatal(err)
+			}
+			want := []lotOf{{f.inv, 0, 10, 0, LotClosed}, {f.inv, 0, 20, 0, LotClosed}}
+			if diff := cmp.Diff(want, f.shares(t).Lots); diff != "" {
+				t.Errorf("unexpected lots (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
