@@ -76,6 +76,7 @@ func TestExportMissingAttachment(t *testing.T) {
 		{
 			name: "file deleted",
 			damage: func(t *testing.T, _ scheduleTestStores, _ uint, path string) {
+				t.Helper()
 				if err := os.Remove(path); err != nil {
 					t.Fatal(err)
 				}
@@ -86,6 +87,7 @@ func TestExportMissingAttachment(t *testing.T) {
 		{
 			name: "file not readable",
 			damage: func(t *testing.T, _ scheduleTestStores, _ uint, path string) {
+				t.Helper()
 				if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700)); err != nil {
 					t.Fatal(err)
 				}
@@ -96,6 +98,7 @@ func TestExportMissingAttachment(t *testing.T) {
 		{
 			name: "path outside the attachments directory",
 			damage: func(t *testing.T, s scheduleTestStores, id uint, _ string) {
+				t.Helper()
 				s.mustExec(t, "UPDATE db_attachments SET storage_path = '../../x.jpg' WHERE id = ?", id)
 			},
 			wantName: "lost.jpg",
@@ -104,6 +107,7 @@ func TestExportMissingAttachment(t *testing.T) {
 		{
 			name: "no record",
 			damage: func(t *testing.T, s scheduleTestStores, id uint, _ string) {
+				t.Helper()
 				s.mustExec(t, "DELETE FROM db_attachments WHERE id = ?", id)
 			},
 			wantText: "attachment not found",
@@ -308,6 +312,7 @@ func TestExportErrorLeavesNoFile(t *testing.T) {
 		{
 			name: "unknown transaction type",
 			damage: func(t *testing.T, s scheduleTestStores, incomes []uint) {
+				t.Helper()
 				s.mustExec(t, "UPDATE db_transactions SET type = ? WHERE id = ?", accounting.LoanTransaction, incomes[1])
 			},
 			wantText: "transaction 2 has the unknown type 8",
@@ -315,6 +320,7 @@ func TestExportErrorLeavesNoFile(t *testing.T) {
 		{
 			name: "database error while reading transactions",
 			damage: func(t *testing.T, s scheduleTestStores, _ []uint) {
+				t.Helper()
 				s.mustExec(t, "DROP TABLE db_trades")
 			},
 			wantText: "failed to list transactions",
@@ -322,6 +328,7 @@ func TestExportErrorLeavesNoFile(t *testing.T) {
 		{
 			name: "database error while reading an attachment",
 			damage: func(t *testing.T, s scheduleTestStores, _ []uint) {
+				t.Helper()
 				s.mustExec(t, "DROP TABLE db_attachments")
 			},
 			wantText: "failed to write attachment 1: querying attachment",

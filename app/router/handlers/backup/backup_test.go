@@ -330,6 +330,7 @@ func TestHandler_RestoreUpload(t *testing.T) {
 				return store
 			},
 			setupFile: func(t *testing.T) (string, []byte) {
+				t.Helper()
 				return "backup-v1.zip", generateTestBackup(t)
 			},
 			expectCode: http.StatusOK,
@@ -464,6 +465,7 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 				return store
 			},
 			setupFile: func(t *testing.T, dir string) (string, string) {
+				t.Helper()
 				content := generateTestBackup(t)
 				filename := "backup-existing.zip"
 				filePath := filepath.Join(dir, filename)
@@ -511,6 +513,7 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 				return store
 			},
 			setupFile: func(t *testing.T, dir string) (string, string) {
+				t.Helper()
 				filename := "corrupt-backup.zip"
 				filePath := filepath.Join(dir, filename)
 				if err := os.WriteFile(filePath, []byte("not a valid zip"), 0o600); err != nil {
@@ -565,6 +568,7 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 // restoreHandlers calls both restore handlers with a backup of a database that has only the account provider
 // "backup". The database of the handler has only the provider "current".
 func restoreHandlers(t *testing.T, test func(t *testing.T, h *Handler, serve func(ctx context.Context) *httptest.ResponseRecorder)) {
+	t.Helper()
 	newHandler := func(t *testing.T, provider string) *Handler {
 		t.Helper()
 		// A file as in a running etna: a cancelled context can drop the connection of an in-memory database
@@ -637,7 +641,7 @@ func checkProvider(t *testing.T, h *Handler, want string) {
 
 // A client that disconnects in the middle of the restore does not stop it.
 func TestHandler_RestoreGoesOnWithoutClient(t *testing.T) {
-	restoreHandlers(t, func(t *testing.T, h *Handler, serve func(ctx context.Context) *httptest.ResponseRecorder) {
+	restoreHandlers(t, func(t *testing.T, h *Handler, serve func(ctx context.Context) *httptest.ResponseRecorder) { //nolint:thelper // a test body: with t.Helper every failure would name the line in restoreHandlers
 		var logs bytes.Buffer
 		h.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 		ctx, disconnect := context.WithCancel(t.Context())
@@ -662,7 +666,7 @@ func TestHandler_RestoreGoesOnWithoutClient(t *testing.T) {
 
 // A database error is not the fault of the client, and the old data stays.
 func TestHandler_RestoreDatabaseError(t *testing.T) {
-	restoreHandlers(t, func(t *testing.T, h *Handler, serve func(ctx context.Context) *httptest.ResponseRecorder) {
+	restoreHandlers(t, func(t *testing.T, h *Handler, serve func(ctx context.Context) *httptest.ResponseRecorder) { //nolint:thelper // a test body: with t.Helper every failure would name the line in restoreHandlers
 		var logs bytes.Buffer
 		h.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 		if err := h.DB.Exec("CREATE TRIGGER test_fail BEFORE INSERT ON db_account_providers BEGIN SELECT RAISE(ABORT, 'forced failure'); END").Error; err != nil {
@@ -858,6 +862,7 @@ func newTestToolsDataStore(t *testing.T) *toolsdata.Store {
 
 // Helper function to create multipart form data.
 func createMultipartForm(t *testing.T, body io.Writer, filename string, content []byte) *multipart.Writer {
+	t.Helper()
 	writer := multipart.NewWriter(body)
 	part, err := writer.CreateFormFile("file", filename)
 	if err != nil {

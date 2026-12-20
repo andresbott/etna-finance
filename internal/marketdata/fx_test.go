@@ -11,7 +11,7 @@ import (
 
 // mustRegisterPair registers an FX pair or fails the test. FX series must exist before ingest
 // (ingest no longer auto-registers).
-func mustRegisterPair(t *testing.T, ctx context.Context, store *Store, main, secondary string) {
+func mustRegisterPair(ctx context.Context, t *testing.T, store *Store, main, secondary string) {
 	t.Helper()
 	if err := store.RegisterPair(ctx, main, secondary); err != nil {
 		t.Fatalf("register %s/%s: %v", main, secondary, err)
@@ -263,7 +263,7 @@ func TestEditRate(t *testing.T) {
 
 			t.Run("update rate value in place", func(t *testing.T) {
 				base := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
-				mustRegisterPair(t, ctx, store, "JPY", "USD")
+				mustRegisterPair(ctx, t, store, "JPY", "USD")
 				err := store.IngestRate(ctx, "JPY", "USD", base, 0.0067)
 				if err != nil {
 					t.Fatal(err)
@@ -299,7 +299,7 @@ func TestEditRate(t *testing.T) {
 			t.Run("editing a record's date is rejected", func(t *testing.T) {
 				base := time.Date(2025, 7, 1, 0, 0, 0, 0, time.UTC)
 				newTime := time.Date(2025, 7, 15, 0, 0, 0, 0, time.UTC)
-				mustRegisterPair(t, ctx, store, "CAD", "USD")
+				mustRegisterPair(ctx, t, store, "CAD", "USD")
 				if err := store.IngestRate(ctx, "CAD", "USD", base, 0.74); err != nil {
 					t.Fatal(err)
 				}

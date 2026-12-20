@@ -11,7 +11,7 @@ import (
 )
 
 // hasEPSSeries reports whether the eps: series for symbol is defined in the store.
-func hasEPSSeries(t *testing.T, ctx context.Context, store *Store, symbol string) bool {
+func hasEPSSeries(ctx context.Context, t *testing.T, store *Store, symbol string) bool {
 	t.Helper()
 	all, err := store.store.ListSeries(ctx)
 	if err != nil {
@@ -71,14 +71,14 @@ func TestCreateInstrument_DefinesEPSSeriesForStock(t *testing.T) {
 			if _, err := store.CreateInstrument(ctx, Instrument{Symbol: "STK", Currency: currency.USD, Type: "stock"}); err != nil {
 				t.Fatalf("CreateInstrument stock: %v", err)
 			}
-			if !hasEPSSeries(t, ctx, store, "STK") {
+			if !hasEPSSeries(ctx, t, store, "STK") {
 				t.Fatal("expected EPS series for stock instrument STK right after CreateInstrument")
 			}
 
 			if _, err := store.CreateInstrument(ctx, Instrument{Symbol: "FND", Currency: currency.USD, Type: "etf"}); err != nil {
 				t.Fatalf("CreateInstrument etf: %v", err)
 			}
-			if hasEPSSeries(t, ctx, store, "FND") {
+			if hasEPSSeries(ctx, t, store, "FND") {
 				t.Fatal("did not expect an EPS series for non-stock instrument FND")
 			}
 		})
@@ -100,7 +100,7 @@ func TestUpdateInstrument_DefinesEPSSeriesOnTypeStock(t *testing.T) {
 			if err != nil {
 				t.Fatalf("CreateInstrument: %v", err)
 			}
-			if hasEPSSeries(t, ctx, store, "MUT") {
+			if hasEPSSeries(ctx, t, store, "MUT") {
 				t.Fatal("precondition: a non-stock instrument should not have an EPS series")
 			}
 
@@ -108,7 +108,7 @@ func TestUpdateInstrument_DefinesEPSSeriesOnTypeStock(t *testing.T) {
 			if err := store.UpdateInstrument(ctx, id, InstrumentUpdatePayload{Type: &stock}); err != nil {
 				t.Fatalf("UpdateInstrument: %v", err)
 			}
-			if !hasEPSSeries(t, ctx, store, "MUT") {
+			if !hasEPSSeries(ctx, t, store, "MUT") {
 				t.Fatal("expected an EPS series after switching the instrument type to stock")
 			}
 		})

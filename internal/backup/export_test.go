@@ -262,6 +262,7 @@ func readFromZip(zipPath string) (backupPayload, error) {
 }
 
 func sampleData(t *testing.T, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store) {
+	t.Helper()
 	// =========================================
 	// create accounts providers
 	// =========================================

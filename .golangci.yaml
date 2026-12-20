@@ -29,6 +29,7 @@ linters:
     - unparam # a parameter that always gets the same value, or a result never used
     - errname # error types named XxxError, sentinel errors named ErrXxx
     # tests
+    - thelper # a helper taking *testing.T that does not call t.Helper() first, takes t later than first, or names it not t
     # docs
     - godot # a doc comment that does not end in a period; its default scope skips inline comments, which are notes
     - misspell # a commonly misspelled English word in a comment or string
@@ -71,8 +72,6 @@ linters:
         - name: exported
           disabled: true
         - name: blank-imports
-          disabled: true
-        - name: context-as-argument
           disabled: true
         - name: package-comments
           disabled: true

@@ -561,7 +561,7 @@ var balanceSampleDataProgression = map[int]Transaction{
 }
 
 // setupInvestmentBalanceTest creates a broker with an investment account, buys stock, and ingests prices.
-func setupInvestmentBalanceTest(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store) (investmentAccountID, cashAccountID uint) {
+func setupInvestmentBalanceTest(ctx context.Context, t *testing.T, store *Store, mktStore *marketdata.Store) (investmentAccountID, cashAccountID uint) {
 	t.Helper()
 
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker"})
@@ -635,7 +635,7 @@ func TestAccountBalance_InvestmentMarketValue(t *testing.T) {
 			store, mktStore := newAccountingStoreWithMarketData(t, dbCon)
 			ctx := t.Context()
 
-			investmentAccountID, cashAccountID := setupInvestmentBalanceTest(t, ctx, store, mktStore)
+			investmentAccountID, cashAccountID := setupInvestmentBalanceTest(ctx, t, store, mktStore)
 
 			t.Run("single step returns market value at date", func(t *testing.T) {
 				got, err := store.AccountBalance(ctx, investmentAccountID, 1, time.Time{}, getDate("2025-03-01"))
@@ -735,7 +735,7 @@ func TestAccountBalance_InvestmentNonUTCEndDate(t *testing.T) {
 			// (RateAt) — exercising both swallowed-error paths.
 			store.mainCurrency = "CHF"
 
-			investmentAccountID, _ := setupInvestmentBalanceTest(t, ctx, store, mktStore)
+			investmentAccountID, _ := setupInvestmentBalanceTest(ctx, t, store, mktStore)
 
 			if err := mktStore.RegisterPair(ctx, "CHF", "USD"); err != nil {
 				t.Fatal(err)
@@ -778,7 +778,7 @@ func TestAccountBalance_InvestmentWithFX(t *testing.T) {
 			// Set main currency to CHF; instrument is in USD
 			store.mainCurrency = "CHF"
 
-			investmentAccountID, _ := setupInvestmentBalanceTest(t, ctx, store, mktStore)
+			investmentAccountID, _ := setupInvestmentBalanceTest(ctx, t, store, mktStore)
 
 			// Ingest CHF/USD FX rate: 0.90 (1 CHF = 0.90 USD, so $1 = 1/0.90 CHF)
 			if err := mktStore.RegisterPair(ctx, "CHF", "USD"); err != nil {
@@ -988,7 +988,7 @@ func TestAccountBalance_InvestmentAfterPartialSell(t *testing.T) {
 			store, mktStore := newAccountingStoreWithMarketData(t, dbCon)
 			ctx := t.Context()
 
-			investmentAccountID, cashAccountID := setupInvestmentBalanceTest(t, ctx, store, mktStore)
+			investmentAccountID, cashAccountID := setupInvestmentBalanceTest(ctx, t, store, mktStore)
 
 			// Sell 4 shares on Feb 15 at $120 each
 			_, err := store.CreateTransaction(ctx, StockSell{

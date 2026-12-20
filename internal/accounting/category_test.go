@@ -503,6 +503,7 @@ var sampleCategories = []Category{
 }
 
 func categorySampleData(t *testing.T, store *Store, categories []Category) {
+	t.Helper()
 	// =========================================
 	// create accounts
 	// =========================================

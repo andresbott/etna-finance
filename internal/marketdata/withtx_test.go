@@ -12,7 +12,7 @@ import (
 )
 
 // assertOnlyInstrument checks that the store holds one instrument with one price on the given day.
-func assertOnlyInstrument(t *testing.T, ctx context.Context, store *Store, symbol string, day time.Time, price float64) {
+func assertOnlyInstrument(ctx context.Context, t *testing.T, store *Store, symbol string, day time.Time, price float64) {
 	t.Helper()
 	instruments, err := store.ListInstruments(ctx)
 	if err != nil {
@@ -87,12 +87,12 @@ func TestWithTx(t *testing.T) {
 			if !errors.Is(err, errForced) {
 				t.Fatalf("got error %v, want the forced one", err)
 			}
-			assertOnlyInstrument(t, ctx, store, "OLD", day, 1)
+			assertOnlyInstrument(ctx, t, store, "OLD", day, 1)
 
 			if err := conn.WithContext(ctx).Transaction(replace); err != nil {
 				t.Fatal(err)
 			}
-			assertOnlyInstrument(t, ctx, store, "NEW", day, 2)
+			assertOnlyInstrument(ctx, t, store, "NEW", day, 2)
 			if err := store.IngestPrice(ctx, "NEW", PricePoint{Time: day.AddDate(0, 0, 1), Close: 3}); err != nil {
 				t.Errorf("the original store cannot write after the commit: %v", err)
 			}

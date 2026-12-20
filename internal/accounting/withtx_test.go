@@ -22,7 +22,7 @@ type storeContent struct {
 	Instruments []marketdata.Instrument
 }
 
-func readStoreContent(t *testing.T, ctx context.Context, store *Store, md *marketdata.Store) storeContent {
+func readStoreContent(ctx context.Context, t *testing.T, store *Store, md *marketdata.Store) storeContent {
 	t.Helper()
 	var got storeContent
 	var errs [4]error
@@ -38,7 +38,7 @@ func readStoreContent(t *testing.T, ctx context.Context, store *Store, md *marke
 
 // fillStores adds a nested category and a stock purchase, which reads the instrument through the
 // market data store.
-func fillStores(t *testing.T, ctx context.Context, store *Store, md *marketdata.Store, name string, quantity float64) {
+func fillStores(ctx context.Context, t *testing.T, store *Store, md *marketdata.Store, name string, quantity float64) {
 	t.Helper()
 	parent, err := store.CreateCategory(ctx, CategoryData{Name: name, Type: ExpenseCategory}, 0)
 	if err != nil {
@@ -47,7 +47,7 @@ func fillStores(t *testing.T, ctx context.Context, store *Store, md *marketdata.
 	if _, err := store.CreateCategory(ctx, CategoryData{Name: name + " child", Type: ExpenseCategory}, parent); err != nil {
 		t.Fatal(err)
 	}
-	investmentID, cashID, instrumentID := setupStockBuySellTest(t, ctx, store, md)
+	investmentID, cashID, instrumentID := setupStockBuySellTest(ctx, t, store, md)
 	_, err = store.CreateStockBuy(ctx, StockBuy{
 		Description: name, Date: getDate("2025-01-10"),
 		InvestmentAccountID: investmentID, CashAccountID: cashID, InstrumentID: instrumentID,
@@ -72,8 +72,8 @@ func TestWithTx(t *testing.T) {
 			sqlDB.SetMaxOpenConns(1)
 			sameCurrency := cmp.Comparer(func(a, b currency.Unit) bool { return a == b })
 			store, md := newAccountingStoreWithMarketData(t, conn)
-			fillStores(t, ctx, store, md, "old", 10)
-			before := readStoreContent(t, ctx, store, md)
+			fillStores(ctx, t, store, md, "old", 10)
+			before := readStoreContent(ctx, t, store, md)
 
 			var inTx storeContent
 			replace := func(tx *gorm.DB) error {
@@ -88,8 +88,8 @@ func TestWithTx(t *testing.T) {
 				if err := errors.Join(bound.WipeData(ctx), boundMd.WipeData(ctx)); err != nil {
 					return err
 				}
-				fillStores(t, ctx, bound, boundMd, "new", 7)
-				inTx = readStoreContent(t, ctx, bound, boundMd)
+				fillStores(ctx, t, bound, boundMd, "new", 7)
+				inTx = readStoreContent(ctx, t, bound, boundMd)
 				return nil
 			}
 
@@ -103,14 +103,14 @@ func TestWithTx(t *testing.T) {
 			if !errors.Is(err, errForced) {
 				t.Fatalf("got error %v, want the forced one", err)
 			}
-			if diff := cmp.Diff(before, readStoreContent(t, ctx, store, md), sameCurrency); diff != "" {
+			if diff := cmp.Diff(before, readStoreContent(ctx, t, store, md), sameCurrency); diff != "" {
 				t.Errorf("the rollback did not restore the data (-want +got):\n%s", diff)
 			}
 
 			if err := conn.WithContext(ctx).Transaction(replace); err != nil {
 				t.Fatal(err)
 			}
-			after := readStoreContent(t, ctx, store, md)
+			after := readStoreContent(ctx, t, store, md)
 			if diff := cmp.Diff(inTx, after, sameCurrency); diff != "" {
 				t.Errorf("the original store does not read the committed data (-want +got):\n%s", diff)
 			}

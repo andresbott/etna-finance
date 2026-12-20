@@ -23,7 +23,7 @@ func TestGetTrade(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("tradeGet"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			buyID, err := store.CreateStockBuy(ctx, StockBuy{
 				Description:         "Buy 10",
@@ -186,7 +186,7 @@ func TestLotStates(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("lotStates"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// Buy 10 → one lot, Open.
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -335,7 +335,7 @@ func TestFIFO_LotSelection(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("fifoLot"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// Lot A: 5 shares @ $100 = $500 cost, opened first.
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -408,7 +408,7 @@ func TestFIFO_PartialOldestLot(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("fifoPartial"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// Lot A: 10 @ $100.
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -476,7 +476,7 @@ func TestPosition_AfterBuy(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("posAfterBuy"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			_, err := store.CreateStockBuy(ctx, StockBuy{
 				Description: "Buy 10 @ 100", Date: getDate("2025-01-01"),
@@ -509,7 +509,7 @@ func TestPosition_MultipleBuys(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("posMultiBuy"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// Buy 10 @ $100.
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -554,7 +554,7 @@ func TestPosition_AfterPartialSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("posPartialSell"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			_, err := store.CreateStockBuy(ctx, StockBuy{
 				Description: "Buy 10 @ 100", Date: getDate("2025-01-01"),
@@ -605,7 +605,7 @@ func TestPosition_ZeroAfterFullSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("posZero"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			_, err := store.CreateStockBuy(ctx, StockBuy{
 				Description: "Buy 5", Date: getDate("2025-01-01"),
@@ -654,7 +654,7 @@ func TestPosition_AfterGrant(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("posGrant"))
-			grantAccID, _, instID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			grantAccID, _, instID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			_, err := store.CreateStockGrant(ctx, StockGrant{
 				Description:     "RSU vest",
@@ -799,7 +799,7 @@ func TestManualLotAllocation(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("manualLotAlloc"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// Buy lot 1: 10 shares at $100 each = $1000 cost basis
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -908,7 +908,7 @@ func TestManualLotAllocation(t *testing.T) {
 
 // setupVestLotsTest creates accounts, instrument, grants shares, and vests 60 of them.
 // Returns the unvested account ID, investment account ID, instrument ID, and vest date.
-func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store) (
+func setupVestLotsTest(ctx context.Context, t *testing.T, store *Store, mktStore *marketdata.Store) (
 	unvestedID, investID, instID uint, vestDate time.Time,
 ) {
 	t.Helper()
@@ -981,7 +981,7 @@ func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore
 	return unvestedID, investID, instID, vestDate
 }
 
-func verifyVestLotsSource(t *testing.T, ctx context.Context, store *Store, unvestedID, instID uint) {
+func verifyVestLotsSource(ctx context.Context, t *testing.T, store *Store, unvestedID, instID uint) {
 	t.Helper()
 	srcLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instID})
 	if err != nil {
@@ -1005,7 +1005,7 @@ func verifyVestLotsSource(t *testing.T, ctx context.Context, store *Store, unves
 	}
 }
 
-func verifyVestLotsTarget(t *testing.T, ctx context.Context, store *Store, investID, instID uint, vestDate time.Time) {
+func verifyVestLotsTarget(ctx context.Context, t *testing.T, store *Store, investID, instID uint, vestDate time.Time) {
 	t.Helper()
 	tgtLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: investID, InstrumentID: instID})
 	if err != nil {
@@ -1037,13 +1037,13 @@ func TestVestLots(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("vestLots"))
-			unvestedID, investID, instID, vestDate := setupVestLotsTest(t, ctx, store, mktStore)
+			unvestedID, investID, instID, vestDate := setupVestLotsTest(ctx, t, store, mktStore)
 
 			t.Run("verify source lot", func(t *testing.T) {
-				verifyVestLotsSource(t, ctx, store, unvestedID, instID)
+				verifyVestLotsSource(ctx, t, store, unvestedID, instID)
 			})
 			t.Run("verify target lot", func(t *testing.T) {
-				verifyVestLotsTarget(t, ctx, store, investID, instID, vestDate)
+				verifyVestLotsTarget(ctx, t, store, investID, instID, vestDate)
 			})
 		})
 	}

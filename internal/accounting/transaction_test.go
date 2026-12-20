@@ -1397,7 +1397,7 @@ var ignoreUnexportedAndIDs = []cmp.Option{
 }
 
 // setupStockBuySellTest creates provider, investment account, cash account and instrument for stock buy/sell tests.
-func setupStockBuySellTest(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store) (investmentAccountID, cashAccountID, instrumentID uint) {
+func setupStockBuySellTest(ctx context.Context, t *testing.T, store *Store, mktStore *marketdata.Store) (investmentAccountID, cashAccountID, instrumentID uint) {
 	t.Helper()
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker"})
 	if err != nil {
@@ -1479,7 +1479,7 @@ func TestStore_CreateStockBuy_CreateStockSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeCreateStock"))
-			investmentAccountID, cashAccountID, instrumentID := setupStockBuySellTest(t, ctx, store, mktStore)
+			investmentAccountID, cashAccountID, instrumentID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			buy := StockBuy{
 				Description:         "Buy AAPL",
@@ -1548,7 +1548,7 @@ func TestStore_CreateStockSell_costAverage(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeCostAvg"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy := StockBuy{
 				Description:         "Buy 10 @ 1500",
 				Date:                getDate("2025-02-01"),
@@ -1595,7 +1595,7 @@ func TestStore_CreateStockSell_realizedLoss(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeLoss"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy := StockBuy{
 				Description:         "Buy 10 @ 1000",
 				Date:                getDate("2025-02-01"),
@@ -1642,7 +1642,7 @@ func TestStore_CreateStockSell_fullCloseReopen(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeFullClose"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy1 := StockBuy{
 				Description:         "Buy 10",
 				Date:                getDate("2025-02-01"),
@@ -1711,7 +1711,7 @@ func TestStore_CreateStockSell_insufficientQuantity(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeInsufficient"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy := StockBuy{
 				Description:         "Buy 3",
 				Date:                getDate("2025-02-01"),
@@ -1750,7 +1750,7 @@ func TestStore_CreateStockSell_breakEven(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeBreakEven"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy := StockBuy{
 				Description:         "Buy 10 @ 1000",
 				Date:                getDate("2025-02-01"),
@@ -1804,7 +1804,7 @@ func TestStore_CreateStockSell_withFees(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeFees"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy := StockBuy{
 				Description:         "Buy 10 @ 1000",
 				Date:                getDate("2025-02-01"),
@@ -1861,7 +1861,7 @@ func TestStore_UpdateStockBuy(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateStockBuy"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			buy := StockBuy{
 				Description:         "Buy AAPL",
@@ -1935,7 +1935,7 @@ func TestStore_UpdateStockSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateStockSell"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// First create a buy to have lots available for selling
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -2022,7 +2022,7 @@ func TestStore_UpdateStockGrant(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateStockGrant"))
-			grantAccountID, _, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			grantAccountID, _, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			grant := StockGrant{
 				Description:  "RSU grant",
@@ -2216,7 +2216,7 @@ func TestStore_UpdateTransaction(t *testing.T) {
 			}
 
 			// Test stock buy via UpdateTransaction dispatcher
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buyID, err := store.CreateStockBuy(ctx, StockBuy{
 				Description:         "Buy shares",
 				Date:                getDate("2025-02-01"),
@@ -2249,7 +2249,7 @@ func TestStore_UpdateTransaction(t *testing.T) {
 	}
 }
 
-func setupStockGrantTransferTest(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store) (grantAccountID, investmentAccountID, instrumentID uint) {
+func setupStockGrantTransferTest(ctx context.Context, t *testing.T, store *Store, mktStore *marketdata.Store) (grantAccountID, investmentAccountID, instrumentID uint) {
 	t.Helper()
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker"})
 	if err != nil {
@@ -2452,6 +2452,7 @@ var sampleTransactions = map[int]Transaction{
 }
 
 func transactionSampleData(t *testing.T, store *Store, data map[int]Transaction) {
+	t.Helper()
 	// =========================================
 	// create accounts providers
 	// =========================================
@@ -2945,9 +2946,7 @@ func TestStore_BalanceConsistentAcrossDateRanges(t *testing.T) {
 }
 
 // setupCreateStockVest creates a grant and vest, returning the vest ID and category ID for verification.
-func setupCreateStockVest(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, investmentID, instrumentID uint,
-) (vestID uint, categoryID uint) {
+func setupCreateStockVest(ctx context.Context, t *testing.T, store *Store, unvestedID, investmentID, instrumentID uint) (vestID uint, categoryID uint) {
 	t.Helper()
 	_, err := store.CreateStockGrant(ctx, StockGrant{
 		Description:     "RSU Grant 100 shares",
@@ -2994,9 +2993,7 @@ func setupCreateStockVest(t *testing.T, ctx context.Context, store *Store,
 	return vestID, categoryID
 }
 
-func verifyStockVestGetTransaction(t *testing.T, ctx context.Context, store *Store,
-	vestID, unvestedID, investmentID, instrumentID, categoryID uint,
-) {
+func verifyStockVestGetTransaction(ctx context.Context, t *testing.T, store *Store, vestID, unvestedID, investmentID, instrumentID, categoryID uint) {
 	t.Helper()
 	got, err := store.GetTransaction(ctx, vestID)
 	if err != nil {
@@ -3026,9 +3023,7 @@ func verifyStockVestGetTransaction(t *testing.T, ctx context.Context, store *Sto
 	}
 }
 
-func verifyStockVestLots(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, investmentID, instrumentID uint,
-) {
+func verifyStockVestLots(ctx context.Context, t *testing.T, store *Store, unvestedID, investmentID, instrumentID uint) {
 	t.Helper()
 	targetLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: investmentID, InstrumentID: instrumentID})
 	if err != nil {
@@ -3057,9 +3052,7 @@ func verifyStockVestLots(t *testing.T, ctx context.Context, store *Store,
 	}
 }
 
-func verifyStockVestListTransactions(t *testing.T, ctx context.Context, store *Store,
-	vestID, unvestedID, investmentID, instrumentID, categoryID uint,
-) {
+func verifyStockVestListTransactions(ctx context.Context, t *testing.T, store *Store, vestID, unvestedID, investmentID, instrumentID, categoryID uint) {
 	t.Helper()
 	list, count, err := store.ListTransactions(ctx, ListOpts{
 		StartDate: getDate("2025-06-01"),
@@ -3108,18 +3101,18 @@ func TestStore_CreateStockVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeCreateStockVest"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
-			vestID, categoryID := setupCreateStockVest(t, ctx, store, unvestedID, investmentID, instrumentID)
+			vestID, categoryID := setupCreateStockVest(ctx, t, store, unvestedID, investmentID, instrumentID)
 
 			t.Run("verify GetTransaction", func(t *testing.T) {
-				verifyStockVestGetTransaction(t, ctx, store, vestID, unvestedID, investmentID, instrumentID, categoryID)
+				verifyStockVestGetTransaction(ctx, t, store, vestID, unvestedID, investmentID, instrumentID, categoryID)
 			})
 			t.Run("verify lots", func(t *testing.T) {
-				verifyStockVestLots(t, ctx, store, unvestedID, investmentID, instrumentID)
+				verifyStockVestLots(ctx, t, store, unvestedID, investmentID, instrumentID)
 			})
 			t.Run("verify ListTransactions", func(t *testing.T) {
-				verifyStockVestListTransactions(t, ctx, store, vestID, unvestedID, investmentID, instrumentID, categoryID)
+				verifyStockVestListTransactions(ctx, t, store, vestID, unvestedID, investmentID, instrumentID, categoryID)
 			})
 		})
 	}
@@ -3130,7 +3123,7 @@ func TestStore_UpdateStockVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateStockVest"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// 1. Create a grant (100 shares, FMV $50)
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3217,11 +3210,9 @@ func TestStore_UpdateStockVest(t *testing.T) {
 }
 
 // setupVestAndDelete creates a grant, vests, verifies the vest, then deletes the vest.
-func setupVestAndDelete(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, investmentID, instrumentID uint,
-) {
+func setupVestAndDelete(ctx context.Context, t *testing.T, store *Store, unvestedID, investmentID, instrumentID uint) {
 	t.Helper()
-	vestID, _ := setupCreateStockVest(t, ctx, store, unvestedID, investmentID, instrumentID)
+	vestID, _ := setupCreateStockVest(ctx, t, store, unvestedID, investmentID, instrumentID)
 
 	srcLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
 	if err != nil {
@@ -3240,9 +3231,7 @@ func setupVestAndDelete(t *testing.T, ctx context.Context, store *Store,
 	}
 }
 
-func verifyDeleteVestSourceLots(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, instrumentID uint,
-) {
+func verifyDeleteVestSourceLots(ctx context.Context, t *testing.T, store *Store, unvestedID, instrumentID uint) {
 	t.Helper()
 	srcLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
 	if err != nil {
@@ -3262,9 +3251,7 @@ func verifyDeleteVestSourceLots(t *testing.T, ctx context.Context, store *Store,
 	}
 }
 
-func verifyDeleteVestPositions(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, investmentID, instrumentID uint,
-) {
+func verifyDeleteVestPositions(ctx context.Context, t *testing.T, store *Store, unvestedID, investmentID, instrumentID uint) {
 	t.Helper()
 	srcPos, err := store.GetPosition(ctx, unvestedID, instrumentID)
 	if err != nil {
@@ -3289,12 +3276,12 @@ func TestDeleteStockVest_RestoresSourceLots(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeDeleteVestRestore"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
-			setupVestAndDelete(t, ctx, store, unvestedID, investmentID, instrumentID)
+			setupVestAndDelete(ctx, t, store, unvestedID, investmentID, instrumentID)
 
 			t.Run("verify source lots restored", func(t *testing.T) {
-				verifyDeleteVestSourceLots(t, ctx, store, unvestedID, instrumentID)
+				verifyDeleteVestSourceLots(ctx, t, store, unvestedID, instrumentID)
 			})
 			t.Run("verify target lots removed", func(t *testing.T) {
 				targetLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: investmentID, InstrumentID: instrumentID})
@@ -3306,7 +3293,7 @@ func TestDeleteStockVest_RestoresSourceLots(t *testing.T) {
 				}
 			})
 			t.Run("verify positions", func(t *testing.T) {
-				verifyDeleteVestPositions(t, ctx, store, unvestedID, investmentID, instrumentID)
+				verifyDeleteVestPositions(ctx, t, store, unvestedID, investmentID, instrumentID)
 			})
 		})
 	}
@@ -3317,7 +3304,7 @@ func TestUpdateStockVest_BlockedWhenSharesSold(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateVestBlocked"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// We also need a cash account for the sell
 			providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Cash Broker"})
@@ -3446,7 +3433,7 @@ func TestUpdateStockVest_RejectsInvalidMerge(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("vestUpdateInvalid"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// Create a grant (100 shares, FMV $50) in the unvested account.
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3530,7 +3517,7 @@ func TestCreateStockVest_RejectsZeroQuantity(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("vestZeroQty"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// Create a grant (100 shares, FMV $50) in the unvested account.
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3592,11 +3579,11 @@ func TestCreateStockVest_RejectsZeroQuantity(t *testing.T) {
 
 // rsuTestSetup is a helper that creates unvested + investment + cash accounts,
 // an instrument, and an income category. It returns all IDs needed for RSU tests.
-func rsuTestSetup(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store) (
+func rsuTestSetup(ctx context.Context, t *testing.T, store *Store, mktStore *marketdata.Store) (
 	unvestedID, investmentID, cashID, instrumentID, categoryID uint,
 ) {
 	t.Helper()
-	unvestedID, investmentID, instrumentID = setupStockGrantTransferTest(t, ctx, store, mktStore)
+	unvestedID, investmentID, instrumentID = setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 	// Create a cash account for sells
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Cash Provider"})
@@ -3638,7 +3625,7 @@ func TestRSU_Scenario1_DeleteGrantAfterVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario1"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100 shares at FMV $50
 			grantID, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3708,7 +3695,7 @@ func TestRSU_Scenario2_UpdateGrantAfterVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario2"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100 shares
 			grantID, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3777,7 +3764,7 @@ func TestRSU_Scenario3_DeleteVestThenGrant(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario3"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			grantID, err := store.CreateStockGrant(ctx, StockGrant{
 				Description:     "RSU Grant 100",
@@ -3869,7 +3856,7 @@ func TestRSU_Scenario4_DeleteGrantAfterVestAndSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario4"))
-			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100 shares
 			grantID, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3954,7 +3941,7 @@ func TestRSU_DeleteVestWithOrphanedDisposal(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuOrphanDisposal"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100
 			if _, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4038,7 +4025,7 @@ func TestRSU_DeleteVestWithDustDisposal(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuDustDisposal"))
-			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			if _, err := store.CreateStockGrant(ctx, StockGrant{
 				Description: "RSU Grant 100", Date: getDate("2025-01-01"),
@@ -4126,7 +4113,7 @@ func TestRSU_Scenario5_DeleteSellThenVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario5"))
-			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4231,7 +4218,7 @@ func TestRSU_Scenario7_MultiGrantVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario7"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant A: 50 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4341,7 +4328,7 @@ func TestRSU_Scenario8_DeleteVestFromMultiGrant(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario8"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant A: 50 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4446,7 +4433,7 @@ func TestRSU_Scenario10_DeleteVestAfterSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario10"))
-			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4529,7 +4516,7 @@ func TestRSU_Scenario11_UpdateVestPrice(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario11"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4617,7 +4604,7 @@ func TestRSU_Scenario12_DeleteVestCleansIncomeEntry(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario12"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			_, err := store.CreateStockGrant(ctx, StockGrant{
 				Description:     "RSU Grant 100",
@@ -4681,7 +4668,7 @@ func TestRSU_Scenario13_TwoVestsFromSameGrant(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario13"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4953,7 +4940,7 @@ func TestRSU2_VestCategoryMustBeIncome(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2VestCategory"))
-			unvestedID, investmentID, _, instrumentID, _ := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, _ := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create an expense category
 			expenseCatID, err := store.CreateCategory(ctx, CategoryData{Name: "Expense Cat", Type: ExpenseCategory}, 0)
@@ -5006,7 +4993,7 @@ func TestRSU2_DeleteVestBlockedWhenSharesTransferred(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2VestTransferGuard"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create a second investment account
 			providerID, _ := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker2"})
@@ -5168,7 +5155,7 @@ func TestRSU2_VestLotInstrumentMismatch(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2LotInstrument"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create a second instrument
 			instrumentID2, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
@@ -5225,7 +5212,7 @@ func TestRSU2_TwoVestsDeleteFirstRestoresCorrectly(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2TwoVestsDelete"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -5306,7 +5293,7 @@ func TestRSU2_GrantTransferVestDelete(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2GrantTransferVest"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create a second investment account for the transfer target.
 			providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker2"})
@@ -5401,7 +5388,7 @@ func TestRSU2_UpdateVestCategoryValidation(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2UpdateVestCat"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create an expense category
 			expenseCatID, err := store.CreateCategory(ctx, CategoryData{Name: "Expense Cat", Type: ExpenseCategory}, 0)
@@ -5459,7 +5446,7 @@ func TestRSU_PositionConsistency(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuPositionConsistency"))
-			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Helper to check position matches lots
 			checkConsistency := func(label string) {
@@ -5561,9 +5548,7 @@ func TestRSU_PositionConsistency(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // setupCreateStockForfeit creates a grant and forfeits 40 shares, returning the forfeit ID and lot ID.
-func setupCreateStockForfeit(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, instrumentID uint,
-) (forfeitID uint, lotID uint) {
+func setupCreateStockForfeit(ctx context.Context, t *testing.T, store *Store, unvestedID, instrumentID uint) (forfeitID uint, lotID uint) {
 	t.Helper()
 	_, err := store.CreateStockGrant(ctx, StockGrant{
 		Description:     "RSU Grant 100 shares",
@@ -5602,9 +5587,7 @@ func setupCreateStockForfeit(t *testing.T, ctx context.Context, store *Store,
 	return forfeitID, lotID
 }
 
-func verifyStockForfeitGetTransaction(t *testing.T, ctx context.Context, store *Store,
-	forfeitID, unvestedID, instrumentID, lotID uint,
-) {
+func verifyStockForfeitGetTransaction(ctx context.Context, t *testing.T, store *Store, forfeitID, unvestedID, instrumentID, lotID uint) {
 	t.Helper()
 	got, err := store.GetTransaction(ctx, forfeitID)
 	if err != nil {
@@ -5634,9 +5617,7 @@ func verifyStockForfeitGetTransaction(t *testing.T, ctx context.Context, store *
 	}
 }
 
-func verifyStockForfeitLotsAndPosition(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, instrumentID uint,
-) {
+func verifyStockForfeitLotsAndPosition(ctx context.Context, t *testing.T, store *Store, unvestedID, instrumentID uint) {
 	t.Helper()
 	sourceLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
 	if err != nil {
@@ -5658,9 +5639,7 @@ func verifyStockForfeitLotsAndPosition(t *testing.T, ctx context.Context, store 
 	}
 }
 
-func verifyStockForfeitListTransactions(t *testing.T, ctx context.Context, store *Store,
-	forfeitID, unvestedID, instrumentID uint,
-) {
+func verifyStockForfeitListTransactions(ctx context.Context, t *testing.T, store *Store, forfeitID, unvestedID, instrumentID uint) {
 	t.Helper()
 	list, count, err := store.ListTransactions(ctx, ListOpts{
 		StartDate: getDate("2025-06-01"),
@@ -5700,18 +5679,18 @@ func TestStore_CreateStockForfeit(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeCreateStockForfeit"))
-			unvestedID, _, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, _, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
-			forfeitID, lotID := setupCreateStockForfeit(t, ctx, store, unvestedID, instrumentID)
+			forfeitID, lotID := setupCreateStockForfeit(ctx, t, store, unvestedID, instrumentID)
 
 			t.Run("verify GetTransaction", func(t *testing.T) {
-				verifyStockForfeitGetTransaction(t, ctx, store, forfeitID, unvestedID, instrumentID, lotID)
+				verifyStockForfeitGetTransaction(ctx, t, store, forfeitID, unvestedID, instrumentID, lotID)
 			})
 			t.Run("verify lots and position", func(t *testing.T) {
-				verifyStockForfeitLotsAndPosition(t, ctx, store, unvestedID, instrumentID)
+				verifyStockForfeitLotsAndPosition(ctx, t, store, unvestedID, instrumentID)
 			})
 			t.Run("verify ListTransactions", func(t *testing.T) {
-				verifyStockForfeitListTransactions(t, ctx, store, forfeitID, unvestedID, instrumentID)
+				verifyStockForfeitListTransactions(ctx, t, store, forfeitID, unvestedID, instrumentID)
 			})
 		})
 	}
@@ -5722,7 +5701,7 @@ func TestStore_CreateStockForfeit_PartialVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeForfeitPartialVest"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// 1. Grant 100 shares at FMV $50
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -5821,7 +5800,7 @@ func TestDeleteStockForfeit_RestoresLots(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeDeleteStockForfeit"))
-			unvestedID, _, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, _, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// 1. Grant 100 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -5904,7 +5883,7 @@ func TestStore_UpdateStockForfeit(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateStockForfeit"))
-			unvestedID, _, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, _, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// 1. Grant 100 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{

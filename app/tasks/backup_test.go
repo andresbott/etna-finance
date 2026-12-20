@@ -125,6 +125,7 @@ func TestBackupTask(t *testing.T) {
 		{
 			name: "lost attachment",
 			damage: func(t *testing.T, _ *gorm.DB, attachment string) {
+				t.Helper()
 				if err := os.Remove(attachment); err != nil {
 					t.Fatal(err)
 				}
@@ -149,8 +150,11 @@ func TestBackupTask(t *testing.T) {
 			},
 		},
 		{
-			name:       "missing shares",
-			damage:     func(t *testing.T, conn *gorm.DB, _ string) { sellDeletedShares(t, conn) },
+			name: "missing shares",
+			damage: func(t *testing.T, conn *gorm.DB, _ string) {
+				t.Helper()
+				sellDeletedShares(t, conn)
+			},
 			wantStatus: "failed",
 			wantZip:    true,
 			wantLog: []string{
@@ -162,6 +166,7 @@ func TestBackupTask(t *testing.T) {
 		{
 			name: "missing shares and an emptied attachment",
 			damage: func(t *testing.T, conn *gorm.DB, attachment string) {
+				t.Helper()
 				sellDeletedShares(t, conn)
 				emptyAttachment(t, conn, attachment)
 			},
@@ -179,6 +184,7 @@ func TestBackupTask(t *testing.T) {
 		{
 			name: "database error",
 			damage: func(t *testing.T, conn *gorm.DB, _ string) {
+				t.Helper()
 				if err := conn.Exec("DROP TABLE db_transactions").Error; err != nil {
 					t.Fatal(err)
 				}

@@ -462,6 +462,7 @@ func TestListCategory(t *testing.T) {
 
 // Sample category handler for testing.
 func SampleCategoryHandler(t *testing.T) (*CategoryHandler, func()) {
+	t.Helper()
 	db, err := gorm.Open(sqlite.Open(inMemorySqlite), &gorm.Config{
 		Logger: logger.Discard,
 	})
@@ -496,6 +497,7 @@ func SampleCategoryHandler(t *testing.T) (*CategoryHandler, func()) {
 
 // addTask helper functions to create test categories.
 func createTestCategories(t *testing.T, store *accounting.Store) {
+	t.Helper()
 	// Create some income categories with icons
 	incomeCategory1 := accounting.CategoryData{Name: "Salary", Icon: "salary-icon", Type: accounting.IncomeCategory}
 	_, err := store.CreateCategory(t.Context(), incomeCategory1, 0)

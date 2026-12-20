@@ -862,6 +862,7 @@ var sampleAccounts2 = []Account{
 }
 
 func accountSampleData(t *testing.T, store *Store) {
+	t.Helper()
 	ctx := t.Context()
 	// =========================================
 	// create accounts providers

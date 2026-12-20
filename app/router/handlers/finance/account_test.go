@@ -602,6 +602,7 @@ func getTime(timeStr string) time.Time {
 }
 
 func SampleHandler(t *testing.T) (*Handler, func()) {
+	t.Helper()
 	db, err := gorm.Open(sqlite.Open(inMemorySqlite), &gorm.Config{
 		Logger: logger.Discard,
 	})
@@ -702,6 +703,7 @@ const (
 )
 
 func sampleData(t *testing.T, store *accounting.Store) {
+	t.Helper()
 	ctx := t.Context()
 
 	// =========================================
