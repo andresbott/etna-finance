@@ -2242,95 +2242,101 @@ func (store *Store) validateCategory(ctx context.Context, categoryID uint, expec
 
 // updateIncomeExpense is a common function to update incomes and expenses.
 func (store *Store) updateIncomeExpense(ctx context.Context, params updateIncomeExpenseParams, id uint) error {
-	var selectedFields []string
-	var updateStruct dbTransaction
-	var selectedEntryFields []string
-	var updateEntry dbEntry
-
-	// Description
-	if params.description != nil {
-		if *params.description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		updateStruct.Description = *params.description
-		selectedFields = append(selectedFields, "Description")
+	header, headerFields, err := updatedHeader(params.description, params.notes, params.date)
+	if err != nil {
+		return err
 	}
-
-	// Notes (allow setting to empty string to clear notes)
-	if params.notes != nil {
-		updateStruct.Notes = *params.notes
-		selectedFields = append(selectedFields, "Notes")
+	entry, entryFields, err := store.updatedEntry(ctx, params)
+	if err != nil {
+		return err
 	}
-
-	// Date
-	if params.date != nil {
-		if params.date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		updateStruct.Date = *params.date
-		selectedFields = append(selectedFields, "Date")
-	}
-
-	// Amount
-	if params.amount != nil {
-		if *params.amount == 0 {
-			return NewValidationErr("amount cannot be zero")
-		}
-		updateEntry.Amount = float64(params.amountMultiplier) * (*params.amount)
-		selectedEntryFields = append(selectedEntryFields, "Amount")
-	}
-
-	// Balance (informative, for revaluation)
-	if params.balance != nil {
-		updateEntry.Balance = *params.balance
-		selectedEntryFields = append(selectedEntryFields, "Balance")
-	}
-
-	// Account
-	if params.accountID != nil {
-		if *params.accountID == 0 {
-			return NewValidationErr("account cannot be zero")
-		}
-		acc, err := store.GetAccount(ctx, *params.accountID)
-		if err != nil {
-			return fmt.Errorf("error updating transaction: %w", err)
-		}
-
-		allowed := allowedTransferAccountTypes
-		if params.allowedAccountTypes != nil {
-			allowed = params.allowedAccountTypes
-		}
-		if !slices.Contains(allowed, acc.Type) {
-			return NewValidationErr(fmt.Sprintf("incompatible account type '%s' for transaction", acc.Type.String()))
-		}
-
-		updateEntry.AccountID = *params.accountID
-		selectedEntryFields = append(selectedEntryFields, "AccountID")
-	}
-
-	// Category
-	if params.categoryID != nil {
-		if err := store.validateCategory(ctx, *params.categoryID, params.expectedCategoryType); err != nil {
-			return err
-		}
-		updateEntry.CategoryID = *params.categoryID
-		selectedEntryFields = append(selectedEntryFields, "CategoryID")
-	}
-	if len(selectedFields) == 0 && len(selectedEntryFields) == 0 {
+	if len(headerFields) == 0 && len(entryFields) == 0 {
 		return ErrNoChanges
 	}
 
 	wParams := writeTxUpdateParams{
-		selectedFields:   selectedFields,
-		updateStruct:     updateStruct,
-		entryType1Fields: selectedEntryFields,
-		entryType1Values: updateEntry,
+		selectedFields:   headerFields,
+		updateStruct:     header,
+		entryType1Fields: entryFields,
+		entryType1Values: entry,
 		txType:           params.txType,
 		entryType1:       params.entryType,
 	}
 
 	if err := store.writeTxUpdate(wParams, id); err != nil {
 		return fmt.Errorf("error updating transaction: %w", err)
+	}
+	return nil
+}
+
+// updatedHeader returns the new values of the fields that every transaction has, and the names of the fields to write.
+// A nil field was not sent, so it stays.
+func updatedHeader(description, notes *string, date *time.Time) (dbTransaction, []string, error) {
+	var tx dbTransaction
+	if err := mergeHeader(&tx.Description, &tx.Notes, &tx.Date, description, notes, date); err != nil {
+		return dbTransaction{}, nil, err
+	}
+	var fields []string
+	if description != nil {
+		fields = append(fields, "Description")
+	}
+	if notes != nil { // an empty text clears the notes
+		fields = append(fields, "Notes")
+	}
+	if date != nil {
+		fields = append(fields, "Date")
+	}
+	return tx, fields, nil
+}
+
+// updatedEntry returns the new values of the entry of an income, expense, balance status or revaluation, and the names of
+// the fields to write.
+func (store *Store) updatedEntry(ctx context.Context, params updateIncomeExpenseParams) (dbEntry, []string, error) {
+	var entry dbEntry
+	var fields []string
+	if params.amount != nil {
+		if *params.amount == 0 {
+			return dbEntry{}, nil, NewValidationErr("amount cannot be zero")
+		}
+		entry.Amount = float64(params.amountMultiplier) * (*params.amount)
+		fields = append(fields, "Amount")
+	}
+	if params.balance != nil { // informative, for a revaluation
+		entry.Balance = *params.balance
+		fields = append(fields, "Balance")
+	}
+	if params.accountID != nil {
+		allowed := allowedTransferAccountTypes
+		if params.allowedAccountTypes != nil {
+			allowed = params.allowedAccountTypes
+		}
+		if err := store.checkEntryAccount(ctx, *params.accountID, allowed); err != nil {
+			return dbEntry{}, nil, err
+		}
+		entry.AccountID = *params.accountID
+		fields = append(fields, "AccountID")
+	}
+	if params.categoryID != nil {
+		if err := store.validateCategory(ctx, *params.categoryID, params.expectedCategoryType); err != nil {
+			return dbEntry{}, nil, err
+		}
+		entry.CategoryID = *params.categoryID
+		fields = append(fields, "CategoryID")
+	}
+	return entry, fields, nil
+}
+
+// checkEntryAccount makes sure that the new account of an entry exists and has one of the allowed types.
+func (store *Store) checkEntryAccount(ctx context.Context, accountID uint, allowed []AccountType) error {
+	if accountID == 0 {
+		return NewValidationErr("account cannot be zero")
+	}
+	acc, err := store.GetAccount(ctx, accountID)
+	if err != nil {
+		return fmt.Errorf("error updating transaction: %w", err)
+	}
+	if !slices.Contains(allowed, acc.Type) {
+		return NewValidationErr(fmt.Sprintf("incompatible account type '%s' for transaction", acc.Type.String()))
 	}
 	return nil
 }
@@ -2366,119 +2372,47 @@ func (store *Store) writeTxUpdate(params writeTxUpdateParams, id uint) error {
 				return ErrTransactionNotFound
 			}
 		}
-
-		// Update fields of the first related entries
-		if len(params.entryType1Fields) > 0 {
-			q := tx.Model(&dbEntry{}).
-				Where("transaction_id = ? AND entry_type = ?", id, params.entryType1).
-				Select(params.entryType1Fields).
-				Updates(params.entryType1Values)
-			if q.Error != nil {
-				return q.Error
-			}
-			if q.RowsAffected == 0 {
-				return ErrEntryNotFound
-			}
+		if err := writeEntryUpdate(tx, id, params.entryType1, params.entryType1Fields, params.entryType1Values); err != nil {
+			return err
 		}
-		// Update fields of the second related entries
-		if len(params.entryType2Fields) > 0 {
-			q := tx.Model(&dbEntry{}).
-				Where("transaction_id = ? AND entry_type = ?", id, params.entryType2).
-				Select(params.entryType2Fields).
-				Updates(params.entryType2Values)
-			if q.Error != nil {
-				return q.Error
-			}
-			if q.RowsAffected == 0 {
-				return ErrEntryNotFound
-			}
-		}
-
-		return nil
+		return writeEntryUpdate(tx, id, params.entryType2, params.entryType2Fields, params.entryType2Values)
 	})
 }
 
-//nolint:gocyclo// the linter flags it but the code is simply different input validations and payload generation
+// writeEntryUpdate writes the given fields of the entries of one type of a transaction. Without fields it does nothing.
+func writeEntryUpdate(tx *gorm.DB, id uint, kind entryType, fields []string, values dbEntry) error {
+	if len(fields) == 0 {
+		return nil
+	}
+	q := tx.Model(&dbEntry{}).
+		Where("transaction_id = ? AND entry_type = ?", id, kind).
+		Select(fields).
+		Updates(values)
+	if q.Error != nil {
+		return q.Error
+	}
+	if q.RowsAffected == 0 {
+		return ErrEntryNotFound
+	}
+	return nil
+}
+
 func (store *Store) UpdateTransfer(ctx context.Context, input TransferUpdate, id uint) error {
-	var selectedFields []string
-	var updateStruct dbTransaction
-
-	if input.Description != nil {
-		if *input.Description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		updateStruct.Description = *input.Description
-		selectedFields = append(selectedFields, "Description")
+	header, headerFields, err := updatedHeader(input.Description, input.Notes, input.Date)
+	if err != nil {
+		return err
 	}
-
-	if input.Notes != nil {
-		updateStruct.Notes = *input.Notes
-		selectedFields = append(selectedFields, "Notes")
+	targetEntry, targetFields, err := store.updatedTransferEntry(ctx, input.TargetAmount, input.TargetAccountID)
+	if err != nil {
+		return err
 	}
-
-	if input.Date != nil {
-		if input.Date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		updateStruct.Date = *input.Date
-		selectedFields = append(selectedFields, "Date")
+	originEntry, originFields, err := store.updatedTransferEntry(ctx, input.OriginAmount, input.OriginAccountID)
+	if err != nil {
+		return err
 	}
+	originEntry.Amount = -originEntry.Amount // the money leaves this account
 
-	var targetEntry dbEntry
-	var targetFields []string
-
-	// these are entries
-	if input.TargetAmount != nil {
-		if *input.TargetAmount == 0 {
-			return NewValidationErr("amount cannot be zero")
-		}
-		targetEntry.Amount = *input.TargetAmount
-		targetFields = append(targetFields, "Amount")
-	}
-
-	if input.TargetAccountID != nil {
-		if *input.TargetAccountID == 0 {
-			return NewValidationErr("amount cannot be zero")
-		}
-		acc, err := store.GetAccount(ctx, *input.TargetAccountID)
-		if err != nil {
-			return fmt.Errorf("error creating transaction: %w", err)
-		}
-		if !slices.Contains(allowedTransferAccountTypes, acc.Type) {
-			return NewValidationErr(fmt.Sprintf("incompatible account type '%s' for transfer transaction", acc.Type.String()))
-		}
-		targetEntry.AccountID = *input.TargetAccountID
-		targetFields = append(targetFields, "AccountID")
-	}
-
-	var originEntry dbEntry
-	var originFields []string
-
-	// these are entries
-	if input.OriginAmount != nil {
-		if *input.OriginAmount == 0 {
-			return NewValidationErr("amount cannot be zero")
-		}
-		originEntry.Amount = -*input.OriginAmount
-		originFields = append(originFields, "Amount")
-	}
-
-	if input.OriginAccountID != nil {
-		if *input.OriginAccountID == 0 {
-			return NewValidationErr("amount cannot be zero")
-		}
-		acc, err := store.GetAccount(ctx, *input.OriginAccountID)
-		if err != nil {
-			return fmt.Errorf("error creating transaction: %w", err)
-		}
-		if !slices.Contains(allowedTransferAccountTypes, acc.Type) {
-			return NewValidationErr(fmt.Sprintf("incompatible account type '%s' for transfer transaction", acc.Type.String()))
-		}
-		originEntry.AccountID = *input.OriginAccountID
-		originFields = append(originFields, "AccountID")
-	}
-
-	if len(selectedFields) == 0 && len(targetFields) == 0 && len(originFields) == 0 {
+	if len(headerFields) == 0 && len(targetFields) == 0 && len(originFields) == 0 {
 		return ErrNoChanges
 	}
 
@@ -2488,8 +2422,8 @@ func (store *Store) UpdateTransfer(ctx context.Context, input TransferUpdate, id
 	}
 
 	wParams := writeTxUpdateParams{
-		selectedFields: selectedFields,
-		updateStruct:   updateStruct,
+		selectedFields: headerFields,
+		updateStruct:   header,
 		txType:         TransferTransaction,
 
 		entryType1Fields: targetFields,
@@ -2504,6 +2438,34 @@ func (store *Store) UpdateTransfer(ctx context.Context, input TransferUpdate, id
 		return fmt.Errorf("error updating transaction: %w", err)
 	}
 	return nil
+}
+
+// updatedTransferEntry returns the new values of one side of a transfer, and the names of the fields to write.
+func (store *Store) updatedTransferEntry(ctx context.Context, amount *float64, accountID *uint) (dbEntry, []string, error) {
+	var entry dbEntry
+	var fields []string
+	if amount != nil {
+		if *amount == 0 {
+			return dbEntry{}, nil, NewValidationErr("amount cannot be zero")
+		}
+		entry.Amount = *amount
+		fields = append(fields, "Amount")
+	}
+	if accountID != nil {
+		if *accountID == 0 {
+			return dbEntry{}, nil, NewValidationErr("amount cannot be zero")
+		}
+		acc, err := store.GetAccount(ctx, *accountID)
+		if err != nil {
+			return dbEntry{}, nil, fmt.Errorf("error creating transaction: %w", err)
+		}
+		if !slices.Contains(allowedTransferAccountTypes, acc.Type) {
+			return dbEntry{}, nil, NewValidationErr(fmt.Sprintf("incompatible account type '%s' for transfer transaction", acc.Type.String()))
+		}
+		entry.AccountID = *accountID
+		fields = append(fields, "AccountID")
+	}
+	return entry, fields, nil
 }
 
 func (store *Store) validateTransferAccounts(ctx context.Context, input TransferUpdate, id uint) error {
