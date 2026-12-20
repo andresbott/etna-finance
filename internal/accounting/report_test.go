@@ -287,7 +287,7 @@ func TestAccountBalanceSingle(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-			dbCon := db.ConnDbName("storeCreateEntry")
+			dbCon := db.ConnDbName("TestAccountBalanceSingle")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
 				t.Fatal(err)

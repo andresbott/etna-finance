@@ -171,7 +171,7 @@ func TestStore_CreateTransaction(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-			dbCon := db.ConnDbName("storeCreateEntry")
+			dbCon := db.ConnDbName("TestStore_CreateTransaction")
 			store, _ := newAccountingStoreWithMarketData(t, dbCon)
 
 			categorySampleData(t, store, sampleCategories)
@@ -468,7 +468,7 @@ func TestStore_UpdateIncome(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-			dbCon := db.ConnDbName("TestUpdateEntry")
+			dbCon := db.ConnDbName("TestStore_UpdateIncome")
 			store, _ := newAccountingStoreWithMarketData(t, dbCon)
 
 			categorySampleData(t, store, sampleCategories)
@@ -649,7 +649,7 @@ func TestStore_UpdateExpense(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-			dbCon := db.ConnDbName("TestUpdateEntry")
+			dbCon := db.ConnDbName("TestStore_UpdateExpense")
 			store, _ := newAccountingStoreWithMarketData(t, dbCon)
 
 			categorySampleData(t, store, sampleCategories)

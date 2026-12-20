@@ -525,7 +525,7 @@ func TestDeleteAccount(t *testing.T) {
 				},
 			}
 
-			dbCon := db.ConnDbName("TestGetAccount")
+			dbCon := db.ConnDbName("TestDeleteAccount")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
 				t.Fatal(err)

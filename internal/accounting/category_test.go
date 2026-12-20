@@ -265,7 +265,7 @@ func TestStore_UpdateCategoryErrors(t *testing.T) {
 				},
 			}
 
-			dbCon := db.ConnDbName("TestCreateCategoryErrors")
+			dbCon := db.ConnDbName("TestStore_UpdateCategoryErrors")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -316,7 +316,7 @@ func TestStore_MoveCategoryErrors(t *testing.T) {
 				},
 			}
 
-			dbCon := db.ConnDbName("TestCreateCategoryErrors")
+			dbCon := db.ConnDbName("TestStore_MoveCategoryErrors")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
 				t.Fatal(err)
