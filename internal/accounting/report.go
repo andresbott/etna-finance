@@ -384,86 +384,78 @@ func (store *Store) investmentValueAtDate(ctx context.Context, accountID uint, a
 	if store.marketData == nil {
 		return AccountBalance{HasUnconvertedAmounts: true}, nil
 	}
+	positions, err := store.positionsAtDate(ctx, accountID, date)
+	if err != nil {
+		return AccountBalance{}, err
+	}
 
-	// Get all lots for this account opened on or before the date
+	var total AccountBalance
+	for instrumentID, quantity := range positions {
+		value := store.positionValue(ctx, instrumentID, quantity, accountCurrency, date)
+		total.NativeBalance += value.NativeBalance
+		total.MainCurrencyBalance += value.MainCurrencyBalance
+		total.HasUnconvertedAmounts = total.HasUnconvertedAmounts || value.HasUnconvertedAmounts
+	}
+	return total, nil
+}
+
+// positionsAtDate returns how many shares of each instrument an account held at a given date. It takes the lots opened
+// until then, and subtracts the disposals until then.
+func (store *Store) positionsAtDate(ctx context.Context, accountID uint, date time.Time) (map[uint]float64, error) {
 	beforeDate := endOfDay(date)
 	lots, err := store.ListLots(ctx, ListLotsOpts{
 		AccountID:  accountID,
 		BeforeDate: &beforeDate,
 	})
 	if err != nil {
-		return AccountBalance{}, fmt.Errorf("failed to list lots: %w", err)
+		return nil, fmt.Errorf("failed to list lots: %w", err)
 	}
 
-	// For each lot, calculate quantity held at the given date by subtracting disposals
-	// that happened on or before that date.
-	type instrumentPosition struct {
-		quantity float64
-	}
-	positions := make(map[uint]*instrumentPosition) // instrumentID -> position
-
+	positions := map[uint]float64{}
 	for _, lot := range lots {
 		// Skip lots that were fully closed before the target date
 		if lot.ClosedDate != nil && !lot.ClosedDate.After(date) {
 			continue
 		}
-
-		// Get disposals for this lot up to the target date
-		var disposedQty float64
 		var disposals []dbLotDisposal
 		if err := store.db.WithContext(ctx).
-			Where("lot_id = ? AND date <= ?", lot.ID, endOfDay(date)).
+			Where("lot_id = ? AND date <= ?", lot.ID, beforeDate).
 			Find(&disposals).Error; err != nil {
-			return AccountBalance{}, fmt.Errorf("failed to query disposals: %w", err)
+			return nil, fmt.Errorf("failed to query disposals: %w", err)
 		}
+		var disposedQty float64
 		for _, d := range disposals {
 			disposedQty += d.Quantity
 		}
-
-		qtyAtDate := lot.OriginalQty - disposedQty
-		if qtyAtDate <= 0 {
-			continue
+		if quantity := lot.OriginalQty - disposedQty; quantity > 0 {
+			positions[lot.InstrumentID] += quantity
 		}
+	}
+	return positions, nil
+}
 
-		pos, ok := positions[lot.InstrumentID]
-		if !ok {
-			pos = &instrumentPosition{}
-			positions[lot.InstrumentID] = pos
-		}
-		pos.quantity += qtyAtDate
+// positionValue returns the market value of shares at a given date, in the account currency and in the main currency.
+// Without a price, the value is 0 and HasUnconvertedAmounts is true.
+func (store *Store) positionValue(ctx context.Context, instrumentID uint, quantity float64, accountCurrency string, date time.Time) AccountBalance {
+	inst, err := store.marketData.GetInstrument(ctx, instrumentID)
+	if err != nil {
+		return AccountBalance{HasUnconvertedAmounts: true}
+	}
+	// .UTC() satisfies the UTC-only contract of the market data without shifting the instant
+	// (date may be in a non-UTC zone from the handler's default time.Now()).
+	price, found, err := store.marketData.PriceAt(ctx, inst.Symbol, endOfDay(date).UTC())
+	if err != nil || !found {
+		return AccountBalance{HasUnconvertedAmounts: true}
 	}
 
-	// Calculate market value for each instrument position
-	var total AccountBalance
-
-	for instrumentID, pos := range positions {
-		inst, err := store.marketData.GetInstrument(ctx, instrumentID)
-		if err != nil {
-			total.HasUnconvertedAmounts = true
-			continue
-		}
-
-		// .UTC() satisfies the market store's UTC-only contract without shifting the instant
-		// (date may be in a non-UTC zone from the handler's default time.Now()).
-		price, found, err := store.marketData.PriceAt(ctx, inst.Symbol, endOfDay(date).UTC())
-		if err != nil || !found {
-			total.HasUnconvertedAmounts = true
-			continue
-		}
-
-		value := pos.quantity * price
-		instCurrency := inst.Currency.String()
-
-		native, nativeUnconverted := store.convertAmount(ctx, value, instCurrency, accountCurrency, date)
-		converted, unconverted := store.convertAmount(ctx, value, instCurrency, store.mainCurrency, date)
-		if nativeUnconverted || unconverted {
-			total.HasUnconvertedAmounts = true
-		}
-		total.NativeBalance += native
-		total.MainCurrencyBalance += converted
+	value := quantity * price
+	native, nativeUnconverted := store.convertAmount(ctx, value, inst.Currency.String(), accountCurrency, date)
+	converted, unconverted := store.convertAmount(ctx, value, inst.Currency.String(), store.mainCurrency, date)
+	return AccountBalance{
+		NativeBalance:         native,
+		MainCurrencyBalance:   converted,
+		HasUnconvertedAmounts: nativeUnconverted || unconverted,
 	}
-
-	return total, nil
 }
 
 // isInvestmentType returns true for account types that hold positions valued at market price.

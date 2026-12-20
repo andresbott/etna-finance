@@ -578,55 +578,12 @@ func (store *Store) vestLots(ctx context.Context, tx *gorm.DB,
 			continue
 		}
 
-		var lot dbLot
-		if err := tx.WithContext(ctx).Where("id = ?", sel.LotID).First(&lot).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ValidationError(fmt.Sprintf("lot %d not found", sel.LotID))
-			}
-			return fmt.Errorf("failed to load lot %d: %w", sel.LotID, err)
+		lot, err := loadSelectedLot(ctx, tx, sel, tolerance, sourceAccountID, instrumentID, "vest")
+		if err != nil {
+			return err
 		}
-
-		if lot.AccountID != sourceAccountID {
-			return ValidationError(fmt.Sprintf("lot %d does not belong to the source account", sel.LotID))
-		}
-
-		if lot.InstrumentID != instrumentID {
-			return ValidationError(fmt.Sprintf("lot %d instrument does not match the vest instrument", sel.LotID))
-		}
-
-		if lot.Status == LotClosed {
-			return ValidationError(fmt.Sprintf("lot %d is already closed", lot.ID))
-		}
-		if sel.Quantity > lot.Quantity+tolerance {
-			return ValidationError(fmt.Sprintf(
-				"lot %d has only %.4f shares available, requested %.4f",
-				lot.ID, lot.Quantity, sel.Quantity))
-		}
-
-		// Reduce source lot
-		lot.Quantity -= sel.Quantity
-		if lot.Quantity <= 0 {
-			lot.Quantity = 0
-			lot.Status = LotClosed
-			lot.ClosedDate = &vestDate
-		} else {
-			lot.Status = LotPartial
-		}
-		lot.CostBasis = roundMoney(lot.Quantity * lot.CostPerShare)
-		if err := tx.WithContext(ctx).Save(&lot).Error; err != nil {
-			return fmt.Errorf("failed to update source lot: %w", err)
-		}
-
-		// Record which source lot was consumed (reuse dbLotDisposal for traceability).
-		// This allows GetTransaction to reconstruct LotSelections with correct source lot IDs.
-		disposal := dbLotDisposal{
-			LotID:       lot.ID,
-			SellTradeID: tradeID, // reuse field: points to the vest's InTrade
-			Quantity:    sel.Quantity,
-			Date:        vestDate,
-		}
-		if err := tx.WithContext(ctx).Create(&disposal).Error; err != nil {
-			return fmt.Errorf("failed to create vest disposal: %w", err)
+		if err := consumeLot(ctx, tx, lot, sel.Quantity, vestDate, tradeID, "vest"); err != nil {
+			return err
 		}
 
 		// Create new lot in target with vesting price as cost basis
@@ -649,6 +606,63 @@ func (store *Store) vestLots(ctx context.Context, tx *gorm.DB,
 	return nil
 }
 
+// loadSelectedLot returns the lot of a selection, for an operation ("vest" or "forfeit") on the shares of one account and
+// instrument. It returns a ValidationError if the lot belongs to another account or instrument, is closed, or has fewer
+// shares than the selection minus tolerance.
+func loadSelectedLot(ctx context.Context, tx *gorm.DB, sel LotSelection, tolerance float64, accountID, instrumentID uint, operation string) (dbLot, error) {
+	var lot dbLot
+	if err := tx.WithContext(ctx).Where("id = ?", sel.LotID).First(&lot).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return dbLot{}, ValidationError(fmt.Sprintf("lot %d not found", sel.LotID))
+		}
+		return dbLot{}, fmt.Errorf("failed to load lot %d: %w", sel.LotID, err)
+	}
+	if lot.AccountID != accountID {
+		return dbLot{}, ValidationError(fmt.Sprintf("lot %d does not belong to the source account", sel.LotID))
+	}
+	if lot.InstrumentID != instrumentID {
+		return dbLot{}, ValidationError(fmt.Sprintf("lot %d instrument does not match the %s instrument", sel.LotID, operation))
+	}
+	if lot.Status == LotClosed {
+		return dbLot{}, ValidationError(fmt.Sprintf("lot %d is already closed", lot.ID))
+	}
+	if sel.Quantity > lot.Quantity+tolerance {
+		return dbLot{}, ValidationError(fmt.Sprintf(
+			"lot %d has only %.4f shares available, requested %.4f",
+			lot.ID, lot.Quantity, sel.Quantity))
+	}
+	return lot, nil
+}
+
+// consumeLot takes shares out of a source lot, and closes the lot when none are left. It records the lot as a disposal of
+// the trade, so that GetTransaction finds the selected lots and a delete can give the shares back. The trade is the
+// transfer-in of a vest or the trade of a forfeit, although the field is named SellTradeID.
+func consumeLot(ctx context.Context, tx *gorm.DB, lot dbLot, quantity float64, date time.Time, tradeID uint, operation string) error {
+	lot.Quantity -= quantity
+	if lot.Quantity <= 0 {
+		lot.Quantity = 0
+		lot.Status = LotClosed
+		lot.ClosedDate = &date
+	} else {
+		lot.Status = LotPartial
+	}
+	lot.CostBasis = roundMoney(lot.Quantity * lot.CostPerShare)
+	if err := tx.WithContext(ctx).Save(&lot).Error; err != nil {
+		return fmt.Errorf("failed to update source lot: %w", err)
+	}
+
+	disposal := dbLotDisposal{
+		LotID:       lot.ID,
+		SellTradeID: tradeID,
+		Quantity:    quantity,
+		Date:        date,
+	}
+	if err := tx.WithContext(ctx).Create(&disposal).Error; err != nil {
+		return fmt.Errorf("failed to create %s disposal: %w", operation, err)
+	}
+	return nil
+}
+
 // forfeitLots closes/reduces source lots for a stock forfeit. Unlike vestLots,
 // no new lots are created (the shares simply disappear). dbLotDisposal records
 // are created so that the operation can be reversed on delete.
@@ -661,58 +675,14 @@ func (store *Store) forfeitLots(ctx context.Context, tx *gorm.DB,
 		if sel.Quantity <= 0 {
 			continue
 		}
-
-		var lot dbLot
-		if err := tx.WithContext(ctx).Where("id = ?", sel.LotID).First(&lot).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ValidationError(fmt.Sprintf("lot %d not found", sel.LotID))
-			}
-			return fmt.Errorf("failed to load lot %d: %w", sel.LotID, err)
+		lot, err := loadSelectedLot(ctx, tx, sel, tolerance, sourceAccountID, instrumentID, "forfeit")
+		if err != nil {
+			return err
 		}
-
-		if lot.AccountID != sourceAccountID {
-			return ValidationError(fmt.Sprintf("lot %d does not belong to the source account", sel.LotID))
-		}
-
-		if lot.InstrumentID != instrumentID {
-			return ValidationError(fmt.Sprintf("lot %d instrument does not match the forfeit instrument", sel.LotID))
-		}
-
-		if lot.Status == LotClosed {
-			return ValidationError(fmt.Sprintf("lot %d is already closed", lot.ID))
-		}
-		if sel.Quantity > lot.Quantity+tolerance {
-			return ValidationError(fmt.Sprintf(
-				"lot %d has only %.4f shares available, requested %.4f",
-				lot.ID, lot.Quantity, sel.Quantity))
-		}
-
-		// Reduce source lot
-		lot.Quantity -= sel.Quantity
-		if lot.Quantity <= 0 {
-			lot.Quantity = 0
-			lot.Status = LotClosed
-			lot.ClosedDate = &forfeitDate
-		} else {
-			lot.Status = LotPartial
-		}
-		lot.CostBasis = roundMoney(lot.Quantity * lot.CostPerShare)
-		if err := tx.WithContext(ctx).Save(&lot).Error; err != nil {
-			return fmt.Errorf("failed to update source lot: %w", err)
-		}
-
-		// Record disposal so we can restore on delete
-		disposal := dbLotDisposal{
-			LotID:       lot.ID,
-			SellTradeID: tradeID, // reuse field: points to the forfeit trade
-			Quantity:    sel.Quantity,
-			Date:        forfeitDate,
-		}
-		if err := tx.WithContext(ctx).Create(&disposal).Error; err != nil {
-			return fmt.Errorf("failed to create forfeit disposal: %w", err)
+		if err := consumeLot(ctx, tx, lot, sel.Quantity, forfeitDate, tradeID, "forfeit"); err != nil {
+			return err
 		}
 	}
-
 	return nil
 }
 
@@ -927,72 +897,33 @@ func (store *Store) ListInstrumentReturns(ctx context.Context) ([]InstrumentRetu
 		return nil, fmt.Errorf("failed to query current positions: %w", err)
 	}
 
-	// Step 4: trade date ranges per instrument — query via GORM model to avoid
-	// raw-string date scanning issues with SQLite aggregate functions.
-	var allTrades []dbTrade
-	if err := store.db.WithContext(ctx).
-		Order("date ASC").
-		Find(&allTrades).Error; err != nil {
-		return nil, fmt.Errorf("failed to query trades for date ranges: %w", err)
-	}
-	type dateRange struct {
-		first time.Time
-		last  time.Time
-	}
-	tradeDates := map[uint]*dateRange{}
-	for _, t := range allTrades {
-		dr, ok := tradeDates[t.InstrumentID]
-		if !ok {
-			dr = &dateRange{first: t.Date, last: t.Date}
-			tradeDates[t.InstrumentID] = dr
-		}
-		if t.Date.Before(dr.first) {
-			dr.first = t.Date
-		}
-		if t.Date.After(dr.last) {
-			dr.last = t.Date
-		}
+	// Step 4: first and last trade date per instrument
+	tradeDates, err := store.tradeDateRanges(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	// Combine into a map by instrument_id
+	// Combine by instrument
 	byInst := map[uint]*InstrumentReturn{}
-
-	for _, inv := range invested {
-		r := &InstrumentReturn{
-			InstrumentID:  inv.InstrumentID,
-			TotalInvested: inv.TotalInvested,
-		}
-		if dr, ok := tradeDates[inv.InstrumentID]; ok {
-			r.FirstTradeDate = dr.first
-			r.LastTradeDate = dr.last
-		}
-		byInst[inv.InstrumentID] = r
-	}
-
-	for _, real := range realized {
-		r, ok := byInst[real.InstrumentID]
+	instrument := func(id uint) *InstrumentReturn {
+		r, ok := byInst[id]
 		if !ok {
-			r = &InstrumentReturn{InstrumentID: real.InstrumentID}
-			if dr, ok := tradeDates[real.InstrumentID]; ok {
-				r.FirstTradeDate = dr.first
-				r.LastTradeDate = dr.last
-			}
-			byInst[real.InstrumentID] = r
+			dates := tradeDates[id]
+			r = &InstrumentReturn{InstrumentID: id, FirstTradeDate: dates.first, LastTradeDate: dates.last}
+			byInst[id] = r
 		}
+		return r
+	}
+	for _, inv := range invested {
+		instrument(inv.InstrumentID).TotalInvested = inv.TotalInvested
+	}
+	for _, real := range realized {
+		r := instrument(real.InstrumentID)
 		r.RealizedProceeds = real.TotalProceeds
 		r.RealizedGL = real.TotalRealizedGL
 	}
-
 	for _, pos := range positions {
-		r, ok := byInst[pos.InstrumentID]
-		if !ok {
-			r = &InstrumentReturn{InstrumentID: pos.InstrumentID}
-			if dr, ok := tradeDates[pos.InstrumentID]; ok {
-				r.FirstTradeDate = dr.first
-				r.LastTradeDate = dr.last
-			}
-			byInst[pos.InstrumentID] = r
-		}
+		r := instrument(pos.InstrumentID)
 		r.CurrentQuantity = pos.TotalQty
 		r.CurrentCostBasis = pos.TotalCost
 	}
@@ -1002,4 +933,33 @@ func (store *Store) ListInstrumentReturns(ctx context.Context) ([]InstrumentRetu
 		result = append(result, *r)
 	}
 	return result, nil
+}
+
+// dateRange holds the first and the last date of the trades of an instrument.
+type dateRange struct {
+	first time.Time
+	last  time.Time
+}
+
+// tradeDateRanges returns the date range of the trades of every instrument. It reads the dates through the GORM model,
+// because SQLite returns the result of an aggregate function on a date as a string.
+func (store *Store) tradeDateRanges(ctx context.Context) (map[uint]dateRange, error) {
+	var trades []dbTrade
+	if err := store.db.WithContext(ctx).
+		Order("date ASC").
+		Find(&trades).Error; err != nil {
+		return nil, fmt.Errorf("failed to query trades for date ranges: %w", err)
+	}
+	ranges := map[uint]dateRange{}
+	for _, t := range trades {
+		r, ok := ranges[t.InstrumentID]
+		if !ok || t.Date.Before(r.first) {
+			r.first = t.Date
+		}
+		if !ok || t.Date.After(r.last) {
+			r.last = t.Date
+		}
+		ranges[t.InstrumentID] = r
+	}
+	return ranges, nil
 }
