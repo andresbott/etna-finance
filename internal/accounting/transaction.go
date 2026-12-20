@@ -1906,52 +1906,56 @@ func (store *Store) guardBeforeDelete(ctx context.Context, tx *gorm.DB, txType T
 
 func (store *Store) DeleteTransaction(ctx context.Context, id uint) error {
 	return store.db.Transaction(func(tx *gorm.DB) error {
-		var dbTx dbTransaction
-		if err := tx.WithContext(ctx).Where("id = ?", id).First(&dbTx).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrTransactionNotFound
-			}
-			return err
-		}
+		return store.deleteTransaction(ctx, tx, id)
+	})
+}
 
-		// Guard: block deletion if downstream operations depend on this transaction's lots.
-		if err := store.guardBeforeDelete(ctx, tx, dbTx.Type, id); err != nil {
-			return err
-		}
-
-		// For vest and transfer transactions, restore source lots before deleting trades.
-		// The generic deleteTrade does not handle TransferOut/In lot restoration,
-		// so we must do it explicitly here.
-		if dbTx.Type == StockVestTransaction || dbTx.Type == StockTransferTransaction {
-			if err := store.restoreTransferSourceLots(ctx, tx, id); err != nil {
-				return err
-			}
-		}
-
-		// Delete trades (and cascading lots/disposals/positions) for stock transactions
-		if err := store.deleteTradesByTransactionID(ctx, tx, id); err != nil {
-			return err
-		}
-
-		// Delete entries
-		if err := tx.WithContext(ctx).
-			Where("transaction_id = ?", id).
-			Delete(&dbEntry{}).Error; err != nil {
-			return err
-		}
-
-		// Delete transaction
-		d := tx.WithContext(ctx).
-			Where("id = ?", id).
-			Delete(&dbTransaction{})
-		if d.Error != nil {
-			return d.Error
-		}
-		if d.RowsAffected == 0 {
+func (store *Store) deleteTransaction(ctx context.Context, tx *gorm.DB, id uint) error {
+	var dbTx dbTransaction
+	if err := tx.WithContext(ctx).Where("id = ?", id).First(&dbTx).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrTransactionNotFound
 		}
-		return nil
-	})
+		return err
+	}
+
+	// Guard: block deletion if downstream operations depend on this transaction's lots.
+	if err := store.guardBeforeDelete(ctx, tx, dbTx.Type, id); err != nil {
+		return err
+	}
+
+	// For vest and transfer transactions, restore source lots before deleting trades.
+	// The generic deleteTrade does not handle TransferOut/In lot restoration,
+	// so we must do it explicitly here.
+	if dbTx.Type == StockVestTransaction || dbTx.Type == StockTransferTransaction {
+		if err := store.restoreTransferSourceLots(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+
+	// Delete trades (and cascading lots/disposals/positions) for stock transactions
+	if err := store.deleteTradesByTransactionID(ctx, tx, id); err != nil {
+		return err
+	}
+
+	// Delete entries
+	if err := tx.WithContext(ctx).
+		Where("transaction_id = ?", id).
+		Delete(&dbEntry{}).Error; err != nil {
+		return err
+	}
+
+	// Delete transaction
+	d := tx.WithContext(ctx).
+		Where("id = ?", id).
+		Delete(&dbTransaction{})
+	if d.Error != nil {
+		return d.Error
+	}
+	if d.RowsAffected == 0 {
+		return ErrTransactionNotFound
+	}
+	return nil
 }
 
 // SetAttachmentID sets or clears the attachment ID on a transaction.
@@ -2838,10 +2842,7 @@ func (store *Store) UpdateStockTransfer(ctx context.Context, input StockTransfer
 		return ErrTransactionNotFound
 	}
 
-	// Remember old account/instrument IDs for proper lot restoration and position updates
-	oldSourceAccountID := transfer.SourceAccountID
-	oldTargetAccountID := transfer.TargetAccountID
-	oldInstrumentID := transfer.InstrumentID
+	old := transfer // the lots and positions of its accounts and instrument change too
 
 	if err := store.mergeStockTransferFields(ctx, &transfer, input); err != nil {
 		return err
@@ -2855,63 +2856,64 @@ func (store *Store) UpdateStockTransfer(ctx context.Context, input StockTransfer
 		}
 
 		// Restore source lots before deleting trades
-		var trades []dbTrade
-		if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
+		if _, err := restoreConsumedLots(ctx, dbTx, id, old.SourceAccountID, old.InstrumentID); err != nil {
 			return err
 		}
-		if oldInTrade := findInTrade(trades); oldInTrade != nil {
-			if err := restoreSourceLots(ctx, dbTx, oldInTrade.ID, oldSourceAccountID, oldInstrumentID); err != nil {
-				return err
-			}
-		}
-
 		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
 			return err
 		}
 
-		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
-			"description": transfer.Description,
-			"notes":       transfer.Notes,
-			"date":        transfer.Date,
-		}).Error; err != nil {
+		if err := updateTxHeader(dbTx, id, transfer.Description, transfer.Notes, transfer.Date); err != nil {
 			return err
 		}
 
-		// Recreate trade records
-		outTrade := dbTrade{
-			TransactionID: id,
-			AccountID:     transfer.SourceAccountID,
-			InstrumentID:  transfer.InstrumentID,
-			TradeType:     TransferOutTrade,
-			Quantity:      transfer.Quantity,
-			Date:          transfer.Date,
-		}
-		if err := dbTx.Create(&outTrade).Error; err != nil {
-			return err
-		}
-		inTrade := dbTrade{
-			TransactionID: id,
-			AccountID:     transfer.TargetAccountID,
-			InstrumentID:  transfer.InstrumentID,
-			TradeType:     TransferInTrade,
-			Quantity:      transfer.Quantity,
-			Date:          transfer.Date,
-		}
-		if err := dbTx.Create(&inTrade).Error; err != nil {
+		inTradeID, err := createTransferTrades(dbTx, dbTrade{
+			TransactionID: id, InstrumentID: transfer.InstrumentID, Quantity: transfer.Quantity, Date: transfer.Date,
+		}, transfer.SourceAccountID, transfer.TargetAccountID, 0)
+		if err != nil {
 			return err
 		}
 
 		// Transfer lots
-		if err := store.transferLots(ctx, dbTx, transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID, transfer.Quantity, nil, transfer.Date, inTrade.ID); err != nil {
+		if err := store.transferLots(ctx, dbTx, transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID, transfer.Quantity, nil, transfer.Date, inTradeID); err != nil {
 			return err
 		}
 
 		// Update positions for both new and old accounts/instruments
 		return store.updateTransferPositions(ctx, dbTx,
 			transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID,
-			oldSourceAccountID, oldTargetAccountID, oldInstrumentID)
+			old.SourceAccountID, old.TargetAccountID, old.InstrumentID)
 	})
+}
+
+// restoreConsumedLots gives the shares of a transfer or vest back to the lots they came from, and returns how many the
+// transaction moved, or 0 without a transfer-in trade. Pass the account and instrument from before the update: those lots
+// were consumed.
+func restoreConsumedLots(ctx context.Context, dbTx *gorm.DB, id, sourceAccountID, instrumentID uint) (float64, error) {
+	var trades []dbTrade
+	if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
+		return 0, err
+	}
+	inTrade := findInTrade(trades)
+	if inTrade == nil {
+		return 0, nil
+	}
+	return inTrade.Quantity, restoreSourceLots(ctx, dbTx, inTrade.ID, sourceAccountID, instrumentID)
+}
+
+// createTransferTrades stores the trades of both sides of a transfer or vest, with the fields that trade has for both, and
+// returns the ID of the transfer-in trade. Only that one has a price: the vesting price, or 0.
+func createTransferTrades(dbTx *gorm.DB, trade dbTrade, sourceAccountID, targetAccountID uint, price float64) (uint, error) {
+	out, in := trade, trade
+	out.AccountID, out.TradeType = sourceAccountID, TransferOutTrade
+	if err := dbTx.Create(&out).Error; err != nil {
+		return 0, err
+	}
+	in.AccountID, in.TradeType, in.PricePerShare = targetAccountID, TransferInTrade, price
+	if err := dbTx.Create(&in).Error; err != nil {
+		return 0, err
+	}
+	return in.ID, nil
 }
 
 func (store *Store) UpdateStockVest(ctx context.Context, input StockVestUpdate, id uint) error {
@@ -2923,11 +2925,7 @@ func (store *Store) UpdateStockVest(ctx context.Context, input StockVestUpdate, 
 	if !ok {
 		return ErrTransactionNotFound
 	}
-
-	// Remember old account/instrument IDs for proper lot restoration and position updates
-	oldSourceAccountID := vest.SourceAccountID
-	oldTargetAccountID := vest.TargetAccountID
-	oldInstrumentID := vest.InstrumentID
+	old := vest // the lots and positions of its accounts and instrument change too
 
 	if err := store.mergeStockVestFields(&vest, input); err != nil {
 		return err
@@ -2938,97 +2936,71 @@ func (store *Store) UpdateStockVest(ctx context.Context, input StockVestUpdate, 
 	}
 
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		// Guard: block update if vested lots have been consumed downstream
-		if err := store.guardVestHasDownstream(ctx, dbTx, id); err != nil {
-			return err
-		}
-
-		// Find existing trades so we can restore source lots before deletion.
-		var trades []dbTrade
-		if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
-			return err
-		}
-		oldInTrade := findInTrade(trades)
-
-		// Restore source lots using the OLD source account and instrument,
-		// since those are the lots that were originally consumed.
-		if oldInTrade != nil {
-			if err := restoreSourceLots(ctx, dbTx, oldInTrade.ID, oldSourceAccountID, oldInstrumentID); err != nil {
-				return err
-			}
-		}
-
-		// If LotSelections were not provided in the update, reconstruct from source lots (FIFO).
-		if len(vest.LotSelections) == 0 && oldInTrade != nil {
-			selections, err := reconstructLotSelectionsFIFO(ctx, dbTx, vest.SourceAccountID, vest.InstrumentID, oldInTrade.Quantity)
-			if err != nil {
-				return err
-			}
-			vest.LotSelections = selections
-		}
-
-		totalQuantity := 0.0
-		for _, sel := range vest.LotSelections {
-			totalQuantity += sel.Quantity
-		}
-
-		// Delete existing trades, lots, and entries
-		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
-			return err
-		}
-		if err := dbTx.Where("transaction_id = ?", id).Delete(&dbEntry{}).Error; err != nil {
-			return err
-		}
-
-		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
-			"description": vest.Description,
-			"notes":       vest.Notes,
-			"date":        vest.Date,
-		}).Error; err != nil {
-			return err
-		}
-
-		// Recreate income entry
-		incomeAmount := roundMoney(vest.VestingPrice * totalQuantity)
-		entry := dbEntry{
-			TransactionID: id,
-			AccountID:     vest.TargetAccountID,
-			Amount:        incomeAmount,
-			EntryType:     stockVestIncomeEntry,
-			CategoryID:    vest.CategoryID,
-		}
-		if err := dbTx.Create(&entry).Error; err != nil {
-			return err
-		}
-
-		// Recreate trades
-		outTrade := dbTrade{
-			TransactionID: id, AccountID: vest.SourceAccountID,
-			InstrumentID: vest.InstrumentID, TradeType: TransferOutTrade,
-			Quantity: totalQuantity, Date: vest.Date,
-		}
-		if err := dbTx.Create(&outTrade).Error; err != nil {
-			return err
-		}
-		inTrade := dbTrade{
-			TransactionID: id, AccountID: vest.TargetAccountID,
-			InstrumentID: vest.InstrumentID, TradeType: TransferInTrade,
-			Quantity: totalQuantity, PricePerShare: vest.VestingPrice, Date: vest.Date,
-		}
-		if err := dbTx.Create(&inTrade).Error; err != nil {
-			return err
-		}
-
-		if err := store.vestLots(ctx, dbTx, vest.LotSelections, LotQtyEpsilon, vest.VestingPrice, vest.Date, inTrade.ID, vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID); err != nil {
-			return err
-		}
-
-		// Update positions for both old and new accounts/instruments
-		return store.updateTransferPositions(ctx, dbTx,
-			vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID,
-			oldSourceAccountID, oldTargetAccountID, oldInstrumentID)
+		return store.rewriteStockVest(ctx, dbTx, id, old, vest)
 	})
+}
+
+// rewriteStockVest deletes the entry, trades and lots of a vest, and stores the new version. Without lot selections, it
+// vests as many shares as before, from the oldest lots.
+func (store *Store) rewriteStockVest(ctx context.Context, dbTx *gorm.DB, id uint, old, vest StockVest) error {
+	// Guard: block update if vested lots have been consumed downstream
+	if err := store.guardVestHasDownstream(ctx, dbTx, id); err != nil {
+		return err
+	}
+
+	// Restore source lots before deletion
+	oldQuantity, err := restoreConsumedLots(ctx, dbTx, id, old.SourceAccountID, old.InstrumentID)
+	if err != nil {
+		return err
+	}
+	if len(vest.LotSelections) == 0 {
+		vest.LotSelections, err = reconstructLotSelectionsFIFO(ctx, dbTx, vest.SourceAccountID, vest.InstrumentID, oldQuantity)
+		if err != nil {
+			return err
+		}
+	}
+	vest.Quantity = sumLotSelections(vest.LotSelections)
+
+	if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
+		return err
+	}
+	if err := replaceTxHeader(dbTx, id, vest.Description, vest.Notes, vest.Date); err != nil {
+		return err
+	}
+
+	entry := dbEntry{
+		TransactionID: id,
+		AccountID:     vest.TargetAccountID,
+		Amount:        roundMoney(vest.VestingPrice * vest.Quantity),
+		EntryType:     stockVestIncomeEntry,
+		CategoryID:    vest.CategoryID,
+	}
+	if err := dbTx.Create(&entry).Error; err != nil {
+		return err
+	}
+	inTradeID, err := createTransferTrades(dbTx, dbTrade{
+		TransactionID: id, InstrumentID: vest.InstrumentID, Quantity: vest.Quantity, Date: vest.Date,
+	}, vest.SourceAccountID, vest.TargetAccountID, vest.VestingPrice)
+	if err != nil {
+		return err
+	}
+	if err := store.vestLots(ctx, dbTx, vest.LotSelections, LotQtyEpsilon, vest.VestingPrice, vest.Date, inTradeID, vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID); err != nil {
+		return err
+	}
+
+	// Update positions for both old and new accounts/instruments
+	return store.updateTransferPositions(ctx, dbTx,
+		vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID,
+		old.SourceAccountID, old.TargetAccountID, old.InstrumentID)
+}
+
+// sumLotSelections returns how many shares are selected.
+func sumLotSelections(selections []LotSelection) float64 {
+	total := 0.0
+	for _, sel := range selections {
+		total += sel.Quantity
+	}
+	return total
 }
 
 // updateTransferPositions updates positions for the current and old source/target accounts.
@@ -3225,10 +3197,7 @@ func (store *Store) UpdateStockForfeit(ctx context.Context, input StockForfeitUp
 	if !ok {
 		return ErrTransactionNotFound
 	}
-
-	// Remember old account/instrument IDs for position updates
-	oldAccountID := forfeit.AccountID
-	oldInstrumentID := forfeit.InstrumentID
+	old := forfeit // the position of its account and instrument changes too
 
 	if err := store.mergeStockForfeitFields(&forfeit, input); err != nil {
 		return err
@@ -3239,76 +3208,69 @@ func (store *Store) UpdateStockForfeit(ctx context.Context, input StockForfeitUp
 	}
 
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		// Remember old forfeit trade quantity for FIFO reconstruction
-		var trades []dbTrade
-		if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
-			return err
-		}
-		var oldForfeitQty float64
-		for i := range trades {
-			if trades[i].TradeType == ForfeitTrade {
-				oldForfeitQty = trades[i].Quantity
-			}
-		}
-
-		// Delete existing trades (this also restores forfeited lots via deleteTrade)
-		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
-			return err
-		}
-
-		// If LotSelections were not provided in the update, reconstruct from source lots (FIFO).
-		// Lots have been restored at this point by deleteTradesByTransactionID.
-		if len(forfeit.LotSelections) == 0 && oldForfeitQty > 0 {
-			selections, err := reconstructLotSelectionsFIFO(ctx, dbTx, forfeit.AccountID, forfeit.InstrumentID, oldForfeitQty)
-			if err != nil {
-				return err
-			}
-			forfeit.LotSelections = selections
-		}
-
-		totalQuantity := 0.0
-		for _, sel := range forfeit.LotSelections {
-			totalQuantity += sel.Quantity
-		}
-
-		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
-			"description": forfeit.Description,
-			"notes":       forfeit.Notes,
-			"date":        forfeit.Date,
-		}).Error; err != nil {
-			return err
-		}
-
-		// Recreate forfeit trade
-		trade := dbTrade{
-			TransactionID: id,
-			AccountID:     forfeit.AccountID,
-			InstrumentID:  forfeit.InstrumentID,
-			TradeType:     ForfeitTrade,
-			Quantity:      totalQuantity,
-			Date:          forfeit.Date,
-		}
-		if err := dbTx.Create(&trade).Error; err != nil {
-			return err
-		}
-
-		if err := store.forfeitLots(ctx, dbTx, forfeit.LotSelections, LotQtyEpsilon, forfeit.Date, trade.ID, forfeit.AccountID, forfeit.InstrumentID); err != nil {
-			return err
-		}
-
-		// Update position
-		if err := store.updatePosition(ctx, dbTx, forfeit.AccountID, forfeit.InstrumentID); err != nil {
-			return err
-		}
-		// If account or instrument changed, also update old position
-		if oldAccountID != forfeit.AccountID || oldInstrumentID != forfeit.InstrumentID {
-			if err := store.updatePosition(ctx, dbTx, oldAccountID, oldInstrumentID); err != nil {
-				return err
-			}
-		}
-		return nil
+		return store.rewriteStockForfeit(ctx, dbTx, id, old, forfeit)
 	})
+}
+
+// rewriteStockForfeit deletes the trade of a forfeit, and stores the new version. Without lot selections, it forfeits as
+// many shares as before, from the oldest lots.
+func (store *Store) rewriteStockForfeit(ctx context.Context, dbTx *gorm.DB, id uint, old, forfeit StockForfeit) error {
+	oldQuantity, err := forfeitedQuantity(ctx, dbTx, id)
+	if err != nil {
+		return err
+	}
+
+	// Delete existing trades (this also restores forfeited lots via deleteTrade)
+	if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
+		return err
+	}
+	if len(forfeit.LotSelections) == 0 && oldQuantity > 0 {
+		forfeit.LotSelections, err = reconstructLotSelectionsFIFO(ctx, dbTx, forfeit.AccountID, forfeit.InstrumentID, oldQuantity)
+		if err != nil {
+			return err
+		}
+	}
+
+	if err := updateTxHeader(dbTx, id, forfeit.Description, forfeit.Notes, forfeit.Date); err != nil {
+		return err
+	}
+	trade := dbTrade{
+		TransactionID: id,
+		AccountID:     forfeit.AccountID,
+		InstrumentID:  forfeit.InstrumentID,
+		TradeType:     ForfeitTrade,
+		Quantity:      sumLotSelections(forfeit.LotSelections),
+		Date:          forfeit.Date,
+	}
+	if err := dbTx.Create(&trade).Error; err != nil {
+		return err
+	}
+	if err := store.forfeitLots(ctx, dbTx, forfeit.LotSelections, LotQtyEpsilon, forfeit.Date, trade.ID, forfeit.AccountID, forfeit.InstrumentID); err != nil {
+		return err
+	}
+
+	if err := store.updatePosition(ctx, dbTx, forfeit.AccountID, forfeit.InstrumentID); err != nil {
+		return err
+	}
+	if old.AccountID == forfeit.AccountID && old.InstrumentID == forfeit.InstrumentID {
+		return nil
+	}
+	return store.updatePosition(ctx, dbTx, old.AccountID, old.InstrumentID)
+}
+
+// forfeitedQuantity returns the quantity of the forfeit trade of a transaction, or 0 without one.
+func forfeitedQuantity(ctx context.Context, dbTx *gorm.DB, id uint) (float64, error) {
+	var trades []dbTrade
+	if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
+		return 0, err
+	}
+	var quantity float64
+	for i := range trades {
+		if trades[i].TradeType == ForfeitTrade {
+			quantity = trades[i].Quantity
+		}
+	}
+	return quantity, nil
 }
 
 type ListOpts struct {
