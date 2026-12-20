@@ -4,6 +4,7 @@ linters:
   enable:
     - nolintlint
     - gocyclo
+    - gocognit
     - nestif
     - gosec
     - dupl
@@ -44,6 +45,7 @@ linters:
         linters:
           - noop
           - nestif
+          - gocognit
           - dupl
 
   settings:

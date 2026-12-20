@@ -105,7 +105,8 @@ The backend has a strict three-layer structure:
 `internal/`, and a module of `internal/` never imports another one. Tests follow the same rules. A module that needs
 another one declares a small interface with its own types and errors, and `app/adapter` implements it (see `MarketData` in
 `internal/accounting/marketdata.go`). Only `internal/backup` may import other modules, because it needs the data of all
-of them: name each module it needs in `.golangci.yaml`.
+of them: name each module it needs in `.golangci.yaml`. `internal/marketdata` has its own rule there, so that it can import
+its subpackage `importer`.
 
 `app/cmd` is the Cobra CLI entrypoint (`main.go` → `cmd.Execute()`). The single SQLite DB file is
 `carbon.db`. The SPA is embedded via `go:embed` in `app/spa` and served from `files/ui`.
@@ -170,6 +171,7 @@ These are enforced by Cursor rules (`.cursor/rules/`) and project docs (`docs/pr
   added to GORM's `Select()`. See `docs/project/patterns.md` for the full full-stack recipe for
   adding an account type/field.
 - **Linting**: `golangci-lint` v2; `gocyclo`/`gocognit`/`nestif` thresholds are tightened (20/20/5).
+  `gocognit` and `nestif` skip test files. Split a function that is over a limit, do not silence the linter.
   `nolint` directives require a specific linter and an explanation. The correctness, idiom, test and
   doc linters and the formatters (gofumpt, gci) check test files too. A Go lookup that can find nothing
   returns `(value, found, error)`, and work that must outlive its caller's context uses
