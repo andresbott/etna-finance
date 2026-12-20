@@ -1045,3 +1045,40 @@ func TestAccountBalance_InvestmentPositionsAtDate(t *testing.T) {
 		})
 	}
 }
+
+// A position without one of its two rates keeps the amount in the currency of the instrument, and the balance says so.
+func TestAccountBalance_PositionWithoutARate(t *testing.T) {
+	tcs := []struct {
+		name  string
+		rates map[string]float64
+		want  AccountBalance
+	}{
+		{"no rate of the account currency", map[string]float64{"EUR": 4}, AccountBalance{NativeBalance: 80, MainCurrencyBalance: 20, HasUnconvertedAmounts: true}},
+		{"no rate of the instrument currency", map[string]float64{"USD": 2}, AccountBalance{NativeBalance: 80, MainCurrencyBalance: 80, HasUnconvertedAmounts: true}},
+		{"both rates", map[string]float64{"EUR": 4, "USD": 2}, AccountBalance{NativeBalance: 40, MainCurrencyBalance: 20}},
+	}
+	for _, db := range testdbs.DBs() {
+		for _, tc := range tcs {
+			t.Run(db.DbType()+"/"+tc.name, func(t *testing.T) {
+				f := newRestoreFixture(t, db, "positionWithoutARate "+tc.name)
+				f.store.mainCurrency = "CHF"
+				for cur, rate := range tc.rates {
+					f.market.addRate(cur, f.day, rate)
+				}
+				instrument := f.market.addInstrument("BBB", currency.EUR)
+				f.market.addPrice("BBB", f.day, 8)
+				if err := f.store.db.Create(&dbLot{AccountID: f.inv, InstrumentID: instrument, OpenDate: f.day, Quantity: 10, OriginalQty: 10, Status: LotOpen}).Error; err != nil {
+					t.Fatal(err)
+				}
+				got, err := f.store.AccountBalanceSingle(t.Context(), f.inv, f.day)
+				if err != nil {
+					t.Fatal(err)
+				}
+				tc.want.Date = f.day
+				if diff := cmp.Diff(tc.want, got); diff != "" {
+					t.Errorf("unexpected balance (-want +got):\n%s", diff)
+				}
+			})
+		}
+	}
+}
