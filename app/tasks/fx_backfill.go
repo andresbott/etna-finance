@@ -32,7 +32,7 @@ var FXBackfillTaskDef = TaskDef{
 
 // NewFXBackfillTaskFn returns a task function that backfills up to 1 year of FX data per configured pair
 // in batches, then runs market data maintenance.
-// When client is nil, only maintenance is run.
+// When client is nil, the task returns an error and runs no maintenance.
 func NewFXBackfillTaskFn(store *marketdata.Store, l *slog.Logger, mainCurrency string, currencies []string, client importer.FXClient) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if store == nil {

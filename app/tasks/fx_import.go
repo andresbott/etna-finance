@@ -50,7 +50,7 @@ var FXImportTaskDef = TaskDef{
 
 // NewFXImportTaskFn returns a task function that imports recent FX rates for each configured pair
 // (main + secondaries from config), then runs market data maintenance.
-// When client is nil, it still registers all configured pairs so FX series exist (e.g. for manual entry), then runs maintenance.
+// When client is nil, the task returns an error: it registers no pairs and runs no maintenance.
 func NewFXImportTaskFn(store *marketdata.Store, mainCurrency string, currencies []string, client importer.FXClient) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if store == nil {
