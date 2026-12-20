@@ -26,6 +26,7 @@ linters:
     - perfsprint # fmt.Sprintf or fmt.Errorf where a plain concatenation, strconv or errors.New does
     - usestdlibvars # a literal where net/http names a constant (methods, status codes)
     - unconvert # a conversion to the type the value already has
+    - unparam # a parameter that always gets the same value, or a result never used
     - errname # error types named XxxError, sentinel errors named ErrXxx
     # tests
     # docs
@@ -76,8 +77,6 @@ linters:
         - name: package-comments
           disabled: true
         - name: receiver-naming
-          disabled: true
-        - name: unused-parameter
           disabled: true
 
 # `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.

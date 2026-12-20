@@ -80,9 +80,9 @@ func tradeFromDb(t dbTrade) Trade {
 	}
 }
 
-func (store *Store) createTrade(ctx context.Context, tx *gorm.DB, trade dbTrade) (uint, error) {
+func (store *Store) createTrade(ctx context.Context, tx *gorm.DB, trade dbTrade) error {
 	if err := tx.WithContext(ctx).Create(&trade).Error; err != nil {
-		return 0, fmt.Errorf("failed to create trade: %w", err)
+		return fmt.Errorf("failed to create trade: %w", err)
 	}
 
 	// For buy/grant, create a lot
@@ -103,24 +103,24 @@ func (store *Store) createTrade(ctx context.Context, tx *gorm.DB, trade dbTrade)
 			Status:       LotOpen,
 		}
 		if err := tx.WithContext(ctx).Create(&lot).Error; err != nil {
-			return 0, fmt.Errorf("failed to create lot for trade: %w", err)
+			return fmt.Errorf("failed to create lot for trade: %w", err)
 		}
 	}
 
 	// For sell, allocate lots via FIFO
 	if trade.TradeType == SellTrade {
-		_, _, err := store.allocateLotsForSell(ctx, tx, trade.AccountID, trade.InstrumentID, trade.Quantity, trade.TotalAmount, trade.Date, trade.ID, FIFO)
+		_, err := store.allocateLotsForSell(ctx, tx, trade.AccountID, trade.InstrumentID, trade.Quantity, trade.TotalAmount, trade.Date, trade.ID)
 		if err != nil {
-			return 0, fmt.Errorf("failed to allocate lots for sell: %w", err)
+			return fmt.Errorf("failed to allocate lots for sell: %w", err)
 		}
 	}
 
 	// Update position
 	if err := store.updatePosition(ctx, tx, trade.AccountID, trade.InstrumentID); err != nil {
-		return 0, fmt.Errorf("failed to update position: %w", err)
+		return fmt.Errorf("failed to update position: %w", err)
 	}
 
-	return trade.ID, nil
+	return nil
 }
 
 func (store *Store) GetTrade(ctx context.Context, id uint) (Trade, error) {
@@ -310,19 +310,6 @@ type LotDisposal struct {
 	Date        time.Time
 }
 
-type LotAllocation struct {
-	LotID      uint
-	Quantity   float64
-	CostBasis  float64
-	RealizedGL float64
-}
-
-type CostBasisMethod int
-
-const (
-	FIFO CostBasisMethod = iota
-)
-
 func lotFromDb(l dbLot) Lot {
 	return Lot{
 		ID:           l.ID,
@@ -339,9 +326,9 @@ func lotFromDb(l dbLot) Lot {
 	}
 }
 
-// allocateLotsForSell allocates sell quantity against open/partial lots using the specified method.
-// Returns allocations, total cost basis, and error.
-func (store *Store) allocateLotsForSell(ctx context.Context, tx *gorm.DB, accountID, instrumentID uint, sellQty, proceeds float64, sellDate time.Time, sellTradeID uint, method CostBasisMethod) ([]LotAllocation, float64, error) {
+// allocateLotsForSell allocates sell quantity against open/partial lots, the oldest first.
+// Returns the total cost basis.
+func (store *Store) allocateLotsForSell(ctx context.Context, tx *gorm.DB, accountID, instrumentID uint, sellQty, proceeds float64, sellDate time.Time, sellTradeID uint) (float64, error) {
 	var lots []dbLot
 
 	orderClause := "open_date ASC, id ASC" // FIFO
@@ -349,12 +336,11 @@ func (store *Store) allocateLotsForSell(ctx context.Context, tx *gorm.DB, accoun
 		Where("account_id = ? AND instrument_id = ? AND status IN ?", accountID, instrumentID, []LotStatus{LotOpen, LotPartial}).
 		Order(orderClause).
 		Find(&lots).Error; err != nil {
-		return nil, 0, err
+		return 0, err
 	}
 
 	remaining := sellQty
 	var totalCostBasis float64
-	var allocations []LotAllocation
 
 	// Compute total available for proceeds allocation
 	totalAvailableQty := 0.0
@@ -362,7 +348,7 @@ func (store *Store) allocateLotsForSell(ctx context.Context, tx *gorm.DB, accoun
 		totalAvailableQty += lot.Quantity
 	}
 	if totalAvailableQty < sellQty {
-		return nil, 0, ValidationError("insufficient quantity for sell")
+		return 0, ValidationError("insufficient quantity for sell")
 	}
 
 	for i := range lots {
@@ -392,7 +378,7 @@ func (store *Store) allocateLotsForSell(ctx context.Context, tx *gorm.DB, accoun
 			Date:        sellDate,
 		}
 		if err := tx.WithContext(ctx).Create(&disposal).Error; err != nil {
-			return nil, 0, fmt.Errorf("failed to create lot disposal: %w", err)
+			return 0, fmt.Errorf("failed to create lot disposal: %w", err)
 		}
 
 		// Update lot
@@ -407,21 +393,14 @@ func (store *Store) allocateLotsForSell(ctx context.Context, tx *gorm.DB, accoun
 		lot.CostBasis = roundMoney(lot.Quantity * lot.CostPerShare)
 
 		if err := tx.WithContext(ctx).Save(lot).Error; err != nil {
-			return nil, 0, fmt.Errorf("failed to update lot: %w", err)
+			return 0, fmt.Errorf("failed to update lot: %w", err)
 		}
-
-		allocations = append(allocations, LotAllocation{
-			LotID:      lot.ID,
-			Quantity:   allocQty,
-			CostBasis:  allocCost,
-			RealizedGL: realizedGL,
-		})
 
 		totalCostBasis += allocCost
 		remaining -= allocQty
 	}
 
-	return allocations, totalCostBasis, nil
+	return totalCostBasis, nil
 }
 
 // LotSelection specifies an explicit lot and quantity for manual lot allocation.
@@ -449,9 +428,8 @@ func checkLotTotal(selections []LotSelection, sellQty float64) error {
 func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
 	selections []LotSelection, tolerance float64, proceeds float64, sellQty float64,
 	sellDate time.Time, sellTradeID uint,
-) ([]LotAllocation, float64, error) {
+) (float64, error) {
 	var totalCostBasis float64
-	var allocations []LotAllocation
 
 	for _, sel := range selections {
 		if sel.Quantity <= 0 {
@@ -461,16 +439,16 @@ func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
 		var lot dbLot
 		if err := tx.WithContext(ctx).Where("id = ?", sel.LotID).First(&lot).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, 0, ValidationError(fmt.Sprintf("lot %d not found", sel.LotID))
+				return 0, ValidationError(fmt.Sprintf("lot %d not found", sel.LotID))
 			}
-			return nil, 0, fmt.Errorf("failed to load lot %d: %w", sel.LotID, err)
+			return 0, fmt.Errorf("failed to load lot %d: %w", sel.LotID, err)
 		}
 
 		if lot.Status == LotClosed {
-			return nil, 0, ValidationError(fmt.Sprintf("lot %d is already closed", sel.LotID))
+			return 0, ValidationError(fmt.Sprintf("lot %d is already closed", sel.LotID))
 		}
 		if sel.Quantity > lot.Quantity+tolerance {
-			return nil, 0, ValidationError(fmt.Sprintf(
+			return 0, ValidationError(fmt.Sprintf(
 				"lot %d has only %.4f shares available, requested %.4f",
 				sel.LotID, lot.Quantity, sel.Quantity))
 		}
@@ -489,7 +467,7 @@ func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
 			Date:        sellDate,
 		}
 		if err := tx.WithContext(ctx).Create(&disposal).Error; err != nil {
-			return nil, 0, fmt.Errorf("failed to create lot disposal: %w", err)
+			return 0, fmt.Errorf("failed to create lot disposal: %w", err)
 		}
 
 		lot.Quantity -= allocQty
@@ -502,19 +480,13 @@ func (store *Store) allocateLotsManual(ctx context.Context, tx *gorm.DB,
 		}
 		lot.CostBasis = roundMoney(lot.Quantity * lot.CostPerShare)
 		if err := tx.WithContext(ctx).Save(&lot).Error; err != nil {
-			return nil, 0, fmt.Errorf("failed to update lot: %w", err)
+			return 0, fmt.Errorf("failed to update lot: %w", err)
 		}
 
-		allocations = append(allocations, LotAllocation{
-			LotID:      lot.ID,
-			Quantity:   allocQty,
-			CostBasis:  allocCost,
-			RealizedGL: realizedGL,
-		})
 		totalCostBasis += allocCost
 	}
 
-	return allocations, totalCostBasis, nil
+	return totalCostBasis, nil
 }
 
 // transferLots closes source lots and creates new lots in the target account with the same cost basis. Without lot

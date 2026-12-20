@@ -53,7 +53,7 @@ func TestValidateCronExpression(t *testing.T) {
 
 func TestFuncEnqueuer(t *testing.T) {
 	var calledTask string
-	f := FuncEnqueuer(func(ctx context.Context, taskName string) error {
+	f := FuncEnqueuer(func(_ context.Context, taskName string) error {
 		calledTask = taskName
 		return nil
 	})
@@ -68,7 +68,7 @@ func TestFuncEnqueuer(t *testing.T) {
 }
 
 func TestFuncEnqueuer_Error(t *testing.T) {
-	f := FuncEnqueuer(func(ctx context.Context, taskName string) error {
+	f := FuncEnqueuer(func(_ context.Context, _ string) error {
 		return context.Canceled
 	})
 
@@ -80,7 +80,7 @@ func TestFuncEnqueuer_Error(t *testing.T) {
 
 func TestEnqueueJob(t *testing.T) {
 	var calledTask string
-	enqueuer := FuncEnqueuer(func(ctx context.Context, taskName string) error {
+	enqueuer := FuncEnqueuer(func(_ context.Context, taskName string) error {
 		calledTask = taskName
 		return nil
 	})

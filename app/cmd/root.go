@@ -24,7 +24,7 @@ func newRootCommand() *cobra.Command {
 		Short: "etna: personal finance app",
 	}
 
-	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, _ error) error {
 		_ = cmd.Help()
 		return nil
 	})
@@ -43,7 +43,7 @@ func versionCmd() *cobra.Command {
 		Use:   "version",
 		Short: "version ",
 		Long:  `version long`,
-		Run: func(cmd *cobra.Command, args []string) {
+		Run: func(_ *cobra.Command, _ []string) {
 			fmt.Printf("Version: %s\n", metainfo.Version)
 			fmt.Printf("Build date: %s\n", metainfo.BuildTime)
 			fmt.Printf("Commit sha: %s\n", metainfo.ShaVer)

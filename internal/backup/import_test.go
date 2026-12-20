@@ -57,7 +57,7 @@ func setupImportTest(t *testing.T) testStores {
 		t.Fatalf("unable to create filestore: %v", err)
 	}
 
-	sampleDataNoise(t, store, mdStore, csvStore, nil)
+	sampleDataNoise(t, store, mdStore, csvStore)
 
 	backupFile := "testdata/backup-v1.zip"
 	err = Import(t.Context(), Stores{DB: db, Accounting: store, MarketData: mdStore, CSVImport: csvStore, Files: fileStore, ToolsData: tdStore}, backupFile, nil)
@@ -280,7 +280,7 @@ func assertImportedCategoryRules(t *testing.T, csvStore *csvimport.Store) {
 
 // sampleDataNoise is used to generate some entries in the store before running an import
 // this should generate noise before wiping data.
-func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store) {
+func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store) {
 	// =========================================
 	// create accounts providers
 	// =========================================

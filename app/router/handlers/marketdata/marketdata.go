@@ -539,7 +539,7 @@ type fxBulkCreatePayload struct {
 // ListFXPairs returns configured currency pairs (main + each secondary from settings).
 // Response: { "pairs": ["CHF/USD", "CHF/EUR", ...] }.
 func (h *Handler) ListFXPairs() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		main := h.MainCurrency
 		if main == "" {
 			main = "CHF"

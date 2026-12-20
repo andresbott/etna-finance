@@ -20,7 +20,7 @@ import (
 
 // attachAPIV0 attaches every API route behind the one guard. A route needs no check of its
 // own, and the fallback keeps unknown paths and methods behind the guard too.
-func (h *MainAppHandler) attachAPIV0(r *mux.Router) error {
+func (h *MainAppHandler) attachAPIV0(r *mux.Router) {
 	r.Use(h.authGuard)
 
 	// attach api paths to api/v0
@@ -38,8 +38,6 @@ func (h *MainAppHandler) attachAPIV0(r *mux.Router) error {
 
 	// send a 400 error on everything else on the API
 	r.PathPrefix("").HandlerFunc(StatusErrText(http.StatusBadRequest, "wrong api call"))
-
-	return nil
 }
 
 const settingsPath = "/settings"

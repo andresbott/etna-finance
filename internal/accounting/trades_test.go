@@ -908,7 +908,7 @@ func TestManualLotAllocation(t *testing.T) {
 
 // setupVestLotsTest creates accounts, instrument, grants shares, and vests 60 of them.
 // Returns the unvested account ID, investment account ID, instrument ID, and vest date.
-func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store, dbName string) (
+func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store) (
 	unvestedID, investID, instID uint, vestDate time.Time,
 ) {
 	t.Helper()
@@ -1037,7 +1037,7 @@ func TestVestLots(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("vestLots"))
-			unvestedID, investID, instID, vestDate := setupVestLotsTest(t, ctx, store, mktStore, "vestLots")
+			unvestedID, investID, instID, vestDate := setupVestLotsTest(t, ctx, store, mktStore)
 
 			t.Run("verify source lot", func(t *testing.T) {
 				verifyVestLotsSource(t, ctx, store, unvestedID, instID)

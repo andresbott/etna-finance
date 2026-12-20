@@ -29,7 +29,7 @@ type SettingsResponse struct {
 }
 
 func SettingsHandler(settings AppSettings) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(settings); err != nil {
 			http.Error(w, "failed to encode settings", http.StatusInternalServerError)
@@ -41,7 +41,7 @@ func SettingsHandler(settings AppSettings) http.Handler {
 // the list of symbols with price data from getSymbols. If getSymbols is nil or
 // returns an error, marketDataSymbols is omitted or empty.
 func SettingsHandlerWithMarketData(settings AppSettings, getSymbols func() ([]string, error)) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		resp := SettingsResponse{AppSettings: settings}
 		if getSymbols != nil {
 			if symbols, err := getSymbols(); err == nil {

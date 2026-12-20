@@ -36,9 +36,7 @@ func guardedAPI(t *testing.T, cfg AuthCfg) http.Handler {
 		t.Fatal(err)
 	}
 	root := mux.NewRouter()
-	if err := guardedApp(guard).attachAPIV0(root.PathPrefix("/api/v0").Subrouter()); err != nil {
-		t.Fatal(err)
-	}
+	guardedApp(guard).attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
 	return root
 }
 

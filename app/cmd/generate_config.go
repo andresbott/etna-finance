@@ -135,7 +135,7 @@ func generateConfigCmd() *cobra.Command {
 		Use:   "config",
 		Short: "generate a default configuration file",
 		Long:  "generate a YAML configuration file with all default values and comments explaining each option",
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			if _, err := os.Stat(outputFile); err == nil {
 				return fmt.Errorf("file %s already exists, not overwriting", outputFile)
 			}

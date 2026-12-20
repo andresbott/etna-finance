@@ -98,7 +98,7 @@ func (h *Handler) TriggerTask() http.Handler {
 
 // ListExecutions returns a handler that lists task executions (history).
 func (h *Handler) ListExecutions() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		executions := h.Runner.Executions()
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(map[string][]taskrunner.ExecutionInfo{"executions": executions}); err != nil {

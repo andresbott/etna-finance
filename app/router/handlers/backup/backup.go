@@ -64,7 +64,7 @@ type listResponse struct {
 }
 
 func (h *Handler) List() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		absPath, err := filepath.Abs(h.Destination)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("failed to resolve destination: %v", err), http.StatusInternalServerError)
@@ -156,7 +156,7 @@ func (h *Handler) Download(id string) http.Handler {
 }
 
 func (h *Handler) Delete(id string) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		absPath, err := filepath.Abs(h.Destination)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("failed to resolve destination: %v", err), http.StatusInternalServerError)

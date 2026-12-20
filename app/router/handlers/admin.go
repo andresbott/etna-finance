@@ -11,7 +11,7 @@ import (
 // other observability features can and will be added in the future.
 func Admin() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(writer http.ResponseWriter, request *http.Request) {
+	mux.HandleFunc("/", func(writer http.ResponseWriter, _ *http.Request) {
 		content := `
 <a href="/metrics">/metrics</a>
 `

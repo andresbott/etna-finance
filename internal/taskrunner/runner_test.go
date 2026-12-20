@@ -69,7 +69,7 @@ func TestRunner_RegisterAndAddRun(t *testing.T) {
 	}()
 
 	called := make(chan struct{}, 1)
-	runner.RegisterTask(func(ctx context.Context) error {
+	runner.RegisterTask(func(_ context.Context) error {
 		called <- struct{}{}
 		return nil
 	}, "test-task", 1)
@@ -132,7 +132,7 @@ func TestRunner_Executions_AfterRun(t *testing.T) {
 	}()
 
 	done := make(chan struct{}, 1)
-	runner.RegisterTask(func(ctx context.Context) error {
+	runner.RegisterTask(func(_ context.Context) error {
 		done <- struct{}{}
 		return nil
 	}, "exec-task", 1)
@@ -201,7 +201,7 @@ func TestRunner_Cancel(t *testing.T) {
 
 	// Register a blocking task
 	blocker := make(chan struct{})
-	runner.RegisterTask(func(ctx context.Context) error {
+	runner.RegisterTask(func(_ context.Context) error {
 		<-blocker // block until we close
 		return nil
 	}, "blocking-task", 1)
@@ -211,7 +211,7 @@ func TestRunner_Cancel(t *testing.T) {
 	time.Sleep(100 * time.Millisecond) // let it start
 
 	// Register and add a second task that will be waiting
-	runner.RegisterTask(func(ctx context.Context) error {
+	runner.RegisterTask(func(_ context.Context) error {
 		return nil
 	}, "waiting-task", 1)
 
@@ -244,7 +244,7 @@ func TestRunner_Executions_SortedByQueuedAt(t *testing.T) {
 	}()
 
 	done := make(chan struct{}, 3)
-	runner.RegisterTask(func(ctx context.Context) error {
+	runner.RegisterTask(func(_ context.Context) error {
 		done <- struct{}{}
 		return nil
 	}, "sort-task", 0)

@@ -117,9 +117,7 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 	r.Use(prodMid.Middleware)
 
 	// add a handler for /api/v0, every route in it is behind the auth guard
-	if err := app.attachAPIV0(app.router.PathPrefix("/api/v0").Subrouter()); err != nil {
-		return nil, err
-	}
+	app.attachAPIV0(app.router.PathPrefix("/api/v0").Subrouter())
 
 	// add the spa to path /
 	if err := app.attachSpa(app.router.PathPrefix("/").Subrouter(), "/"); err != nil {
@@ -141,13 +139,13 @@ func (h *MainAppHandler) attachSpa(r *mux.Router, path string) error {
 }
 
 func StatusErr(status int) func(w http.ResponseWriter, r *http.Request) {
-	return func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, http.StatusText(status), status)
 	}
 }
 
 func StatusErrText(status int, text string) func(w http.ResponseWriter, r *http.Request) {
-	return func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, text, status)
 	}
 }

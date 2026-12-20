@@ -547,7 +547,7 @@ func (store *Store) resolveAccountCurrencyFromTx(ctx context.Context, txID uint)
 func (store *Store) validateStockCurrencyMatch(
 	ctx context.Context, txID uint,
 	newAccountID *uint, newInstrumentID *uint,
-	newInstrument *marketdata.Instrument, txType TxType,
+	newInstrument *marketdata.Instrument,
 ) error {
 	if newAccountID == nil && newInstrumentID == nil {
 		return nil
@@ -676,8 +676,7 @@ func (store *Store) writeStockBuy(ctx context.Context, item StockBuy, instrument
 			Currency:      instrumentCurrency,
 			Date:          item.Date,
 		}
-		_, err := store.createTrade(ctx, dbTx, trade)
-		return err
+		return store.createTrade(ctx, dbTx, trade)
 	})
 	if err != nil {
 		return 0, err
@@ -809,18 +808,16 @@ func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrume
 		}
 
 		// Lot allocation: manual if selections provided, otherwise FIFO
-		var allocations []LotAllocation
 		var costBasis float64
 		var lotErr error
 		if len(item.LotSelections) > 0 {
-			allocations, costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, item.LotSelections, tolerance, item.TotalAmount, item.Quantity, item.Date, trade.ID)
+			costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, item.LotSelections, tolerance, item.TotalAmount, item.Quantity, item.Date, trade.ID)
 		} else {
-			allocations, costBasis, lotErr = store.allocateLotsForSell(ctx, dbTx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, item.TotalAmount, item.Date, trade.ID, FIFO)
+			costBasis, lotErr = store.allocateLotsForSell(ctx, dbTx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, item.TotalAmount, item.Date, trade.ID)
 		}
 		if lotErr != nil {
 			return lotErr
 		}
-		_ = allocations
 		costBasis = roundMoney(costBasis)
 		realizedGainLoss := roundMoney(item.TotalAmount - fees - costBasis)
 
@@ -963,8 +960,7 @@ func (store *Store) writeStockGrant(ctx context.Context, item StockGrant, instru
 			Currency:      instrumentCurrency,
 			Date:          item.Date,
 		}
-		_, err := store.createTrade(ctx, dbTx, trade)
-		return err
+		return store.createTrade(ctx, dbTx, trade)
 	})
 	if err != nil {
 		return 0, err
@@ -2652,7 +2648,7 @@ func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id
 		return err
 	}
 
-	if err := store.validateStockCurrencyMatch(ctx, id, &buy.InvestmentAccountID, &buy.InstrumentID, nil, StockBuyTransaction); err != nil {
+	if err := store.validateStockCurrencyMatch(ctx, id, &buy.InvestmentAccountID, &buy.InstrumentID, nil); err != nil {
 		return err
 	}
 	cashAcc, err := store.GetAccount(ctx, buy.CashAccountID)
@@ -2713,8 +2709,7 @@ func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id
 			TotalAmount:   buy.StockAmount,
 			Date:          buy.Date,
 		}
-		_, err := store.createTrade(ctx, dbTx, trade)
-		return err
+		return store.createTrade(ctx, dbTx, trade)
 	})
 }
 
@@ -2813,7 +2808,7 @@ func (store *Store) UpdateStockSell(ctx context.Context, input StockSellUpdate, 
 		return err
 	}
 
-	if err := store.validateStockCurrencyMatch(ctx, id, &sell.InvestmentAccountID, &sell.InstrumentID, nil, StockSellTransaction); err != nil {
+	if err := store.validateStockCurrencyMatch(ctx, id, &sell.InvestmentAccountID, &sell.InstrumentID, nil); err != nil {
 		return err
 	}
 
@@ -2867,9 +2862,9 @@ func (store *Store) recreateStockSell(ctx context.Context, id uint, sell StockSe
 			if err := checkLotTotal(sell.LotSelections, sell.Quantity); err != nil {
 				return err
 			}
-			_, costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, sell.LotSelections, LotQtyEpsilon, sell.TotalAmount, sell.Quantity, sell.Date, trade.ID)
+			costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, sell.LotSelections, LotQtyEpsilon, sell.TotalAmount, sell.Quantity, sell.Date, trade.ID)
 		} else {
-			_, costBasis, lotErr = store.allocateLotsForSell(ctx, dbTx, sell.InvestmentAccountID, sell.InstrumentID, sell.Quantity, sell.TotalAmount, sell.Date, trade.ID, FIFO)
+			costBasis, lotErr = store.allocateLotsForSell(ctx, dbTx, sell.InvestmentAccountID, sell.InstrumentID, sell.Quantity, sell.TotalAmount, sell.Date, trade.ID)
 		}
 		if lotErr != nil {
 			return lotErr
@@ -3005,8 +3000,7 @@ func (store *Store) UpdateStockGrant(ctx context.Context, input StockGrantUpdate
 			TotalAmount:   grantCostBasis,
 			Date:          grant.Date,
 		}
-		_, err := store.createTrade(ctx, dbTx, trade)
-		return err
+		return store.createTrade(ctx, dbTx, trade)
 	})
 }
 
@@ -3073,7 +3067,7 @@ func (store *Store) mergeStockTransferFields(ctx context.Context, transfer *Stoc
 	return nil
 }
 
-func (store *Store) mergeStockVestFields(ctx context.Context, existing *StockVest, input StockVestUpdate) error {
+func (store *Store) mergeStockVestFields(existing *StockVest, input StockVestUpdate) error {
 	if input.Description != nil {
 		existing.Description = *input.Description
 	}
@@ -3205,7 +3199,7 @@ func (store *Store) UpdateStockVest(ctx context.Context, input StockVestUpdate, 
 	oldTargetAccountID := vest.TargetAccountID
 	oldInstrumentID := vest.InstrumentID
 
-	if err := store.mergeStockVestFields(ctx, &vest, input); err != nil {
+	if err := store.mergeStockVestFields(&vest, input); err != nil {
 		return err
 	}
 
@@ -3470,7 +3464,7 @@ func stockForfeitFromDb(in dbTransaction) (Transaction, error) {
 	}, nil
 }
 
-func (store *Store) mergeStockForfeitFields(ctx context.Context, existing *StockForfeit, input StockForfeitUpdate) error {
+func (store *Store) mergeStockForfeitFields(existing *StockForfeit, input StockForfeitUpdate) error {
 	if input.Description != nil {
 		existing.Description = *input.Description
 	}
@@ -3506,7 +3500,7 @@ func (store *Store) UpdateStockForfeit(ctx context.Context, input StockForfeitUp
 	oldAccountID := forfeit.AccountID
 	oldInstrumentID := forfeit.InstrumentID
 
-	if err := store.mergeStockForfeitFields(ctx, &forfeit, input); err != nil {
+	if err := store.mergeStockForfeitFields(&forfeit, input); err != nil {
 		return err
 	}
 

@@ -349,7 +349,7 @@ func TestHandler_RestoreUpload(t *testing.T) {
 				}
 				return store
 			},
-			setupFile: func(t *testing.T) (string, []byte) {
+			setupFile: func(_ *testing.T) (string, []byte) {
 				return "backup.txt", []byte("not a zip file")
 			},
 			expectCode: http.StatusBadRequest,
@@ -370,7 +370,7 @@ func TestHandler_RestoreUpload(t *testing.T) {
 				}
 				return store
 			},
-			setupFile: func(t *testing.T) (string, []byte) {
+			setupFile: func(_ *testing.T) (string, []byte) {
 				return "invalid.zip", []byte("not a valid zip")
 			},
 			expectCode: http.StatusBadRequest,
@@ -489,7 +489,7 @@ func TestHandler_RestoreFromExisting(t *testing.T) {
 				}
 				return store
 			},
-			setupFile: func(t *testing.T, dir string) (string, string) {
+			setupFile: func(_ *testing.T, _ string) (string, string) {
 				return "", "nonexistent-id"
 			},
 			expectCode: http.StatusNotFound,

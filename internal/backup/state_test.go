@@ -144,9 +144,9 @@ func (b *book) moveBetween(source, target uint, name, date string, quantity floa
 	})
 }
 
-func (b *book) grant(name, date string, quantity float64) uint {
+func (b *book) grant(name, date string, quantity float64) {
 	b.t.Helper()
-	return b.add(accounting.StockGrant{
+	b.add(accounting.StockGrant{
 		Description: name, Date: getDate(date), AccountID: b.rsu, InstrumentID: b.instrument, Quantity: quantity, FairMarketValue: 5,
 	})
 }

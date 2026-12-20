@@ -46,7 +46,7 @@ func serverCmd() *cobra.Command {
 		Use:   "start",
 		Short: "start a web server",
 		Long:  "start a web server demonstrating the different features of the library",
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			return runServer(configFile)
 		},
 	}
@@ -62,10 +62,7 @@ func runServer(configFile string) error {
 		return err
 	}
 	_ = cfg
-	l, err := defaultLogger(GetLogLevel(cfg.Env.LogLevel))
-	if err != nil {
-		return err
-	}
+	l := defaultLogger(GetLogLevel(cfg.Env.LogLevel))
 
 	l.Info("App startup",
 		slog.String("component", "startup"),

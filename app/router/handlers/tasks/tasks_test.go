@@ -123,7 +123,7 @@ func TestTriggerTask_ResponseNotWrappedByMiddleware(t *testing.T) {
 	}
 	// Register a no-op under the "backup" task id so AddRun succeeds. We do not start
 	// the runner; we only need the trigger to enqueue and return an execution id.
-	runner.RegisterTask(func(ctx context.Context) error { return nil }, "backup", 0)
+	runner.RegisterTask(func(_ context.Context) error { return nil }, "backup", 0)
 
 	h := &Handler{Runner: runner}
 

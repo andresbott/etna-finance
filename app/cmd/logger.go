@@ -26,7 +26,7 @@ func GetLogLevel(in string) slog.Level {
 	}
 }
 
-func defaultLogger(level slog.Level) (*slog.Logger, error) {
+func defaultLogger(level slog.Level) *slog.Logger {
 	useTty := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 
 	var defaultHandler slog.Handler
@@ -59,8 +59,7 @@ func defaultLogger(level slog.Level) (*slog.Logger, error) {
 		fmts = append(fmts, timeFmt)
 		defaultHandler = slogformatter.NewFormatterHandler(fmts...)(jsonHandler)
 	}
-	logger := slog.New(defaultHandler)
-	return logger, nil
+	return slog.New(defaultHandler)
 }
 
 // SilentLogger returns a Zerologger that does not write any output.

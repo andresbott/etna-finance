@@ -71,9 +71,7 @@ func routeRequests(t *testing.T, r *mux.Router) []routeRequest {
 
 func TestApiGuardCoversEveryRoute(t *testing.T) {
 	root := mux.NewRouter()
-	if err := guardedApp(refuseAll).attachAPIV0(root.PathPrefix("/api/v0").Subrouter()); err != nil {
-		t.Fatal(err)
-	}
+	guardedApp(refuseAll).attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
 
 	routes := routeRequests(t, root)
 	// one route per group, so the test fails if the walk misses an optional group
