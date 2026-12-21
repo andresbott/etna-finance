@@ -2,6 +2,7 @@ package accounting
 
 import (
 	"context"
+	"errors"
 	"math"
 	"sort"
 	"testing"
@@ -1080,5 +1081,242 @@ func TestAccountBalance_PositionWithoutARate(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// monthlyIncomeAccounts are the accounts booked by setupMonthlyIncome.
+type monthlyIncomeAccounts struct {
+	chf, usd, broker, gbp uint
+}
+
+// setupMonthlyIncome books the entries of TestMonthlyIncome.
+func setupMonthlyIncome(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) monthlyIncomeAccounts {
+	t.Helper()
+	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Bank"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newAccount := func(name string, cur currency.Unit, typ AccountType) uint {
+		t.Helper()
+		id, err := store.CreateAccount(ctx, Account{AccountProviderID: providerID, Name: name, Currency: cur, Type: typ})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	accs := monthlyIncomeAccounts{
+		chf:    newAccount("CHF checking", currency.CHF, CheckinAccountType),
+		usd:    newAccount("USD checking", currency.USD, CheckinAccountType),
+		broker: newAccount("Broker", currency.CHF, InvestmentAccountType),
+		gbp:    newAccount("GBP checking", currency.GBP, CheckinAccountType),
+	}
+	accRSU := newAccount("RSU", currency.CHF, RestrictedStockAccountType)
+
+	mktStore.addRate("USD", getDate("2025-01-01"), 0.80)
+
+	book := func(item Transaction) {
+		t.Helper()
+		if _, err := store.CreateTransaction(ctx, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	income := func(acc uint, amount float64, date string) {
+		t.Helper()
+		book(Income{Description: "income", Date: getDateTime(date), Amount: amount, AccountID: acc})
+	}
+	income(accs.chf, 1000, "2025-01-15 10:00:00")
+	income(accs.chf, 1000, "2025-02-15 10:00:00")
+	book(Expense{Description: "rent", Date: getDateTime("2025-02-20 10:00:00"), Amount: 300, AccountID: accs.chf})
+	book(Transfer{
+		Description: "move", Date: getDateTime("2025-02-25 10:00:00"),
+		OriginAccountID: accs.chf, OriginAmount: 200, TargetAccountID: accs.usd, TargetAmount: 250,
+	})
+	income(accs.usd, 500, "2025-02-10 10:00:00")
+	income(accs.chf, 100, "2025-12-31 23:30:00")
+	income(accs.chf, 999, "2026-01-01 00:00:00")
+	income(accs.gbp, 50, "2025-04-10 10:00:00")
+
+	// RSU vest of 100 shares at 20 = 2000 on 2025-03-05
+	instrumentID := mktStore.addInstrument("RSU", currency.CHF)
+	if _, err := store.CreateStockGrant(ctx, StockGrant{
+		Description: "grant", Date: getDate("2025-01-02"), AccountID: accRSU,
+		InstrumentID: instrumentID, Quantity: 100, FairMarketValue: 10,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	lots, err := store.ListLots(ctx, ListLotsOpts{AccountID: accRSU, InstrumentID: instrumentID})
+	if err != nil || len(lots) != 1 {
+		t.Fatalf("ListLots: %v, %d lots", err, len(lots))
+	}
+	categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book(StockVest{
+		Description: "vest", Date: getDateTime("2025-03-05 10:00:00"), SourceAccountID: accRSU, TargetAccountID: accs.broker,
+		InstrumentID: instrumentID, VestingPrice: 20, CategoryID: categoryID,
+		LotSelections: []LotSelection{{LotID: lots[0].ID, Quantity: 100}},
+	})
+	return accs
+}
+
+// checkMonthlyIncomeAll checks the income of 2025 of all the accounts of setupMonthlyIncome.
+func checkMonthlyIncomeAll(t *testing.T, got []MonthlyIncome) {
+	t.Helper()
+	approx := func(got, want float64) bool { return math.Abs(got-want) < 0.01 }
+	if len(got) != 12 {
+		t.Fatalf("got %d months, want 12", len(got))
+	}
+	if !got[0].Month.Equal(getDate("2025-01-01")) || got[0].Amount != 1000 {
+		t.Errorf("got Jan %+v, want 2025-01-01 / 1000", got[0])
+	}
+	if !approx(got[1].Amount, 1625) {
+		t.Errorf("got Feb %v, want 1625", got[1].Amount)
+	}
+	if !approx(got[2].Amount, 2000) {
+		t.Errorf("got Mar %v, want 2000 (vest)", got[2].Amount)
+	}
+	for i := 3; i <= 10; i++ {
+		if got[i].Amount != 0 {
+			t.Errorf("got month %d amount %v, want 0", i, got[i].Amount)
+		}
+	}
+	if got[11].Amount != 100 {
+		t.Errorf("got Dec %v, want 100", got[11].Amount)
+	}
+	for _, m := range got {
+		if m.HasUnconvertedAmounts {
+			t.Errorf("month %v unexpectedly unconverted", m.Month)
+		}
+	}
+}
+
+func TestMonthlyIncome(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			dbCon := db.ConnDbName("TestMonthlyIncome")
+			store, mktStore := newAccountingStoreWithMarketData(t, dbCon)
+			ctx := t.Context()
+			store.mainCurrency = "CHF"
+			accs := setupMonthlyIncome(ctx, t, store, mktStore)
+			accA, accB, accC, accD := accs.chf, accs.usd, accs.broker, accs.gbp
+
+			start, end := getDate("2025-01-01"), getDate("2025-12-31")
+
+			t.Run("all accounts", func(t *testing.T) {
+				got, err := store.MonthlyIncome(ctx, []uint{accA, accB, accC}, start, end)
+				if err != nil {
+					t.Fatal(err)
+				}
+				checkMonthlyIncomeAll(t, got)
+			})
+
+			t.Run("only account A", func(t *testing.T) {
+				got, err := store.MonthlyIncome(ctx, []uint{accA}, start, end)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got[1].Amount != 1000 {
+					t.Errorf("got Feb %v, want 1000", got[1].Amount)
+				}
+			})
+
+			t.Run("no accounts is zero-filled", func(t *testing.T) {
+				got, err := store.MonthlyIncome(ctx, nil, start, end)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(got) != 12 || got[0].Amount != 0 {
+					t.Errorf("got %d months, first %+v", len(got), got[0])
+				}
+			})
+
+			t.Run("unknown account", func(t *testing.T) {
+				_, err := store.MonthlyIncome(ctx, []uint{9999}, start, end)
+				if !errors.Is(err, ErrAccountNotFound) {
+					t.Errorf("got %v, want ErrAccountNotFound", err)
+				}
+			})
+
+			t.Run("end before start", func(t *testing.T) {
+				if _, err := store.MonthlyIncome(ctx, []uint{accA}, end, start); err == nil {
+					t.Error("expected an error")
+				}
+			})
+
+			t.Run("missing rate", func(t *testing.T) {
+				got, err := store.MonthlyIncome(ctx, []uint{accD}, start, end)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !got[3].HasUnconvertedAmounts || got[3].Amount != 50 {
+					t.Errorf("got Apr %+v, want unconverted 50", got[3])
+				}
+				if got[0].HasUnconvertedAmounts {
+					t.Errorf("Jan has no income and must not be flagged")
+				}
+			})
+		})
+	}
+}
+
+// A vest books VestingPrice x Quantity in the currency of the instrument, whatever the currency of the account.
+func TestMonthlyIncomeVestInInstrumentCurrency(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			dbCon := db.ConnDbName("TestMonthlyIncomeVestInstrumentCurrency")
+			store, mktStore := newAccountingStoreWithMarketData(t, dbCon)
+			ctx := t.Context()
+			store.mainCurrency = "CHF"
+			mktStore.addRate("USD", getDate("2025-01-01"), 0.80)
+
+			providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Bank"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			newAccount := func(name string, cur currency.Unit, typ AccountType) uint {
+				t.Helper()
+				id, err := store.CreateAccount(ctx, Account{AccountProviderID: providerID, Name: name, Currency: cur, Type: typ})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return id
+			}
+			// the grant needs the currency of the instrument, the vest does not check the target account
+			rsu := newAccount("RSU", currency.USD, RestrictedStockAccountType)
+			broker := newAccount("Broker", currency.CHF, InvestmentAccountType)
+
+			instrumentID := mktStore.addInstrument("USDCO", currency.USD)
+			if _, err := store.CreateStockGrant(ctx, StockGrant{
+				Description: "grant", Date: getDate("2025-01-02"), AccountID: rsu,
+				InstrumentID: instrumentID, Quantity: 100, FairMarketValue: 10,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			lots, err := store.ListLots(ctx, ListLotsOpts{AccountID: rsu, InstrumentID: instrumentID})
+			if err != nil || len(lots) != 1 {
+				t.Fatalf("ListLots: %v, %d lots", err, len(lots))
+			}
+			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 100 shares at 20 USD = 2000 USD = 2500 CHF at the rate of 0.80
+			if _, err := store.CreateTransaction(ctx, StockVest{
+				Description: "vest", Date: getDateTime("2025-03-05 10:00:00"), SourceAccountID: rsu, TargetAccountID: broker,
+				InstrumentID: instrumentID, VestingPrice: 20, CategoryID: categoryID,
+				LotSelections: []LotSelection{{LotID: lots[0].ID, Quantity: 100}},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := store.MonthlyIncome(ctx, []uint{broker}, getDate("2025-01-01"), getDate("2025-12-31"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if math.Abs(got[2].Amount-2500) > 0.01 || got[2].HasUnconvertedAmounts {
+				t.Errorf("got Mar %+v, want 2500 converted", got[2])
+			}
+		})
 	}
 }

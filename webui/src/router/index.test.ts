@@ -6,6 +6,7 @@ const page = vi.hoisted(() => ({ default: { template: '<div />' } }))
 vi.mock('@/views/reports/DashboardView.vue', () => page)
 vi.mock('@/views/reports/InvestmentReportView.vue', () => page)
 vi.mock('@/views/tools/FinancialSimulatorView.vue', () => page)
+vi.mock('@/views/tools/tax/TaxSimulatorView.vue', () => page)
 vi.mock('@/views/entries/EntriesView.vue', () => page)
 
 vi.mock('@/lib/api/client', () => ({ apiClient: { get: vi.fn() } }))
@@ -50,6 +51,15 @@ describe('router', () => {
         setActivePinia(createPinia())
         settings = async () => ({ data: { [flag]: false } })
         expect((await open(path)).currentRoute.value.path).toBe('/reports/overview')
+    })
+
+    it('opens /tax-simulator only if taxSimulator is on, whatever financialSimulator says', async () => {
+        settings = async () => ({ data: { taxSimulator: true, financialSimulator: false } })
+        expect((await open('/tax-simulator')).currentRoute.value.path).toBe('/tax-simulator')
+
+        setActivePinia(createPinia())
+        settings = async () => ({ data: { taxSimulator: false, financialSimulator: true } })
+        expect((await open('/tax-simulator')).currentRoute.value.path).toBe('/reports/overview')
     })
 
     it('loads the identity and the settings once', async () => {

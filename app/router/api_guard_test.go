@@ -7,7 +7,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/glebarez/sqlite"
 	"github.com/gorilla/mux"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	handlrs "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/internal/csvimport"
@@ -67,6 +70,54 @@ func routeRequests(t *testing.T, r *mux.Router) []routeRequest {
 		t.Fatalf("walk the router: %v", err)
 	}
 	return out
+}
+
+func newTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	return db
+}
+
+func TestToolsAPIGateByFlag(t *testing.T) {
+	const taxPath = "/api/v0/tools/tax-simulator/cases"
+	const portfolioPath = "/api/v0/tools/portfolio-simulator/cases"
+
+	tests := []struct {
+		name                   string
+		financial, tax         bool
+		wantTax, wantPortfolio int
+	}{
+		{"both off", false, false, http.StatusForbidden, http.StatusForbidden},
+		{"financial only", true, false, http.StatusForbidden, http.StatusOK},
+		{"tax only", false, true, http.StatusOK, http.StatusForbidden},
+		{"both on", true, true, http.StatusOK, http.StatusOK},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store, err := toolsdata.NewStore(newTestDB(t))
+			if err != nil {
+				t.Fatalf("create store: %v", err)
+			}
+			app := &MainAppHandler{
+				authGuard:      func(next http.Handler) http.Handler { return next },
+				appSettings:    handlrs.AppSettings{FinancialSimulator: tc.financial, TaxSimulator: tc.tax},
+				toolsDataStore: store,
+			}
+			root := mux.NewRouter()
+			app.attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
+
+			for path, want := range map[string]int{taxPath: tc.wantTax, portfolioPath: tc.wantPortfolio} {
+				rec := httptest.NewRecorder()
+				root.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+				if rec.Code != want {
+					t.Errorf("GET %s: got status %d, want %d", path, rec.Code, want)
+				}
+			}
+		})
+	}
 }
 
 func TestApiGuardCoversEveryRoute(t *testing.T) {

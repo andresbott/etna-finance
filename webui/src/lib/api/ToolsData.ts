@@ -107,6 +107,21 @@ export interface BondsSimulatorParams {
     taxesPct: number // tax applied to coupon income and redemption gains
 }
 
+export interface TaxCurve {
+    topRatePct: number // the rate the average approaches for a very large base
+    midpoint: number // the base at which the average is half of the top rate
+    steepness: number // how fast the average rises around the midpoint
+}
+
+export interface TaxEntryParams {
+    kind: 'wealth' | 'income'
+    accountIds: number[]
+    allowance: number // free margin (wealth) or deductions (income)
+    rateMode: 'fixed' | 'curve'
+    fixedRatePct: number
+    curve: TaxCurve
+}
+
 function toolPath(toolType: string): string {
     return `/tools/${toolType}/cases`
 }

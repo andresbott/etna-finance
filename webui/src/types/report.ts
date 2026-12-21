@@ -11,6 +11,15 @@ export interface BalancePoint {
     entryCount: number
 }
 
+/** One month of income, as returned by GET /fin/report/income-monthly. */
+export interface MonthlyIncomePoint {
+    /** "YYYY-MM" */
+    month: string
+    /** Income of the month in the main currency. */
+    amount: number
+    hasUnconvertedAmounts: boolean
+}
+
 export interface BalanceReport {
     accounts: Record<number, BalancePoint[]>
 }

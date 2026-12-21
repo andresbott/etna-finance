@@ -119,6 +119,10 @@ import Message from 'primevue/message'
                                 <code>false</code>.
                             </li>
                             <li>
+                                <code>TaxSimulator</code> — Enable tax simulator. Default:
+                                <code>false</code>.
+                            </li>
+                            <li>
                                 <code>MaxAttachmentSizeMB</code> — Maximum upload size for
                                 attachments in MB. Default: <code>10</code>.
                             </li>

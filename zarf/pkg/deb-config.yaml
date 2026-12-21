@@ -37,6 +37,7 @@ Settings:
   InvestmentInstruments: false
   Rsu:                  false
   FinancialSimulator:   false
+  TaxSimulator:         false
   # MaxAttachmentSizeMB: 10   # max file upload size in MB; 0 or omitted = default (10 MB)
   # Alternatives:
   # DateFormat: "DD/MM/YYYY"

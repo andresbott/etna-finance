@@ -182,6 +182,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	r.Path(finReport + "/income-expense").Methods(http.MethodGet).Handler(finHndlr.IncomeExpenseReport())
 
 	r.Path(finReport + "/balance").Methods(http.MethodGet).Handler(finHndlr.AccountBalance())
+	r.Path(finReport + "/income-monthly").Methods(http.MethodGet).Handler(finHndlr.MonthlyIncomeReport())
 }
 
 // ==========================================================================
@@ -599,12 +600,34 @@ type httpError struct {
 
 const toolsDataPath = "/tools/{toolType:[a-z0-9-]+}/cases"
 
-func (h *MainAppHandler) toolsDataAPI(r *mux.Router) {
-	if h.toolsDataStore == nil || !h.appSettings.FinancialSimulator {
+const taxSimulatorToolType = "tax-simulator"
+
+// toolsGate refuses a request for a tool type whose simulator flag is off: the tax
+// simulator follows TaxSimulator, every other tool type follows FinancialSimulator.
+func (h *MainAppHandler) toolsGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if mux.Vars(r)["toolType"] == taxSimulatorToolType {
+			if !h.appSettings.TaxSimulator {
+				StatusErrText(http.StatusForbidden, "tax simulator is disabled")(w, r)
+				return
+			}
+		} else if !h.appSettings.FinancialSimulator {
+			StatusErrText(http.StatusForbidden, "financial simulator is disabled")(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (h *MainAppHandler) toolsDataAPI(api *mux.Router) {
+	if h.toolsDataStore == nil || (!h.appSettings.FinancialSimulator && !h.appSettings.TaxSimulator) {
 		toolsDisabled := StatusErrText(http.StatusForbidden, "financial simulator is disabled")
-		r.PathPrefix("/tools/").HandlerFunc(toolsDisabled)
+		api.PathPrefix("/tools/").HandlerFunc(toolsDisabled)
 		return
 	}
+	// every route below shares the gate of its tool type
+	r := api.NewRoute().Subrouter()
+	r.Use(h.toolsGate)
 	tdHandler := toolsDataHandler.Handler{Store: h.toolsDataStore, FileStore: h.attachmentStore}
 
 	r.Path(toolsDataPath).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

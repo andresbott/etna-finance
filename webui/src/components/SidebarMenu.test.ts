@@ -97,6 +97,23 @@ describe('SidebarMenu', () => {
         expect(wrapper.find('.sidebar-footer').exists()).toBe(false)
     })
 
+    it.each([
+        [true, false, ['/financial-simulator']],
+        [false, true, ['/tax-simulator']],
+        [true, true, ['/financial-simulator', '/tax-simulator']]
+    ])(
+        'shows the tools of the enabled flags (financial: %s, tax: %s)',
+        (financial, tax, expected) => {
+            useSettingsStore().financialSimulator = financial
+            useSettingsStore().taxSimulator = tax
+            const wrapper = mountMenu()
+
+            expect(wrapper.findAll('.menu-section-label').map((s) => s.text())).toContain('Tools')
+            const targets = wrapper.findAll('a').map((a) => a.attributes('href'))
+            expect(targets.filter((t) => t?.endsWith('-simulator'))).toEqual(expected)
+        }
+    )
+
     it('keeps every link, label and section name when collapsed', async () => {
         useSettingsStore().investmentInstruments = true
         useSettingsStore().financialSimulator = true

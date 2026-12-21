@@ -45,6 +45,7 @@ type AppSettings struct {
 	InvestmentInstruments bool
 	Rsu                   bool
 	FinancialSimulator    bool
+	TaxSimulator          bool
 	MaxAttachmentSizeMB   float64 // max upload size in MB; 0 = default (10 MB)
 }
 
@@ -142,6 +143,7 @@ var defaultCfg = AppCfg{
 		InvestmentInstruments: false,
 		Rsu:                   false,
 		FinancialSimulator:    false,
+		TaxSimulator:          false,
 	},
 	MarketDataImporters: MarketDataImportersCfg{}, // set Massive with ApiKeys in YAML to enable backfill
 }

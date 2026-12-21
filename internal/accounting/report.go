@@ -458,6 +458,117 @@ func (store *Store) positionValue(ctx context.Context, instrumentID uint, quanti
 	}
 }
 
+// MonthlyIncome is the income of one calendar month, in the main currency.
+type MonthlyIncome struct {
+	// Month is the first day of the month, at 00:00 UTC.
+	Month time.Time
+	// Amount is the sum of the income entries of the month, converted to the main currency at the date of each entry.
+	Amount float64
+	// HasUnconvertedAmounts is true when an FX rate was missing, so some amounts are included unconverted.
+	HasUnconvertedAmounts bool
+}
+
+// incomeRow is one income entry with the date of its transaction.
+type incomeRow struct {
+	ID            uint
+	Amount        float64
+	AccountID     uint
+	TransactionID uint
+	EntryType     entryType
+	Date          time.Time
+}
+
+// MonthlyIncome returns the income per calendar month that the range touches, in order and zero-filled. The income
+// is the sum of the income and RSU vest entries of the given accounts, between startDate and the end of the day of
+// endDate. Every entry is converted to the main currency at the date of its transaction.
+func (store *Store) MonthlyIncome(ctx context.Context, accountIDs []uint, startDate, endDate time.Time) ([]MonthlyIncome, error) {
+	if endDate.Before(startDate) {
+		return nil, errors.New("end date must be after start date")
+	}
+	currencies := make(map[uint]string, len(accountIDs))
+	for _, id := range accountIDs {
+		account, err := store.GetAccount(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		currencies[id] = account.Currency.String()
+	}
+
+	months := monthsBetween(startDate, endDate)
+	if len(accountIDs) == 0 {
+		return months, nil
+	}
+	rows, err := store.incomeRows(ctx, accountIDs, startDate, endOfDay(endDate))
+	if err != nil {
+		return nil, err
+	}
+	store.addIncomeToMonths(ctx, months, rows, currencies)
+	return months, nil
+}
+
+// monthsBetween returns a zero-valued MonthlyIncome for every calendar month that the range touches.
+func monthsBetween(startDate, endDate time.Time) []MonthlyIncome {
+	first := time.Date(startDate.Year(), startDate.Month(), 1, 0, 0, 0, 0, time.UTC)
+	last := time.Date(endDate.Year(), endDate.Month(), 1, 0, 0, 0, 0, time.UTC)
+	var months []MonthlyIncome
+	for m := first; !m.After(last); m = m.AddDate(0, 1, 0) {
+		months = append(months, MonthlyIncome{Month: m})
+	}
+	return months
+}
+
+// incomeRows loads the income entries of the accounts in the date range.
+func (store *Store) incomeRows(ctx context.Context, accountIDs []uint, startDate, endDate time.Time) ([]incomeRow, error) {
+	var rows []incomeRow
+	err := store.db.WithContext(ctx).Table("db_entries").
+		Select("db_entries.id, db_entries.amount, db_entries.account_id, db_entries.transaction_id, db_entries.entry_type, db_transactions.date").
+		Joins("JOIN db_transactions ON db_transactions.id = db_entries.transaction_id").
+		Where("db_transactions.date BETWEEN ? AND ?", startDate, endDate).
+		Where("db_entries.account_id IN (?)", accountIDs).
+		Where("db_entries.entry_type IN (?)", mustCategory2EntryTypes(IncomeCategory)).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to query income entries: %w", err)
+	}
+	return rows, nil
+}
+
+// addIncomeToMonths converts every row to the main currency and adds it to the month of its date.
+func (store *Store) addIncomeToMonths(ctx context.Context, months []MonthlyIncome, rows []incomeRow, currencies map[uint]string) {
+	if len(months) == 0 {
+		return
+	}
+	for _, row := range rows {
+		date := row.Date.UTC()
+		idx := (date.Year()-months[0].Month.Year())*12 + int(date.Month()) - int(months[0].Month.Month())
+		if idx < 0 || idx >= len(months) {
+			continue
+		}
+		from := currencies[row.AccountID]
+		if row.EntryType == stockVestIncomeEntry {
+			from = store.vestCurrency(ctx, row.TransactionID, from)
+		}
+		amount, unconverted := store.convertAmount(ctx, row.Amount, from, store.mainCurrency, date)
+		months[idx].Amount += amount
+		months[idx].HasUnconvertedAmounts = months[idx].HasUnconvertedAmounts || unconverted
+	}
+}
+
+// vestCurrency returns the currency of a vest income entry. The entry holds the vesting price times the quantity, so
+// it is in the currency of the instrument, whatever the currency of the account. fallback is used when the
+// instrument cannot be found.
+func (store *Store) vestCurrency(ctx context.Context, transactionID uint, fallback string) string {
+	var trade dbTrade
+	if err := store.db.WithContext(ctx).Where("transaction_id = ?", transactionID).Limit(1).Find(&trade).Error; err != nil || trade.ID == 0 {
+		return fallback
+	}
+	instrument, err := store.GetInstrument(ctx, trade.InstrumentID)
+	if err != nil {
+		return fallback
+	}
+	return instrument.Currency.String()
+}
+
 // isInvestmentType returns true for account types that hold positions valued at market price.
 func isInvestmentType(t AccountType) bool {
 	return t == InvestmentAccountType || t == RestrictedStockAccountType

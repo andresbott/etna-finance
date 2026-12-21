@@ -92,6 +92,9 @@ Settings:
   # Enable financial simulator (portfolio simulator, real-estate simulator, etc.).
   FinancialSimulator: false
 
+  # Enable tax simulator.
+  TaxSimulator: false
+
   # Maximum file upload size for transaction attachments, in MB.
   # 0 or omitted = default (10 MB).
   # MaxAttachmentSizeMB: 10
