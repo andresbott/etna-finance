@@ -55,9 +55,10 @@ var FinancialImportTaskDef = TaskDef{
 	Description: "Run market data maintenance (retention and aggregation).",
 }
 
-// NewFinancialImportTaskFn returns a task function that runs market data maintenance
-// (retention cleanup and bucket aggregation). When client is non-nil, it first backfills
-// BackfillDays of data for every configured instrument using the importer pool, then runs maintenance.
+// NewFinancialImportTaskFn returns a task function that backfills BackfillDays of data for every
+// configured instrument using the importer pool, then runs market data maintenance
+// (retention cleanup and bucket aggregation).
+// When client is nil, the task returns an error and runs no maintenance.
 // It does not log to the default slog logger; use tempo (e.g. task logs) for observability. Exception: debugger/backfill jobs may pass a logger.
 func NewFinancialImportTaskFn(store *marketdata.Store, client importer.Client) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
