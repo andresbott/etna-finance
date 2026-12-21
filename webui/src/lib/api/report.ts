@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/api/client'
-import type { BalanceReport } from '@/types/report'
+import type { BalanceReport, MonthlyIncomePoint } from '@/types/report'
 
 export const getBalanceReport = async (
     accountIds: number[],
@@ -12,6 +12,46 @@ export const getBalanceReport = async (
     )
 
     return data
+}
+
+/**
+ * Balance steps of many accounts between two dates (YYYY-MM-DD; startDate may be empty).
+ */
+export const getBalanceSeries = async (
+    accountIds: number[],
+    steps: number,
+    startDate: string,
+    endDate: string
+): Promise<BalanceReport> => {
+    const params = new URLSearchParams({
+        accountIds: accountIds.join(','),
+        steps: String(steps),
+        endDate
+    })
+    if (startDate) params.set('startDate', startDate)
+    const { data } = await apiClient.get<BalanceReport>(`/fin/report/balance?${params}`)
+    return data
+}
+
+/**
+ * Income per month of the given accounts, every month of the range (zero-filled).
+ * @param startDate - YYYY-MM-DD
+ * @param endDate - YYYY-MM-DD
+ */
+export const getMonthlyIncome = async (
+    accountIds: number[],
+    startDate: string,
+    endDate: string
+): Promise<MonthlyIncomePoint[]> => {
+    const params = new URLSearchParams({
+        accountIds: accountIds.join(','),
+        startDate,
+        endDate
+    })
+    const { data } = await apiClient.get<{ months: MonthlyIncomePoint[] }>(
+        `/fin/report/income-monthly?${params}`
+    )
+    return data?.months ?? []
 }
 
 /**

@@ -98,6 +98,30 @@ const router = createRouter({
             component: () => import('@/views/tools/SimulationEditorView.vue')
         },
         {
+            path: '/tax-simulator',
+            name: 'tax-simulator',
+            meta: {
+                requiresTaxSimulator: true
+            },
+            component: () => import('@/views/tools/tax/TaxSimulatorView.vue')
+        },
+        {
+            path: '/tax-simulator/new',
+            name: 'tax-simulator-new',
+            meta: {
+                requiresTaxSimulator: true
+            },
+            component: () => import('@/views/tools/tax/TaxEntryEditorView.vue')
+        },
+        {
+            path: '/tax-simulator/:id',
+            name: 'tax-simulator-entry',
+            meta: {
+                requiresTaxSimulator: true
+            },
+            component: () => import('@/views/tools/tax/TaxEntryEditorView.vue')
+        },
+        {
             path: '/tasks',
             redirect: { name: 'settings-tasks' }
         },
@@ -288,18 +312,20 @@ router.beforeEach(async (to) => {
 
     const needsInstruments = to.matched.some((record) => record.meta.requiresInstruments)
     const needsTools = to.matched.some((record) => record.meta.requiresTools)
+    const needsTaxSimulator = to.matched.some((record) => record.meta.requiresTaxSimulator)
 
     if (!settings.isLoaded) {
         const loading = settings.fetchSettings()
         // Only the pages that depend on a feature flag wait for the settings.
-        if (needsInstruments || needsTools) {
+        if (needsInstruments || needsTools || needsTaxSimulator) {
             await loading
         }
     }
 
     if (
         (needsInstruments && !settings.investmentInstruments) ||
-        (needsTools && !settings.financialSimulator)
+        (needsTools && !settings.financialSimulator) ||
+        (needsTaxSimulator && !settings.taxSimulator)
     ) {
         return { name: 'reports-overview' }
     }

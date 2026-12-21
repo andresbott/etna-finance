@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -222,4 +223,95 @@ func transformAccountBalance(in []accounting.AccountBalance) []accountBalance {
 		}
 	}
 	return out
+}
+
+type monthlyIncomeResponse struct {
+	Months []monthlyIncomeEntry `json:"months"`
+}
+
+type monthlyIncomeEntry struct {
+	Month                 string  `json:"month"` // formatted as 2006-01
+	Amount                float64 `json:"amount"`
+	HasUnconvertedAmounts bool    `json:"hasUnconvertedAmounts"`
+}
+
+// MonthlyIncomeReport returns the income per calendar month of the given accounts.
+func (h *Handler) MonthlyIncomeReport() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		startDate, endDate, ids, err := parseMonthlyIncomeQuery(r.URL.Query())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		data, err := h.Store.MonthlyIncome(r.Context(), ids, startDate, endDate)
+		if err != nil {
+			if errors.Is(err, accounting.ErrAccountNotFound) {
+				http.Error(w, fmt.Sprintf("account id not found: %d", h.firstMissingAccount(r, ids)), http.StatusBadRequest)
+				return
+			}
+			http.Error(w, "unable to get monthly income: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		response := monthlyIncomeResponse{Months: make([]monthlyIncomeEntry, len(data))}
+		for i, m := range data {
+			response.Months[i] = monthlyIncomeEntry{
+				Month:                 m.Month.Format("2006-01"),
+				Amount:                m.Amount,
+				HasUnconvertedAmounts: m.HasUnconvertedAmounts,
+			}
+		}
+		respJSON, err := json.Marshal(response)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(respJSON)
+	})
+}
+
+// firstMissingAccount returns the first id of the list that is no account, the store error does not name it.
+func (h *Handler) firstMissingAccount(r *http.Request, ids []uint) uint {
+	for _, id := range ids {
+		if _, err := h.Store.GetAccount(r.Context(), id); errors.Is(err, accounting.ErrAccountNotFound) {
+			return id
+		}
+	}
+	return 0
+}
+
+// parseMonthlyIncomeQuery reads the required dates and the optional account ids of the monthly income report.
+func parseMonthlyIncomeQuery(query url.Values) (startDate, endDate time.Time, ids []uint, err error) {
+	for _, name := range []string{"startDate", "endDate"} {
+		if query.Get(name) == "" {
+			return startDate, endDate, nil, fmt.Errorf("missing query parameter '%s'", name)
+		}
+	}
+	// time.Parse returns UTC dates, which the store uses to bucket the months
+	startDate, err = time.Parse(time.DateOnly, query.Get("startDate"))
+	if err != nil {
+		return startDate, endDate, nil, fmt.Errorf("unable to parse start date: %w", err)
+	}
+	endDate, err = time.Parse(time.DateOnly, query.Get("endDate"))
+	if err != nil {
+		return startDate, endDate, nil, fmt.Errorf("unable to parse end date: %w", err)
+	}
+	if endDate.Before(startDate) {
+		return startDate, endDate, nil, errors.New("end date must be after start date")
+	}
+	raw := query.Get("accountIds")
+	if raw == "" {
+		return startDate, endDate, nil, nil
+	}
+	for part := range strings.SplitSeq(raw, ",") {
+		id, err := strconv.ParseUint(part, 10, 64)
+		if err != nil {
+			return startDate, endDate, nil, fmt.Errorf("unable to parse query parameter 'accountIds': %w", err)
+		}
+		ids = append(ids, uint(id))
+	}
+	return startDate, endDate, ids, nil
 }

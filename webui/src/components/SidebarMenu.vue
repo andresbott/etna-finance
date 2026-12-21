@@ -113,14 +113,14 @@
                     </router-link>
                 </li>
 
-                <template v-if="settings.financialSimulator">
+                <template v-if="settings.financialSimulator || settings.taxSimulator">
                     <li class="menu-spacer"></li>
 
                     <!-- TOOLS SECTION -->
                     <li class="menu-section">
                         <div class="menu-section-label">Tools</div>
                     </li>
-                    <li>
+                    <li v-if="settings.financialSimulator">
                         <router-link
                             v-tooltip.right="entryTooltip('Financial Simulator')"
                             to="/financial-simulator"
@@ -128,6 +128,16 @@
                         >
                             <i class="ti ti-calculator menu-icon"></i>
                             <span class="menu-label">Financial Simulator</span>
+                        </router-link>
+                    </li>
+                    <li v-if="settings.taxSimulator">
+                        <router-link
+                            v-tooltip.right="entryTooltip('Tax Simulator')"
+                            to="/tax-simulator"
+                            class="menu-item"
+                        >
+                            <i class="ti ti-receipt-tax menu-icon"></i>
+                            <span class="menu-label">Tax Simulator</span>
                         </router-link>
                     </li>
                 </template>

@@ -335,3 +335,119 @@ func TestFinanceHandler_AccountBalanceKeys(t *testing.T) {
 		t.Errorf("unexpected response keys (-want +got):\n%s", diff)
 	}
 }
+
+func TestMonthlyIncomeReport(t *testing.T) {
+	type month struct {
+		Month  string
+		Amount float64
+	}
+	tcs := []struct {
+		name       string
+		query      string
+		expectErr  string
+		expectCode int
+		wantMonths []month
+	}{
+		{
+			name:       "two months",
+			query:      "?accountIds=1&startDate=2025-01-01&endDate=2025-02-28",
+			expectCode: http.StatusOK,
+			wantMonths: []month{{"2025-01", 10}, {"2025-02", 0}},
+		},
+		{
+			name:       "no accounts returns zero filled months",
+			query:      "?startDate=2025-01-01&endDate=2025-02-28",
+			expectCode: http.StatusOK,
+			wantMonths: []month{{"2025-01", 0}, {"2025-02", 0}},
+		},
+		{
+			name:       "missing startDate",
+			query:      "?accountIds=1&endDate=2025-02-28",
+			expectErr:  "missing query parameter 'startDate'",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "missing endDate",
+			query:      "?accountIds=1&startDate=2025-01-01",
+			expectErr:  "missing query parameter 'endDate'",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad startDate",
+			query:      "?accountIds=1&startDate=x&endDate=2025-02-28",
+			expectErr:  `unable to parse start date: parsing time "x" as "2006-01-02": cannot parse "x" as "2006"`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "reversed range",
+			query:      "?accountIds=1&startDate=2025-02-01&endDate=2025-01-01",
+			expectErr:  "end date must be after start date",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad accountIds",
+			query:      "?accountIds=1,x&startDate=2025-01-01&endDate=2025-02-28",
+			expectErr:  `unable to parse query parameter 'accountIds': strconv.ParseUint: parsing "x": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "unknown account",
+			query:      "?accountIds=1,99&startDate=2025-01-01&endDate=2025-02-28",
+			expectErr:  "account id not found: 99",
+			expectCode: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			h, end := SampleHandler(t)
+			defer end()
+
+			recorder := httptest.NewRecorder()
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/report"+tc.query, nil)
+			h.MonthlyIncomeReport().ServeHTTP(recorder, req)
+
+			if recorder.Code != tc.expectCode {
+				t.Fatalf("wrong status code: got %v want %v, body: %s", recorder.Code, tc.expectCode, recorder.Body)
+			}
+			if tc.expectErr != "" {
+				got := strings.TrimSuffix(recorder.Body.String(), "\n")
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got %q want %q", got, tc.expectErr)
+				}
+				return
+			}
+
+			body := recorder.Body.Bytes()
+			var response struct {
+				Months []struct {
+					Month                 string  `json:"month"`
+					Amount                float64 `json:"amount"`
+					HasUnconvertedAmounts bool    `json:"hasUnconvertedAmounts"`
+				} `json:"months"`
+			}
+			if err := json.Unmarshal(body, &response); err != nil {
+				t.Fatal(err)
+			}
+			// The flag must be on the wire for every month, also when it is false
+			var raw struct {
+				Months []map[string]any `json:"months"`
+			}
+			if err := json.Unmarshal(body, &raw); err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range raw.Months {
+				if v, ok := m["hasUnconvertedAmounts"]; !ok || v != false {
+					t.Errorf("hasUnconvertedAmounts: got %v (present %v), want false", v, ok)
+				}
+			}
+			got := make([]month, len(response.Months))
+			for i, m := range response.Months {
+				got[i] = month{m.Month, m.Amount}
+			}
+			if diff := cmp.Diff(tc.wantMonths, got); diff != "" {
+				t.Errorf("unexpected months (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

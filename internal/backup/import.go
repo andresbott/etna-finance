@@ -3,6 +3,7 @@ package backup
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -210,7 +211,7 @@ func importData(ctx context.Context, stores Stores, data backupData, staged []st
 	if err := importCategoryRules(ctx, stores.CSVImport, data.categoryRules, m.income, m.expense); err != nil {
 		return err
 	}
-	if err := importCaseStudies(ctx, stores.ToolsData, data.caseStudies, m.attachments); err != nil {
+	if err := importCaseStudies(ctx, stores.ToolsData, data.caseStudies, m.attachments, m.accounts); err != nil {
 		return err
 	}
 	return importSchedules(ctx, stores.Schedules, data.schedules)
@@ -647,17 +648,21 @@ func importProfiles(ctx context.Context, csvStore *csvimport.Store, profiles []i
 	return profilesMap, nil
 }
 
-func importCaseStudies(ctx context.Context, tdStore *toolsdata.Store, studies []caseStudyV1, attachmentsMap map[uint]uint) error {
+func importCaseStudies(ctx context.Context, tdStore *toolsdata.Store, studies []caseStudyV1, attachmentsMap, accountsMap map[uint]uint) error {
 	if tdStore == nil {
 		return nil
 	}
 	for _, s := range studies {
+		params := s.Params
+		if s.ToolType == taxSimulatorToolType {
+			params = remapTaxAccountIDs(params, accountsMap)
+		}
 		created, err := tdStore.Create(ctx, toolsdata.CaseStudy{
 			ToolType:             s.ToolType,
 			Name:                 s.Name,
 			Description:          s.Description,
 			ExpectedAnnualReturn: s.ExpectedAnnualReturn,
-			Params:               s.Params,
+			Params:               params,
 		})
 		if err != nil {
 			return fmt.Errorf("failed to create case study: %w", err)
@@ -673,6 +678,43 @@ func importCaseStudies(ctx context.Context, tdStore *toolsdata.Store, studies []
 		}
 	}
 	return nil
+}
+
+// taxSimulatorToolType is the tool type of the tax entries; their params name accounts by ID.
+const taxSimulatorToolType = "tax-simulator"
+
+// remapTaxAccountIDs rewrites the "accountIds" of the params of a tax entry to the IDs the restore
+// gave the accounts, and drops IDs without an account. Params it cannot read stay as they are: the
+// web UI reads them with defaults, so an unreadable entry is no reason to fail the whole restore.
+func remapTaxAccountIDs(params json.RawMessage, accountsMap map[uint]uint) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(params, &fields); err != nil {
+		return params
+	}
+	raw, ok := fields["accountIds"]
+	if !ok {
+		return params
+	}
+	var ids []uint
+	if err := json.Unmarshal(raw, &ids); err != nil {
+		return params
+	}
+	remapped := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if newID, found := accountsMap[id]; found {
+			remapped = append(remapped, newID)
+		}
+	}
+	encodedIDs, err := json.Marshal(remapped)
+	if err != nil {
+		return params
+	}
+	fields["accountIds"] = encodedIDs
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return params
+	}
+	return out
 }
 
 func importCategoryRules(ctx context.Context, csvStore *csvimport.Store, groups []categoryRuleGroupV1, incomeMap, expenseMap map[uint]uint) error {
