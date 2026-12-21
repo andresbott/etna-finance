@@ -7,7 +7,10 @@ import Button from 'primevue/button'
 import Tag from 'primevue/tag'
 import Divider from 'primevue/divider'
 import SelectButton from 'primevue/selectbutton'
-import TabView from 'primevue/tabview'
+import Tabs from 'primevue/tabs'
+import TabList from 'primevue/tablist'
+import Tab from 'primevue/tab'
+import TabPanels from 'primevue/tabpanels'
 import TabPanel from 'primevue/tabpanel'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
@@ -16,6 +19,7 @@ import DatePicker from 'primevue/datepicker'
 import InputNumber from 'primevue/inputnumber'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StockChartTab from '@/views/marketdata/StockChartTab.vue'
+import SplitsTab from '@/views/marketdata/SplitsTab.vue'
 import { useDateFormat } from '@/composables/useDateFormat'
 import type { AxisTooltipParam } from '@/types/chart'
 import VChart from 'vue-echarts'
@@ -57,27 +61,25 @@ const route = useRoute()
 const router = useRouter()
 const { instruments, isLoading } = useMarketInstruments()
 const { formatDate, pickerDateFormat } = useDateFormat()
-const TAB_NAMES = ['overview', 'chart', 'raw-data', 'eps'] as const
+const TAB_NAMES = ['overview', 'chart', 'raw-data', 'eps', 'splits'] as const
 
 const leftSidebarCollapsed = ref(true)
-const activeTabIndex = ref(0)
+const activeTab = ref<string>('overview')
 
 // Sync tab from route (e.g. on load or browser back/forward)
-function tabFromRoute(): number {
+function tabFromRoute(): string {
     const tab = route.params.tab as string | undefined
-    const idx = TAB_NAMES.indexOf(tab as (typeof TAB_NAMES)[number])
-    return idx >= 0 ? idx : 0
+    return TAB_NAMES.find((name) => name === tab) ?? 'overview'
 }
 watch(
     () => route.params.tab,
     () => {
-        activeTabIndex.value = tabFromRoute()
+        activeTab.value = tabFromRoute()
     },
     { immediate: true }
 )
 // Update URL when user switches tab (replace to avoid stacking history)
-watch(activeTabIndex, (index) => {
-    const tab = TAB_NAMES[index] ?? 'overview'
+watch(activeTab, (tab) => {
     if (route.params.tab !== tab) {
         router.replace({
             name: 'stock-detail',
@@ -104,6 +106,12 @@ const symbol = computed(() => instrument.value?.symbol ?? '')
 const { data: priceHistoryData, refetch: refetchPriceHistory } = usePriceHistory(
     symbol,
     selectedRange
+)
+// The raw data tab shows the prices as they were stored, not adjusted to today's shares
+const { data: realPriceHistoryData, refetch: refetchRealPriceHistory } = usePriceHistory(
+    symbol,
+    selectedRange,
+    { real: true }
 )
 const {
     createPrice: createPriceMutation,
@@ -140,7 +148,7 @@ interface RawDataRow {
 }
 
 const rawDataRows = computed<RawDataRow[]>(() => {
-    const { records } = priceHistoryData.value
+    const { records } = realPriceHistoryData.value
     const rows = (records ?? []).map((r) => ({
         date: r.time,
         open: r.open,
@@ -209,7 +217,7 @@ async function saveDataDialog() {
             await updatePriceMutation({ origDate: f.origDate!, payload })
         }
         dataDialogVisible.value = false
-        await refetchPriceHistory()
+        await Promise.all([refetchPriceHistory(), refetchRealPriceHistory()])
     } catch {
         // A failed save shows no message; the dialog only stays open
     }
@@ -230,7 +238,7 @@ async function confirmDeleteData() {
             await deletePriceMutation(rec.date)
             deleteTargetRecord.value = null
             deleteDialogVisible.value = false
-            await refetchPriceHistory()
+            await Promise.all([refetchPriceHistory(), refetchRealPriceHistory()])
         } catch {
             // A failed delete shows no message; the dialog only stays open
         }
@@ -475,194 +483,211 @@ function goBack() {
                             </div>
                         </template>
                         <template #content>
-                            <TabView v-model:active-index="activeTabIndex">
-                                <TabPanel header="Overview" value="overview">
-                                    <div class="instrument-content">
-                                        <div class="price-row">
-                                            <span class="current-price">{{
-                                                formatPrice(instrument.lastPrice)
-                                            }}</span>
-                                            <span class="currency-label">{{
-                                                instrument.currency
-                                            }}</span>
-                                            <Tag
-                                                :value="formatPct(rangeChangePct)"
-                                                :severity="getChangeSeverity(rangeChangePct)"
-                                                class="ml-2"
-                                            />
-                                            <span
-                                                :class="
-                                                    (rangeChange ?? 0) >= 0
-                                                        ? 'text-green-600'
-                                                        : 'text-red-600'
-                                                "
-                                                class="change-value ml-2"
-                                            >
-                                                {{ formatChange(rangeChange) }}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <Divider />
-
-                                    <div class="chart-section">
-                                        <div class="chart-header">
-                                            <h3 class="chart-title">Price History</h3>
-                                            <SelectButton
-                                                v-model="selectedRange"
-                                                :options="dateRangeOptions"
-                                                option-label="label"
-                                                option-value="value"
-                                                class="range-selector"
-                                            />
-                                        </div>
-                                        <VChart
-                                            :option="chartOption"
-                                            autoresize
-                                            class="price-chart"
-                                        />
-                                    </div>
-                                </TabPanel>
-
-                                <TabPanel header="Chart" value="chart">
-                                    <StockChartTab
-                                        v-if="symbol"
-                                        :symbol="symbol"
-                                        class="chart-tab-host"
-                                    />
-                                </TabPanel>
-
-                                <TabPanel header="Raw data" value="raw-data">
-                                    <div class="raw-data-toolbar mb-3">
-                                        <Button
-                                            label="Add"
-                                            icon="ti ti-plus"
-                                            :loading="isCreating"
-                                            @click="openAddDataDialog"
-                                        />
-                                    </div>
-                                    <DataTable
-                                        :value="rawDataRows"
-                                        striped-rows
-                                        :paginator="rawDataRows.length > 10"
-                                        :rows="10"
-                                        data-key="date"
-                                        class="p-datatable-sm"
-                                    >
-                                        <Column field="date" header="Date">
-                                            <template #body="{ data }">
-                                                {{ formatTableDate(data.date) }}
-                                            </template>
-                                        </Column>
-                                        <Column field="open" header="Open">
-                                            <template #body="{ data }">
-                                                {{ formatPrice(data.open) }}
-                                            </template>
-                                        </Column>
-                                        <Column field="high" header="High">
-                                            <template #body="{ data }">
-                                                {{ formatPrice(data.high) }}
-                                            </template>
-                                        </Column>
-                                        <Column field="low" header="Low">
-                                            <template #body="{ data }">
-                                                {{ formatPrice(data.low) }}
-                                            </template>
-                                        </Column>
-                                        <Column field="close" header="Close">
-                                            <template #body="{ data }">
-                                                {{ formatPrice(data.close) }}
-                                            </template>
-                                        </Column>
-                                        <Column field="volume" header="Volume">
-                                            <template #body="{ data }">
-                                                {{ formatVolume(data.volume) }}
-                                            </template>
-                                        </Column>
-                                        <Column header="Actions" style="width: 120px">
-                                            <template #body="{ data }">
-                                                <Button
-                                                    icon="ti ti-pencil"
-                                                    text
-                                                    size="small"
-                                                    severity="secondary"
-                                                    :loading="isUpdating"
-                                                    @click="openEditDataDialog(data)"
+                            <Tabs v-model:value="activeTab">
+                                <TabList>
+                                    <Tab value="overview">Overview</Tab>
+                                    <Tab value="chart">Chart</Tab>
+                                    <Tab value="raw-data">Raw data</Tab>
+                                    <Tab value="eps">EPS</Tab>
+                                    <Tab value="splits">Splits</Tab>
+                                </TabList>
+                                <TabPanels>
+                                    <TabPanel value="overview">
+                                        <div class="instrument-content">
+                                            <div class="price-row">
+                                                <span class="current-price">{{
+                                                    formatPrice(instrument.lastPrice)
+                                                }}</span>
+                                                <span class="currency-label">{{
+                                                    instrument.currency
+                                                }}</span>
+                                                <Tag
+                                                    :value="formatPct(rangeChangePct)"
+                                                    :severity="getChangeSeverity(rangeChangePct)"
+                                                    class="ml-2"
                                                 />
-                                                <Button
-                                                    icon="ti ti-trash"
-                                                    text
-                                                    size="small"
-                                                    severity="danger"
-                                                    :loading="isDeleting"
-                                                    @click="openDeleteDataDialog(data)"
-                                                />
-                                            </template>
-                                        </Column>
-                                    </DataTable>
-                                </TabPanel>
-
-                                <TabPanel header="EPS" value="eps">
-                                    <div class="raw-data-toolbar mb-3">
-                                        <Button
-                                            label="Add"
-                                            icon="ti ti-plus"
-                                            :loading="isEpsCreating"
-                                            @click="openAddEpsDialog"
-                                        />
-                                    </div>
-                                    <DataTable
-                                        :value="epsRows"
-                                        striped-rows
-                                        :paginator="epsRows.length > 10"
-                                        :rows="10"
-                                        data-key="date"
-                                        class="p-datatable-sm"
-                                    >
-                                        <template #empty>
-                                            <div class="text-center p-3 text-color-secondary">
-                                                No EPS data. Add a filing or run the
-                                                <code>eps-import</code> task.
+                                                <span
+                                                    :class="
+                                                        (rangeChange ?? 0) >= 0
+                                                            ? 'text-green-600'
+                                                            : 'text-red-600'
+                                                    "
+                                                    class="change-value ml-2"
+                                                >
+                                                    {{ formatChange(rangeChange) }}
+                                                </span>
                                             </div>
-                                        </template>
-                                        <Column field="date" header="Filing date">
-                                            <template #body="{ data }">
-                                                {{ formatTableDate(data.date) }}
-                                            </template>
-                                        </Column>
-                                        <Column field="basic" header="Basic EPS">
-                                            <template #body="{ data }">
-                                                {{ formatEps(data.basic) }}
-                                            </template>
-                                        </Column>
-                                        <Column field="diluted" header="Diluted EPS">
-                                            <template #body="{ data }">
-                                                {{ formatEps(data.diluted) }}
-                                            </template>
-                                        </Column>
-                                        <Column header="Actions" style="width: 120px">
-                                            <template #body="{ data }">
-                                                <Button
-                                                    icon="ti ti-pencil"
-                                                    text
-                                                    size="small"
-                                                    severity="secondary"
-                                                    :loading="isEpsUpdating"
-                                                    @click="openEditEpsDialog(data)"
+                                        </div>
+
+                                        <Divider />
+
+                                        <div class="chart-section">
+                                            <div class="chart-header">
+                                                <h3 class="chart-title">Price History</h3>
+                                                <SelectButton
+                                                    v-model="selectedRange"
+                                                    :options="dateRangeOptions"
+                                                    option-label="label"
+                                                    option-value="value"
+                                                    class="range-selector"
                                                 />
-                                                <Button
-                                                    icon="ti ti-trash"
-                                                    text
-                                                    size="small"
-                                                    severity="danger"
-                                                    :loading="isEpsDeleting"
-                                                    @click="openDeleteEpsDialog(data)"
-                                                />
+                                            </div>
+                                            <VChart
+                                                :option="chartOption"
+                                                autoresize
+                                                class="price-chart"
+                                            />
+                                        </div>
+                                    </TabPanel>
+
+                                    <TabPanel value="chart">
+                                        <StockChartTab
+                                            v-if="symbol"
+                                            :symbol="symbol"
+                                            class="chart-tab-host"
+                                        />
+                                    </TabPanel>
+
+                                    <TabPanel value="raw-data">
+                                        <p class="text-color-secondary mt-0 mb-3">
+                                            Prices as they were on each date. Charts show them in
+                                            today's shares.
+                                        </p>
+                                        <div class="raw-data-toolbar mb-3">
+                                            <Button
+                                                label="Add"
+                                                icon="ti ti-plus"
+                                                :loading="isCreating"
+                                                @click="openAddDataDialog"
+                                            />
+                                        </div>
+                                        <DataTable
+                                            :value="rawDataRows"
+                                            striped-rows
+                                            :paginator="rawDataRows.length > 10"
+                                            :rows="10"
+                                            data-key="date"
+                                            class="p-datatable-sm"
+                                        >
+                                            <Column field="date" header="Date">
+                                                <template #body="{ data }">
+                                                    {{ formatTableDate(data.date) }}
+                                                </template>
+                                            </Column>
+                                            <Column field="open" header="Open">
+                                                <template #body="{ data }">
+                                                    {{ formatPrice(data.open) }}
+                                                </template>
+                                            </Column>
+                                            <Column field="high" header="High">
+                                                <template #body="{ data }">
+                                                    {{ formatPrice(data.high) }}
+                                                </template>
+                                            </Column>
+                                            <Column field="low" header="Low">
+                                                <template #body="{ data }">
+                                                    {{ formatPrice(data.low) }}
+                                                </template>
+                                            </Column>
+                                            <Column field="close" header="Close">
+                                                <template #body="{ data }">
+                                                    {{ formatPrice(data.close) }}
+                                                </template>
+                                            </Column>
+                                            <Column field="volume" header="Volume">
+                                                <template #body="{ data }">
+                                                    {{ formatVolume(data.volume) }}
+                                                </template>
+                                            </Column>
+                                            <Column header="Actions" style="width: 120px">
+                                                <template #body="{ data }">
+                                                    <Button
+                                                        icon="ti ti-pencil"
+                                                        text
+                                                        size="small"
+                                                        severity="secondary"
+                                                        :loading="isUpdating"
+                                                        @click="openEditDataDialog(data)"
+                                                    />
+                                                    <Button
+                                                        icon="ti ti-trash"
+                                                        text
+                                                        size="small"
+                                                        severity="danger"
+                                                        :loading="isDeleting"
+                                                        @click="openDeleteDataDialog(data)"
+                                                    />
+                                                </template>
+                                            </Column>
+                                        </DataTable>
+                                    </TabPanel>
+
+                                    <TabPanel value="eps">
+                                        <div class="raw-data-toolbar mb-3">
+                                            <Button
+                                                label="Add"
+                                                icon="ti ti-plus"
+                                                :loading="isEpsCreating"
+                                                @click="openAddEpsDialog"
+                                            />
+                                        </div>
+                                        <DataTable
+                                            :value="epsRows"
+                                            striped-rows
+                                            :paginator="epsRows.length > 10"
+                                            :rows="10"
+                                            data-key="date"
+                                            class="p-datatable-sm"
+                                        >
+                                            <template #empty>
+                                                <div class="text-center p-3 text-color-secondary">
+                                                    No EPS data. Add a filing or run the
+                                                    <code>eps-import</code> task.
+                                                </div>
                                             </template>
-                                        </Column>
-                                    </DataTable>
-                                </TabPanel>
-                            </TabView>
+                                            <Column field="date" header="Filing date">
+                                                <template #body="{ data }">
+                                                    {{ formatTableDate(data.date) }}
+                                                </template>
+                                            </Column>
+                                            <Column field="basic" header="Basic EPS">
+                                                <template #body="{ data }">
+                                                    {{ formatEps(data.basic) }}
+                                                </template>
+                                            </Column>
+                                            <Column field="diluted" header="Diluted EPS">
+                                                <template #body="{ data }">
+                                                    {{ formatEps(data.diluted) }}
+                                                </template>
+                                            </Column>
+                                            <Column header="Actions" style="width: 120px">
+                                                <template #body="{ data }">
+                                                    <Button
+                                                        icon="ti ti-pencil"
+                                                        text
+                                                        size="small"
+                                                        severity="secondary"
+                                                        :loading="isEpsUpdating"
+                                                        @click="openEditEpsDialog(data)"
+                                                    />
+                                                    <Button
+                                                        icon="ti ti-trash"
+                                                        text
+                                                        size="small"
+                                                        severity="danger"
+                                                        :loading="isEpsDeleting"
+                                                        @click="openDeleteEpsDialog(data)"
+                                                    />
+                                                </template>
+                                            </Column>
+                                        </DataTable>
+                                    </TabPanel>
+
+                                    <TabPanel value="splits">
+                                        <SplitsTab v-if="symbol" :symbol="symbol" />
+                                    </TabPanel>
+                                </TabPanels>
+                            </Tabs>
 
                             <Dialog
                                 v-model:visible="dataDialogVisible"
@@ -676,6 +701,9 @@ function goBack() {
                                 @hide="dataDialogVisible = false"
                             >
                                 <div class="flex flex-column gap-3 py-2">
+                                    <small class="text-color-secondary">
+                                        Enter the real price of that date, not an adjusted close.
+                                    </small>
                                     <div class="field">
                                         <label for="data-date">Date</label>
                                         <DatePicker

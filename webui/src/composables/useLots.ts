@@ -16,7 +16,13 @@ export function useLots(
             beforeDate?.value
         ]),
         queryFn: () =>
-            getLots(accountId.value!, instrumentId.value!, beforeDate?.value ?? undefined),
+            getLots(
+                accountId.value!,
+                instrumentId.value!,
+                beforeDate?.value ?? undefined,
+                // The lots are read in the shares of the form date, so a later split does not change them
+                beforeDate?.value ?? undefined
+            ),
         enabled: computed(() => accountId.value != null && instrumentId.value != null),
         staleTime: 30_000
     })

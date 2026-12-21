@@ -399,16 +399,25 @@ func (store *Store) investmentValueAtDate(ctx context.Context, accountID uint, a
 	return total, nil
 }
 
-// positionsAtDate returns how many shares of each instrument an account held at a given date. It takes the lots opened
-// until then, and subtracts the disposals until then.
+// positionsAtDate returns how many shares of each instrument an account held at a given date, in today's shares, as the
+// prices of the market data are. It takes the lots opened until then, and subtracts the disposals until then.
 func (store *Store) positionsAtDate(ctx context.Context, accountID uint, date time.Time) (map[uint]float64, error) {
 	beforeDate := endOfDay(date)
+	now := time.Now()
 	lots, err := store.ListLots(ctx, ListLotsOpts{
 		AccountID:  accountID,
 		BeforeDate: &beforeDate,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list lots: %w", err)
+	}
+	instrumentIDs := make([]uint, len(lots))
+	for i, lot := range lots {
+		instrumentIDs[i] = lot.InstrumentID
+	}
+	splits, err := store.loadSplits(ctx, instrumentIDs...)
+	if err != nil {
+		return nil, err
 	}
 
 	positions := map[uint]float64{}
@@ -428,7 +437,7 @@ func (store *Store) positionsAtDate(ctx context.Context, accountID uint, date ti
 			disposedQty += d.Quantity
 		}
 		if quantity := lot.OriginalQty - disposedQty; quantity > 0 {
-			positions[lot.InstrumentID] += quantity
+			positions[lot.InstrumentID] += quantity * splitFactorBetween(splits[lot.InstrumentID], lot.OpenDate, now)
 		}
 	}
 	return positions, nil

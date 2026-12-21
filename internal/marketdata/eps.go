@@ -130,6 +130,44 @@ func (s *Store) LatestEPS(ctx context.Context, symbol string) (EPSRecord, bool, 
 	return pointToEPSRecord(symbol, p), true, nil
 }
 
+// adjustEPS converts an EPS record into today's shares: the EPS is divided by the split factor.
+func adjustEPS(splits []Split, rec EPSRecord, now time.Time) EPSRecord {
+	f := factorFromSplits(splits, rec.Time, now)
+	rec.Basic /= f
+	rec.Diluted /= f
+	return rec
+}
+
+// AdjustedEPSHistory is EPSHistory with the records converted into today's shares.
+func (s *Store) AdjustedEPSHistory(ctx context.Context, symbol string, start, end time.Time) ([]EPSRecord, error) {
+	recs, err := s.EPSHistory(ctx, symbol, start, end)
+	if err != nil || len(recs) == 0 {
+		return recs, err
+	}
+	splits, err := s.splitsBySymbol(ctx, symbol)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	for i := range recs {
+		recs[i] = adjustEPS(splits, recs[i], now)
+	}
+	return recs, nil
+}
+
+// AdjustedLatestEPS is LatestEPS with the record converted into today's shares.
+func (s *Store) AdjustedLatestEPS(ctx context.Context, symbol string) (EPSRecord, bool, error) {
+	rec, found, err := s.LatestEPS(ctx, symbol)
+	if err != nil || !found {
+		return rec, found, err
+	}
+	splits, err := s.splitsBySymbol(ctx, symbol)
+	if err != nil {
+		return EPSRecord{}, false, err
+	}
+	return adjustEPS(splits, rec, time.Now()), true, nil
+}
+
 // EditEPS overwrites the EPS observation at its timestamp. The date is the record's identity and
 // cannot be changed: if a non-zero oldTime differs from p.Time, EditEPS returns ErrDateImmutable
 // and changes nothing. A zero oldTime, or oldTime equal to p.Time, is a plain upsert at p.Time.

@@ -14,6 +14,7 @@ export interface Holding {
     lastPrice: number | null
     value: number // quantity * lastPrice (or 0 if no price)
     costBasis: number
+    shortAfterSplit: boolean
 }
 
 export interface AccountWithHoldings {
@@ -33,6 +34,12 @@ export interface ProviderWithHoldings {
     accounts: AccountWithHoldings[]
 }
 
+// A position is shown while it holds shares, or when a split change left it short: the
+// backend lists such a position with quantity 0 so that its warning can be seen.
+function isShown(data: { quantity: number; shortAfterSplit: boolean }): boolean {
+    return data.quantity > 0 || data.shortAfterSplit
+}
+
 export function useHoldings() {
     const { accounts: accountProviders } = useAccounts()
     const { instruments } = useInstruments()
@@ -50,7 +57,10 @@ export function useHoldings() {
 
     // Build a map: accountId -> instrumentId -> { quantity, costBasis }
     const positionsMap = computed(() => {
-        const map = new Map<number, Map<number, { quantity: number; costBasis: number }>>()
+        const map = new Map<
+            number,
+            Map<number, { quantity: number; costBasis: number; shortAfterSplit: boolean }>
+        >()
         for (const pos of positionsQuery.data.value ?? []) {
             let accMap = map.get(pos.accountId)
             if (!accMap) {
@@ -59,7 +69,8 @@ export function useHoldings() {
             }
             accMap.set(pos.instrumentId, {
                 quantity: pos.quantity,
-                costBasis: pos.costBasis
+                costBasis: pos.costBasis,
+                shortAfterSplit: pos.shortAfterSplit ?? false
             })
         }
         return map
@@ -70,7 +81,7 @@ export function useHoldings() {
         const instMap = instrumentsMap.value
         for (const accMap of positionsMap.value.values()) {
             for (const [instId, data] of accMap) {
-                if (data.quantity > 0 && instMap[instId]?.symbol) {
+                if (isShown(data) && instMap[instId]?.symbol) {
                     symbols.add(instMap[instId].symbol)
                 }
             }
@@ -121,7 +132,7 @@ export function useHoldings() {
 
                     if (accPos) {
                         for (const [instrumentId, data] of accPos) {
-                            if (data.quantity <= 0) continue
+                            if (!isShown(data)) continue
                             const inst = instMap[instrumentId]
                             const symbol = inst?.symbol ?? ''
                             const currency = inst?.currency ?? 'CHF'
@@ -135,7 +146,8 @@ export function useHoldings() {
                                 quantity: data.quantity,
                                 lastPrice,
                                 value,
-                                costBasis: data.costBasis
+                                costBasis: data.costBasis,
+                                shortAfterSplit: data.shortAfterSplit
                             })
                         }
                     }

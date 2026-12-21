@@ -64,6 +64,8 @@ type transactionPayload struct {
 	CashAccountID       uint    `json:"cashAccountId"`
 	CostBasis           float64 `json:"costBasis"`
 	RealizedGainLoss    float64 `json:"realizedGainLoss"`
+	// ShortAfterSplit is read only: the sell took shares from a lot that has more shares taken from it than it had.
+	ShortAfterSplit bool `json:"shortAfterSplit,omitempty"`
 
 	// used for stock grant (instruments added for free; no cash account) - reuses accountId
 	FairMarketValue float64 `json:"fairMarketValue"`
@@ -245,6 +247,7 @@ func (h *Handler) CreateTx() http.Handler {
 				payload.CostBasis = sell.CostBasis
 				payload.RealizedGainLoss = sell.RealizedGainLoss
 				payload.Fees = sell.Fees
+				payload.ShortAfterSplit = sell.ShortAfterSplit
 			}
 		}
 		respJSON, err := json.Marshal(payload)
@@ -584,6 +587,7 @@ func transactionToPayload(entry accounting.Transaction) transactionPayload {
 			TotalAmount:         entry.TotalAmount,
 			CostBasis:           entry.CostBasis,
 			RealizedGainLoss:    entry.RealizedGainLoss,
+			ShortAfterSplit:     entry.ShortAfterSplit,
 			Fees:                entry.Fees,
 			InvestmentAccountID: entry.InvestmentAccountID,
 			CashAccountID:       entry.CashAccountID,

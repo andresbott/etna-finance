@@ -140,6 +140,19 @@ type instrumentV1 struct {
 	Notes                string `json:"notes,omitempty"`
 }
 
+// splitsFile holds all splits, deleted ones included. A backup of an older etna lacks it and has no splits.
+const splitsFile = "splits.json"
+
+// splitV1 is a stock split: From old shares of the instrument become To new shares on Date (time.DateOnly, UTC).
+type splitV1 struct {
+	InstrumentID uint    `json:"instrumentId"`
+	Date         string  `json:"date"`
+	From         float64 `json:"from"`
+	To           float64 `json:"to"`
+	Source       string  `json:"source"`
+	Deleted      bool    `json:"deleted,omitempty"`
+}
+
 type priceRecordV1 struct {
 	Symbol string    `json:"symbol"`
 	Time   time.Time `json:"time"`

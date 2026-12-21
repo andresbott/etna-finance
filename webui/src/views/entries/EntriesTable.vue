@@ -10,6 +10,7 @@ import { useInstruments } from '@/composables/useInstruments'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { getAttachmentUrl } from '@/lib/api/Attachment'
 import { formatAmount, formatCurrency } from '@/utils/currency'
+import { SHORT_AFTER_SPLIT_TEXT } from '@/utils/splits'
 
 /* --- Props --- */
 defineProps({
@@ -168,6 +169,12 @@ const openAttachment = (data) => {
                     <Column field="description" header="Description" class="description-column">
                         <template #body="{ data }">
                             {{ data.description || '—' }}
+                            <i
+                                v-if="data.shortAfterSplit"
+                                v-tooltip.bottom="SHORT_AFTER_SPLIT_TEXT"
+                                class="ti ti-alert-triangle text-orange-500 ml-2"
+                                data-testid="short-after-split"
+                            ></i>
                         </template>
                     </Column>
                     <Column style="width: 2rem; padding: 0" body-style="text-align: center">
@@ -355,6 +362,12 @@ const openAttachment = (data) => {
                                 {{ data.description }}
                             </span>
                             <span v-else>{{ data.description }}</span>
+                            <i
+                                v-if="data.shortAfterSplit"
+                                v-tooltip.bottom="SHORT_AFTER_SPLIT_TEXT"
+                                class="ti ti-alert-triangle text-orange-500 ml-2"
+                                data-testid="short-after-split"
+                            ></i>
                         </template>
                     </Column>
 

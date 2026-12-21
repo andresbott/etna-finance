@@ -69,6 +69,9 @@ func NewStore(db *gorm.DB) (*Store, error) {
 	if err := db.AutoMigrate(&dbInstrument{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate instruments: %w", err)
 	}
+	if err := db.AutoMigrate(&dbSplit{}); err != nil {
+		return nil, fmt.Errorf("failed to migrate splits: %w", err)
+	}
 	ts, err := timeseries.New(db)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create timeseries store: %w", err)
@@ -240,6 +243,9 @@ func (s *Store) WipeData(ctx context.Context) error {
 	// db_instruments is etna's own table (migrated in NewStore), not the library's.
 	if err := s.db.WithContext(ctx).Unscoped().Table("db_instruments").Where("1 = 1").Delete(nil).Error; err != nil {
 		return fmt.Errorf("failed to delete instruments: %w", err)
+	}
+	if err := s.db.WithContext(ctx).Table("db_splits").Where("1 = 1").Delete(nil).Error; err != nil {
+		return fmt.Errorf("failed to delete splits: %w", err)
 	}
 	return nil
 }

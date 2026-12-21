@@ -126,7 +126,8 @@ export function useMarketInstruments() {
 
 export function usePriceHistory(
     symbol: MaybeRefOrGetter<string>,
-    range: MaybeRefOrGetter<PriceHistoryRange>
+    range: MaybeRefOrGetter<PriceHistoryRange>,
+    opts: { real?: boolean } = {}
 ) {
     const rangeValue = computed(() => (typeof range === 'function' ? range() : unref(range)))
 
@@ -134,13 +135,16 @@ export function usePriceHistory(
         queryKey: computed(() => [
             'priceHistory',
             typeof symbol === 'function' ? symbol() : unref(symbol),
-            rangeValue.value
+            rangeValue.value,
+            opts.real ? 'real' : 'adjusted'
         ]),
         queryFn: async () => {
             const sym = typeof symbol === 'function' ? symbol() : unref(symbol)
             const r = rangeValue.value
             const { start, end } = rangeToStartEnd(r)
-            const items = await getPriceHistory(sym, start, end)
+            const items = opts.real
+                ? await getPriceHistory(sym, start, end, { real: true })
+                : await getPriceHistory(sym, start, end)
             const dates = items.map((r) => r.time)
             return {
                 dates,

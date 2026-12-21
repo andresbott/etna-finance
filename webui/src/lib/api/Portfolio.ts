@@ -7,6 +7,7 @@ export interface Position {
     quantity: number
     costBasis: number
     avgCost: number
+    shortAfterSplit?: boolean
 }
 
 export interface Lot {
@@ -17,6 +18,7 @@ export interface Lot {
     openDate: string
     quantity: number
     originalQty: number
+    shortQty?: number
     costPerShare: number
     costBasis: number
     status: number
@@ -59,12 +61,14 @@ export const getPositionDetail = async (
 export const getLots = async (
     accountId?: number,
     instrumentId?: number,
-    beforeDate?: string
+    beforeDate?: string,
+    asOf?: string
 ): Promise<Lot[]> => {
     const params = new URLSearchParams()
     if (accountId) params.set('accountId', String(accountId))
     if (instrumentId) params.set('instrumentId', String(instrumentId))
     if (beforeDate) params.set('beforeDate', beforeDate)
+    if (asOf) params.set('asOf', asOf)
     const { data } = await apiClient.get(`/fin/portfolio/lots?${params}`)
     return data.items ?? []
 }

@@ -60,7 +60,9 @@ var FinancialImportTaskDef = TaskDef{
 // (retention cleanup and bucket aggregation).
 // When client is nil, the task returns an error and runs no maintenance.
 // It does not log to the default slog logger; use tempo (e.g. task logs) for observability. Exception: debugger/backfill jobs may pass a logger.
-func NewFinancialImportTaskFn(store *marketdata.Store, client importer.Client) func(ctx context.Context) error {
+// Before the prices, it imports the splits through splits (a nil splits skips that) and calls onChange for each
+// instrument whose splits changed.
+func NewFinancialImportTaskFn(store *marketdata.Store, client importer.Client, splits importer.SplitsClient, onChange SplitsChangedFunc) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if store == nil {
 			return errors.New("market data store is required")
@@ -69,6 +71,9 @@ func NewFinancialImportTaskFn(store *marketdata.Store, client importer.Client) f
 
 		if client == nil {
 			return errors.New("no market data importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
+		}
+		if err := syncSplits(ctx, store, splits, onChange); err != nil {
+			return err
 		}
 		if err := backfillInstrumentPrices(ctx, store, client); err != nil {
 			return err

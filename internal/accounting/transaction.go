@@ -137,6 +137,9 @@ type StockSell struct {
 	RealizedGainLoss    float64        // P&L = totalAmount - costBasis - fees (computed)
 	LotSelections       []LotSelection // nil/empty → FIFO; non-nil → manual allocation
 	AttachmentID        *uint
+	// ShortAfterSplit is read only: a lot that the sell took shares from has more shares taken from it than it had,
+	// because a split changed after the sell (see dbLot.ShortQty).
+	ShortAfterSplit bool
 	baseTx
 }
 
@@ -651,9 +654,13 @@ func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, er
 
 // writeStockBuy stores a buy without any check.
 func (store *Store) writeStockBuy(ctx context.Context, item StockBuy, instrumentCurrency string) (uint, error) {
+	splits, err := store.loadSplits(ctx, item.InstrumentID)
+	if err != nil {
+		return 0, err
+	}
 	tx := stockBuyToDb(item)
 	var txID uint
-	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
@@ -674,7 +681,7 @@ func (store *Store) writeStockBuy(ctx context.Context, item StockBuy, instrument
 			Currency:      instrumentCurrency,
 			Date:          item.Date,
 		}
-		return store.createTrade(ctx, dbTx, trade)
+		return store.createTrade(ctx, dbTx, splits[item.InstrumentID], trade)
 	})
 	if err != nil {
 		return 0, err
@@ -783,15 +790,19 @@ func (store *Store) CreateStockSell(ctx context.Context, item StockSell) (uint, 
 // shares. A lot selection can have up to tolerance more than its lot. Without lot selections, it takes the shares from
 // the oldest lots.
 func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrumentCurrency string, tolerance float64, check func(dbTransaction) error) (uint, error) {
+	splits, err := store.loadSplits(ctx, item.InstrumentID)
+	if err != nil {
+		return 0, err
+	}
 	var txID uint
-	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		// Create the sell trade first (to get its ID for lot disposals)
 		trade := sellTrade(item)
 		trade.Currency = instrumentCurrency
 		if err := dbTx.Create(&trade).Error; err != nil {
 			return err
 		}
-		costBasis, err := store.allocateSell(ctx, dbTx, item, tolerance, trade.ID)
+		costBasis, err := allocateSell(ctx, dbTx, splits[item.InstrumentID], item, tolerance, trade.ID)
 		if err != nil {
 			return err
 		}
@@ -817,7 +828,7 @@ func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrume
 		}
 
 		// Update position
-		return store.updatePosition(ctx, dbTx, item.InvestmentAccountID, item.InstrumentID)
+		return store.updatePosition(ctx, dbTx, splits[item.InstrumentID], item.InvestmentAccountID, item.InstrumentID)
 	})
 	if err != nil {
 		return 0, err
@@ -844,14 +855,14 @@ func sellTrade(item StockSell) dbTrade {
 }
 
 // allocateSell takes the shares of a sell from the selected lots, or from the oldest ones without a selection. It
-// returns their cost, rounded to cents.
-func (store *Store) allocateSell(ctx context.Context, dbTx *gorm.DB, item StockSell, tolerance float64, tradeID uint) (float64, error) {
+// returns their cost, rounded to cents. splits are the active splits of the instrument.
+func allocateSell(ctx context.Context, dbTx *gorm.DB, splits []Split, item StockSell, tolerance float64, tradeID uint) (float64, error) {
 	var costBasis float64
 	var err error
 	if len(item.LotSelections) > 0 {
-		costBasis, err = store.allocateLotsManual(ctx, dbTx, item.LotSelections, tolerance, item.TotalAmount, item.Quantity, item.Date, tradeID)
+		costBasis, err = allocateLotsManual(ctx, dbTx, splits, item.LotSelections, tolerance, item.TotalAmount, item.Quantity, item.Date, tradeID)
 	} else {
-		costBasis, err = store.allocateLotsForSell(ctx, dbTx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, item.TotalAmount, item.Date, tradeID)
+		costBasis, err = allocateLotsForSell(ctx, dbTx, splits, item.InvestmentAccountID, item.InstrumentID, item.Quantity, item.TotalAmount, item.Date, tradeID)
 	}
 	if err != nil {
 		return 0, err
@@ -933,8 +944,12 @@ func (store *Store) writeStockGrant(ctx context.Context, item StockGrant, instru
 		Type:        StockGrantTransaction,
 	}
 
+	splits, err := store.loadSplits(ctx, item.InstrumentID)
+	if err != nil {
+		return 0, err
+	}
 	var txID uint
-	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
@@ -951,7 +966,7 @@ func (store *Store) writeStockGrant(ctx context.Context, item StockGrant, instru
 			Currency:      instrumentCurrency,
 			Date:          item.Date,
 		}
-		return store.createTrade(ctx, dbTx, trade)
+		return store.createTrade(ctx, dbTx, splits[item.InstrumentID], trade)
 	})
 	if err != nil {
 		return 0, err
@@ -1127,6 +1142,11 @@ func (store *Store) CreateStockTransfer(ctx context.Context, item StockTransfer)
 // writeStockTransfer stores a transfer. The only check is that the source has lotQuantity shares to move. Without lot
 // selections, it moves the shares of the oldest lots.
 func (store *Store) writeStockTransfer(ctx context.Context, item StockTransfer, lotQuantity float64, selections []LotSelection) (uint, error) {
+	splits, err := store.loadSplits(ctx, item.InstrumentID)
+	if err != nil {
+		return 0, err
+	}
+
 	// Transfer: no cash movement, lot transfer logic + trade records for metadata.
 	tx := dbTransaction{
 		Description: item.Description,
@@ -1136,7 +1156,7 @@ func (store *Store) writeStockTransfer(ctx context.Context, item StockTransfer, 
 	}
 
 	var txID uint
-	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
@@ -1167,15 +1187,15 @@ func (store *Store) writeStockTransfer(ctx context.Context, item StockTransfer, 
 		}
 
 		// Transfer lots from source to target
-		if err := store.transferLots(ctx, dbTx, item.SourceAccountID, item.TargetAccountID, item.InstrumentID, lotQuantity, selections, item.Date, inTrade.ID); err != nil {
+		if err := transferLots(ctx, dbTx, splits[item.InstrumentID], item.SourceAccountID, item.TargetAccountID, item.InstrumentID, lotQuantity, selections, item.Date, inTrade.ID); err != nil {
 			return err
 		}
 
 		// Update positions for both accounts
-		if err := store.updatePosition(ctx, dbTx, item.SourceAccountID, item.InstrumentID); err != nil {
+		if err := store.updatePosition(ctx, dbTx, splits[item.InstrumentID], item.SourceAccountID, item.InstrumentID); err != nil {
 			return err
 		}
-		return store.updatePosition(ctx, dbTx, item.TargetAccountID, item.InstrumentID)
+		return store.updatePosition(ctx, dbTx, splits[item.InstrumentID], item.TargetAccountID, item.InstrumentID)
 	})
 	if err != nil {
 		return 0, err
@@ -1202,6 +1222,11 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 
 // writeStockVest stores a vest. The only checks are those of the lot selections, see vestLots.
 func (store *Store) writeStockVest(ctx context.Context, item StockVest, tolerance float64) (uint, error) {
+	splits, err := store.loadSplits(ctx, item.InstrumentID)
+	if err != nil {
+		return 0, err
+	}
+
 	tx := dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
@@ -1210,7 +1235,7 @@ func (store *Store) writeStockVest(ctx context.Context, item StockVest, toleranc
 	}
 
 	var txID uint
-	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
@@ -1255,15 +1280,15 @@ func (store *Store) writeStockVest(ctx context.Context, item StockVest, toleranc
 		}
 
 		// Vest lots: close/reduce source, create new with vesting price
-		if err := store.vestLots(ctx, dbTx, item.LotSelections, tolerance, item.VestingPrice, item.Date, inTrade.ID, item.SourceAccountID, item.TargetAccountID, item.InstrumentID); err != nil {
+		if err := vestLots(ctx, dbTx, splits[item.InstrumentID], item.LotSelections, tolerance, item.VestingPrice, item.Date, inTrade.ID, item.SourceAccountID, item.TargetAccountID, item.InstrumentID); err != nil {
 			return err
 		}
 
 		// Update positions for both accounts
-		if err := store.updatePosition(ctx, dbTx, item.SourceAccountID, item.InstrumentID); err != nil {
+		if err := store.updatePosition(ctx, dbTx, splits[item.InstrumentID], item.SourceAccountID, item.InstrumentID); err != nil {
 			return err
 		}
-		return store.updatePosition(ctx, dbTx, item.TargetAccountID, item.InstrumentID)
+		return store.updatePosition(ctx, dbTx, splits[item.InstrumentID], item.TargetAccountID, item.InstrumentID)
 	})
 	if err != nil {
 		return 0, err
@@ -1315,8 +1340,13 @@ func (store *Store) GetTransaction(ctx context.Context, id uint) (Transaction, e
 	case StockSell:
 		if sels := store.populateLotSelectionsFromDisposals(ctx, payload.Trades, SellTrade); sels != nil {
 			v.LotSelections = sels
-			tr = v
 		}
+		short, err := store.sellShortAfterSplit(ctx, payload.Trades)
+		if err != nil {
+			return nil, err
+		}
+		v.ShortAfterSplit = short
+		tr = v
 	case StockVest:
 		if sels := store.populateLotSelectionsFromDisposals(ctx, payload.Trades, TransferInTrade); sels != nil {
 			v.LotSelections = sels
@@ -1767,14 +1797,13 @@ func (store *Store) guardTransferHasDownstream(ctx context.Context, tx *gorm.DB,
 
 // restoreSourceLots adds back quantities from target lots (created by a TransferInTrade)
 // to the original source lots in FIFO order.
-func restoreSourceLots(ctx context.Context, dbTx *gorm.DB, inTradeID, sourceAccountID, instrumentID uint) error {
-	var targetLots []dbLot
-	if err := dbTx.WithContext(ctx).Where("trade_id = ?", inTradeID).Find(&targetLots).Error; err != nil {
+//
+// It counts the shares in the units of the trade date: a target lot is in the units of its open date, which is the one
+// of its source lot for a transfer and the vest date for a vest. splits are the active splits of the instrument.
+func restoreSourceLots(ctx context.Context, dbTx *gorm.DB, splits []Split, inTradeID, sourceAccountID, instrumentID uint) error {
+	restoreQty, date, err := movedShares(ctx, dbTx, splits, inTradeID)
+	if err != nil {
 		return err
-	}
-	restoreQty := 0.0
-	for _, tl := range targetLots {
-		restoreQty += tl.Quantity
 	}
 	if restoreQty <= 0 {
 		return nil
@@ -1787,34 +1816,65 @@ func restoreSourceLots(ctx context.Context, dbTx *gorm.DB, inTradeID, sourceAcco
 		return err
 	}
 	remaining := restoreQty
+	tolerance := dustTolerance(splits, restoreQty)
 	for i := range srcLots {
-		if remaining <= 0 {
+		if remaining <= tolerance {
 			break
 		}
-		lot := &srcLots[i]
-		addBack := math.Min(remaining, lot.OriginalQty-lot.Quantity)
-		if addBack <= 0 {
-			continue
-		}
-		lot.Quantity += addBack
-		lot.CostBasis = roundMoney(lot.Quantity * lot.CostPerShare)
-		lot.ClosedDate = nil
-		if lot.Quantity >= lot.OriginalQty {
-			lot.Status = LotOpen
-		} else {
-			lot.Status = LotPartial
-		}
-		if err := dbTx.WithContext(ctx).Save(lot).Error; err != nil {
-			return fmt.Errorf("failed to restore source lot: %w", err)
+		addBack, err := giveBackToLot(ctx, dbTx, splits, &srcLots[i], remaining, tolerance, date)
+		if err != nil {
+			return err
 		}
 		remaining -= addBack
 	}
 	return nil
 }
 
+// movedShares returns the shares of the lots of a transfer-in trade, in the shares of its date, and that date.
+func movedShares(ctx context.Context, dbTx *gorm.DB, splits []Split, inTradeID uint) (float64, time.Time, error) {
+	var inTrade dbTrade
+	if err := dbTx.WithContext(ctx).Where("id = ?", inTradeID).First(&inTrade).Error; err != nil {
+		return 0, time.Time{}, err
+	}
+	var targetLots []dbLot
+	if err := dbTx.WithContext(ctx).Where("trade_id = ?", inTradeID).Find(&targetLots).Error; err != nil {
+		return 0, time.Time{}, err
+	}
+	moved := 0.0
+	for _, tl := range targetLots {
+		moved += tl.Quantity * lotFactor(splits, tl, inTrade.Date)
+	}
+	return moved, inTrade.Date, nil
+}
+
+// giveBackToLot adds up to quantity shares of date back to a source lot, as many as it lacks, and saves the lot. It
+// returns how many shares of date it added. It gives back nothing when that is no more than tolerance, see dustTolerance.
+func giveBackToLot(ctx context.Context, dbTx *gorm.DB, splits []Split, lot *dbLot, quantity, tolerance float64, date time.Time) (float64, error) {
+	factor := lotFactor(splits, *lot, date)
+	addBack := math.Min(quantity, (lot.OriginalQty-lot.Quantity)*factor)
+	if addBack <= tolerance {
+		return 0, nil
+	}
+	lot.Quantity += addBack / factor
+	if factor != 1 && lot.Quantity > lot.OriginalQty*(1-FloatError) {
+		lot.Quantity = lot.OriginalQty // without the rounding errors of the conversion
+	}
+	lot.CostBasis = roundMoney(lot.Quantity * lot.CostPerShare)
+	lot.ClosedDate = nil
+	if lot.Quantity >= lot.OriginalQty {
+		lot.Status = LotOpen
+	} else {
+		lot.Status = LotPartial
+	}
+	if err := dbTx.WithContext(ctx).Save(lot).Error; err != nil {
+		return 0, fmt.Errorf("failed to restore source lot: %w", err)
+	}
+	return addBack, nil
+}
+
 // restoreTransferSourceLots loads the trades for the given transaction and restores
-// source lots consumed by a transfer-in trade.
-func (store *Store) restoreTransferSourceLots(ctx context.Context, tx *gorm.DB, txID uint) error {
+// source lots consumed by a transfer-in trade. splits must hold the splits of the instrument of the transaction.
+func restoreTransferSourceLots(ctx context.Context, tx *gorm.DB, splits instrumentSplits, txID uint) error {
 	var trades []dbTrade
 	if err := tx.WithContext(ctx).Where("transaction_id = ?", txID).Find(&trades).Error; err != nil {
 		return err
@@ -1822,7 +1882,7 @@ func (store *Store) restoreTransferSourceLots(ctx context.Context, tx *gorm.DB, 
 	inTrade := findInTrade(trades)
 	outTrade := findOutTrade(trades)
 	if inTrade != nil && outTrade != nil {
-		return restoreSourceLots(ctx, tx, inTrade.ID, outTrade.AccountID, outTrade.InstrumentID)
+		return restoreSourceLots(ctx, tx, splits[outTrade.InstrumentID], inTrade.ID, outTrade.AccountID, outTrade.InstrumentID)
 	}
 	return nil
 }
@@ -1847,31 +1907,35 @@ func findOutTrade(trades []dbTrade) *dbTrade {
 	return nil
 }
 
-// reconstructLotSelectionsFIFO builds lot selections from available source lots using FIFO order.
-func reconstructLotSelectionsFIFO(ctx context.Context, dbTx *gorm.DB, accountID, instrumentID uint, totalQty float64) ([]LotSelection, error) {
-	var srcLots []dbLot
-	if err := dbTx.WithContext(ctx).
-		Where("account_id = ? AND instrument_id = ? AND status IN ?",
-			accountID, instrumentID, []LotStatus{LotOpen, LotPartial}).
-		Order("open_date ASC, id ASC").
-		Find(&srcLots).Error; err != nil {
+// reconstructLotSelectionsFIFO builds lot selections from available source lots using FIFO order. totalQty and the
+// selections are in the shares of date, splits are the active splits of the instrument. It returns a ValidationError
+// when the lots lack more than LotQtyEpsilon of totalQty, for example after a split change left the lots short: an edit
+// must not silently move fewer shares.
+func reconstructLotSelectionsFIFO(ctx context.Context, dbTx *gorm.DB, splits []Split, accountID, instrumentID uint, totalQty float64, date time.Time) ([]LotSelection, error) {
+	srcLots, factors, _, err := openLots(ctx, dbTx, splits, accountID, instrumentID, date)
+	if err != nil {
 		return nil, err
 	}
 	var selections []LotSelection
 	rem := totalQty
-	for _, sl := range srcLots {
-		if rem <= 0 {
+	tolerance := dustTolerance(splits, totalQty)
+	for i, sl := range srcLots {
+		if rem <= tolerance {
 			break
 		}
-		take := math.Min(sl.Quantity, rem)
+		take := takeUpTo(sl.Quantity*factors[i], rem, tolerance)
 		selections = append(selections, LotSelection{LotID: sl.ID, Quantity: take})
 		rem -= take
+	}
+	if rem > max(tolerance, LotQtyEpsilon) {
+		return nil, ValidationError(fmt.Sprintf(
+			"insufficient quantity: the lots have %.4f shares, %.4f needed", totalQty-rem, totalQty))
 	}
 	return selections, nil
 }
 
 // populateLotSelectionsFromDisposals loads lot selections from stored disposals for a
-// given trade type on a transaction.
+// given trade type on a transaction. Their quantities are in the shares of the transaction date, as entered.
 func (store *Store) populateLotSelectionsFromDisposals(ctx context.Context, trades []dbTrade, tradeType TradeType) []LotSelection {
 	for _, t := range trades {
 		if t.TradeType == tradeType {
@@ -1879,7 +1943,7 @@ func (store *Store) populateLotSelectionsFromDisposals(ctx context.Context, trad
 			if dbErr := store.db.WithContext(ctx).Where("sell_trade_id = ?", t.ID).Find(&disposals).Error; dbErr == nil && len(disposals) > 0 {
 				selections := make([]LotSelection, 0, len(disposals))
 				for _, d := range disposals {
-					selections = append(selections, LotSelection{LotID: d.LotID, Quantity: d.Quantity})
+					selections = append(selections, LotSelection{LotID: d.LotID, Quantity: d.EntryQty})
 				}
 				return selections
 			}
@@ -1887,6 +1951,27 @@ func (store *Store) populateLotSelectionsFromDisposals(ctx context.Context, trad
 		}
 	}
 	return nil
+}
+
+// sellShortAfterSplit reports whether the sell trade among trades took shares from a lot with a ShortQty.
+func (store *Store) sellShortAfterSplit(ctx context.Context, trades []dbTrade) (bool, error) {
+	var sellTradeIDs []uint
+	for _, t := range trades {
+		if t.TradeType == SellTrade {
+			sellTradeIDs = append(sellTradeIDs, t.ID)
+		}
+	}
+	if len(sellTradeIDs) == 0 {
+		return false, nil
+	}
+	var count int64
+	if err := store.db.WithContext(ctx).Model(&dbLotDisposal{}).
+		Joins("JOIN db_lots ON db_lots.id = db_lot_disposals.lot_id").
+		Where("db_lot_disposals.sell_trade_id IN ? AND db_lots.short_qty > ?", sellTradeIDs, LotQtyEpsilon).
+		Count(&count).Error; err != nil {
+		return false, fmt.Errorf("failed to check the lots of the sell: %w", err)
+	}
+	return count > 0, nil
 }
 
 // guardBeforeDelete applies the appropriate guard checks before deleting a transaction,
@@ -1905,12 +1990,28 @@ func (store *Store) guardBeforeDelete(ctx context.Context, tx *gorm.DB, txType T
 }
 
 func (store *Store) DeleteTransaction(ctx context.Context, id uint) error {
+	splits, err := store.transactionSplits(ctx, id)
+	if err != nil {
+		return err
+	}
 	return store.db.Transaction(func(tx *gorm.DB) error {
-		return store.deleteTransaction(ctx, tx, id)
+		return store.deleteTransaction(ctx, tx, splits, id)
 	})
 }
 
-func (store *Store) deleteTransaction(ctx context.Context, tx *gorm.DB, id uint) error {
+// transactionSplits loads the active splits of the instruments of the trades of a transaction, and of the more
+// instruments, such as the new instrument of an update. Call it before the write transaction: it reads market data.
+func (store *Store) transactionSplits(ctx context.Context, id uint, more ...uint) (instrumentSplits, error) {
+	var instrumentIDs []uint
+	if err := store.db.WithContext(ctx).Model(&dbTrade{}).Where("transaction_id = ?", id).
+		Distinct().Pluck("instrument_id", &instrumentIDs).Error; err != nil {
+		return nil, err
+	}
+	return store.loadSplits(ctx, append(instrumentIDs, more...)...)
+}
+
+// deleteTransaction deletes a transaction in tx. splits must hold the splits of the instruments of its trades.
+func (store *Store) deleteTransaction(ctx context.Context, tx *gorm.DB, splits instrumentSplits, id uint) error {
 	var dbTx dbTransaction
 	if err := tx.WithContext(ctx).Where("id = ?", id).First(&dbTx).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -1928,13 +2029,13 @@ func (store *Store) deleteTransaction(ctx context.Context, tx *gorm.DB, id uint)
 	// The generic deleteTrade does not handle TransferOut/In lot restoration,
 	// so we must do it explicitly here.
 	if dbTx.Type == StockVestTransaction || dbTx.Type == StockTransferTransaction {
-		if err := store.restoreTransferSourceLots(ctx, tx, id); err != nil {
+		if err := restoreTransferSourceLots(ctx, tx, splits, id); err != nil {
 			return err
 		}
 	}
 
 	// Delete trades (and cascading lots/disposals/positions) for stock transactions
-	if err := store.deleteTradesByTransactionID(ctx, tx, id); err != nil {
+	if err := store.deleteTradesByTransactionID(ctx, tx, splits, id); err != nil {
 		return err
 	}
 
@@ -2568,9 +2669,14 @@ func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id
 			inst.Currency, cashAcc.Currency))
 	}
 
+	splits, err := store.transactionSplits(ctx, id, buy.InstrumentID)
+	if err != nil {
+		return err
+	}
+
 	// Delete and recreate: delete old trades/lots/entries, recreate everything
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
+		if err := store.deleteTradesByTransactionID(ctx, dbTx, splits, id); err != nil {
 			return err
 		}
 		if err := dbTx.Where("transaction_id = ?", id).Delete(&dbEntry{}).Error; err != nil {
@@ -2612,7 +2718,7 @@ func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id
 			TotalAmount:   buy.StockAmount,
 			Date:          buy.Date,
 		}
-		return store.createTrade(ctx, dbTx, trade)
+		return store.createTrade(ctx, dbTx, splits[buy.InstrumentID], trade)
 	})
 }
 
@@ -2667,8 +2773,12 @@ func (store *Store) UpdateStockSell(ctx context.Context, input StockSellUpdate, 
 }
 
 func (store *Store) recreateStockSell(ctx context.Context, id uint, sell StockSell) error {
+	splits, err := store.transactionSplits(ctx, id, sell.InstrumentID)
+	if err != nil {
+		return err
+	}
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
+		if err := store.deleteTradesByTransactionID(ctx, dbTx, splits, id); err != nil {
 			return err
 		}
 		if err := replaceTxHeader(dbTx, id, sell.Description, sell.Notes, sell.Date); err != nil {
@@ -2685,7 +2795,7 @@ func (store *Store) recreateStockSell(ctx context.Context, id uint, sell StockSe
 				return err
 			}
 		}
-		costBasis, err := store.allocateSell(ctx, dbTx, sell, LotQtyEpsilon, trade.ID)
+		costBasis, err := allocateSell(ctx, dbTx, splits[sell.InstrumentID], sell, LotQtyEpsilon, trade.ID)
 		if err != nil {
 			return err
 		}
@@ -2697,7 +2807,7 @@ func (store *Store) recreateStockSell(ctx context.Context, id uint, sell StockSe
 		if err := dbTx.Create(&entries).Error; err != nil {
 			return err
 		}
-		return store.updatePosition(ctx, dbTx, sell.InvestmentAccountID, sell.InstrumentID)
+		return store.updatePosition(ctx, dbTx, splits[sell.InstrumentID], sell.InvestmentAccountID, sell.InstrumentID)
 	})
 }
 
@@ -2749,6 +2859,11 @@ func (store *Store) UpdateStockGrant(ctx context.Context, input StockGrantUpdate
 		return err
 	}
 
+	splits, err := store.transactionSplits(ctx, id, grant.InstrumentID)
+	if err != nil {
+		return err
+	}
+
 	// Delete and recreate trades/lots
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		// Guard: block update if lots have been consumed by downstream operations
@@ -2756,7 +2871,7 @@ func (store *Store) UpdateStockGrant(ctx context.Context, input StockGrantUpdate
 			return err
 		}
 
-		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
+		if err := store.deleteTradesByTransactionID(ctx, dbTx, splits, id); err != nil {
 			return err
 		}
 
@@ -2781,7 +2896,7 @@ func (store *Store) UpdateStockGrant(ctx context.Context, input StockGrantUpdate
 			TotalAmount:   grantCostBasis,
 			Date:          grant.Date,
 		}
-		return store.createTrade(ctx, dbTx, trade)
+		return store.createTrade(ctx, dbTx, splits[grant.InstrumentID], trade)
 	})
 }
 
@@ -2847,6 +2962,10 @@ func (store *Store) UpdateStockTransfer(ctx context.Context, input StockTransfer
 	if err := store.mergeStockTransferFields(ctx, &transfer, input); err != nil {
 		return err
 	}
+	splits, err := store.loadSplits(ctx, old.InstrumentID, transfer.InstrumentID)
+	if err != nil {
+		return err
+	}
 
 	// Delete and recreate
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
@@ -2856,10 +2975,10 @@ func (store *Store) UpdateStockTransfer(ctx context.Context, input StockTransfer
 		}
 
 		// Restore source lots before deleting trades
-		if _, err := restoreConsumedLots(ctx, dbTx, id, old.SourceAccountID, old.InstrumentID); err != nil {
+		if _, err := restoreConsumedLots(ctx, dbTx, splits[old.InstrumentID], id, old.SourceAccountID, old.InstrumentID); err != nil {
 			return err
 		}
-		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
+		if err := store.deleteTradesByTransactionID(ctx, dbTx, splits, id); err != nil {
 			return err
 		}
 
@@ -2875,12 +2994,12 @@ func (store *Store) UpdateStockTransfer(ctx context.Context, input StockTransfer
 		}
 
 		// Transfer lots
-		if err := store.transferLots(ctx, dbTx, transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID, transfer.Quantity, nil, transfer.Date, inTradeID); err != nil {
+		if err := transferLots(ctx, dbTx, splits[transfer.InstrumentID], transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID, transfer.Quantity, nil, transfer.Date, inTradeID); err != nil {
 			return err
 		}
 
 		// Update positions for both new and old accounts/instruments
-		return store.updateTransferPositions(ctx, dbTx,
+		return store.updateTransferPositions(ctx, dbTx, splits,
 			transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID,
 			old.SourceAccountID, old.TargetAccountID, old.InstrumentID)
 	})
@@ -2889,7 +3008,7 @@ func (store *Store) UpdateStockTransfer(ctx context.Context, input StockTransfer
 // restoreConsumedLots gives the shares of a transfer or vest back to the lots they came from, and returns how many the
 // transaction moved, or 0 without a transfer-in trade. Pass the account and instrument from before the update: those lots
 // were consumed.
-func restoreConsumedLots(ctx context.Context, dbTx *gorm.DB, id, sourceAccountID, instrumentID uint) (float64, error) {
+func restoreConsumedLots(ctx context.Context, dbTx *gorm.DB, splits []Split, id, sourceAccountID, instrumentID uint) (float64, error) {
 	var trades []dbTrade
 	if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
 		return 0, err
@@ -2898,7 +3017,7 @@ func restoreConsumedLots(ctx context.Context, dbTx *gorm.DB, id, sourceAccountID
 	if inTrade == nil {
 		return 0, nil
 	}
-	return inTrade.Quantity, restoreSourceLots(ctx, dbTx, inTrade.ID, sourceAccountID, instrumentID)
+	return inTrade.Quantity, restoreSourceLots(ctx, dbTx, splits, inTrade.ID, sourceAccountID, instrumentID)
 }
 
 // createTransferTrades stores the trades of both sides of a transfer or vest, with the fields that trade has for both, and
@@ -2934,36 +3053,41 @@ func (store *Store) UpdateStockVest(ctx context.Context, input StockVestUpdate, 
 	if err := store.validateStockVestFields(ctx, vest); err != nil {
 		return err
 	}
+	splits, err := store.loadSplits(ctx, old.InstrumentID, vest.InstrumentID)
+	if err != nil {
+		return err
+	}
 
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		return store.rewriteStockVest(ctx, dbTx, id, old, vest)
+		return store.rewriteStockVest(ctx, dbTx, splits, id, old, vest)
 	})
 }
 
 // rewriteStockVest deletes the entry, trades and lots of a vest, and stores the new version. Without lot selections, it
-// vests as many shares as before, from the oldest lots.
-func (store *Store) rewriteStockVest(ctx context.Context, dbTx *gorm.DB, id uint, old, vest StockVest) error {
+// vests as many shares as before, from the oldest lots. splits must hold the splits of both instruments.
+func (store *Store) rewriteStockVest(ctx context.Context, dbTx *gorm.DB, splits instrumentSplits, id uint, old, vest StockVest) error {
 	// Guard: block update if vested lots have been consumed downstream
 	if err := store.guardVestHasDownstream(ctx, dbTx, id); err != nil {
 		return err
 	}
 
-	// Restore source lots before deletion
-	oldQuantity, err := restoreConsumedLots(ctx, dbTx, id, old.SourceAccountID, old.InstrumentID)
+	// Restore source lots before deletion; the delete then settles the lots, so the selections below come from the
+	// settled state
+	oldQuantity, err := restoreConsumedLots(ctx, dbTx, splits[old.InstrumentID], id, old.SourceAccountID, old.InstrumentID)
 	if err != nil {
 		return err
 	}
+	if err := store.deleteTradesByTransactionID(ctx, dbTx, splits, id); err != nil {
+		return err
+	}
 	if len(vest.LotSelections) == 0 {
-		vest.LotSelections, err = reconstructLotSelectionsFIFO(ctx, dbTx, vest.SourceAccountID, vest.InstrumentID, oldQuantity)
+		vest.LotSelections, err = reconstructLotSelectionsFIFO(ctx, dbTx, splits[vest.InstrumentID], vest.SourceAccountID, vest.InstrumentID, oldQuantity, vest.Date)
 		if err != nil {
 			return err
 		}
 	}
 	vest.Quantity = sumLotSelections(vest.LotSelections)
 
-	if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
-		return err
-	}
 	if err := replaceTxHeader(dbTx, id, vest.Description, vest.Notes, vest.Date); err != nil {
 		return err
 	}
@@ -2984,12 +3108,12 @@ func (store *Store) rewriteStockVest(ctx context.Context, dbTx *gorm.DB, id uint
 	if err != nil {
 		return err
 	}
-	if err := store.vestLots(ctx, dbTx, vest.LotSelections, LotQtyEpsilon, vest.VestingPrice, vest.Date, inTradeID, vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID); err != nil {
+	if err := vestLots(ctx, dbTx, splits[vest.InstrumentID], vest.LotSelections, LotQtyEpsilon, vest.VestingPrice, vest.Date, inTradeID, vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID); err != nil {
 		return err
 	}
 
 	// Update positions for both old and new accounts/instruments
-	return store.updateTransferPositions(ctx, dbTx,
+	return store.updateTransferPositions(ctx, dbTx, splits,
 		vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID,
 		old.SourceAccountID, old.TargetAccountID, old.InstrumentID)
 }
@@ -3003,24 +3127,25 @@ func sumLotSelections(selections []LotSelection) float64 {
 	return total
 }
 
-// updateTransferPositions updates positions for the current and old source/target accounts.
-func (store *Store) updateTransferPositions(ctx context.Context, dbTx *gorm.DB,
+// updateTransferPositions updates positions for the current and old source/target accounts. splits must hold the splits
+// of both instruments.
+func (store *Store) updateTransferPositions(ctx context.Context, dbTx *gorm.DB, splits instrumentSplits,
 	srcAccountID, tgtAccountID, instrumentID uint,
 	oldSrcAccountID, oldTgtAccountID, oldInstrumentID uint,
 ) error {
-	if err := store.updatePosition(ctx, dbTx, srcAccountID, instrumentID); err != nil {
+	if err := store.updatePosition(ctx, dbTx, splits[instrumentID], srcAccountID, instrumentID); err != nil {
 		return err
 	}
-	if err := store.updatePosition(ctx, dbTx, tgtAccountID, instrumentID); err != nil {
+	if err := store.updatePosition(ctx, dbTx, splits[instrumentID], tgtAccountID, instrumentID); err != nil {
 		return err
 	}
 	if oldSrcAccountID != srcAccountID || oldInstrumentID != instrumentID {
-		if err := store.updatePosition(ctx, dbTx, oldSrcAccountID, oldInstrumentID); err != nil {
+		if err := store.updatePosition(ctx, dbTx, splits[oldInstrumentID], oldSrcAccountID, oldInstrumentID); err != nil {
 			return err
 		}
 	}
 	if oldTgtAccountID != tgtAccountID || oldInstrumentID != instrumentID {
-		if err := store.updatePosition(ctx, dbTx, oldTgtAccountID, oldInstrumentID); err != nil {
+		if err := store.updatePosition(ctx, dbTx, splits[oldInstrumentID], oldTgtAccountID, oldInstrumentID); err != nil {
 			return err
 		}
 	}
@@ -3102,6 +3227,11 @@ func (store *Store) CreateStockForfeit(ctx context.Context, item StockForfeit) (
 
 // writeStockForfeit stores a forfeit. The only checks are those of the lot selections, see forfeitLots.
 func (store *Store) writeStockForfeit(ctx context.Context, item StockForfeit, tolerance float64) (uint, error) {
+	splits, err := store.loadSplits(ctx, item.InstrumentID)
+	if err != nil {
+		return 0, err
+	}
+
 	tx := dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
@@ -3110,7 +3240,7 @@ func (store *Store) writeStockForfeit(ctx context.Context, item StockForfeit, to
 	}
 
 	var txID uint
-	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
@@ -3130,12 +3260,12 @@ func (store *Store) writeStockForfeit(ctx context.Context, item StockForfeit, to
 		}
 
 		// Forfeit lots: close/reduce source lots
-		if err := store.forfeitLots(ctx, dbTx, item.LotSelections, tolerance, item.Date, trade.ID, item.AccountID, item.InstrumentID); err != nil {
+		if err := forfeitLots(ctx, dbTx, splits[item.InstrumentID], item.LotSelections, tolerance, item.Date, trade.ID, item.AccountID, item.InstrumentID); err != nil {
 			return err
 		}
 
 		// Update position
-		return store.updatePosition(ctx, dbTx, item.AccountID, item.InstrumentID)
+		return store.updatePosition(ctx, dbTx, splits[item.InstrumentID], item.AccountID, item.InstrumentID)
 	})
 	if err != nil {
 		return 0, err
@@ -3206,26 +3336,31 @@ func (store *Store) UpdateStockForfeit(ctx context.Context, input StockForfeitUp
 	if err := store.validateStockForfeitFields(ctx, forfeit); err != nil {
 		return err
 	}
+	splits, err := store.transactionSplits(ctx, id, forfeit.InstrumentID)
+	if err != nil {
+		return err
+	}
 
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		return store.rewriteStockForfeit(ctx, dbTx, id, old, forfeit)
+		return store.rewriteStockForfeit(ctx, dbTx, splits, id, old, forfeit)
 	})
 }
 
 // rewriteStockForfeit deletes the trade of a forfeit, and stores the new version. Without lot selections, it forfeits as
-// many shares as before, from the oldest lots.
-func (store *Store) rewriteStockForfeit(ctx context.Context, dbTx *gorm.DB, id uint, old, forfeit StockForfeit) error {
+// many shares as before, from the oldest lots. splits must hold the splits of the old and the new instrument.
+func (store *Store) rewriteStockForfeit(ctx context.Context, dbTx *gorm.DB, allSplits instrumentSplits, id uint, old, forfeit StockForfeit) error {
 	oldQuantity, err := forfeitedQuantity(ctx, dbTx, id)
 	if err != nil {
 		return err
 	}
 
 	// Delete existing trades (this also restores forfeited lots via deleteTrade)
-	if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
+	if err := store.deleteTradesByTransactionID(ctx, dbTx, allSplits, id); err != nil {
 		return err
 	}
+	splits := allSplits[forfeit.InstrumentID]
 	if len(forfeit.LotSelections) == 0 && oldQuantity > 0 {
-		forfeit.LotSelections, err = reconstructLotSelectionsFIFO(ctx, dbTx, forfeit.AccountID, forfeit.InstrumentID, oldQuantity)
+		forfeit.LotSelections, err = reconstructLotSelectionsFIFO(ctx, dbTx, splits, forfeit.AccountID, forfeit.InstrumentID, oldQuantity, forfeit.Date)
 		if err != nil {
 			return err
 		}
@@ -3245,17 +3380,17 @@ func (store *Store) rewriteStockForfeit(ctx context.Context, dbTx *gorm.DB, id u
 	if err := dbTx.Create(&trade).Error; err != nil {
 		return err
 	}
-	if err := store.forfeitLots(ctx, dbTx, forfeit.LotSelections, LotQtyEpsilon, forfeit.Date, trade.ID, forfeit.AccountID, forfeit.InstrumentID); err != nil {
+	if err := forfeitLots(ctx, dbTx, splits, forfeit.LotSelections, LotQtyEpsilon, forfeit.Date, trade.ID, forfeit.AccountID, forfeit.InstrumentID); err != nil {
 		return err
 	}
 
-	if err := store.updatePosition(ctx, dbTx, forfeit.AccountID, forfeit.InstrumentID); err != nil {
+	if err := store.updatePosition(ctx, dbTx, splits, forfeit.AccountID, forfeit.InstrumentID); err != nil {
 		return err
 	}
 	if old.AccountID == forfeit.AccountID && old.InstrumentID == forfeit.InstrumentID {
 		return nil
 	}
-	return store.updatePosition(ctx, dbTx, old.AccountID, old.InstrumentID)
+	return store.updatePosition(ctx, dbTx, allSplits[old.InstrumentID], old.AccountID, old.InstrumentID)
 }
 
 // forfeitedQuantity returns the quantity of the forfeit trade of a transaction, or 0 without one.
@@ -3469,7 +3604,40 @@ func (store *Store) ListTransactions(ctx context.Context, opts ListOpts) ([]Tran
 	for _, item := range target {
 		txs = append(txs, intermediateToTransaction(item))
 	}
+	if err := store.markShortSells(ctx, txs); err != nil {
+		return nil, 0, err
+	}
 	return txs, totalCount, nil
+}
+
+// markShortSells sets ShortAfterSplit on the stock sells of txs, as GetTransaction does, with one query for all of them.
+func (store *Store) markShortSells(ctx context.Context, txs []Transaction) error {
+	var sellTxIDs []uint
+	for _, tx := range txs {
+		if sell, ok := tx.(StockSell); ok {
+			sellTxIDs = append(sellTxIDs, sell.ID)
+		}
+	}
+	if len(sellTxIDs) == 0 {
+		return nil
+	}
+	var shortIDs []uint
+	if err := store.db.WithContext(ctx).Model(&dbLotDisposal{}).
+		Distinct("db_trades.transaction_id").
+		Joins("JOIN db_lots ON db_lots.id = db_lot_disposals.lot_id").
+		Joins("JOIN db_trades ON db_trades.id = db_lot_disposals.sell_trade_id").
+		Where("db_trades.transaction_id IN ? AND db_trades.trade_type = ? AND db_lots.short_qty > ?",
+			sellTxIDs, SellTrade, LotQtyEpsilon).
+		Pluck("db_trades.transaction_id", &shortIDs).Error; err != nil {
+		return fmt.Errorf("failed to check the lots of the sells: %w", err)
+	}
+	for i, tx := range txs {
+		if sell, ok := tx.(StockSell); ok && slices.Contains(shortIDs, sell.ID) {
+			sell.ShortAfterSplit = true
+			txs[i] = sell
+		}
+	}
+	return nil
 }
 
 func applyListFilters(db *gorm.DB, startDate, endDate time.Time, opts ListOpts) *gorm.DB {

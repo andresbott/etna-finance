@@ -335,10 +335,10 @@ func TestImportTasks_storeAndClient(t *testing.T) {
 		task func(context.Context) error
 		want string
 	}{
-		{"financial import without a store", NewFinancialImportTaskFn(nil, client), noStore},
-		{"financial import without a client", NewFinancialImportTaskFn(store, nil), noImporter},
-		{"financial backfill without a store", NewFinancialBackfillTaskFn(nil, nil, client), noStore},
-		{"financial backfill without a client", NewFinancialBackfillTaskFn(store, nil, nil), noImporter},
+		{"financial import without a store", NewFinancialImportTaskFn(nil, client, nil, nil), noStore},
+		{"financial import without a client", NewFinancialImportTaskFn(store, nil, nil, nil), noImporter},
+		{"financial backfill without a store", NewFinancialBackfillTaskFn(nil, nil, client, nil, nil), noStore},
+		{"financial backfill without a client", NewFinancialBackfillTaskFn(store, nil, nil, nil, nil), noImporter},
 		{"fx import without a store", NewFXImportTaskFn(nil, "CHF", pairs, client), noStore},
 		{"fx import without a client", NewFXImportTaskFn(store, "CHF", pairs, nil), noFX},
 		{"fx backfill without a store", NewFXBackfillTaskFn(nil, nil, "CHF", pairs, client), noStore},

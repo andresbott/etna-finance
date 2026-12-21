@@ -198,3 +198,67 @@ func TestEPSPointsFromImporter(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got[0], want)
 	}
 }
+
+func TestAdjustedEPSHistory_SplitInRange(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store, inst := newSplitTestStore(t, db, "TestAdjustedEPSHistory_SplitInRange")
+			mustCreateSplit(ctx, t, store, Split{InstrumentID: inst, Date: splitDay(2026, 6, 1), From: 1, To: 3})
+			if err := store.RegisterEPSSeries(ctx, "AAPL"); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.IngestEPSBulk(ctx, "AAPL", []EPSPoint{
+				{Time: splitDay(2026, 3, 31), Basic: 6, Diluted: 3},
+				{Time: splitDay(2026, 6, 30), Basic: 2, Diluted: 1},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := store.AdjustedEPSHistory(ctx, "AAPL", time.Time{}, time.Time{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 2 {
+				t.Fatalf("want 2 records, got %d", len(got))
+			}
+			if got[0].Basic != 2 || got[0].Diluted != 1 || got[1].Basic != 2 {
+				t.Errorf("adjusted EPS: got %+v", got)
+			}
+			latest, found, err := store.AdjustedLatestEPS(ctx, "AAPL")
+			if err != nil || !found || latest.Basic != 2 {
+				t.Errorf("latest: %+v found=%v err=%v", latest, found, err)
+			}
+			stored, err := store.EPSHistory(ctx, "AAPL", time.Time{}, time.Time{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored[0].Basic != 6 {
+				t.Errorf("EPSHistory must keep the real value 6, got %v", stored[0].Basic)
+			}
+		})
+	}
+}
+
+func TestAdjustedLatestEPS_BeforeSplitUsesRecordTime(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store, inst := newSplitTestStore(t, db, "TestAdjustedLatestEPS_BeforeSplitUsesRecordTime")
+			mustCreateSplit(ctx, t, store, Split{InstrumentID: inst, Date: splitDay(2026, 6, 1), From: 1, To: 3})
+			if err := store.RegisterEPSSeries(ctx, "AAPL"); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.IngestEPS(ctx, "AAPL", EPSPoint{Time: splitDay(2026, 3, 31), Basic: 6, Diluted: 3}); err != nil {
+				t.Fatal(err)
+			}
+			rec, found, err := store.AdjustedLatestEPS(ctx, "AAPL")
+			if err != nil || !found {
+				t.Fatalf("found=%v err=%v", found, err)
+			}
+			if rec.Basic != 2 || rec.Diluted != 1 {
+				t.Errorf("want 2 and 1, got %+v", rec)
+			}
+		})
+	}
+}

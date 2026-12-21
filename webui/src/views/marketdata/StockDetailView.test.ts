@@ -34,15 +34,36 @@ vi.mock('@/lib/api/MarketData', () => ({
     getEpsHistory: vi.fn().mockResolvedValue([]),
     createEps: vi.fn(),
     updateEps: vi.fn(),
-    deleteEps: vi.fn()
+    deleteEps: vi.fn(),
+    getSplits: vi.fn().mockResolvedValue([]),
+    createSplit: vi.fn(),
+    updateSplit: vi.fn(),
+    deleteSplit: vi.fn()
 }))
 
 enableAutoUnmount(afterEach)
 
 describe('StockDetailView price tooltip', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
     let tooltip: (params: AxisTooltipParam[]) => string
 
     beforeEach(async () => {
+        // jsdom has no media queries and no ResizeObserver, which the tabs and the date picker use
+        vi.stubGlobal('matchMedia', (media: string) => ({
+            media,
+            matches: false,
+            addEventListener: () => {},
+            removeEventListener: () => {}
+        }))
+        vi.stubGlobal(
+            'ResizeObserver',
+            class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            }
+        )
         vi.mocked(getInstruments).mockResolvedValue([
             {
                 id: 7,

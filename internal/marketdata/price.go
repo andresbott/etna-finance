@@ -158,6 +158,127 @@ func (s *Store) PriceAt(ctx context.Context, symbol string, t time.Time) (PriceR
 	return pointToPriceRecord(symbol, p), true, nil
 }
 
+// adjustPrice converts a candle into today's shares: prices are divided by the split factor, the volume multiplied.
+func adjustPrice(splits []Split, rec PriceRecord, now time.Time) PriceRecord {
+	f := factorFromSplits(splits, rec.Time, now)
+	rec.Open /= f
+	rec.High /= f
+	rec.Low /= f
+	rec.Close /= f
+	rec.Volume *= f
+	return rec
+}
+
+// AdjustedPriceHistory is PriceHistory with the candles converted into today's shares.
+func (s *Store) AdjustedPriceHistory(ctx context.Context, symbol string, start, end time.Time) ([]PriceRecord, error) {
+	recs, err := s.PriceHistory(ctx, symbol, start, end)
+	if err != nil || len(recs) == 0 {
+		return recs, err
+	}
+	splits, err := s.splitsBySymbol(ctx, symbol)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	for i := range recs {
+		recs[i] = adjustPrice(splits, recs[i], now)
+	}
+	return recs, nil
+}
+
+// candleLookback is the first, short window that AdjustedPriceAt searches for the candle of an as-of price.
+const candleLookback = 14 * 24 * time.Hour
+
+// AdjustedPriceAt is PriceAt with the candle converted into today's shares. PriceAt returns the query time as
+// Record.Time, so the conversion starts from the time of the newest candle at or before t instead.
+func (s *Store) AdjustedPriceAt(ctx context.Context, symbol string, t time.Time) (PriceRecord, bool, error) {
+	rec, found, err := s.PriceAt(ctx, symbol, t)
+	if err != nil || !found {
+		return rec, found, err
+	}
+	splits, err := s.splitsBySymbol(ctx, symbol)
+	if err != nil {
+		return PriceRecord{}, false, err
+	}
+	candle := rec
+	if len(splits) > 0 {
+		candle.Time, err = s.candleTime(ctx, symbol, t, splits)
+		if err != nil {
+			return PriceRecord{}, false, err
+		}
+	}
+	adjusted := adjustPrice(splits, candle, time.Now())
+	adjusted.Time = rec.Time
+	return adjusted, true, nil
+}
+
+// candleTime returns the time to convert the as-of candle of t from. Splits after t apply to every candle, so only the
+// newest split on or before t matters: a candle on or after it has the factor of t itself, and t is returned without
+// reading the exact time. Only a candle before that split needs its exact time, as an older split may apply to it too.
+func (s *Store) candleTime(ctx context.Context, symbol string, t time.Time, splits []Split) (time.Time, error) {
+	day := utcDay(t)
+	var last time.Time
+	for _, sp := range splits {
+		if !sp.Date.After(day) {
+			last = sp.Date
+		}
+	}
+	if last.IsZero() {
+		return t, nil
+	}
+	name := seriesName(symbol)
+	start := t.Add(-candleLookback)
+	if start.Before(last) {
+		start = last
+	}
+	for _, window := range [][2]time.Time{{start, t}, {last, start.Add(-time.Millisecond)}} {
+		if window[1].Before(window[0]) {
+			continue
+		}
+		_, ok, err := s.lastCloseTime(ctx, name, window[0], window[1])
+		if err != nil {
+			return time.Time{}, err
+		}
+		if ok {
+			return t, nil
+		}
+	}
+	// no candle since the split: the candle is older, so read it exactly
+	ts, ok, err := s.lastCloseTime(ctx, name, time.Time{}, last.Add(-time.Millisecond))
+	if err != nil {
+		return time.Time{}, err
+	}
+	if !ok {
+		return t, nil
+	}
+	return ts, nil
+}
+
+// lastCloseTime returns the time of the newest close sample in [start, end].
+func (s *Store) lastCloseTime(ctx context.Context, name string, start, end time.Time) (time.Time, bool, error) {
+	samples, err := s.store.FieldRange(ctx, name, "close", start, end)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("failed to get candle time of %q: %w", name, err)
+	}
+	if len(samples) == 0 {
+		return time.Time{}, false, nil
+	}
+	return samples[len(samples)-1].Time, true, nil
+}
+
+// AdjustedLatestPrice is LatestPrice with the candle converted into today's shares.
+func (s *Store) AdjustedLatestPrice(ctx context.Context, symbol string) (PriceRecord, bool, error) {
+	rec, found, err := s.LatestPrice(ctx, symbol)
+	if err != nil || !found {
+		return rec, found, err
+	}
+	splits, err := s.splitsBySymbol(ctx, symbol)
+	if err != nil {
+		return PriceRecord{}, false, err
+	}
+	return adjustPrice(splits, rec, time.Now()), true, nil
+}
+
 // EditPrice overwrites the candle at its timestamp. The date is the record's identity and cannot
 // be changed: if a non-zero oldTime differs from p.Time, EditPrice returns ErrDateImmutable and
 // changes nothing. A zero oldTime, or oldTime equal to p.Time, is a plain upsert at p.Time.

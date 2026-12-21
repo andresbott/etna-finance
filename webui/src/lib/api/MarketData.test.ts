@@ -9,6 +9,10 @@ import {
     updatePrice,
     deletePrice,
     getEpsHistory,
+    getSplits,
+    createSplit,
+    updateSplit,
+    deleteSplit,
     type PriceRecord,
     type CreatePriceDTO,
     type EpsRecord
@@ -443,5 +447,50 @@ describe('getEpsHistory', () => {
         const result = await getEpsHistory('AAPL')
 
         expect(result).toEqual([])
+    })
+})
+
+describe('getPriceHistory real', () => {
+    it('adds real=true when asked for the stored prices', async () => {
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+
+        await getPriceHistory('AAPL', '2025-01-01', undefined, { real: true })
+
+        expect(apiClient.get).toHaveBeenCalledWith(`${BASE}/AAPL/prices?start=2025-01-01&real=true`)
+    })
+})
+
+describe('splits', () => {
+    it('getSplits calls GET /splits', async () => {
+        const items = [{ id: 1, date: '2024-06-10', from: 1, to: 10, source: 'import' }]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: items })
+
+        expect(await getSplits('BRK/B')).toEqual(items)
+        expect(apiClient.get).toHaveBeenCalledWith(`${BASE}/BRK%2FB/splits`)
+    })
+
+    it('createSplit posts the body and returns the id', async () => {
+        ;(apiClient.post as Mock).mockResolvedValue({ data: { id: 5 } })
+        const body = { date: '2024-06-10', from: 1, to: 10 }
+
+        expect(await createSplit('AAPL', body)).toEqual({ id: 5 })
+        expect(apiClient.post).toHaveBeenCalledWith(`${BASE}/AAPL/splits`, body)
+    })
+
+    it('updateSplit puts the body on the id', async () => {
+        ;(apiClient.put as Mock).mockResolvedValue({})
+        const body = { date: '2024-06-10', from: 2, to: 3 }
+
+        await updateSplit('AAPL', 5, body)
+
+        expect(apiClient.put).toHaveBeenCalledWith(`${BASE}/AAPL/splits/5`, body)
+    })
+
+    it('deleteSplit deletes the id', async () => {
+        ;(apiClient.delete as Mock).mockResolvedValue({})
+
+        await deleteSplit('AAPL', 5)
+
+        expect(apiClient.delete).toHaveBeenCalledWith(`${BASE}/AAPL/splits/5`)
     })
 })

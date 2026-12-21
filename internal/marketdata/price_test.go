@@ -1,6 +1,7 @@
 package marketdata
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -485,6 +486,203 @@ func TestMaintenance(t *testing.T) {
 					t.Fatalf("unexpected error: %v", err)
 				}
 			})
+		})
+	}
+}
+
+func ingestSplitPrices(ctx context.Context, t *testing.T, store *Store) {
+	t.Helper()
+	for _, p := range []PricePoint{
+		{Time: splitDay(2026, 5, 29), Open: 300, High: 330, Low: 270, Close: 300, Volume: 1000},
+		{Time: splitDay(2026, 6, 1), Open: 100, High: 110, Low: 90, Close: 100, Volume: 3000},
+	} {
+		if err := store.IngestPrice(ctx, "AAPL", p); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestAdjustedPriceHistory_SplitInRange(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store, inst := newSplitTestStore(t, db, "TestAdjustedPriceHistory_SplitInRange")
+			mustCreateSplit(ctx, t, store, Split{InstrumentID: inst, Date: splitDay(2026, 6, 1), From: 1, To: 3})
+			ingestSplitPrices(ctx, t, store)
+
+			got, err := store.AdjustedPriceHistory(ctx, "AAPL", time.Time{}, time.Time{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 2 {
+				t.Fatalf("want 2 records, got %d", len(got))
+			}
+			if got[0].Close != 100 || got[1].Close != 100 {
+				t.Errorf("adjusted closes: want 100 and 100, got %v and %v", got[0].Close, got[1].Close)
+			}
+			if got[0].Open != 100 || got[0].High != 110 || got[0].Low != 90 {
+				t.Errorf("adjusted OHL: want 100/110/90, got %+v", got[0])
+			}
+			if got[0].Volume != 3000 || got[1].Volume != 3000 {
+				t.Errorf("adjusted volumes: want 3000 and 3000, got %v and %v", got[0].Volume, got[1].Volume)
+			}
+
+			stored, err := store.PriceHistory(ctx, "AAPL", time.Time{}, time.Time{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored[0].Close != 300 {
+				t.Errorf("PriceHistory must keep the real value 300, got %v", stored[0].Close)
+			}
+		})
+	}
+}
+
+func TestAdjustedPriceAt_BeforeSplit(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store, inst := newSplitTestStore(t, db, "TestAdjustedPriceAt_BeforeSplit")
+			mustCreateSplit(ctx, t, store, Split{InstrumentID: inst, Date: splitDay(2026, 6, 1), From: 1, To: 3})
+			ingestSplitPrices(ctx, t, store)
+
+			rec, found, err := store.AdjustedPriceAt(ctx, "AAPL", splitDay(2026, 5, 30))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !found {
+				t.Fatal("expected a record")
+			}
+			if rec.Close != 100 {
+				t.Errorf("want close 100, got %v", rec.Close)
+			}
+
+			latest, found, err := store.AdjustedLatestPrice(ctx, "AAPL")
+			if err != nil || !found {
+				t.Fatalf("latest: found=%v err=%v", found, err)
+			}
+			if latest.Close != 100 {
+				t.Errorf("latest close: want 100, got %v", latest.Close)
+			}
+		})
+	}
+}
+
+func TestAdjustedPriceHistory_NoInstrument(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store := openSplitStore(t, db, "TestAdjustedPriceHistory_NoInstrument")
+			if err := store.RegisterInstrument(ctx, "NOINST"); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.IngestPrice(ctx, "NOINST", PricePoint{
+				Time: splitDay(2026, 5, 29), Open: 3, High: 4, Low: 2, Close: 3, Volume: 7,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := store.AdjustedPriceHistory(ctx, "NOINST", time.Time{}, time.Time{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0].Close != 3 || got[0].Volume != 7 {
+				t.Errorf("values must be unchanged, got %+v", got)
+			}
+		})
+	}
+}
+
+func TestAdjustedPriceAt_AfterSplitUsesCandleTime(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store, inst := newSplitTestStore(t, db, "TestAdjustedPriceAt_AfterSplitUsesCandleTime")
+			mustCreateSplit(ctx, t, store, Split{InstrumentID: inst, Date: splitDay(2026, 6, 1), From: 1, To: 3})
+			if err := store.IngestPrice(ctx, "AAPL", PricePoint{
+				Time: splitDay(2026, 5, 29), Open: 300, High: 330, Low: 270, Close: 300, Volume: 1000,
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			rec, found, err := store.AdjustedPriceAt(ctx, "AAPL", splitDay(2026, 6, 5))
+			if err != nil || !found {
+				t.Fatalf("found=%v err=%v", found, err)
+			}
+			if rec.Close != 100 || rec.Volume != 3000 {
+				t.Errorf("candle before the split: want close 100 and volume 3000, got %+v", rec)
+			}
+
+			if err := store.IngestPrice(ctx, "AAPL", PricePoint{
+				Time: splitDay(2026, 6, 1), Open: 100, High: 110, Low: 90, Close: 100, Volume: 3000,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			rec, found, err = store.AdjustedPriceAt(ctx, "AAPL", splitDay(2026, 6, 5))
+			if err != nil || !found {
+				t.Fatalf("found=%v err=%v", found, err)
+			}
+			if rec.Close != 100 || rec.Volume != 3000 {
+				t.Errorf("candle on the split day: want factor 1, got %+v", rec)
+			}
+		})
+	}
+}
+
+func TestAdjustedPriceAt_NoSplits(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store, _ := newSplitTestStore(t, db, "TestAdjustedPriceAt_NoSplits")
+			if err := store.IngestPrice(ctx, "AAPL", PricePoint{
+				Time: splitDay(2020, 5, 29), Open: 300, High: 330, Low: 270, Close: 300, Volume: 1000,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			rec, found, err := store.AdjustedPriceAt(ctx, "AAPL", splitDay(2026, 6, 5))
+			if err != nil || !found {
+				t.Fatalf("found=%v err=%v", found, err)
+			}
+			if rec.Close != 300 || rec.Volume != 1000 {
+				t.Errorf("without splits the values stay, got %+v", rec)
+			}
+		})
+	}
+}
+
+func TestAdjustedPriceAt_GapLongerThanLookback(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store, inst := newSplitTestStore(t, db, "TestAdjustedPriceAt_GapLongerThanLookback")
+			mustCreateSplit(ctx, t, store, Split{InstrumentID: inst, Date: splitDay(2024, 1, 1), From: 1, To: 2})
+			mustCreateSplit(ctx, t, store, Split{InstrumentID: inst, Date: splitDay(2025, 1, 1), From: 1, To: 3})
+			points := []PricePoint{
+				{Time: splitDay(2023, 12, 20), Open: 600, High: 600, Low: 600, Close: 600, Volume: 10},
+				{Time: splitDay(2024, 3, 1), Open: 300, High: 300, Low: 300, Close: 300, Volume: 10},
+			}
+			for _, p := range points {
+				if err := store.IngestPrice(ctx, "AAPL", p); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// the newest candle is on 2024-03-01, far from the query and after the first split only
+			rec, _, err := store.AdjustedPriceAt(ctx, "AAPL", splitDay(2026, 6, 1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rec.Close != 100 || rec.Volume != 30 {
+				t.Errorf("candle after the first split: want close 100, got %+v", rec)
+			}
+
+			// the newest candle is before both splits and the last split is long before the query
+			rec, _, err = store.AdjustedPriceAt(ctx, "AAPL", splitDay(2024, 2, 1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rec.Close != 100 || rec.Volume != 60 {
+				t.Errorf("candle before both splits: want close 100, got %+v", rec)
+			}
 		})
 	}
 }

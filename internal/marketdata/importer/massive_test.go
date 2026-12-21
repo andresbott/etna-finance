@@ -214,3 +214,97 @@ func writeJSON(w http.ResponseWriter, body string) {
 func millis(t time.Time) string {
 	return strconv.FormatInt(t.UnixMilli(), 10)
 }
+
+func TestMassiveFetchSplits(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v3/reference/splits" {
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+		if got := r.URL.Query().Get("ticker"); got != "AAPL" {
+			t.Errorf("got ticker %q, want AAPL", got)
+		}
+		writeJSON(w, `{"results":[`+
+			`{"execution_date":"2020-08-31","split_from":1,"split_to":4,"ticker":"AAPL"},`+
+			`{"execution_date":"2999-01-01","split_from":1,"split_to":2,"ticker":"AAPL"}`+
+			`]}`)
+	}))
+	defer srv.Close()
+
+	got, err := massiveClientForServer(srv).FetchSplits(context.Background(), "AAPL")
+	if err != nil {
+		t.Fatalf("FetchSplits: %v", err)
+	}
+	want := []SplitPoint{{Date: time.Date(2020, 8, 31, 0, 0, 0, 0, time.UTC), From: 1, To: 4}}
+	if len(got) != 1 || got[0] != want[0] {
+		t.Errorf("got %+v, want %+v (a future split is dropped)", got, want)
+	}
+
+	if _, err := NewMassiveClient("k").FetchSplits(context.Background(), ""); err == nil {
+		t.Error("expected error for an empty symbol")
+	}
+}
+
+func TestMassiveFetchSplits_Error(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"status":"NOT_AUTHORIZED"}`, http.StatusForbidden)
+	}))
+	defer srv.Close()
+	if _, err := massiveClientForServer(srv).FetchSplits(context.Background(), "AAPL"); err == nil {
+		t.Fatal("expected error from 403 response")
+	}
+}
+
+func TestMassiveFetchDailyPrices_Unadjusted(t *testing.T) {
+	ts := time.Date(2025, 1, 2, 0, 0, 0, 0, time.UTC)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Query().Get("adjusted"); got != "false" {
+			t.Errorf("got adjusted=%q, want false", got)
+		}
+		writeJSON(w, `{"results":[]}`)
+	}))
+	defer srv.Close()
+	if _, err := massiveClientForServer(srv).FetchDailyPrices(context.Background(), "AAPL", ts, ts); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSplitsPool_Rotates(t *testing.T) {
+	bad := fakeSplits{err: errors.New("boom")}
+	good := fakeSplits{points: []SplitPoint{{From: 1, To: 2}}}
+	pool, err := NewSplitsPool(bad, good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pool.FetchSplits(context.Background(), "AAPL")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %+v, %v; want the second client's answer", got, err)
+	}
+	if _, err := NewSplitsPool(); err == nil {
+		t.Error("expected error without clients")
+	}
+	if _, err := NewSplitsPool(nil); err == nil {
+		t.Error("expected error for a nil client")
+	}
+	failing, _ := NewSplitsPool(bad)
+	if _, err := failing.FetchSplits(context.Background(), "AAPL"); err == nil {
+		t.Error("expected the error of the only client")
+	}
+	if _, err := NewMassiveSplitsPool(nil); err == nil {
+		t.Error("expected error without keys")
+	}
+	if _, err := NewMassiveSplitsPool([]string{""}); err == nil {
+		t.Error("expected error for an empty key")
+	}
+	if _, err := NewMassiveSplitsPool([]string{"k"}); err != nil {
+		t.Error(err)
+	}
+}
+
+type fakeSplits struct {
+	points []SplitPoint
+	err    error
+}
+
+func (f fakeSplits) FetchSplits(context.Context, string) ([]SplitPoint, error) {
+	return f.points, f.err
+}

@@ -220,3 +220,15 @@ describe('getTrades', () => {
         expect(result).toEqual([])
     })
 })
+
+describe('getLots asOf', () => {
+    it('passes asOf as query param', async () => {
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+
+        await getLots(10, 100, undefined, '2024-06-01')
+
+        expect(apiClient.get).toHaveBeenCalledWith(
+            '/fin/portfolio/lots?accountId=10&instrumentId=100&asOf=2024-06-01'
+        )
+    })
+})

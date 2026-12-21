@@ -55,6 +55,7 @@ export interface StockSellEntry extends BaseEntry {
     costBasis?: number
     fees?: number
     lotAllocations?: Array<{ lotId: number; quantity: number }>
+    shortAfterSplit?: boolean
 }
 
 export interface StockGrantEntry extends BaseEntry {

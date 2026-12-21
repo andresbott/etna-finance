@@ -114,7 +114,9 @@ func TestFinancialBackfillTask(t *testing.T) {
 			want:    []string{start, "ERROR financial backfill: list instruments failed: read failed"},
 			wantErr: "list instruments: read failed",
 		},
-	}, func(e *importEnv) func(context.Context) error { return NewFinancialBackfillTaskFn(e.store, nil, e) }, storedPrices)
+	}, func(e *importEnv) func(context.Context) error {
+		return NewFinancialBackfillTaskFn(e.store, nil, e, nil, nil)
+	}, storedPrices)
 }
 
 func TestFinancialBackfillTask_logger(t *testing.T) {
@@ -168,7 +170,7 @@ func TestFinancialBackfillTask_logger(t *testing.T) {
 		},
 	} {
 		testLogger(t, tc, FinancialBackfillTaskName, func(e *importEnv, l *slog.Logger) func(context.Context) error {
-			return NewFinancialBackfillTaskFn(e.store, l, e)
+			return NewFinancialBackfillTaskFn(e.store, l, e, nil, nil)
 		})
 	}
 }

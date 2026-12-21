@@ -964,7 +964,7 @@ func setupVestLotsTest(ctx context.Context, t *testing.T, store *Store, mktStore
 		if err := dbTx.Create(&trade).Error; err != nil {
 			return err
 		}
-		return store.vestLots(ctx, dbTx, []LotSelection{
+		return vestLots(ctx, dbTx, nil, []LotSelection{
 			{LotID: sourceLotID, Quantity: 60},
 		}, LotQtyEpsilon, vestingPrice, vestDate, trade.ID, unvestedID, investID, instID)
 	})
@@ -1114,7 +1114,7 @@ func TestForfeitLots(t *testing.T) {
 				}
 
 				// Call forfeitLots: forfeit 40 of the 100 shares.
-				return store.forfeitLots(ctx, dbTx, []LotSelection{
+				return forfeitLots(ctx, dbTx, nil, []LotSelection{
 					{LotID: sourceLotID, Quantity: 40},
 				}, LotQtyEpsilon, forfeitDate, trade.ID, unvestedID, instID)
 			})
@@ -1242,7 +1242,7 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 				}
 
 				// Pass unvestedB as sourceAccountID, but lotFromA belongs to unvestedA.
-				return store.vestLots(ctx, dbTx, []LotSelection{
+				return vestLots(ctx, dbTx, nil, []LotSelection{
 					{LotID: lotFromA, Quantity: 50},
 				}, LotQtyEpsilon, vestingPrice, vestDate, trade.ID, unvestedB, investID, instID)
 			})
@@ -1340,7 +1340,7 @@ func TestVestAndForfeitTakeLots(t *testing.T) {
 					t.Errorf("got the closed dates %v and %v, want %v and none", closed, got.Lots[1].ClosedDate, day)
 				}
 				trade := got.Trades[len(got.Trades)-1].ID
-				wantDisposals := []dbLotDisposal{{ID: 1, LotID: 1, SellTradeID: trade, Quantity: 10.0001, Date: day}, {ID: 2, LotID: 2, SellTradeID: trade, Quantity: 0.1, Date: day}}
+				wantDisposals := []dbLotDisposal{{ID: 1, LotID: 1, SellTradeID: trade, Quantity: 10.0001, EntryQty: 10.0001, Date: day}, {ID: 2, LotID: 2, SellTradeID: trade, Quantity: 0.1, EntryQty: 0.1, Date: day}}
 				if diff := cmp.Diff(wantDisposals, got.Disposals); diff != "" {
 					t.Errorf("unexpected disposals (-want +got):\n%s", diff)
 				}

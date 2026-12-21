@@ -416,6 +416,7 @@ func initTaskRunnerAndScheduler(
 	var marketDataClient importer.Client
 	var fxClient importer.FXClient
 	var fundamentalsClient importer.FundamentalsClient
+	var splitsClient importer.SplitsClient
 	if len(cfg.MarketDataImporters.Massive.APIKeys) > 0 {
 		pool, err := importer.NewMassivePool(cfg.MarketDataImporters.Massive.APIKeys)
 		if err != nil {
@@ -432,6 +433,11 @@ func initTaskRunnerAndScheduler(
 			return nil, nil, nil, fmt.Errorf("fundamentals importer pool (massive): %w", err)
 		}
 		fundamentalsClient = fundamentalsPool
+		splitsPool, err := importer.NewMassiveSplitsPool(cfg.MarketDataImporters.Massive.APIKeys)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("splits importer pool (massive): %w", err)
+		}
+		splitsClient = splitsPool
 	}
 
 	// Register tasks once; enqueue later via runner.AddRun(name) (scheduler and API).
@@ -446,8 +452,10 @@ func initTaskRunnerAndScheduler(
 		Schedules:            scheduleStore,
 	}
 	runner.RegisterTask(tasks.NewBackupTaskFn(backupStores, backupDest, l), tasks.BackupTaskName, 0)
-	runner.RegisterTask(tasks.NewFinancialImportTaskFn(marketStore, marketDataClient), tasks.FinancialImportTaskName, 0)
-	runner.RegisterTask(tasks.NewFinancialBackfillTaskFn(marketStore, l, marketDataClient), tasks.FinancialBackfillTaskName, 0)
+	// A change of the splits of an instrument derives its lot units, gains and positions again.
+	onSplitsChanged := finStore.RecomputeSplitUnits
+	runner.RegisterTask(tasks.NewFinancialImportTaskFn(marketStore, marketDataClient, splitsClient, onSplitsChanged), tasks.FinancialImportTaskName, 0)
+	runner.RegisterTask(tasks.NewFinancialBackfillTaskFn(marketStore, l, marketDataClient, splitsClient, onSplitsChanged), tasks.FinancialBackfillTaskName, 0)
 	runner.RegisterTask(tasks.NewFXImportTaskFn(marketStore, cfg.Settings.MainCurrency, cfg.Settings.AllCurrencies(), fxClient), tasks.FXImportTaskName, 0)
 	runner.RegisterTask(tasks.NewFXBackfillTaskFn(marketStore, l, cfg.Settings.MainCurrency, cfg.Settings.AllCurrencies(), fxClient), tasks.FXBackfillTaskName, 0)
 	runner.RegisterTask(tasks.NewEPSImportTaskFn(marketStore, fundamentalsClient), tasks.EPSImportTaskName, 0)

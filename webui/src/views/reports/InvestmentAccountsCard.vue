@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import Card from 'primevue/card'
 import { useHoldings } from '@/composables/useHoldings'
 import { formatAmount } from '@/utils/currency'
+import { SHORT_AFTER_SPLIT_TEXT } from '@/utils/splits'
 import { getAccountTypeLabel } from '@/types/account'
 
 const { providersWithHoldings, isLoading } = useHoldings()
@@ -103,9 +104,15 @@ const missingPriceSymbols = computed(() => {
                                     class="flex justify-content-between align-items-center py-1 px-2 border-round text-sm"
                                     style="background: var(--surface-50)"
                                 >
-                                    <span class="text-600">{{
-                                        h.symbol || 'Product #' + h.instrumentId
-                                    }}</span>
+                                    <span class="text-600">
+                                        {{ h.symbol || 'Product #' + h.instrumentId }}
+                                        <i
+                                            v-if="h.shortAfterSplit"
+                                            v-tooltip.bottom="SHORT_AFTER_SPLIT_TEXT"
+                                            class="ti ti-alert-triangle text-orange-500 ml-1"
+                                            data-testid="short-after-split"
+                                        ></i>
+                                    </span>
                                     <div class="flex align-items-center gap-3">
                                         <span>{{ h.quantity }} shares</span>
                                         <span class="font-semibold"
