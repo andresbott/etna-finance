@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"time"
 
@@ -12,21 +13,21 @@ import (
 )
 
 type attachmentPayload struct {
-	Id           uint   `json:"id"`
+	ID           uint   `json:"id"`
 	OriginalName string `json:"originalName"`
 	MimeType     string `json:"mimeType"`
 	FileSize     int64  `json:"fileSize"`
 }
 
-// UploadAttachment handles POST /fin/entries/{id}/attachment
-func (h *Handler) UploadAttachment(txId uint) http.Handler {
+// UploadAttachment handles POST /fin/entries/{id}/attachment.
+func (h *Handler) UploadAttachment(txID uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.FileStore == nil {
 			http.Error(w, "attachments not configured", http.StatusServiceUnavailable)
 			return
 		}
 
-		tx, err := h.Store.GetTransaction(r.Context(), txId)
+		tx, err := h.Store.GetTransaction(r.Context(), txID)
 		if err != nil {
 			if errors.Is(err, accounting.ErrTransactionNotFound) {
 				http.Error(w, "transaction not found", http.StatusNotFound)
@@ -36,17 +37,9 @@ func (h *Handler) UploadAttachment(txId uint) http.Handler {
 			return
 		}
 
-		// Parse multipart form (32 MB max memory)
-		r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
-		//nolint:gosec // G120: body is bounded by http.MaxBytesReader above; gosec taint analysis does not track the r.Body reassignment
-		if err := r.ParseMultipartForm(32 << 20); err != nil {
-			http.Error(w, fmt.Sprintf("unable to parse multipart form: %v", err), http.StatusBadRequest)
-			return
-		}
-
-		file, header, err := r.FormFile("file")
+		file, header, err := uploadedFile(w, r)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read file from form: %v", err), http.StatusBadRequest)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		defer func() { _ = file.Close() }()
@@ -59,20 +52,12 @@ func (h *Handler) UploadAttachment(txId uint) http.Handler {
 		date := transactionDate(tx)
 		attID, err := h.FileStore.Save(r.Context(), date, file, header)
 		if err != nil {
-			if errors.Is(err, filestore.ErrMimeNotAllowed) {
-				http.Error(w, "file type not allowed", http.StatusBadRequest)
-				return
-			}
-			if errors.Is(err, filestore.ErrTooLarge) {
-				http.Error(w, "file too large", http.StatusBadRequest)
-				return
-			}
-			http.Error(w, fmt.Sprintf("unable to save file: %v", err), http.StatusInternalServerError)
+			writeSaveError(w, err)
 			return
 		}
 
 		// Update the transaction's AttachmentID
-		if err := h.Store.SetAttachmentID(r.Context(), txId, &attID); err != nil {
+		if err := h.Store.SetAttachmentID(r.Context(), txID, &attID); err != nil {
 			// Cleanup: delete the just-saved file
 			_ = h.FileStore.Delete(r.Context(), attID)
 			http.Error(w, fmt.Sprintf("failed to update transaction: %v", err), http.StatusInternalServerError)
@@ -86,7 +71,7 @@ func (h *Handler) UploadAttachment(txId uint) http.Handler {
 		}
 
 		payload := attachmentPayload{
-			Id:           att.Id,
+			ID:           att.ID,
 			OriginalName: att.OriginalName,
 			MimeType:     att.MimeType,
 			FileSize:     att.FileSize,
@@ -102,15 +87,40 @@ func (h *Handler) UploadAttachment(txId uint) http.Handler {
 	})
 }
 
-// GetAttachment handles GET /fin/entries/{id}/attachment
-func (h *Handler) GetAttachment(txId uint) http.Handler {
+// uploadedFile returns the field "file" of a form of at most 32 MB. The caller closes the file.
+func uploadedFile(w http.ResponseWriter, r *http.Request) (multipart.File, *multipart.FileHeader, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
+	//nolint:gosec // G120: body is bounded by http.MaxBytesReader above; gosec taint analysis does not track the r.Body reassignment
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		return nil, nil, fmt.Errorf("unable to parse multipart form: %w", err)
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		return nil, nil, fmt.Errorf("unable to read file from form: %w", err)
+	}
+	return file, header, nil
+}
+
+func writeSaveError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, filestore.ErrMimeNotAllowed):
+		http.Error(w, "file type not allowed", http.StatusBadRequest)
+	case errors.Is(err, filestore.ErrTooLarge):
+		http.Error(w, "file too large", http.StatusBadRequest)
+	default:
+		http.Error(w, fmt.Sprintf("unable to save file: %v", err), http.StatusInternalServerError)
+	}
+}
+
+// GetAttachment handles GET /fin/entries/{id}/attachment.
+func (h *Handler) GetAttachment(txID uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.FileStore == nil {
 			http.Error(w, "attachments not configured", http.StatusServiceUnavailable)
 			return
 		}
 
-		tx, err := h.Store.GetTransaction(r.Context(), txId)
+		tx, err := h.Store.GetTransaction(r.Context(), txID)
 		if err != nil {
 			if errors.Is(err, accounting.ErrTransactionNotFound) {
 				http.Error(w, "transaction not found", http.StatusNotFound)
@@ -148,15 +158,15 @@ func (h *Handler) GetAttachment(txId uint) http.Handler {
 	})
 }
 
-// DeleteAttachment handles DELETE /fin/entries/{id}/attachment
-func (h *Handler) DeleteAttachment(txId uint) http.Handler {
+// DeleteAttachment handles DELETE /fin/entries/{id}/attachment.
+func (h *Handler) DeleteAttachment(txID uint) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.FileStore == nil {
 			http.Error(w, "attachments not configured", http.StatusServiceUnavailable)
 			return
 		}
 
-		tx, err := h.Store.GetTransaction(r.Context(), txId)
+		tx, err := h.Store.GetTransaction(r.Context(), txID)
 		if err != nil {
 			if errors.Is(err, accounting.ErrTransactionNotFound) {
 				http.Error(w, "transaction not found", http.StatusNotFound)
@@ -177,7 +187,7 @@ func (h *Handler) DeleteAttachment(txId uint) http.Handler {
 			return
 		}
 
-		if err := h.Store.SetAttachmentID(r.Context(), txId, nil); err != nil {
+		if err := h.Store.SetAttachmentID(r.Context(), txID, nil); err != nil {
 			http.Error(w, fmt.Sprintf("failed to update transaction: %v", err), http.StatusInternalServerError)
 			return
 		}

@@ -13,7 +13,7 @@ import (
 // Descendants (which does not) query the same stored tenant.
 const sharedTenant = closuretree.DefaultTenant
 
-// Define error variables to match with model errors
+// Define error variables to match with model errors.
 var (
 	ErrCategoryNotFound            = errors.New("category not found")
 	ErrCategoryConstraintViolation = errors.New("category type constraint violation")
@@ -38,7 +38,7 @@ const (
 	ExpenseCategory
 )
 
-// dbCategory holds the needed information of a tag with a tree structure
+// dbCategory holds the needed information of a tag with a tree structure.
 type dbCategory struct {
 	closuretree.Node
 	Name        string
@@ -56,13 +56,21 @@ type CategoryData struct {
 }
 
 func (store *Store) CreateCategory(ctx context.Context, cat CategoryData, parent uint) (uint, error) {
-	var err error
-
 	if cat.Type != IncomeCategory && cat.Type != ExpenseCategory {
 		return 0, ErrWrongCategoryType
 	}
 	if cat.Name == "" {
 		return 0, errors.New("name cannot be empty")
+	}
+	return store.RestoreCategory(ctx, cat, parent)
+}
+
+// RestoreCategory stores a category of a backup as it was. The name can be empty, as an update allows that.
+func (store *Store) RestoreCategory(ctx context.Context, cat CategoryData, parent uint) (uint, error) {
+	var err error
+
+	if cat.Type != IncomeCategory && cat.Type != ExpenseCategory {
+		return 0, ErrWrongCategoryType
 	}
 
 	if parent != 0 {
@@ -88,11 +96,9 @@ func (store *Store) CreateCategory(ctx context.Context, cat CategoryData, parent
 		return 0, handleErr(err)
 	}
 	return payload.Id(), nil
-
 }
 
-func (store *Store) UpdateCategory(ctx context.Context, Id uint, cat CategoryData) error {
-
+func (store *Store) UpdateCategory(ctx context.Context, id uint, cat CategoryData) error {
 	// TODO refactor to use a struct with pointers for the update
 	var err error
 	if cat.Type != IncomeCategory && cat.Type != ExpenseCategory {
@@ -100,7 +106,7 @@ func (store *Store) UpdateCategory(ctx context.Context, Id uint, cat CategoryDat
 	}
 
 	node := dbCategory{}
-	err = store.categoryTree.GetNode(ctx, Id, sharedTenant, &node)
+	err = store.categoryTree.GetNode(ctx, id, sharedTenant, &node)
 	if err != nil {
 		if errors.Is(err, closuretree.ErrNodeNotFound) {
 			return fmt.Errorf("unable to get parent category: %w", ErrCategoryNotFound)
@@ -117,14 +123,14 @@ func (store *Store) UpdateCategory(ctx context.Context, Id uint, cat CategoryDat
 		Description: cat.Description,
 		Icon:        cat.Icon,
 	}
-	err = store.categoryTree.Update(ctx, Id, &payload, sharedTenant)
+	err = store.categoryTree.Update(ctx, id, &payload, sharedTenant)
 	return handleErr(err)
 }
 
-func (store *Store) MoveCategory(ctx context.Context, Id, newParentID uint) error {
+func (store *Store) MoveCategory(ctx context.Context, id, newParentID uint) error {
 	var err error
 	node := dbCategory{}
-	err = store.categoryTree.GetNode(ctx, Id, sharedTenant, &node)
+	err = store.categoryTree.GetNode(ctx, id, sharedTenant, &node)
 	if err != nil {
 		if errors.Is(err, closuretree.ErrNodeNotFound) {
 			return fmt.Errorf("unable to get parent category: %w", ErrCategoryNotFound)
@@ -157,14 +163,14 @@ func (store *Store) MoveCategory(ctx context.Context, Id, newParentID uint) erro
 		}
 	}
 
-	err = store.categoryTree.Move(ctx, Id, newParentID, sharedTenant)
+	err = store.categoryTree.Move(ctx, id, newParentID, sharedTenant)
 	return handleErr(err)
 }
 
-func (store *Store) GetCategory(ctx context.Context, Id uint) (Category, error) {
+func (store *Store) GetCategory(ctx context.Context, id uint) (Category, error) {
 	var err error
 	node := dbCategory{}
-	err = store.categoryTree.GetNode(ctx, Id, sharedTenant, &node)
+	err = store.categoryTree.GetNode(ctx, id, sharedTenant, &node)
 	if err != nil {
 		return Category{}, fmt.Errorf("unable to get category: %w", err)
 	}
@@ -175,24 +181,24 @@ func (store *Store) GetCategory(ctx context.Context, Id uint) (Category, error) 
 			Icon:        node.Icon,
 			Type:        node.Type,
 		},
-		Id:       node.NodeId,
-		ParentId: node.ParentId,
+		ID:       node.NodeId,
+		ParentID: node.ParentId,
 	}
 	return category, nil
 }
 
-func (store *Store) DeleteCategoryRecursive(ctx context.Context, Id uint) error {
-	err := store.categoryTree.DeleteRecurse(ctx, Id, sharedTenant)
+func (store *Store) DeleteCategoryRecursive(ctx context.Context, id uint) error {
+	err := store.categoryTree.DeleteRecurse(ctx, id, sharedTenant)
 	return handleErr(err)
 }
 
 type Category struct {
 	CategoryData
-	Id       uint
-	ParentId uint
+	ID       uint
+	ParentID uint
 }
 
-// ListDescendantCategories returns a flat list of all child categories of a given parent and a specific category type
+// ListDescendantCategories returns a flat list of all child categories of a given parent and a specific category type.
 func (store *Store) ListDescendantCategories(ctx context.Context, parent uint, depth int, categoryType CategoryType) ([]Category, error) {
 	data := &[]dbCategory{}
 	err := store.categoryTree.Descendants(ctx, parent, depth, sharedTenant, data)
@@ -205,8 +211,8 @@ func (store *Store) ListDescendantCategories(ctx context.Context, parent uint, d
 			continue
 		}
 		add := Category{
-			Id:       item.Id(),
-			ParentId: item.Parent(),
+			ID:       item.Id(),
+			ParentID: item.Parent(),
 			CategoryData: CategoryData{
 				Name:        item.Name,
 				Description: item.Description,
@@ -217,12 +223,11 @@ func (store *Store) ListDescendantCategories(ctx context.Context, parent uint, d
 		items = append(items, add)
 	}
 	return items, nil
-
 }
 
-type categoryIds struct {
+type categoryIDs struct {
 	Category
-	childrenIds []uint
+	childrenIDs []uint
 }
 
 type categoryTree struct {
@@ -245,8 +250,8 @@ type categoryTree struct {
 // {<Expense Category detail>, children: 3,4,5,6} , {<general Category detail>, children: 4,5,6},
 // {<groceries Category detail>, children: 5}, {<restaurant Category detail>, children: 6},
 //
-// This is a support function for generating a full income/expense report per category
-func (store *Store) getCategoryChildren(ctx context.Context, catType CategoryType) ([]categoryIds, error) {
+// This is a support function for generating a full income/expense report per category.
+func (store *Store) getCategoryChildren(ctx context.Context, catType CategoryType) ([]categoryIDs, error) {
 	got, err := store.ListDescendantCategories(ctx, 0, -1, catType)
 	if err != nil {
 		return nil, fmt.Errorf("unable to get income descendants %s", err.Error())
@@ -262,16 +267,16 @@ func (store *Store) getCategoryChildren(ctx context.Context, catType CategoryTyp
 	lookup := buildTreeWithDescendants(catTree)
 
 	// build a new flat list where all the children are added
-	reportIncomeList := make([]categoryIds, len(got))
+	reportIncomeList := make([]categoryIDs, len(got))
 
 	var i int
 	for _, node := range lookup {
 		descendants := collectDescendants(node)
 		ids := []uint{}
 		for _, d := range descendants {
-			ids = append(ids, d.Id)
+			ids = append(ids, d.ID)
 		}
-		reportIncomeList[i] = categoryIds{
+		reportIncomeList[i] = categoryIDs{
 			Category: Category{
 				CategoryData: CategoryData{
 					Name:        node.Name,
@@ -279,17 +284,17 @@ func (store *Store) getCategoryChildren(ctx context.Context, catType CategoryTyp
 					Icon:        node.Icon,
 					Type:        node.Type,
 				},
-				Id:       node.Id,
-				ParentId: node.ParentId,
+				ID:       node.ID,
+				ParentID: node.ParentID,
 			},
-			childrenIds: ids,
+			childrenIDs: ids,
 		}
 		i++
 	}
 	return reportIncomeList, nil
 }
 
-// Collect all descendants including self
+// Collect all descendants including self.
 func collectDescendants(node *categoryTree) []*categoryTree {
 	result := []*categoryTree{node}
 	for _, child := range node.children {
@@ -298,19 +303,19 @@ func collectDescendants(node *categoryTree) []*categoryTree {
 	return result
 }
 
-// builds a map of all items with all it's children referenced as pointers
+// builds a map of all items with all it's children referenced as pointers.
 func buildTreeWithDescendants(nodes []categoryTree) map[uint]*categoryTree {
 	// create lookup map
 	lookup := make(map[uint]*categoryTree)
 	for i := range nodes {
-		lookup[nodes[i].Id] = &nodes[i]
+		lookup[nodes[i].ID] = &nodes[i]
 	}
 
 	// link children
 	for i := range nodes {
 		node := &nodes[i]
-		if node.ParentId != 0 {
-			parent := lookup[node.ParentId]
+		if node.ParentID != 0 {
+			parent := lookup[node.ParentID]
 			parent.children = append(parent.children, node)
 		}
 	}

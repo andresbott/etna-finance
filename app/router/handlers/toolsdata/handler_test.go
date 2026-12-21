@@ -7,10 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/internal/toolsdata"
 )
 
 func testHandler(t *testing.T) *Handler {
@@ -31,7 +32,7 @@ func testHandler(t *testing.T) *Handler {
 func TestListCases_Empty(t *testing.T) {
 	h := testHandler(t)
 	rec := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/api/v0/tools/portfolio-simulator/cases", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v0/tools/portfolio-simulator/cases", nil)
 	h.ListCases("portfolio-simulator").ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
@@ -50,7 +51,7 @@ func TestCreateCase_Success(t *testing.T) {
 	h := testHandler(t)
 	body := `{"name":"Test Case","description":"desc","expectedAnnualReturn":5.0,"params":{"x":1}}`
 	rec := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/api/v0/tools/portfolio-simulator/cases", bytes.NewBufferString(body))
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v0/tools/portfolio-simulator/cases", bytes.NewBufferString(body))
 	h.CreateCase("portfolio-simulator").ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
@@ -75,7 +76,7 @@ func TestCreateCase_ValidationError(t *testing.T) {
 	h := testHandler(t)
 	body := `{"name":"","description":"desc"}`
 	rec := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/api/v0/tools/portfolio-simulator/cases", bytes.NewBufferString(body))
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v0/tools/portfolio-simulator/cases", bytes.NewBufferString(body))
 	h.CreateCase("portfolio-simulator").ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusBadRequest {
@@ -86,7 +87,7 @@ func TestCreateCase_ValidationError(t *testing.T) {
 func TestGetCase_NotFound(t *testing.T) {
 	h := testHandler(t)
 	rec := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/api/v0/tools/portfolio-simulator/cases/99999", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v0/tools/portfolio-simulator/cases/99999", nil)
 	h.GetCase("portfolio-simulator", 99999).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusNotFound {
@@ -100,7 +101,7 @@ func TestUpdateCase_Success(t *testing.T) {
 	// Create first
 	body := `{"name":"Original","description":"desc","expectedAnnualReturn":5.0,"params":{"x":1}}`
 	rec := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/", bytes.NewBufferString(body))
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/", bytes.NewBufferString(body))
 	h.CreateCase("portfolio-simulator").ServeHTTP(rec, req)
 
 	var created casePayload
@@ -109,7 +110,7 @@ func TestUpdateCase_Success(t *testing.T) {
 	// Update
 	updateBody := `{"name":"Updated","description":"new desc","expectedAnnualReturn":7.0,"params":{"x":2}}`
 	rec2 := httptest.NewRecorder()
-	req2, _ := http.NewRequest("PUT", "/", bytes.NewBufferString(updateBody))
+	req2, _ := http.NewRequestWithContext(t.Context(), http.MethodPut, "/", bytes.NewBufferString(updateBody))
 	h.UpdateCase("portfolio-simulator", created.ID).ServeHTTP(rec2, req2)
 
 	if rec2.Code != http.StatusOK {
@@ -126,7 +127,7 @@ func TestUpdateCase_NotFound(t *testing.T) {
 	h := testHandler(t)
 	body := `{"name":"X","description":""}`
 	rec := httptest.NewRecorder()
-	req, _ := http.NewRequest("PUT", "/", bytes.NewBufferString(body))
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPut, "/", bytes.NewBufferString(body))
 	h.UpdateCase("portfolio-simulator", 99999).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusNotFound {
@@ -140,12 +141,12 @@ func TestListCases_AfterCreate(t *testing.T) {
 	// Create a case
 	body := `{"name":"Listed Case","description":"desc","expectedAnnualReturn":4.0,"params":{}}`
 	rec := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/", bytes.NewBufferString(body))
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/", bytes.NewBufferString(body))
 	h.CreateCase("portfolio-simulator").ServeHTTP(rec, req)
 
 	// List
 	rec2 := httptest.NewRecorder()
-	req2, _ := http.NewRequest("GET", "/", nil)
+	req2, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	h.ListCases("portfolio-simulator").ServeHTTP(rec2, req2)
 
 	if rec2.Code != http.StatusOK {
@@ -167,7 +168,7 @@ func TestDeleteCase_Success(t *testing.T) {
 	// Create first
 	body := `{"name":"To Delete","description":"","expectedAnnualReturn":3.0,"params":{}}`
 	rec := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/", bytes.NewBufferString(body))
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/", bytes.NewBufferString(body))
 	h.CreateCase("portfolio-simulator").ServeHTTP(rec, req)
 
 	var created casePayload
@@ -175,10 +176,21 @@ func TestDeleteCase_Success(t *testing.T) {
 
 	// Delete
 	rec2 := httptest.NewRecorder()
-	req2, _ := http.NewRequest("DELETE", "/", nil)
+	req2, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/", nil)
 	h.DeleteCase("portfolio-simulator", created.ID).ServeHTTP(rec2, req2)
 
 	if rec2.Code != http.StatusOK {
 		t.Errorf("expected 200, got %d", rec2.Code)
+	}
+}
+
+// The web UI reads these names, so a rename of a Go field must not change them.
+func TestAttachmentPayloadJSONNames(t *testing.T) {
+	got, err := json.Marshal(attachmentPayload{ID: 7, OriginalName: "a.pdf", MimeType: "application/pdf", FileSize: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"id":7,"originalName":"a.pdf","mimeType":"application/pdf","fileSize":3}`; string(got) != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }

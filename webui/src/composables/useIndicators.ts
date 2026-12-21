@@ -187,7 +187,11 @@ export function useIndicators(closes: Ref<number[]>, params: Ref<IndicatorParams
     )
     const bollinger = computed(() =>
         params.value.bollinger.enabled
-            ? computeBollinger(closes.value, params.value.bollinger.period, params.value.bollinger.stdDev)
+            ? computeBollinger(
+                  closes.value,
+                  params.value.bollinger.period,
+                  params.value.bollinger.stdDev
+              )
             : { middle: [], upper: [], lower: [] }
     )
     const rsi = computed(() =>
@@ -195,7 +199,12 @@ export function useIndicators(closes: Ref<number[]>, params: Ref<IndicatorParams
     )
     const macd = computed(() =>
         params.value.macd.enabled
-            ? computeMACD(closes.value, params.value.macd.fast, params.value.macd.slow, params.value.macd.signal)
+            ? computeMACD(
+                  closes.value,
+                  params.value.macd.fast,
+                  params.value.macd.slow,
+                  params.value.macd.signal
+              )
             : { macd: [], signal: [], histogram: [] }
     )
 

@@ -8,7 +8,7 @@ import {
     getExpenseCategories,
     createExpenseCategory,
     updateExpenseCategory,
-    deleteExpenseCategory,
+    deleteExpenseCategory
 } from '../lib/api/Category'
 import { renderComposable, createTestQueryClient } from '../test/helpers'
 import { useCategories } from './useCategories'
@@ -22,7 +22,7 @@ vi.mock('../lib/api/Category', () => ({
     getExpenseCategories: vi.fn(),
     createExpenseCategory: vi.fn(),
     updateExpenseCategory: vi.fn(),
-    deleteExpenseCategory: vi.fn(),
+    deleteExpenseCategory: vi.fn()
 }))
 
 const mockedgetIncomeCategories = getIncomeCategories as ReturnType<typeof vi.fn>
@@ -56,7 +56,7 @@ describe('useCategories', () => {
         it('fetches income categories on mount', async () => {
             const categories = [
                 { id: '1', name: 'Salary' },
-                { id: '2', name: 'Freelance' },
+                { id: '2', name: 'Freelance' }
             ]
             mockedgetIncomeCategories.mockResolvedValue(categories)
 
@@ -142,7 +142,10 @@ describe('useCategories', () => {
             rendered.result.updateIncomeMutation.mutate({ id: 1, payload: { name: 'Updated' } })
             await flushPromises()
 
-            expect(mockedupdateIncomeCategory).toHaveBeenCalledWith({ id: 1, payload: { name: 'Updated' } })
+            expect(mockedupdateIncomeCategory).toHaveBeenCalledWith({
+                id: 1,
+                payload: { name: 'Updated' }
+            })
         })
 
         it('invalidates incomeCategories query on success', async () => {
@@ -198,7 +201,7 @@ describe('useCategories', () => {
         it('fetches expense categories on mount', async () => {
             const categories = [
                 { id: '10', name: 'Rent' },
-                { id: '11', name: 'Food' },
+                { id: '11', name: 'Food' }
             ]
             mockedgetExpenseCategories.mockResolvedValue(categories)
             mockedgetIncomeCategories.mockResolvedValue([])
@@ -281,10 +284,16 @@ describe('useCategories', () => {
             unmount = rendered.unmount
             await flushPromises()
 
-            rendered.result.updateExpenseMutation.mutate({ id: 10, payload: { name: 'Updated Rent' } })
+            rendered.result.updateExpenseMutation.mutate({
+                id: 10,
+                payload: { name: 'Updated Rent' }
+            })
             await flushPromises()
 
-            expect(mockedupdateExpenseCategory).toHaveBeenCalledWith({ id: 10, payload: { name: 'Updated Rent' } })
+            expect(mockedupdateExpenseCategory).toHaveBeenCalledWith({
+                id: 10,
+                payload: { name: 'Updated Rent' }
+            })
         })
 
         it('invalidates expenseCategory query on success', async () => {

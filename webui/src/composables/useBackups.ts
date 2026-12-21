@@ -1,5 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
-import { getBackupFiles, deleteBackupFile, restoreBackup, restoreBackupFromExisting, downloadBackupFile } from '@/lib/api/Backup'
+import {
+    getBackupFiles,
+    deleteBackupFile,
+    restoreBackup,
+    restoreBackupFromExisting,
+    downloadBackupFile
+} from '@/lib/api/Backup'
 
 /** Shared so other modules (e.g. useBackupTask) can invalidate the backup file list. */
 export const BACKUP_FILES_QUERY_KEY = ['backupFiles'] as const
@@ -24,7 +30,7 @@ export function useBackups() {
 
     // Mutation to download a backup file
     const downloadBackupMutation = useMutation({
-        mutationFn: ({ id, filename }: { id: string; filename: string }) => 
+        mutationFn: ({ id, filename }: { id: string; filename: string }) =>
             downloadBackupFile(id, filename)
     })
 
@@ -66,4 +72,3 @@ export function useBackups() {
         isRestoring: restoreBackupMutation.isPending || restoreBackupFromExistingMutation.isPending
     }
 }
-

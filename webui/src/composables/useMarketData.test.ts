@@ -30,9 +30,27 @@ function makeInstrument(overrides: Partial<MarketInstrument>): MarketInstrument 
 const noFilters: MarketInstrumentFilters = { search: '', types: [], exchanges: [] }
 
 describe('filterMarketInstruments', () => {
-    const apple = makeInstrument({ id: 1, symbol: 'AAPL', name: 'Apple Inc.', type: 'Stock', exchange: 'NASDAQ' })
-    const vwrl = makeInstrument({ id: 2, symbol: 'VWRL', name: 'Vanguard FTSE All-World', type: 'ETF', exchange: 'LSE' })
-    const reit = makeInstrument({ id: 3, symbol: 'O', name: 'Realty Income', type: 'REIT', exchange: 'NYSE' })
+    const apple = makeInstrument({
+        id: 1,
+        symbol: 'AAPL',
+        name: 'Apple Inc.',
+        type: 'Stock',
+        exchange: 'NASDAQ'
+    })
+    const vwrl = makeInstrument({
+        id: 2,
+        symbol: 'VWRL',
+        name: 'Vanguard FTSE All-World',
+        type: 'ETF',
+        exchange: 'LSE'
+    })
+    const reit = makeInstrument({
+        id: 3,
+        symbol: 'O',
+        name: 'Realty Income',
+        type: 'REIT',
+        exchange: 'NYSE'
+    })
     const all = [apple, vwrl, reit]
 
     it('returns all instruments when no filters are active', () => {
@@ -52,20 +70,33 @@ describe('filterMarketInstruments', () => {
     })
 
     it('filters by type (OR within types)', () => {
-        expect(filterMarketInstruments(all, { ...noFilters, types: ['ETF', 'REIT'] })).toEqual([vwrl, reit])
+        expect(filterMarketInstruments(all, { ...noFilters, types: ['ETF', 'REIT'] })).toEqual([
+            vwrl,
+            reit
+        ])
     })
 
     it('filters by exchange (OR within exchanges)', () => {
-        expect(filterMarketInstruments(all, { ...noFilters, exchanges: ['NASDAQ'] })).toEqual([apple])
+        expect(filterMarketInstruments(all, { ...noFilters, exchanges: ['NASDAQ'] })).toEqual([
+            apple
+        ])
     })
 
     it('ANDs across search, types, and exchanges', () => {
-        const result = filterMarketInstruments(all, { search: 'realty', types: ['REIT'], exchanges: ['NYSE'] })
+        const result = filterMarketInstruments(all, {
+            search: 'realty',
+            types: ['REIT'],
+            exchanges: ['NYSE']
+        })
         expect(result).toEqual([reit])
     })
 
     it('ANDs to empty when groups disagree', () => {
-        const result = filterMarketInstruments(all, { ...noFilters, types: ['ETF'], exchanges: ['NASDAQ'] })
+        const result = filterMarketInstruments(all, {
+            ...noFilters,
+            types: ['ETF'],
+            exchanges: ['NASDAQ']
+        })
         expect(result).toEqual([])
     })
 
@@ -74,6 +105,8 @@ describe('filterMarketInstruments', () => {
     })
 
     it('returns an empty array when given no instruments', () => {
-        expect(filterMarketInstruments([], { ...noFilters, search: 'aapl', types: ['ETF'] })).toEqual([])
+        expect(
+            filterMarketInstruments([], { ...noFilters, search: 'aapl', types: ['ETF'] })
+        ).toEqual([])
     })
 })

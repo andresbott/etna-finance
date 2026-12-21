@@ -69,10 +69,19 @@ func dbToGroup(in dbCategoryRuleGroup) CategoryRuleGroup {
 
 func (s *Store) CreateCategoryRuleGroup(ctx context.Context, g CategoryRuleGroup) (uint, error) {
 	if g.Name == "" {
-		return 0, ErrValidation("name cannot be empty")
+		return 0, ValidationError("name cannot be empty")
 	}
 	if g.CategoryID == 0 {
-		return 0, ErrValidation("category_id cannot be zero")
+		return 0, ValidationError("category_id cannot be zero")
+	}
+	return s.RestoreCategoryRuleGroup(ctx, g)
+}
+
+// RestoreCategoryRuleGroup stores a rule group of a backup as it was. The category can be 0, because the deletion
+// of a category keeps its rules.
+func (s *Store) RestoreCategoryRuleGroup(ctx context.Context, g CategoryRuleGroup) (uint, error) {
+	if g.Name == "" {
+		return 0, ValidationError("name cannot be empty")
 	}
 
 	row := dbCategoryRuleGroup{
@@ -82,11 +91,11 @@ func (s *Store) CreateCategoryRuleGroup(ctx context.Context, g CategoryRuleGroup
 	}
 	for _, p := range g.Patterns {
 		if p.Pattern == "" {
-			return 0, ErrValidation("pattern cannot be empty")
+			return 0, ValidationError("pattern cannot be empty")
 		}
 		if p.IsRegex {
 			if _, err := regexp.Compile(p.Pattern); err != nil {
-				return 0, ErrValidation("invalid regex pattern: " + err.Error())
+				return 0, ValidationError("invalid regex pattern: " + err.Error())
 			}
 		}
 		row.Patterns = append(row.Patterns, dbCategoryRulePattern{
@@ -129,10 +138,10 @@ func (s *Store) ListCategoryRuleGroups(ctx context.Context) ([]CategoryRuleGroup
 
 func (s *Store) UpdateCategoryRuleGroup(ctx context.Context, id uint, g CategoryRuleGroup) error {
 	if g.Name == "" {
-		return ErrValidation("name cannot be empty")
+		return ValidationError("name cannot be empty")
 	}
 	if g.CategoryID == 0 {
-		return ErrValidation("category_id cannot be zero")
+		return ValidationError("category_id cannot be zero")
 	}
 
 	d := s.db.WithContext(ctx).Model(&dbCategoryRuleGroup{}).Where("id = ?", id).
@@ -168,11 +177,11 @@ func (s *Store) DeleteCategoryRuleGroup(ctx context.Context, id uint) error {
 
 func (s *Store) CreateCategoryRulePattern(ctx context.Context, groupID uint, p CategoryRulePattern) (uint, error) {
 	if p.Pattern == "" {
-		return 0, ErrValidation("pattern cannot be empty")
+		return 0, ValidationError("pattern cannot be empty")
 	}
 	if p.IsRegex {
 		if _, err := regexp.Compile(p.Pattern); err != nil {
-			return 0, ErrValidation("invalid regex pattern: " + err.Error())
+			return 0, ValidationError("invalid regex pattern: " + err.Error())
 		}
 	}
 	// Verify group exists
@@ -196,11 +205,11 @@ func (s *Store) CreateCategoryRulePattern(ctx context.Context, groupID uint, p C
 
 func (s *Store) UpdateCategoryRulePattern(ctx context.Context, groupID, patternID uint, p CategoryRulePattern) error {
 	if p.Pattern == "" {
-		return ErrValidation("pattern cannot be empty")
+		return ValidationError("pattern cannot be empty")
 	}
 	if p.IsRegex {
 		if _, err := regexp.Compile(p.Pattern); err != nil {
-			return ErrValidation("invalid regex pattern: " + err.Error())
+			return ValidationError("invalid regex pattern: " + err.Error())
 		}
 	}
 

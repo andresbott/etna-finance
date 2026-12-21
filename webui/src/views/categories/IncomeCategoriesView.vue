@@ -11,11 +11,7 @@ import { useCategoryTree } from '@/composables/useCategoryTree'
 import type { TreeTableExpandedKeys } from 'primevue/treetable'
 import type { TreeNode } from 'primevue/treenode'
 
-const {
-    createIncomeCategory,
-    updateIncomeMutation,
-    deleteIncomeMutation
-} = useCategories()
+const { createIncomeCategory, updateIncomeMutation, deleteIncomeMutation } = useCategories()
 
 const { IncomeTreeData } = useCategoryTree()
 
@@ -53,7 +49,13 @@ interface Category {
 }
 
 const categoryDialogVisible = ref(false)
-const categoryData = ref<Category>({ id: null, name: '', description: '', parentId: 0, icon: 'tag' })
+const categoryData = ref<Category>({
+    id: null,
+    name: '',
+    description: '',
+    parentId: 0,
+    icon: 'tag'
+})
 
 const resetCategoryData = () => {
     categoryData.value = { id: null, name: '', description: '', parentId: 0, icon: 'tag' }
@@ -92,9 +94,13 @@ const saveCategory = () => {
             icon: categoryData.value.icon || 'tag'
         }
         createIncomeCategory.mutate(dto, {
-            onSuccess: () => { categoryDialogVisible.value = false },
+            onSuccess: () => {
+                categoryDialogVisible.value = false
+            },
             onError: (err) => console.error('Failed to add income category', err),
-            onSettled: () => { resetCategoryData() }
+            onSettled: () => {
+                resetCategoryData()
+            }
         })
     }
 
@@ -112,9 +118,13 @@ const saveCategory = () => {
         updateIncomeMutation.mutate(
             { id: categoryData.value.id, payload: dto },
             {
-                onSuccess: () => { categoryDialogVisible.value = false },
+                onSuccess: () => {
+                    categoryDialogVisible.value = false
+                },
                 onError: (err) => console.error('Failed to update income category', err),
-                onSettled: () => { resetCategoryData() }
+                onSettled: () => {
+                    resetCategoryData()
+                }
             }
         )
     }
@@ -141,14 +151,16 @@ const deleteCategory = () => {
             confirmDeleteDialog.value = false
             selectedItem.value = null
         },
-        onError: (err) => { console.error('Failed to delete category:', err) }
+        onError: (err) => {
+            console.error('Failed to delete category:', err)
+        }
     })
 }
 </script>
 
 <template>
     <div>
-        <TreeTable :value="IncomeTreeData" :expandedKeys="expandedKeys">
+        <TreeTable :value="IncomeTreeData" :expanded-keys="expandedKeys">
             <Column field="name" header="Name" expander>
                 <template #body="slotProps">
                     <span class="inline-flex align-items-center gap-2">
@@ -170,12 +182,28 @@ const deleteCategory = () => {
                 </template>
                 <template #body="slotProps">
                     <div class="flex gap-1 justify-content-end w-full">
-                        <Button icon="ti ti-plus" text rounded class="p-1"
-                            @click="handleAddEdit(slotProps.node.data, 'add')" />
-                        <Button icon="ti ti-pencil" text rounded class="p-1"
-                            @click="handleAddEdit(slotProps.node.data, 'edit')" />
-                        <Button icon="ti ti-trash" text rounded severity="danger" class="p-1"
-                            @click="confirmDelete(slotProps.node.data)" />
+                        <Button
+                            icon="ti ti-plus"
+                            text
+                            rounded
+                            class="p-1"
+                            @click="handleAddEdit(slotProps.node.data, 'add')"
+                        />
+                        <Button
+                            icon="ti ti-pencil"
+                            text
+                            rounded
+                            class="p-1"
+                            @click="handleAddEdit(slotProps.node.data, 'edit')"
+                        />
+                        <Button
+                            icon="ti ti-trash"
+                            text
+                            rounded
+                            severity="danger"
+                            class="p-1"
+                            @click="confirmDelete(slotProps.node.data)"
+                        />
                     </div>
                 </template>
             </Column>
@@ -184,8 +212,8 @@ const deleteCategory = () => {
 
     <CategoryDialog
         v-model:visible="categoryDialogVisible"
-        :categoryData="categoryData"
-        @update:categoryData="categoryData = $event"
+        :category-data="categoryData"
+        @update:category-data="categoryData = $event"
         @save="saveCategory"
         @reset="resetCategoryData"
     />

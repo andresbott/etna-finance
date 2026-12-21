@@ -19,8 +19,20 @@ import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
-import { getCase, createCase, updateCase, listCases, uploadCaseAttachment, getCaseAttachmentUrl, deleteCaseAttachment } from '@/lib/api/ToolsData'
-import type { BuyVsRentSimulatorParams, RealEstateSimulatorParams, CaseStudy } from '@/lib/api/ToolsData'
+import {
+    getCase,
+    createCase,
+    updateCase,
+    listCases,
+    uploadCaseAttachment,
+    getCaseAttachmentUrl,
+    deleteCaseAttachment
+} from '@/lib/api/ToolsData'
+import type {
+    BuyVsRentSimulatorParams,
+    RealEstateSimulatorParams,
+    CaseStudy
+} from '@/lib/api/ToolsData'
 import { computeBuyVsRentProjection, computeBuyVsRentSummary } from '@/lib/simulators/buyVsRent'
 import { normalizeRealEstateParams } from '@/lib/simulators/realEstate'
 import {
@@ -28,7 +40,7 @@ import {
     splitsAfterAdd,
     splitsAfterChange,
     splitsAfterPrincipalChange,
-    splitsAfterRemove,
+    splitsAfterRemove
 } from '@/lib/simulators/property'
 import FileInput from '@/components/common/FileInput.vue'
 import UnsavedChangesGuard from '@/components/common/UnsavedChangesGuard.vue'
@@ -48,13 +60,15 @@ const leftSidebarCollapsed = ref(true)
 const purchasePrice = ref(1000000)
 const cashEquity = ref(100000)
 const additionalEquity = ref<Array<{ name: string; amount: number }>>([])
-const mortgages = ref<Array<{
-    name: string
-    splitPct: number
-    interestRate: number
-    termYears: number
-    amortize: boolean
-}>>([
+const mortgages = ref<
+    Array<{
+        name: string
+        splitPct: number
+        interestRate: number
+        termYears: number
+        amortize: boolean
+    }>
+>([
     { name: '1st Mortgage', splitPct: 66, interestRate: 1.5, termYears: 25, amortize: false },
     { name: '2nd Mortgage', splitPct: 34, interestRate: 1.8, termYears: 15, amortize: true }
 ])
@@ -150,11 +164,13 @@ function removeEquitySource(index: number) {
 }
 
 function currentSplits(): number[] {
-    return mortgages.value.map(m => m.splitPct)
+    return mortgages.value.map((m) => m.splitPct)
 }
 
 function applySplits(splits: number[]) {
-    mortgages.value.forEach((m, i) => { m.splitPct = splits[i] })
+    mortgages.value.forEach((m, i) => {
+        m.splitPct = splits[i]
+    })
 }
 
 function addMortgage() {
@@ -180,23 +196,31 @@ function updateSplitPct(index: number, value: number) {
 }
 
 function updatePrincipal(index: number, value: number) {
-    applySplits(splitsAfterPrincipalChange(currentSplits(), index, value, summary.value.totalMortgageNeeded))
+    applySplits(
+        splitsAfterPrincipalChange(currentSplits(), index, value, summary.value.totalMortgageNeeded)
+    )
 }
 
 // ── Derived values (computed in lib/simulators/buyVsRent.ts) ────────
 const summary = computed(() => computeBuyVsRentSummary(getCurrentParams()))
 
 // Warns when the mortgages don't finance exactly the price minus the equity
-const financingWarning = computed(() => financingGapWarning(
-    summary.value.financingGap, summary.value.totalSplitPct, mortgages.value.length, formatCurrency))
+const financingWarning = computed(() =>
+    financingGapWarning(
+        summary.value.financingGap,
+        summary.value.totalSplitPct,
+        mortgages.value.length,
+        formatCurrency
+    )
+)
 
 // ── Params helper ───────────────────────────────────────────────────
 function getCurrentParams(): BuyVsRentSimulatorParams {
     return {
         purchasePrice: purchasePrice.value,
         cashEquity: cashEquity.value,
-        additionalEquity: additionalEquity.value.map(e => ({ ...e })),
-        mortgages: mortgages.value.map(m => ({ ...m })),
+        additionalEquity: additionalEquity.value.map((e) => ({ ...e })),
+        mortgages: mortgages.value.map((m) => ({ ...m })),
         propertyTax: propertyTax.value,
         insurance: insurance.value,
         maintenancePct: maintenancePct.value,
@@ -209,7 +233,7 @@ function getCurrentParams(): BuyVsRentSimulatorParams {
         housingPriceIncreasePct: housingPriceIncreasePct.value,
         currentMonthlyRent: currentMonthlyRent.value,
         rentIncreasePct: rentIncreasePct.value,
-        etfReturnPct: etfReturnPct.value,
+        etfReturnPct: etfReturnPct.value
     }
 }
 
@@ -256,8 +280,24 @@ const chartOption = computed(() => {
             splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } }
         },
         series: [
-            { type: 'line', data: p.yearLabels.map((y, i) => [y, p.buyNetWorth[i]]), smooth: 0.2, showSymbol: false, lineStyle: { color: '#22c55e', width: 2.5 }, itemStyle: { color: '#22c55e' }, name: 'Buy: Net Worth' },
-            { type: 'line', data: p.yearLabels.map((y, i) => [y, p.rentNetWorth[i]]), smooth: 0.2, showSymbol: false, lineStyle: { color: '#3b82f6', width: 2.5 }, itemStyle: { color: '#3b82f6' }, name: 'Rent + Invest: Net Worth' },
+            {
+                type: 'line',
+                data: p.yearLabels.map((y, i) => [y, p.buyNetWorth[i]]),
+                smooth: 0.2,
+                showSymbol: false,
+                lineStyle: { color: '#22c55e', width: 2.5 },
+                itemStyle: { color: '#22c55e' },
+                name: 'Buy: Net Worth'
+            },
+            {
+                type: 'line',
+                data: p.yearLabels.map((y, i) => [y, p.rentNetWorth[i]]),
+                smooth: 0.2,
+                showSymbol: false,
+                lineStyle: { color: '#3b82f6', width: 2.5 },
+                itemStyle: { color: '#3b82f6' },
+                name: 'Rent + Invest: Net Worth'
+            }
         ]
     }
 })
@@ -273,14 +313,22 @@ const crossoverYear = computed(() => {
     return null
 })
 
-const finalBuy = computed(() => chartProjection.value.buyNetWorth[chartProjection.value.buyNetWorth.length - 1])
-const finalRent = computed(() => chartProjection.value.rentNetWorth[chartProjection.value.rentNetWorth.length - 1])
+const finalBuy = computed(
+    () => chartProjection.value.buyNetWorth[chartProjection.value.buyNetWorth.length - 1]
+)
+const finalRent = computed(
+    () => chartProjection.value.rentNetWorth[chartProjection.value.rentNetWorth.length - 1]
+)
 const finalDifference = computed(() => finalBuy.value - finalRent.value)
 const buyWinsAt20 = computed(() => finalDifference.value > 0)
 
 // ── Formatting helpers ──────────────────────────────────────────────
 function formatCurrency(value: number): string {
-    return new Intl.NumberFormat('de-CH', { style: 'currency', currency: 'CHF', maximumFractionDigits: 0 }).format(value)
+    return new Intl.NumberFormat('de-CH', {
+        style: 'currency',
+        currency: 'CHF',
+        maximumFractionDigits: 0
+    }).format(value)
 }
 
 function formatCurrencyShort(value: number): string {
@@ -298,15 +346,31 @@ const TOOL_TYPE = 'buy-vs-rent-simulator'
 // changes to them asks first
 const { isDirty, markSaved } = useUnsavedChanges(() => ({
     name: activeCaseName.value,
-    description: activeCaseDescription.value,
+    description: activeCaseDescription.value
 }))
 
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
 
 watch(
-    [purchasePrice, cashEquity, additionalEquity, mortgages, propertyTax, insurance, maintenancePct,
-     useSimpleCosts, vacancyPct, managementPct, renovationFund,
-     otherCosts, incidentalPct, housingPriceIncreasePct, currentMonthlyRent, rentIncreasePct, etfReturnPct],
+    [
+        purchasePrice,
+        cashEquity,
+        additionalEquity,
+        mortgages,
+        propertyTax,
+        insurance,
+        maintenancePct,
+        useSimpleCosts,
+        vacancyPct,
+        managementPct,
+        renovationFund,
+        otherCosts,
+        incidentalPct,
+        housingPriceIncreasePct,
+        currentMonthlyRent,
+        rentIncreasePct,
+        etfReturnPct
+    ],
     () => {
         if (autoSaveTimer) clearTimeout(autoSaveTimer)
         autoSaveTimer = setTimeout(() => handleAutoSave(), 1000)
@@ -319,7 +383,7 @@ async function handleAutoSave() {
     try {
         await updateCase(TOOL_TYPE, props.caseId, {
             expectedAnnualReturn: 0,
-            params: getCurrentParams(),
+            params: getCurrentParams()
         })
     } catch (e) {
         console.error('Auto-save failed:', e)
@@ -332,7 +396,7 @@ async function handleSaveAs() {
             name: saveName.value,
             description: saveDescription.value,
             expectedAnnualReturn: 0,
-            params: getCurrentParams(),
+            params: getCurrentParams()
         })
         showSaveDialog.value = false
         // The new case opens next
@@ -356,7 +420,7 @@ async function handleSave() {
             name: activeCaseName.value,
             description: activeCaseDescription.value,
             expectedAnnualReturn: 0,
-            params: getCurrentParams(),
+            params: getCurrentParams()
         })
         markSaved()
         toast.add({ severity: 'success', summary: 'Saved', life: 2000 })
@@ -373,17 +437,17 @@ onMounted(async () => {
             if (p) {
                 purchasePrice.value = p.purchasePrice ?? purchasePrice.value
                 cashEquity.value = p.cashEquity ?? cashEquity.value
-                additionalEquity.value = (p.additionalEquity ?? []).map(e => ({ ...e }))
+                additionalEquity.value = (p.additionalEquity ?? []).map((e) => ({ ...e }))
                 // A new case is stored without mortgages and keeps the default ones
                 const stored = p.mortgages
                 if (stored) {
-                    mortgages.value = stored.map((m: any) => ({
+                    mortgages.value = stored.map((m) => ({
                         name: m.name,
                         // The page hides the split of a single mortgage, so it always finances everything
-                        splitPct: stored.length === 1 ? 100 : m.splitPct ?? 100,
+                        splitPct: stored.length === 1 ? 100 : (m.splitPct ?? 100),
                         interestRate: m.interestRate,
                         termYears: m.termYears,
-                        amortize: m.amortize,
+                        amortize: m.amortize
                     }))
                 }
                 propertyTax.value = p.propertyTax ?? propertyTax.value
@@ -415,10 +479,20 @@ watch(selectedAttachmentFile, async (file) => {
     try {
         const result = await uploadCaseAttachment(TOOL_TYPE, props.caseId, file)
         activeCaseAttachmentId.value = result.id
-        toast.add({ severity: 'success', summary: 'Uploaded', detail: `"${result.originalName}" attached`, life: 3000 })
+        toast.add({
+            severity: 'success',
+            summary: 'Uploaded',
+            detail: `"${result.originalName}" attached`,
+            life: 3000
+        })
     } catch (e) {
         console.error('Failed to upload attachment:', e)
-        toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to upload attachment', life: 3000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Failed to upload attachment',
+            life: 3000
+        })
     }
     selectedAttachmentFile.value = null
 })
@@ -427,7 +501,12 @@ async function handleAttachmentDelete() {
     try {
         await deleteCaseAttachment(TOOL_TYPE, props.caseId)
         activeCaseAttachmentId.value = null
-        toast.add({ severity: 'success', summary: 'Removed', detail: 'Attachment removed', life: 3000 })
+        toast.add({
+            severity: 'success',
+            summary: 'Removed',
+            detail: 'Attachment removed',
+            life: 3000
+        })
     } catch (e) {
         console.error('Failed to delete attachment:', e)
     }
@@ -443,19 +522,47 @@ function viewAttachment() {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="flex align-items-center justify-content-between mb-3">
                     <div class="flex align-items-center gap-2">
-                        <Button icon="ti ti-arrow-left" label="Back" text @click="router.push('/tools')" />
+                        <Button
+                            icon="ti ti-arrow-left"
+                            label="Back"
+                            text
+                            @click="router.push('/tools')"
+                        />
                         <span class="text-xl font-bold">Buy vs Rent : {{ activeCaseName }}</span>
                     </div>
                     <div class="flex align-items-center gap-2">
-                        <Button label="Import" icon="ti ti-download" size="small" outlined @click="openImportDialog()" />
-                        <Button label="Edit" icon="ti ti-pencil" size="small" outlined @click="showEditDialog = true" />
-                        <Button label="Save" icon="ti ti-device-floppy" size="small" @click="handleSave()" />
-                        <Button label="Save As" icon="ti ti-copy" size="small" outlined @click="openSaveAsDialog()" />
+                        <Button
+                            label="Import"
+                            icon="ti ti-download"
+                            size="small"
+                            outlined
+                            @click="openImportDialog()"
+                        />
+                        <Button
+                            label="Edit"
+                            icon="ti ti-pencil"
+                            size="small"
+                            outlined
+                            @click="showEditDialog = true"
+                        />
+                        <Button
+                            label="Save"
+                            icon="ti ti-device-floppy"
+                            size="small"
+                            @click="handleSave()"
+                        />
+                        <Button
+                            label="Save As"
+                            icon="ti ti-copy"
+                            size="small"
+                            outlined
+                            @click="openSaveAsDialog()"
+                        />
                     </div>
                 </div>
 
@@ -472,23 +579,65 @@ function viewAttachment() {
                                             <div class="field">
                                                 <label>Purchase Price</label>
                                                 <div class="field-controls">
-                                                    <InputNumber v-model="purchasePrice" :min="0" :max="10000000" :step="10000" mode="decimal" :maxFractionDigits="0" class="field-input" />
-                                                    <Slider v-model="purchasePrice" :min="0" :max="3000000" :step="10000" class="field-slider" />
+                                                    <InputNumber
+                                                        v-model="purchasePrice"
+                                                        :min="0"
+                                                        :max="10000000"
+                                                        :step="10000"
+                                                        mode="decimal"
+                                                        :max-fraction-digits="0"
+                                                        class="field-input"
+                                                    />
+                                                    <Slider
+                                                        v-model="purchasePrice"
+                                                        :min="0"
+                                                        :max="3000000"
+                                                        :step="10000"
+                                                        class="field-slider"
+                                                    />
                                                 </div>
                                             </div>
 
                                             <div class="field">
                                                 <label>Property Appreciation (%/yr)</label>
                                                 <div class="field-controls">
-                                                    <InputNumber v-model="housingPriceIncreasePct" :min="-10" :max="20" :step="0.1" mode="decimal" :maxFractionDigits="1" suffix="%" class="field-input" />
-                                                    <Slider v-model="housingPriceIncreasePct" :min="-5" :max="10" :step="0.1" class="field-slider" />
+                                                    <InputNumber
+                                                        v-model="housingPriceIncreasePct"
+                                                        :min="-10"
+                                                        :max="20"
+                                                        :step="0.1"
+                                                        mode="decimal"
+                                                        :max-fraction-digits="1"
+                                                        suffix="%"
+                                                        class="field-input"
+                                                    />
+                                                    <Slider
+                                                        v-model="housingPriceIncreasePct"
+                                                        :min="-5"
+                                                        :max="10"
+                                                        :step="0.1"
+                                                        class="field-slider"
+                                                    />
                                                 </div>
                                             </div>
 
                                             <Divider />
-                                            <div class="section-header" style="display: flex; align-items: center; justify-content: space-between;">
+                                            <div
+                                                class="section-header"
+                                                style="
+                                                    display: flex;
+                                                    align-items: center;
+                                                    justify-content: space-between;
+                                                "
+                                            >
                                                 <span>Recurring Costs (yearly)</span>
-                                                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                                <div
+                                                    style="
+                                                        display: flex;
+                                                        align-items: center;
+                                                        gap: 0.5rem;
+                                                    "
+                                                >
                                                     <span class="text-sm">Simplified</span>
                                                     <ToggleSwitch v-model="useSimpleCosts" />
                                                 </div>
@@ -499,16 +648,49 @@ function viewAttachment() {
                                                 <div class="field">
                                                     <label>Incidental (%)</label>
                                                     <div class="field-controls">
-                                                        <InputNumber v-model="incidentalPct" :min="0" :max="5" :step="0.1" :minFractionDigits="1" :maxFractionDigits="1" suffix="%" class="field-input" />
-                                                        <Slider v-model="incidentalPct" :min="0" :max="5" :step="0.1" class="field-slider" />
+                                                        <InputNumber
+                                                            v-model="incidentalPct"
+                                                            :min="0"
+                                                            :max="5"
+                                                            :step="0.1"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="1"
+                                                            suffix="%"
+                                                            class="field-input"
+                                                        />
+                                                        <Slider
+                                                            v-model="incidentalPct"
+                                                            :min="0"
+                                                            :max="5"
+                                                            :step="0.1"
+                                                            class="field-slider"
+                                                        />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(summary.incidentalCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm"
+                                                        >=
+                                                        {{ formatCurrency(summary.incidentalCost) }}
+                                                        / yr</span
+                                                    >
                                                 </div>
                                                 <div class="field">
                                                     <label>Other Costs</label>
                                                     <div class="field-controls">
-                                                        <InputNumber v-model="otherCosts" :min="0" :max="20000" :step="100" mode="decimal" :maxFractionDigits="0" class="field-input" />
-                                                        <Slider v-model="otherCosts" :min="0" :max="5000" :step="100" class="field-slider" />
+                                                        <InputNumber
+                                                            v-model="otherCosts"
+                                                            :min="0"
+                                                            :max="20000"
+                                                            :step="100"
+                                                            mode="decimal"
+                                                            :max-fraction-digits="0"
+                                                            class="field-input"
+                                                        />
+                                                        <Slider
+                                                            v-model="otherCosts"
+                                                            :min="0"
+                                                            :max="5000"
+                                                            :step="100"
+                                                            class="field-slider"
+                                                        />
                                                     </div>
                                                 </div>
                                             </template>
@@ -518,47 +700,148 @@ function viewAttachment() {
                                                 <div class="field">
                                                     <label>Property Tax</label>
                                                     <div class="field-controls">
-                                                        <InputNumber v-model="propertyTax" :min="0" :max="50000" :step="100" mode="decimal" :maxFractionDigits="0" class="field-input" />
-                                                        <Slider v-model="propertyTax" :min="0" :max="10000" :step="100" class="field-slider" />
+                                                        <InputNumber
+                                                            v-model="propertyTax"
+                                                            :min="0"
+                                                            :max="50000"
+                                                            :step="100"
+                                                            mode="decimal"
+                                                            :max-fraction-digits="0"
+                                                            class="field-input"
+                                                        />
+                                                        <Slider
+                                                            v-model="propertyTax"
+                                                            :min="0"
+                                                            :max="10000"
+                                                            :step="100"
+                                                            class="field-slider"
+                                                        />
                                                     </div>
                                                 </div>
                                                 <div class="field">
                                                     <label>Insurance</label>
                                                     <div class="field-controls">
-                                                        <InputNumber v-model="insurance" :min="0" :max="20000" :step="100" mode="decimal" :maxFractionDigits="0" class="field-input" />
-                                                        <Slider v-model="insurance" :min="0" :max="5000" :step="100" class="field-slider" />
+                                                        <InputNumber
+                                                            v-model="insurance"
+                                                            :min="0"
+                                                            :max="20000"
+                                                            :step="100"
+                                                            mode="decimal"
+                                                            :max-fraction-digits="0"
+                                                            class="field-input"
+                                                        />
+                                                        <Slider
+                                                            v-model="insurance"
+                                                            :min="0"
+                                                            :max="5000"
+                                                            :step="100"
+                                                            class="field-slider"
+                                                        />
                                                     </div>
                                                 </div>
                                                 <div class="field">
                                                     <label>Maintenance Reserve (%)</label>
                                                     <div class="field-controls">
-                                                        <InputNumber v-model="maintenancePct" :min="0" :max="5" :step="0.01" :minFractionDigits="1" :maxFractionDigits="2" suffix="%" class="field-input" />
-                                                        <Slider v-model="maintenancePct" :min="0" :max="3" :step="0.1" class="field-slider" />
+                                                        <InputNumber
+                                                            v-model="maintenancePct"
+                                                            :min="0"
+                                                            :max="5"
+                                                            :step="0.01"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="2"
+                                                            suffix="%"
+                                                            class="field-input"
+                                                        />
+                                                        <Slider
+                                                            v-model="maintenancePct"
+                                                            :min="0"
+                                                            :max="3"
+                                                            :step="0.1"
+                                                            class="field-slider"
+                                                        />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(summary.maintenanceCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm"
+                                                        >=
+                                                        {{
+                                                            formatCurrency(summary.maintenanceCost)
+                                                        }}
+                                                        / yr</span
+                                                    >
                                                 </div>
                                                 <div class="field">
                                                     <label>Renovation Fund</label>
                                                     <div class="field-controls">
-                                                        <InputNumber v-model="renovationFund" :min="0" :max="20000" :step="100" mode="decimal" :maxFractionDigits="0" class="field-input" />
-                                                        <Slider v-model="renovationFund" :min="0" :max="10000" :step="100" class="field-slider" />
+                                                        <InputNumber
+                                                            v-model="renovationFund"
+                                                            :min="0"
+                                                            :max="20000"
+                                                            :step="100"
+                                                            mode="decimal"
+                                                            :max-fraction-digits="0"
+                                                            class="field-input"
+                                                        />
+                                                        <Slider
+                                                            v-model="renovationFund"
+                                                            :min="0"
+                                                            :max="10000"
+                                                            :step="100"
+                                                            class="field-slider"
+                                                        />
                                                     </div>
                                                 </div>
                                                 <div class="field">
                                                     <label>Vacancy Allowance (%)</label>
                                                     <div class="field-controls">
-                                                        <InputNumber v-model="vacancyPct" :min="0" :max="100" :step="0.1" :minFractionDigits="1" :maxFractionDigits="1" suffix="%" class="field-input" />
-                                                        <Slider v-model="vacancyPct" :min="0" :max="25" :step="0.1" class="field-slider" />
+                                                        <InputNumber
+                                                            v-model="vacancyPct"
+                                                            :min="0"
+                                                            :max="100"
+                                                            :step="0.1"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="1"
+                                                            suffix="%"
+                                                            class="field-input"
+                                                        />
+                                                        <Slider
+                                                            v-model="vacancyPct"
+                                                            :min="0"
+                                                            :max="25"
+                                                            :step="0.1"
+                                                            class="field-slider"
+                                                        />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(summary.vacancyCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm"
+                                                        >=
+                                                        {{ formatCurrency(summary.vacancyCost) }} /
+                                                        yr</span
+                                                    >
                                                 </div>
                                                 <div class="field">
                                                     <label>Property Management (%)</label>
                                                     <div class="field-controls">
-                                                        <InputNumber v-model="managementPct" :min="0" :max="30" :step="0.1" :minFractionDigits="1" :maxFractionDigits="1" suffix="%" class="field-input" />
-                                                        <Slider v-model="managementPct" :min="0" :max="15" :step="0.1" class="field-slider" />
+                                                        <InputNumber
+                                                            v-model="managementPct"
+                                                            :min="0"
+                                                            :max="30"
+                                                            :step="0.1"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="1"
+                                                            suffix="%"
+                                                            class="field-input"
+                                                        />
+                                                        <Slider
+                                                            v-model="managementPct"
+                                                            :min="0"
+                                                            :max="15"
+                                                            :step="0.1"
+                                                            class="field-slider"
+                                                        />
                                                     </div>
-                                                    <span class="text-color-secondary text-sm">= {{ formatCurrency(summary.managementCost) }} / yr</span>
+                                                    <span class="text-color-secondary text-sm"
+                                                        >=
+                                                        {{ formatCurrency(summary.managementCost) }}
+                                                        / yr</span
+                                                    >
                                                 </div>
                                             </template>
                                         </div>
@@ -571,25 +854,78 @@ function viewAttachment() {
                                             <div class="field">
                                                 <label>Cash Equity</label>
                                                 <div class="field-controls">
-                                                    <InputNumber v-model="cashEquity" :min="0" :max="5000000" :step="10000" mode="decimal" :maxFractionDigits="0" class="field-input" />
-                                                    <Slider v-model="cashEquity" :min="0" :max="1000000" :step="10000" class="field-slider" />
+                                                    <InputNumber
+                                                        v-model="cashEquity"
+                                                        :min="0"
+                                                        :max="5000000"
+                                                        :step="10000"
+                                                        mode="decimal"
+                                                        :max-fraction-digits="0"
+                                                        class="field-input"
+                                                    />
+                                                    <Slider
+                                                        v-model="cashEquity"
+                                                        :min="0"
+                                                        :max="1000000"
+                                                        :step="10000"
+                                                        class="field-slider"
+                                                    />
                                                 </div>
                                             </div>
-                                            <div v-for="(eq, idx) in additionalEquity" :key="'eq-' + idx" class="field dynamic-item">
-                                                <div class="flex justify-content-between align-items-center">
+                                            <div
+                                                v-for="(eq, idx) in additionalEquity"
+                                                :key="'eq-' + idx"
+                                                class="field dynamic-item"
+                                            >
+                                                <div
+                                                    class="flex justify-content-between align-items-center"
+                                                >
                                                     <label>Source Name</label>
-                                                    <Button icon="ti ti-trash" severity="danger" text size="small" @click="removeEquitySource(idx)" />
+                                                    <Button
+                                                        icon="ti ti-trash"
+                                                        severity="danger"
+                                                        text
+                                                        size="small"
+                                                        @click="removeEquitySource(idx)"
+                                                    />
                                                 </div>
-                                                <InputText v-model="eq.name" class="w-full" placeholder="e.g. 2nd Pillar" />
+                                                <InputText
+                                                    v-model="eq.name"
+                                                    class="w-full"
+                                                    placeholder="e.g. 2nd Pillar"
+                                                />
                                                 <label>Amount</label>
                                                 <div class="field-controls">
-                                                    <InputNumber v-model="eq.amount" :min="0" :max="5000000" :step="1000" mode="decimal" :maxFractionDigits="0" class="field-input" />
-                                                    <Slider v-model="eq.amount" :min="0" :max="500000" :step="1000" class="field-slider" />
+                                                    <InputNumber
+                                                        v-model="eq.amount"
+                                                        :min="0"
+                                                        :max="5000000"
+                                                        :step="1000"
+                                                        mode="decimal"
+                                                        :max-fraction-digits="0"
+                                                        class="field-input"
+                                                    />
+                                                    <Slider
+                                                        v-model="eq.amount"
+                                                        :min="0"
+                                                        :max="500000"
+                                                        :step="1000"
+                                                        class="field-slider"
+                                                    />
                                                 </div>
                                             </div>
-                                            <Button label="Add Equity Source" icon="ti ti-plus" size="small" text @click="addEquitySource" />
+                                            <Button
+                                                label="Add Equity Source"
+                                                icon="ti ti-plus"
+                                                size="small"
+                                                text
+                                                @click="addEquitySource"
+                                            />
                                             <div class="field-summary">
-                                                Total Equity: <strong>{{ formatCurrency(summary.totalEquity) }}</strong>
+                                                Total Equity:
+                                                <strong>{{
+                                                    formatCurrency(summary.totalEquity)
+                                                }}</strong>
                                             </div>
 
                                             <Divider />
@@ -597,42 +933,132 @@ function viewAttachment() {
                                             <div v-if="financingWarning" class="financing-warning">
                                                 {{ financingWarning }}
                                             </div>
-                                            <div class="field-summary" v-if="mortgages.length > 0">
-                                                Total to finance: <strong>{{ formatCurrency(summary.totalMortgageNeeded) }}</strong>
+                                            <div v-if="mortgages.length > 0" class="field-summary">
+                                                Total to finance:
+                                                <strong>{{
+                                                    formatCurrency(summary.totalMortgageNeeded)
+                                                }}</strong>
                                             </div>
-                                            <div v-for="(m, idx) in mortgages" :key="'m-' + idx" class="mortgage-block">
-                                                <div class="flex justify-content-between align-items-center mb-2">
-                                                    <InputText v-model="m.name" class="mortgage-name" />
-                                                    <Button v-if="mortgages.length > 1" icon="ti ti-trash" severity="danger" text size="small" @click="removeMortgage(idx)" />
+                                            <div
+                                                v-for="(m, idx) in mortgages"
+                                                :key="'m-' + idx"
+                                                class="mortgage-block"
+                                            >
+                                                <div
+                                                    class="flex justify-content-between align-items-center mb-2"
+                                                >
+                                                    <InputText
+                                                        v-model="m.name"
+                                                        class="mortgage-name"
+                                                    />
+                                                    <Button
+                                                        v-if="mortgages.length > 1"
+                                                        icon="ti ti-trash"
+                                                        severity="danger"
+                                                        text
+                                                        size="small"
+                                                        @click="removeMortgage(idx)"
+                                                    />
                                                 </div>
-                                                <div class="field" v-if="mortgages.length > 1">
+                                                <div v-if="mortgages.length > 1" class="field">
                                                     <label>Principal</label>
                                                     <div class="field-controls">
-                                                        <InputNumber :modelValue="Math.round(summary.mortgages[idx].principal)" @update:modelValue="v => updatePrincipal(idx, v ?? 0)" :min="0" :max="10000000" :step="10000" mode="decimal" :maxFractionDigits="0" class="field-input" />
+                                                        <InputNumber
+                                                            :model-value="
+                                                                Math.round(
+                                                                    summary.mortgages[idx].principal
+                                                                )
+                                                            "
+                                                            :min="0"
+                                                            :max="10000000"
+                                                            :step="10000"
+                                                            mode="decimal"
+                                                            :max-fraction-digits="0"
+                                                            class="field-input"
+                                                            @update:model-value="
+                                                                (v) => updatePrincipal(idx, v ?? 0)
+                                                            "
+                                                        />
                                                     </div>
                                                 </div>
-                                                <div class="field" v-if="mortgages.length > 1">
+                                                <div v-if="mortgages.length > 1" class="field">
                                                     <label>Split (%)</label>
                                                     <div class="field-controls">
-                                                        <InputNumber :modelValue="m.splitPct" @update:modelValue="v => updateSplitPct(idx, v ?? 0)" :min="0" :max="100" :step="1" :maxFractionDigits="0" suffix="%" class="field-input" />
-                                                        <Slider :modelValue="m.splitPct" @update:modelValue="v => updateSplitPct(idx, Array.isArray(v) ? v[0] : v)" :min="0" :max="100" :step="1" class="field-slider" />
+                                                        <InputNumber
+                                                            :model-value="m.splitPct"
+                                                            :min="0"
+                                                            :max="100"
+                                                            :step="1"
+                                                            :max-fraction-digits="0"
+                                                            suffix="%"
+                                                            class="field-input"
+                                                            @update:model-value="
+                                                                (v) => updateSplitPct(idx, v ?? 0)
+                                                            "
+                                                        />
+                                                        <Slider
+                                                            :model-value="m.splitPct"
+                                                            :min="0"
+                                                            :max="100"
+                                                            :step="1"
+                                                            class="field-slider"
+                                                            @update:model-value="
+                                                                (v) =>
+                                                                    updateSplitPct(
+                                                                        idx,
+                                                                        Array.isArray(v) ? v[0] : v
+                                                                    )
+                                                            "
+                                                        />
                                                     </div>
                                                 </div>
-                                                <div class="field-summary" v-if="mortgages.length === 1">
-                                                    Principal: <strong>{{ formatCurrency(summary.mortgages[idx].principal) }}</strong>
+                                                <div
+                                                    v-if="mortgages.length === 1"
+                                                    class="field-summary"
+                                                >
+                                                    Principal:
+                                                    <strong>{{
+                                                        formatCurrency(
+                                                            summary.mortgages[idx].principal
+                                                        )
+                                                    }}</strong>
                                                 </div>
                                                 <div class="field">
                                                     <label>Interest Rate (%)</label>
                                                     <div class="field-controls">
-                                                        <InputNumber v-model="m.interestRate" :min="0" :max="15" :minFractionDigits="1" :maxFractionDigits="2" class="field-input" />
-                                                        <Slider v-model="m.interestRate" :min="0" :max="10" :step="0.1" class="field-slider" />
+                                                        <InputNumber
+                                                            v-model="m.interestRate"
+                                                            :min="0"
+                                                            :max="15"
+                                                            :min-fraction-digits="1"
+                                                            :max-fraction-digits="2"
+                                                            class="field-input"
+                                                        />
+                                                        <Slider
+                                                            v-model="m.interestRate"
+                                                            :min="0"
+                                                            :max="10"
+                                                            :step="0.1"
+                                                            class="field-slider"
+                                                        />
                                                     </div>
                                                 </div>
-                                                <div class="field" v-if="m.amortize">
+                                                <div v-if="m.amortize" class="field">
                                                     <label>Term (years)</label>
                                                     <div class="field-controls">
-                                                        <InputNumber v-model="m.termYears" :min="1" :max="50" class="field-input" />
-                                                        <Slider v-model="m.termYears" :min="1" :max="50" :step="1" class="field-slider" />
+                                                        <InputNumber
+                                                            v-model="m.termYears"
+                                                            :min="1"
+                                                            :max="50"
+                                                            class="field-input"
+                                                        />
+                                                        <Slider
+                                                            v-model="m.termYears"
+                                                            :min="1"
+                                                            :max="50"
+                                                            :step="1"
+                                                            class="field-slider"
+                                                        />
                                                     </div>
                                                 </div>
                                                 <div class="field flex align-items-center gap-2">
@@ -640,7 +1066,13 @@ function viewAttachment() {
                                                     <label>Amortize (pay down principal)</label>
                                                 </div>
                                             </div>
-                                            <Button label="Add Mortgage" icon="ti ti-plus" size="small" text @click="addMortgage" />
+                                            <Button
+                                                label="Add Mortgage"
+                                                icon="ti ti-plus"
+                                                size="small"
+                                                text
+                                                @click="addMortgage"
+                                            />
                                         </div>
                                     </TabPanel>
 
@@ -650,29 +1082,79 @@ function viewAttachment() {
                                             <div class="field">
                                                 <label>Current Monthly Rent</label>
                                                 <div class="field-controls">
-                                                    <InputNumber v-model="currentMonthlyRent" :min="0" :max="20000" :step="100" mode="decimal" :maxFractionDigits="0" class="field-input" />
-                                                    <Slider v-model="currentMonthlyRent" :min="0" :max="10000" :step="50" class="field-slider" />
+                                                    <InputNumber
+                                                        v-model="currentMonthlyRent"
+                                                        :min="0"
+                                                        :max="20000"
+                                                        :step="100"
+                                                        mode="decimal"
+                                                        :max-fraction-digits="0"
+                                                        class="field-input"
+                                                    />
+                                                    <Slider
+                                                        v-model="currentMonthlyRent"
+                                                        :min="0"
+                                                        :max="10000"
+                                                        :step="50"
+                                                        class="field-slider"
+                                                    />
                                                 </div>
                                             </div>
 
                                             <div class="field">
                                                 <label>Annual Rent Increase (%)</label>
                                                 <div class="field-controls">
-                                                    <InputNumber v-model="rentIncreasePct" :min="0" :max="10" :step="0.1" :maxFractionDigits="1" suffix="%" class="field-input" />
-                                                    <Slider v-model="rentIncreasePct" :min="0" :max="5" :step="0.1" class="field-slider" />
+                                                    <InputNumber
+                                                        v-model="rentIncreasePct"
+                                                        :min="0"
+                                                        :max="10"
+                                                        :step="0.1"
+                                                        :max-fraction-digits="1"
+                                                        suffix="%"
+                                                        class="field-input"
+                                                    />
+                                                    <Slider
+                                                        v-model="rentIncreasePct"
+                                                        :min="0"
+                                                        :max="5"
+                                                        :step="0.1"
+                                                        class="field-slider"
+                                                    />
                                                 </div>
                                             </div>
 
                                             <Divider />
 
                                             <div class="field">
-                                                <label>ETF Expected Return (%/yr)
-                                                    <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                                       @click="openHelp('ETF Expected Return', '<p>The annual return you expect from investing in an ETF instead of buying property.</p><p>Historical average for a diversified world ETF is around <strong>7-8%</strong> nominal.</p><p>This is used to calculate the opportunity cost: what your equity + monthly savings would grow to if invested.</p>')" />
+                                                <label
+                                                    >ETF Expected Return (%/yr)
+                                                    <i
+                                                        class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                        @click="
+                                                            openHelp(
+                                                                'ETF Expected Return',
+                                                                '<p>The annual return you expect from investing in an ETF instead of buying property.</p><p>Historical average for a diversified world ETF is around <strong>7-8%</strong> nominal.</p><p>This is used to calculate the opportunity cost: what your equity + monthly savings would grow to if invested.</p>'
+                                                            )
+                                                        "
+                                                    />
                                                 </label>
                                                 <div class="field-controls">
-                                                    <InputNumber v-model="etfReturnPct" :min="0" :max="20" :step="0.5" :maxFractionDigits="1" suffix="%" class="field-input" />
-                                                    <Slider v-model="etfReturnPct" :min="0" :max="15" :step="0.5" class="field-slider" />
+                                                    <InputNumber
+                                                        v-model="etfReturnPct"
+                                                        :min="0"
+                                                        :max="20"
+                                                        :step="0.5"
+                                                        :max-fraction-digits="1"
+                                                        suffix="%"
+                                                        class="field-input"
+                                                    />
+                                                    <Slider
+                                                        v-model="etfReturnPct"
+                                                        :min="0"
+                                                        :max="15"
+                                                        :step="0.5"
+                                                        class="field-slider"
+                                                    />
                                                 </div>
                                             </div>
                                         </div>
@@ -690,17 +1172,26 @@ function viewAttachment() {
                                 <div class="chart-wrap">
                                     <VChart :option="chartOption" autoresize class="chart" />
                                 </div>
-                                <div class="verdict-banner" :class="buyWinsAt20 ? 'verdict-buy' : 'verdict-rent'">
+                                <div
+                                    class="verdict-banner"
+                                    :class="buyWinsAt20 ? 'verdict-buy' : 'verdict-rent'"
+                                >
                                     <div class="verdict-icon">
-                                        <i :class="buyWinsAt20 ? 'ti ti-home' : 'ti ti-chart-line'" style="font-size: 1.5rem"></i>
+                                        <i
+                                            :class="buyWinsAt20 ? 'ti ti-home' : 'ti ti-chart-line'"
+                                            style="font-size: 1.5rem"
+                                        ></i>
                                     </div>
                                     <div class="verdict-text">
-                                        <strong>{{ buyWinsAt20 ? 'Buying wins' : 'Renting + Investing wins' }}</strong> after 20 years
+                                        <strong>{{
+                                            buyWinsAt20 ? 'Buying wins' : 'Renting + Investing wins'
+                                        }}</strong>
+                                        after 20 years
                                         <span class="verdict-detail">
                                             by {{ formatCurrency(Math.abs(finalDifference)) }}
                                         </span>
                                     </div>
-                                    <div class="verdict-crossover" v-if="crossoverYear">
+                                    <div v-if="crossoverYear" class="verdict-crossover">
                                         Crossover at year {{ crossoverYear }}
                                     </div>
                                 </div>
@@ -709,42 +1200,92 @@ function viewAttachment() {
                                     <h4>Monthly Costs</h4>
                                     <div class="result-row">
                                         <span class="result-label">Buying (mortgage + costs)</span>
-                                        <span class="result-value">{{ formatCurrency(summary.totalMonthlyBuyCost) }} / mo</span>
+                                        <span class="result-value"
+                                            >{{ formatCurrency(summary.totalMonthlyBuyCost) }} /
+                                            mo</span
+                                        >
                                     </div>
                                     <div class="result-row">
                                         <span class="result-label">Renting</span>
-                                        <span class="result-value">{{ formatCurrency(currentMonthlyRent) }} / mo</span>
+                                        <span class="result-value"
+                                            >{{ formatCurrency(currentMonthlyRent) }} / mo</span
+                                        >
                                     </div>
                                     <div class="result-row font-bold">
                                         <span class="result-label">
                                             Monthly Difference
-                                            <i class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
-                                               @click="openHelp('Monthly Difference', '<p>The difference between your monthly cost of buying vs renting.</p><p>If <strong>positive</strong>, buying costs more — the extra amount is what you could invest in an ETF if you rent instead.</p><p>If <strong>negative</strong>, buying is cheaper monthly than renting.</p>')" />
+                                            <i
+                                                class="ti ti-help-circle text-color-secondary text-sm cursor-pointer"
+                                                @click="
+                                                    openHelp(
+                                                        'Monthly Difference',
+                                                        '<p>The difference between your monthly cost of buying vs renting.</p><p>If <strong>positive</strong>, buying costs more — the extra amount is what you could invest in an ETF if you rent instead.</p><p>If <strong>negative</strong>, buying is cheaper monthly than renting.</p>'
+                                                    )
+                                                "
+                                            />
                                         </span>
-                                        <span class="result-value" :style="{ color: summary.monthlyCostDifference > 0 ? 'var(--c-red-500)' : 'var(--c-green-500)' }">
-                                            {{ summary.monthlyCostDifference > 0 ? '+' : '' }}{{ formatCurrency(summary.monthlyCostDifference) }} / mo
+                                        <span
+                                            class="result-value"
+                                            :style="{
+                                                color:
+                                                    summary.monthlyCostDifference > 0
+                                                        ? 'var(--c-red-500)'
+                                                        : 'var(--c-green-500)'
+                                            }"
+                                        >
+                                            {{ summary.monthlyCostDifference > 0 ? '+' : ''
+                                            }}{{ formatCurrency(summary.monthlyCostDifference) }} /
+                                            mo
                                         </span>
                                     </div>
 
                                     <h4>20-Year Net Worth</h4>
                                     <div class="result-row">
                                         <span class="result-label">
-                                            <i class="ti ti-point" style="color: #22c55e; font-size: 0.6rem; vertical-align: middle; margin-right: 0.3rem"></i>
+                                            <i
+                                                class="ti ti-point"
+                                                style="
+                                                    color: #22c55e;
+                                                    font-size: 0.6rem;
+                                                    vertical-align: middle;
+                                                    margin-right: 0.3rem;
+                                                "
+                                            ></i>
                                             Buy
                                         </span>
-                                        <span class="result-value">{{ formatCurrency(finalBuy) }}</span>
+                                        <span class="result-value">{{
+                                            formatCurrency(finalBuy)
+                                        }}</span>
                                     </div>
                                     <div class="result-row">
                                         <span class="result-label">
-                                            <i class="ti ti-point" style="color: #3b82f6; font-size: 0.6rem; vertical-align: middle; margin-right: 0.3rem"></i>
+                                            <i
+                                                class="ti ti-point"
+                                                style="
+                                                    color: #3b82f6;
+                                                    font-size: 0.6rem;
+                                                    vertical-align: middle;
+                                                    margin-right: 0.3rem;
+                                                "
+                                            ></i>
                                             Rent + Invest
                                         </span>
-                                        <span class="result-value">{{ formatCurrency(finalRent) }}</span>
+                                        <span class="result-value">{{
+                                            formatCurrency(finalRent)
+                                        }}</span>
                                     </div>
                                     <div class="result-row font-bold">
                                         <span class="result-label">Difference</span>
-                                        <span class="result-value" :style="{ color: buyWinsAt20 ? 'var(--c-green-500)' : 'var(--c-red-500)' }">
-                                            {{ finalDifference > 0 ? 'Buy +' : 'Rent +' }}{{ formatCurrency(Math.abs(finalDifference)) }}
+                                        <span
+                                            class="result-value"
+                                            :style="{
+                                                color: buyWinsAt20
+                                                    ? 'var(--c-green-500)'
+                                                    : 'var(--c-red-500)'
+                                            }"
+                                        >
+                                            {{ finalDifference > 0 ? 'Buy +' : 'Rent +'
+                                            }}{{ formatCurrency(Math.abs(finalDifference)) }}
                                         </span>
                                     </div>
                                 </div>
@@ -754,7 +1295,12 @@ function viewAttachment() {
                 </div>
 
                 <!-- Save As Dialog -->
-                <Dialog v-model:visible="showSaveDialog" header="Save as New Scenario" :modal="true" :style="{ width: '30rem' }">
+                <Dialog
+                    v-model:visible="showSaveDialog"
+                    header="Save as New Scenario"
+                    :modal="true"
+                    :style="{ width: '30rem' }"
+                >
                     <div class="flex flex-column gap-3">
                         <div class="field">
                             <label for="caseName">Name</label>
@@ -762,17 +1308,27 @@ function viewAttachment() {
                         </div>
                         <div class="field">
                             <label for="caseDesc">Description</label>
-                            <Textarea id="caseDesc" v-model="saveDescription" rows="3" class="w-full" />
+                            <Textarea
+                                id="caseDesc"
+                                v-model="saveDescription"
+                                rows="3"
+                                class="w-full"
+                            />
                         </div>
                     </div>
                     <template #footer>
-                        <Button label="Save" @click="handleSaveAs" :disabled="!saveName" />
+                        <Button label="Save" :disabled="!saveName" @click="handleSaveAs" />
                         <Button label="Cancel" text @click="showSaveDialog = false" />
                     </template>
                 </Dialog>
 
                 <!-- Edit Dialog -->
-                <Dialog v-model:visible="showEditDialog" header="Edit Scenario" :modal="true" :style="{ width: '35rem' }">
+                <Dialog
+                    v-model:visible="showEditDialog"
+                    header="Edit Scenario"
+                    :modal="true"
+                    :style="{ width: '35rem' }"
+                >
                     <div class="flex flex-column gap-3">
                         <div class="field">
                             <label for="editName">Name</label>
@@ -780,11 +1336,19 @@ function viewAttachment() {
                         </div>
                         <div class="field">
                             <label for="editDesc">Description</label>
-                            <Textarea id="editDesc" v-model="activeCaseDescription" rows="3" class="w-full" />
+                            <Textarea
+                                id="editDesc"
+                                v-model="activeCaseDescription"
+                                rows="3"
+                                class="w-full"
+                            />
                         </div>
                         <div class="field">
                             <label>Attachment</label>
-                            <div v-if="activeCaseAttachmentId" class="flex align-items-center gap-2">
+                            <div
+                                v-if="activeCaseAttachmentId"
+                                class="flex align-items-center gap-2"
+                            >
                                 <Button
                                     icon="ti ti-paperclip"
                                     label="View attachment"
@@ -792,7 +1356,15 @@ function viewAttachment() {
                                     size="small"
                                     @click="viewAttachment"
                                 />
-                                <Button icon="ti ti-trash" text rounded severity="danger" size="small" @click="handleAttachmentDelete" v-tooltip.bottom="'Remove attachment'" />
+                                <Button
+                                    v-tooltip.bottom="'Remove attachment'"
+                                    icon="ti ti-trash"
+                                    text
+                                    rounded
+                                    severity="danger"
+                                    size="small"
+                                    @click="handleAttachmentDelete"
+                                />
                             </div>
                             <FileInput
                                 v-else
@@ -808,25 +1380,46 @@ function viewAttachment() {
                     </template>
                 </Dialog>
 
-                <Dialog v-model:visible="showHelpDialog" :header="helpDialogTitle" :modal="true" :style="{ width: '40rem' }">
+                <Dialog
+                    v-model:visible="showHelpDialog"
+                    :header="helpDialogTitle"
+                    :modal="true"
+                    :style="{ width: '40rem' }"
+                >
+                    <!-- eslint-disable-next-line vue/no-v-html -- help texts written in this file, nothing inserted -->
                     <div v-html="helpDialogContent"></div>
                 </Dialog>
 
                 <!-- Import from Real Estate Dialog -->
-                <Dialog v-model:visible="showImportDialog" header="Import from Real Estate Simulation" :modal="true" :style="{ width: '30rem' }">
-                    <p class="mt-0 text-color-secondary">Load property, financing and cost data from an existing real estate simulation.</p>
+                <Dialog
+                    v-model:visible="showImportDialog"
+                    header="Import from Real Estate Simulation"
+                    :modal="true"
+                    :style="{ width: '30rem' }"
+                >
+                    <p class="mt-0 text-color-secondary">
+                        Load property, financing and cost data from an existing real estate
+                        simulation.
+                    </p>
                     <div v-if="loadingImport" class="text-center p-3">Loading...</div>
-                    <div v-else-if="realEstateCases.length === 0" class="text-color-secondary p-3">No real estate simulations found.</div>
+                    <div v-else-if="realEstateCases.length === 0" class="text-color-secondary p-3">
+                        No real estate simulations found.
+                    </div>
                     <Select
                         v-else
                         v-model="selectedImportCase"
                         :options="realEstateCases"
-                        optionLabel="name"
+                        option-label="name"
                         placeholder="Select a simulation"
                         class="w-full"
                     />
                     <template #footer>
-                        <Button label="Import" icon="ti ti-download" @click="handleImportConfirm" :disabled="!selectedImportCase" />
+                        <Button
+                            label="Import"
+                            icon="ti ti-download"
+                            :disabled="!selectedImportCase"
+                            @click="handleImportConfirm"
+                        />
                         <Button label="Cancel" text @click="showImportDialog = false" />
                     </template>
                 </Dialog>

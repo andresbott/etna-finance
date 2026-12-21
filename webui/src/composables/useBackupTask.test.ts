@@ -4,7 +4,7 @@ import type { ExecutionInfo } from '@/lib/api/Tasks'
 
 vi.mock('../lib/api/Tasks', () => ({
     listExecutions: vi.fn(),
-    triggerTask: vi.fn(),
+    triggerTask: vi.fn()
 }))
 
 vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add: vi.fn() }) }))
@@ -23,7 +23,7 @@ function makeExecution(o: Partial<ExecutionInfo> = {}): ExecutionInfo {
         queued_at: '2026-06-06T10:00:00Z',
         started_at: '2026-06-06T10:00:01Z',
         ended_at: '',
-        ...o,
+        ...o
     }
 }
 
@@ -63,7 +63,7 @@ describe('useBackupTask', () => {
     it('records a failed status and stops reporting running when the execution fails', async () => {
         mockTriggerTask.mockResolvedValue('exec-1')
         mockListExecutions.mockResolvedValue([
-            makeExecution({ status: 'failed', ended_at: '2026-06-06T10:00:05Z' }),
+            makeExecution({ status: 'failed', ended_at: '2026-06-06T10:00:05Z' })
         ])
 
         const qc = createTestQueryClient()
@@ -76,20 +76,24 @@ describe('useBackupTask', () => {
         expect(w.result.isBackupRunning.value).toBe(false)
     })
 
-    it('invalidates the backup files list when the tracked execution completes', async () => {
-        mockTriggerTask.mockResolvedValue('exec-1')
-        mockListExecutions.mockResolvedValue([
-            makeExecution({ status: 'complete', ended_at: '2026-06-06T10:00:05Z' }),
-        ])
+    // A failed backup can have written an incomplete zip file, so the list changes then too
+    it.each(['complete', 'failed', 'panicked'])(
+        'refreshes the backup files list when the tracked execution ends as %s',
+        async (status) => {
+            mockTriggerTask.mockResolvedValue('exec-1')
+            mockListExecutions.mockResolvedValue([
+                makeExecution({ status, ended_at: '2026-06-06T10:00:05Z' })
+            ])
 
-        const qc = createTestQueryClient()
-        const spy = vi.spyOn(qc, 'invalidateQueries')
-        const w = renderComposable(() => useBackupTask(), { queryClient: qc })
-        unmount = w.unmount
+            const qc = createTestQueryClient()
+            const spy = vi.spyOn(qc, 'invalidateQueries')
+            const w = renderComposable(() => useBackupTask(), { queryClient: qc })
+            unmount = w.unmount
 
-        await w.result.runBackup()
+            await w.result.runBackup()
 
-        await vi.waitFor(() => expect(w.result.lastBackupStatus.value).toBe('complete'))
-        expect(spy).toHaveBeenCalledWith({ queryKey: ['backupFiles'] })
-    })
+            await vi.waitFor(() => expect(w.result.lastBackupStatus.value).toBe(status))
+            expect(spy).toHaveBeenCalledWith({ queryKey: ['backupFiles'] })
+        }
+    )
 })

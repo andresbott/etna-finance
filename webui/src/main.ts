@@ -17,7 +17,7 @@ const app = createApp(App)
 const applyTheme = () => {
     const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
     const htmlElement = document.documentElement
-    
+
     if (darkModeMediaQuery.matches) {
         htmlElement.classList.add('dark-mode')
     } else {

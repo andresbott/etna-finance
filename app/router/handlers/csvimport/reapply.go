@@ -81,14 +81,14 @@ func (h *ImportHandler) buildCategoryNamesMap(ctx context.Context) (map[uint]str
 		return nil, fmt.Errorf("unable to list income categories: %w", err)
 	}
 	for _, c := range incomeCats {
-		catNames[c.Id] = c.Name
+		catNames[c.ID] = c.Name
 	}
 	expenseCats, err := h.FinStore.ListDescendantCategories(ctx, 0, -1, accounting.ExpenseCategory)
 	if err != nil {
 		return nil, fmt.Errorf("unable to list expense categories: %w", err)
 	}
 	for _, c := range expenseCats {
-		catNames[c.Id] = c.Name
+		catNames[c.ID] = c.Name
 	}
 	return catNames, nil
 }
@@ -118,7 +118,7 @@ func (h *ImportHandler) collectPreviewRows(ctx context.Context, groups []csvimpo
 				newCatID := csvimport.MatchCategory(item.Description, groups)
 				if newCatID != 0 && newCatID != item.CategoryID {
 					rows = append(rows, ReapplyRow{
-						TransactionID: item.Id, TransactionType: "income",
+						TransactionID: item.ID, TransactionType: "income",
 						Description: item.Description, Date: item.Date.Format("2006-01-02"),
 						Amount: item.Amount, AccountID: item.AccountID, AccountName: accountMap[item.AccountID].Name,
 						CurrentCategoryID: item.CategoryID, CurrentCategoryName: catNames[item.CategoryID],
@@ -129,7 +129,7 @@ func (h *ImportHandler) collectPreviewRows(ctx context.Context, groups []csvimpo
 				newCatID := csvimport.MatchCategory(item.Description, groups)
 				if newCatID != 0 && newCatID != item.CategoryID {
 					rows = append(rows, ReapplyRow{
-						TransactionID: item.Id, TransactionType: "expense",
+						TransactionID: item.ID, TransactionType: "expense",
 						Description: item.Description, Date: item.Date.Format("2006-01-02"),
 						Amount: item.Amount, AccountID: item.AccountID, AccountName: accountMap[item.AccountID].Name,
 						CurrentCategoryID: item.CategoryID, CurrentCategoryName: catNames[item.CategoryID],
@@ -227,12 +227,12 @@ func (h *ImportHandler) CategoryRulesSubmit() http.Handler {
 			case "income":
 				update = accounting.IncomeUpdate{CategoryID: &catID}
 			default:
-				http.Error(w, fmt.Sprintf("unsupported transaction type: %s", item.TransactionType), http.StatusBadRequest)
+				http.Error(w, "unsupported transaction type: "+item.TransactionType, http.StatusBadRequest)
 				return
 			}
 
 			if err := h.FinStore.UpdateTransaction(ctx, update, item.TransactionID); err != nil {
-				var valErr accounting.ErrValidation
+				var valErr accounting.ValidationError
 				if errors.As(err, &valErr) {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return

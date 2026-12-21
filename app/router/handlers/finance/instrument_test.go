@@ -22,14 +22,14 @@ import (
 func TestHandler_ListInstruments(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		expectErr  string
 		expectCode int
 		wantCount  int
 	}{
 		{
 			name:       "empty list for tenant",
-			userId:     tenant1,
+			userID:     tenant1,
 			expectCode: http.StatusOK,
 			wantCount:  0,
 		},
@@ -41,7 +41,7 @@ func TestHandler_ListInstruments(t *testing.T) {
 			defer end()
 
 			rec := httptest.NewRecorder()
-			req, _ := http.NewRequest(http.MethodGet, "/fin/instrument", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument", nil)
 			h.ListInstruments().ServeHTTP(rec, req)
 
 			if tc.expectErr != "" {
@@ -73,48 +73,48 @@ func TestHandler_ListInstruments(t *testing.T) {
 func TestHandler_CreateInstrument(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		payload    io.Reader
 		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "success",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"AAPL","name":"Apple Inc.","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)),
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "missing type",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"AAPL","name":"Apple Inc.","currency":"USD","exchange":"NASDAQ"}`)),
 			expectErr:  "type cannot be empty",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "missing exchange",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"AAPL","name":"Apple Inc.","currency":"USD","type":"Stock"}`)),
 			expectErr:  "exchange cannot be empty",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "empty body",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    nil,
 			expectErr:  "request had empty body",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "invalid currency",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"X","name":"X","currency":"INVALID","type":"Stock","exchange":"NASDAQ"}`)),
 			expectErr:  "invalid currency: INVALID",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "empty symbol",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"","name":"X","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)),
 			expectErr:  "symbol cannot be empty",
 			expectCode: http.StatusBadRequest,
@@ -127,7 +127,7 @@ func TestHandler_CreateInstrument(t *testing.T) {
 			defer end()
 
 			rec := httptest.NewRecorder()
-			req, _ := http.NewRequest(http.MethodPost, "/fin/instrument", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", tc.payload)
 			h.CreateInstrument().ServeHTTP(rec, req)
 
 			if tc.expectErr != "" {
@@ -162,14 +162,14 @@ func TestHandler_CreateInstrument_duplicateSymbol(t *testing.T) {
 	defer end()
 
 	rec1 := httptest.NewRecorder()
-	req1, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DUP","name":"First","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)))
+	req1, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DUP","name":"First","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)))
 	h.CreateInstrument().ServeHTTP(rec1, req1)
 	if rec1.Code != http.StatusOK {
 		t.Fatalf("first create: %d %s", rec1.Code, rec1.Body.String())
 	}
 
 	rec2 := httptest.NewRecorder()
-	req2, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DUP","name":"Second","currency":"EUR","type":"Stock","exchange":"NASDAQ"}`)))
+	req2, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DUP","name":"Second","currency":"EUR","type":"Stock","exchange":"NASDAQ"}`)))
 	h.CreateInstrument().ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusConflict {
 		t.Errorf("duplicate create: got status %d want 409", rec2.Code)
@@ -186,7 +186,7 @@ func TestHandler_GetInstrument(t *testing.T) {
 
 	// Create an instrument first
 	createRec := httptest.NewRecorder()
-	createReq, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"GET","name":"Get Test","currency":"EUR","type":"Stock","exchange":"NASDAQ"}`)))
+	createReq, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"GET","name":"Get Test","currency":"EUR","type":"Stock","exchange":"NASDAQ"}`)))
 	h.CreateInstrument().ServeHTTP(createRec, createReq)
 	if createRec.Code != http.StatusOK {
 		t.Fatalf("create failed: %d %s", createRec.Code, createRec.Body.String())
@@ -199,20 +199,20 @@ func TestHandler_GetInstrument(t *testing.T) {
 	tcs := []struct {
 		name       string
 		id         uint
-		userId     string
+		userID     string
 		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "success",
 			id:         created.ID,
-			userId:     tenant1,
+			userID:     tenant1,
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "not found",
 			id:         99999,
-			userId:     tenant1,
+			userID:     tenant1,
 			expectErr:  "instrument not found",
 			expectCode: http.StatusNotFound,
 		},
@@ -221,7 +221,7 @@ func TestHandler_GetInstrument(t *testing.T) {
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/1", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/1", nil)
 			h.GetInstrument(tc.id).ServeHTTP(rec, req)
 
 			if tc.expectErr != "" {
@@ -253,7 +253,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 	defer end()
 
 	createRec := httptest.NewRecorder()
-	createReq, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"UPD","name":"Update Me","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)))
+	createReq, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"UPD","name":"Update Me","currency":"USD","type":"Stock","exchange":"NASDAQ"}`)))
 	h.CreateInstrument().ServeHTTP(createRec, createReq)
 	if createRec.Code != http.StatusOK {
 		t.Fatalf("create failed: %d %s", createRec.Code, createRec.Body.String())
@@ -263,7 +263,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec2 := httptest.NewRecorder()
-	req2, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"TAKEN","name":"Other","currency":"EUR","type":"ETF","exchange":"NYSE"}`)))
+	req2, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"TAKEN","name":"Other","currency":"EUR","type":"ETF","exchange":"NYSE"}`)))
 	h.CreateInstrument().ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("second create: %d %s", rec2.Code, rec2.Body.String())
@@ -272,7 +272,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 	tcs := []struct {
 		name       string
 		id         uint
-		userId     string
+		userID     string
 		payload    io.Reader
 		expectErr  string
 		expectCode int
@@ -280,14 +280,14 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 		{
 			name:       "success update name",
 			id:         created.ID,
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"name":"Updated Name"}`)),
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "not found",
 			id:         99999,
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"name":"X"}`)),
 			expectErr:  "instrument not found",
 			expectCode: http.StatusNotFound,
@@ -295,7 +295,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 		{
 			name:       "no changes",
 			id:         created.ID,
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{}`)),
 			expectErr:  "no changes applied",
 			expectCode: http.StatusBadRequest,
@@ -303,9 +303,49 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 		{
 			name:       "symbol change rejected",
 			id:         created.ID,
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"symbol":"TAKEN"}`)),
 			expectErr:  "symbol cannot be changed",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad symbol of an unknown instrument",
+			id:         99999,
+			userID:     tenant1,
+			payload:    bytes.NewBuffer([]byte(`{"symbol":"X"}`)),
+			expectErr:  "instrument not found",
+			expectCode: http.StatusNotFound,
+		},
+		{
+			name:       "empty currency",
+			id:         created.ID,
+			userID:     tenant1,
+			payload:    bytes.NewBuffer([]byte(`{"currency":""}`)),
+			expectErr:  "currency cannot be empty",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "empty type before empty exchange",
+			id:         created.ID,
+			userID:     tenant1,
+			payload:    bytes.NewBuffer([]byte(`{"exchange":"","type":""}`)),
+			expectErr:  "type cannot be empty",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "empty exchange",
+			id:         created.ID,
+			userID:     tenant1,
+			payload:    bytes.NewBuffer([]byte(`{"exchange":""}`)),
+			expectErr:  "exchange cannot be empty",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "malformed payload",
+			id:         created.ID,
+			userID:     tenant1,
+			payload:    bytes.NewBuffer([]byte(`{`)),
+			expectErr:  "unable to decode json: unexpected EOF",
 			expectCode: http.StatusBadRequest,
 		},
 	}
@@ -313,7 +353,7 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			req, _ := http.NewRequest(http.MethodPut, "/fin/instrument/1", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPut, "/fin/instrument/1", tc.payload)
 			h.UpdateInstrument(tc.id).ServeHTTP(rec, req)
 
 			if tc.expectErr != "" {
@@ -333,13 +373,25 @@ func TestHandler_UpdateInstrument(t *testing.T) {
 	}
 }
 
+func TestHandler_UpdateInstrument_otherErrors(t *testing.T) {
+	request := func() *http.Request {
+		return httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/fin/instrument/1", strings.NewReader(`{"name":"X"}`))
+	}
+	h, db := newTestHandler(t)
+	closeDB(t, db)
+	checkAnswer(t, h.UpdateInstrument(1), request(), http.StatusInternalServerError, "unable to update instrument: sql: database is closed")
+
+	h.InstrumentStore = nil
+	checkAnswer(t, h.UpdateInstrument(1), request(), http.StatusServiceUnavailable, "instruments not available")
+}
+
 func TestHandler_InstrumentNotes(t *testing.T) {
 	h, end := SampleHandler(t)
 	defer end()
 
 	// Create with notes
 	createRec := httptest.NewRecorder()
-	createReq, _ := http.NewRequest(http.MethodPost, "/fin/instrument",
+	createReq, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument",
 		bytes.NewBuffer([]byte(`{"symbol":"NOTE","name":"With Notes","currency":"USD","notes":"initial details","type":"Stock","exchange":"NASDAQ"}`)))
 	h.CreateInstrument().ServeHTTP(createRec, createReq)
 	if createRec.Code != http.StatusOK {
@@ -355,7 +407,7 @@ func TestHandler_InstrumentNotes(t *testing.T) {
 
 	// Get returns the notes
 	getRec := httptest.NewRecorder()
-	getReq, _ := http.NewRequest(http.MethodGet, "/fin/instrument/1", nil)
+	getReq, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/1", nil)
 	h.GetInstrument(created.ID).ServeHTTP(getRec, getReq)
 	if getRec.Code != http.StatusOK {
 		t.Fatalf("get failed: %d %s", getRec.Code, getRec.Body.String())
@@ -370,7 +422,7 @@ func TestHandler_InstrumentNotes(t *testing.T) {
 
 	// Update notes
 	updRec := httptest.NewRecorder()
-	updReq, _ := http.NewRequest(http.MethodPut, "/fin/instrument/1",
+	updReq, _ := http.NewRequestWithContext(t.Context(), http.MethodPut, "/fin/instrument/1",
 		bytes.NewBuffer([]byte(`{"notes":"updated details"}`)))
 	h.UpdateInstrument(created.ID).ServeHTTP(updRec, updReq)
 	if updRec.Code != http.StatusOK {
@@ -379,7 +431,7 @@ func TestHandler_InstrumentNotes(t *testing.T) {
 
 	// Get reflects the updated notes
 	getRec2 := httptest.NewRecorder()
-	getReq2, _ := http.NewRequest(http.MethodGet, "/fin/instrument/1", nil)
+	getReq2, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/1", nil)
 	h.GetInstrument(created.ID).ServeHTTP(getRec2, getReq2)
 	var got2 instrumentPayload
 	if err := json.NewDecoder(getRec2.Body).Decode(&got2); err != nil {
@@ -395,7 +447,7 @@ func TestHandler_DeleteInstrument(t *testing.T) {
 	defer end()
 
 	createRec := httptest.NewRecorder()
-	createReq, _ := http.NewRequest(http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DEL","name":"Delete Me","currency":"CHF","type":"Stock","exchange":"SIX"}`)))
+	createReq, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/fin/instrument", bytes.NewBuffer([]byte(`{"symbol":"DEL","name":"Delete Me","currency":"CHF","type":"Stock","exchange":"SIX"}`)))
 	h.CreateInstrument().ServeHTTP(createRec, createReq)
 	if createRec.Code != http.StatusOK {
 		t.Fatalf("create failed: %d %s", createRec.Code, createRec.Body.String())
@@ -408,20 +460,20 @@ func TestHandler_DeleteInstrument(t *testing.T) {
 	tcs := []struct {
 		name       string
 		id         uint
-		userId     string
+		userID     string
 		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "success",
 			id:         created.ID,
-			userId:     tenant1,
+			userID:     tenant1,
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "not found",
 			id:         99999,
-			userId:     tenant1,
+			userID:     tenant1,
 			expectErr:  "instrument not found",
 			expectCode: http.StatusNotFound,
 		},
@@ -430,7 +482,7 @@ func TestHandler_DeleteInstrument(t *testing.T) {
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			req, _ := http.NewRequest(http.MethodDelete, "/fin/instrument/1", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/fin/instrument/1", nil)
 			h.DeleteInstrument(tc.id).ServeHTTP(rec, req)
 
 			if tc.expectErr != "" {
@@ -498,7 +550,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		h, end := SampleHandler(t)
 		defer end()
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusNoContent {
 			t.Errorf("status: got %d want %d", rec.Code, http.StatusNoContent)
@@ -510,7 +562,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		defer end()
 		h.Reference = &fakeReference{details: importer.TickerDetails{Found: true, Name: "x"}}
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("status: got %d want %d", rec.Code, http.StatusBadRequest)
@@ -522,7 +574,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		defer end()
 		h.Reference = &fakeReference{details: importer.TickerDetails{Found: false}}
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup?symbol=NOPE", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup?symbol=NOPE", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusNoContent {
 			t.Errorf("status: got %d want %d", rec.Code, http.StatusNoContent)
@@ -534,7 +586,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		defer end()
 		h.Reference = &fakeReference{err: errors.New("upstream down")}
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusNoContent {
 			t.Errorf("status: got %d want %d", rec.Code, http.StatusNoContent)
@@ -546,7 +598,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		defer end()
 		h.Reference = &fakeReference{err: errors.New("429 Too Many Requests: retry after 30")}
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusTooManyRequests {
 			t.Errorf("status: got %d want %d", rec.Code, http.StatusTooManyRequests)
@@ -564,7 +616,7 @@ func TestHandler_LookupInstrument(t *testing.T) {
 		}}
 		h.Reference = ref
 		rec := httptest.NewRecorder()
-		req, _ := http.NewRequest(http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/fin/instrument/lookup?symbol=AAPL", nil)
 		h.LookupInstrument().ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status: got %d want %d", rec.Code, http.StatusOK)

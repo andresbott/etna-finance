@@ -4,27 +4,38 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/glebarez/sqlite"
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/glebarez/sqlite"
-	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 // scheduleTestStores bundles the stores needed for a backup round-trip including schedules.
 type scheduleTestStores struct {
+	db         *gorm.DB
 	accounting *accounting.Store
 	marketdata *marketdata.Store
 	csvimport  *csvimport.Store
 	filestore  *filestore.Store
 	toolsdata  *toolsdata.Store
 	schedules  *taskrunner.ScheduleStore
+	fileDir    string // base directory of the file store
+}
+
+// stores returns the stores in the form that the export and the import take.
+func (s scheduleTestStores) stores() Stores {
+	return Stores{
+		DB: s.db, Accounting: s.accounting, MarketData: s.marketdata, AccountingMarketData: testMarketData, CSVImport: s.csvimport,
+		Files: s.filestore, ToolsData: s.toolsdata, Schedules: s.schedules,
+	}
 }
 
 func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
@@ -37,7 +48,7 @@ func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
 	if err != nil {
 		t.Fatalf("unable to create marketdata store: %v", err)
 	}
-	store, err := accounting.NewStore(db, mdStore)
+	store, err := accounting.NewStore(db, testMarketData(mdStore))
 	if err != nil {
 		t.Fatalf("unable to connect to finance: %v", err)
 	}
@@ -49,7 +60,8 @@ func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
 	if err != nil {
 		t.Fatalf("unable to create toolsdata store: %v", err)
 	}
-	fileStore, err := filestore.New(db, filepath.Join(t.TempDir(), "attachments"), 10*1024*1024)
+	fileDir := filepath.Join(t.TempDir(), "attachments")
+	fileStore, err := filestore.New(db, fileDir, 10*1024*1024)
 	if err != nil {
 		t.Fatalf("unable to create filestore: %v", err)
 	}
@@ -58,8 +70,10 @@ func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
 		t.Fatalf("unable to create schedule store: %v", err)
 	}
 	return scheduleTestStores{
+		db:         db,
 		accounting: store, marketdata: mdStore, csvimport: csvStore,
 		filestore: fileStore, toolsdata: tdStore, schedules: schStore,
+		fileDir: fileDir,
 	}
 }
 
@@ -79,7 +93,7 @@ func TestScheduleRoundTrip(t *testing.T) {
 	}
 
 	target := filepath.Join(t.TempDir(), "sched.zip")
-	if err := export(t.Context(), src.accounting, src.marketdata, src.csvimport, src.filestore, src.toolsdata, src.schedules, target); err != nil {
+	if err := export(t.Context(), src.stores(), target); err != nil {
 		t.Fatalf("export failed: %v", err)
 	}
 
@@ -91,7 +105,7 @@ func TestScheduleRoundTrip(t *testing.T) {
 		t.Fatalf("create stale schedule: %v", err)
 	}
 
-	if err := Import(t.Context(), dst.accounting, dst.marketdata, dst.csvimport, dst.filestore, dst.toolsdata, dst.schedules, target); err != nil {
+	if err := Import(t.Context(), dst.stores(), target, nil); err != nil {
 		t.Fatalf("import failed: %v", err)
 	}
 

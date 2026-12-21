@@ -5,7 +5,7 @@ import SelectButton from 'primevue/selectbutton'
 import MultiSelect from 'primevue/multiselect'
 import Tag from 'primevue/tag'
 import VChart from 'vue-echarts'
-import { use } from 'echarts/core'
+import { format, use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import {
@@ -25,7 +25,14 @@ import { useDateFormat } from '@/composables/useDateFormat'
 import { rangeToStartEnd } from '@/utils/dateRange'
 import { useSettingsStore } from '@/store/settingsStore.js'
 
-use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent, DataZoomComponent])
+use([
+    CanvasRenderer,
+    LineChart,
+    GridComponent,
+    TooltipComponent,
+    LegendComponent,
+    DataZoomComponent
+])
 
 const { accounts } = useAccounts()
 const { balanceReport: balanceReportMutation } = useBalance()
@@ -63,7 +70,7 @@ watch(
     { immediate: true }
 )
 
-const stepsForRange = (_range) => 90
+const BALANCE_STEPS = 90
 
 // Gather all accounts from all providers
 const allAccounts = computed(() => {
@@ -99,7 +106,10 @@ const providerData = computed(() => {
             // Sum balances across accounts per date point
             const reportData = accountReports[0].reportData.map((point, i) => ({
                 date: point.date,
-                sum: accountReports.reduce((total, a) => total + (a.reportData[i]?.mainCurrencyBalance || 0), 0),
+                sum: accountReports.reduce(
+                    (total, a) => total + (a.reportData[i]?.mainCurrencyBalance || 0),
+                    0
+                ),
                 unconverted: accountReports.some((a) => a.reportData[i]?.hasUnconvertedAmounts)
             }))
 
@@ -153,18 +163,34 @@ const totalChange = computed(() => {
 })
 
 const totalChangePct = computed(() => {
-    if (totalChange.value == null || totalFirstValue.value == null || totalFirstValue.value === 0) return null
+    if (totalChange.value == null || totalFirstValue.value == null || totalFirstValue.value === 0)
+        return null
     return (totalChange.value / totalFirstValue.value) * 100
 })
 
 const mainCurrency = computed(() => settings.mainCurrency || 'CHF')
 
 const colors = [
-    '#22c55e', '#3b82f6', '#eab308', '#ef4444',
-    '#8b5cf6', '#ec4899', '#14b8a6', '#f97316',
-    '#06b6d4', '#84cc16', '#f43f5e', '#6366f1',
-    '#10b981', '#f59e0b', '#8b5cf6', '#0ea5e9',
-    '#a855f7', '#ec4899', '#14b8a6', '#fb923c'
+    '#22c55e',
+    '#3b82f6',
+    '#eab308',
+    '#ef4444',
+    '#8b5cf6',
+    '#ec4899',
+    '#14b8a6',
+    '#f97316',
+    '#06b6d4',
+    '#84cc16',
+    '#f43f5e',
+    '#6366f1',
+    '#10b981',
+    '#f59e0b',
+    '#8b5cf6',
+    '#0ea5e9',
+    '#a855f7',
+    '#ec4899',
+    '#14b8a6',
+    '#fb923c'
 ]
 
 const getColor = (index) => {
@@ -173,16 +199,21 @@ const getColor = (index) => {
 }
 
 const getTextColor = () => {
-    return getComputedStyle(document.documentElement).getPropertyValue('--c-text-color').trim() || '#495057'
+    return (
+        getComputedStyle(document.documentElement).getPropertyValue('--c-text-color').trim() ||
+        '#495057'
+    )
 }
 
 const getSurfaceColor = () => {
-    return getComputedStyle(document.documentElement).getPropertyValue('--c-surface-300').trim() || '#ebedef'
+    return (
+        getComputedStyle(document.documentElement).getPropertyValue('--c-surface-300').trim() ||
+        '#ebedef'
+    )
 }
 
 const chartOption = computed(() => {
-    const labels =
-        providerData.value?.[0]?.reportData?.map((r) => formatDate(r.date)) || []
+    const labels = providerData.value?.[0]?.reportData?.map((r) => formatDate(r.date)) || []
 
     const textColor = getTextColor()
     const surfaceColor = getSurfaceColor()
@@ -245,7 +276,7 @@ const chartOption = computed(() => {
                 let result = `<strong>${params[0].axisValueLabel}</strong><br/>`
                 for (const p of params) {
                     const formatted = formatAmount(p.value)
-                    result += `${p.marker} ${p.seriesName}: ${formatted} ${mainCurrency.value}<br/>`
+                    result += `${p.marker} ${format.encodeHTML(p.seriesName)}: ${formatted} ${mainCurrency.value}<br/>`
                 }
                 return result
             }
@@ -288,7 +319,7 @@ watch(
                 const { start } = rangeToStartEnd(selectedRange.value)
                 mutate({
                     accountIds,
-                    steps: stepsForRange(selectedRange.value),
+                    steps: BALANCE_STEPS,
                     startDate: start
                 })
             }
@@ -322,28 +353,24 @@ watch(
                     <MultiSelect
                         v-model="selectedProviders"
                         :options="providerOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="All accounts"
                         class="account-select"
-                        :showToggleAll="false"
-                        :maxSelectedLabels="2"
-                        selectedItemsLabel="{0} accounts"
-                        scrollHeight="20rem"
+                        :show-toggle-all="false"
+                        :max-selected-labels="2"
+                        selected-items-label="{0} accounts"
+                        scroll-height="20rem"
                     />
                     <SelectButton
                         v-model="selectedRange"
                         :options="dateRangeOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                     />
                 </div>
             </div>
-            <VChart
-                :option="chartOption"
-                autoresize
-                style="height: 450px"
-            />
+            <VChart :option="chartOption" autoresize style="height: 450px" />
         </template>
     </Card>
 </template>

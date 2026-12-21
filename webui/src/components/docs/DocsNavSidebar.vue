@@ -13,7 +13,11 @@ const sections = computed(() => {
             title: 'Getting Started',
             items: [
                 { label: 'Overview', icon: 'ti ti-home', route: '/docs/overview' },
-                { label: 'Configuration', icon: 'ti ti-settings', route: '/docs/getting-started/configuration' },
+                {
+                    label: 'Configuration',
+                    icon: 'ti ti-settings',
+                    route: '/docs/getting-started/configuration'
+                }
             ]
         },
         {
@@ -21,17 +25,33 @@ const sections = computed(() => {
             items: [
                 { label: 'Accounts', icon: 'ti ti-wallet', route: '/docs/concepts/accounts' },
                 { label: 'Categories', icon: 'ti ti-tags', route: '/docs/concepts/categories' },
-                { label: 'Category Rules', icon: 'ti ti-filter', route: '/docs/concepts/category-rules' },
-                { label: 'CSV Import Profiles', icon: 'ti ti-file-import', route: '/docs/concepts/csv-import-profiles' },
+                {
+                    label: 'Category Rules',
+                    icon: 'ti ti-filter',
+                    route: '/docs/concepts/category-rules'
+                },
+                {
+                    label: 'CSV Import Profiles',
+                    icon: 'ti ti-file-import',
+                    route: '/docs/concepts/csv-import-profiles'
+                }
             ]
         },
         {
             title: 'Guides',
             items: [
-                { label: 'Handling RSUs', icon: 'ti ti-chart-bar', route: '/docs/guides/handling-rsus' },
-                { label: 'Handling ESPP', icon: 'ti ti-shopping-cart', route: '/docs/guides/handling-espp' },
+                {
+                    label: 'Handling RSUs',
+                    icon: 'ti ti-chart-bar',
+                    route: '/docs/guides/handling-rsus'
+                },
+                {
+                    label: 'Handling ESPP',
+                    icon: 'ti ti-shopping-cart',
+                    route: '/docs/guides/handling-espp'
+                }
             ]
-        },
+        }
     ]
 })
 </script>

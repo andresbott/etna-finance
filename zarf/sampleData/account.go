@@ -24,9 +24,9 @@ type ProviderResponse struct {
 	ID uint `json:"id"`
 }
 
-// createProvider sends a POST request and returns the generated provider id
+// createProvider sends a POST request and returns the generated provider id.
 func createProvider(baseURL string, provider Provider) (uint, error) {
-	url := fmt.Sprintf("%s/api/v0/fin/provider", baseURL)
+	url := baseURL + "/api/v0/fin/provider"
 	var providerResp ProviderResponse
 	err := postJSON(url, provider, &providerResp)
 	if err != nil {
@@ -35,9 +35,9 @@ func createProvider(baseURL string, provider Provider) (uint, error) {
 	return providerResp.ID, nil
 }
 
-// createAccount sends a POST request to create an account and returns the generated id
+// createAccount sends a POST request to create an account and returns the generated id.
 func createAccount(baseURL string, account Account) (uint, error) {
-	url := fmt.Sprintf("%s/api/v0/fin/account", baseURL)
+	url := baseURL + "/api/v0/fin/account"
 	var accountResp Account
 	err := postJSON(url, account, &accountResp)
 	if err != nil {
@@ -46,7 +46,7 @@ func createAccount(baseURL string, account Account) (uint, error) {
 	return accountResp.ID, nil
 }
 
-// findAccountID searches for an account by provider name + account name and returns the account id
+// findAccountID searches for an account by provider name + account name and returns the account id.
 func findAccountID(providerName, accountName string) (uint, error) {
 	for _, provider := range Accounts {
 		if provider.Name == providerName {

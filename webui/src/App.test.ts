@@ -30,7 +30,13 @@ describe('App', () => {
         const wrapper = shallowMount(App, {
             global: {
                 plugins: [createPinia(), PrimeVue],
-                stubs: { VerticalLayout, ServerNotice: false, Card: false, Button: false, RouterView: true }
+                stubs: {
+                    VerticalLayout,
+                    ServerNotice: false,
+                    Card: false,
+                    Button: false,
+                    RouterView: true
+                }
             }
         })
         const parts = () => ({

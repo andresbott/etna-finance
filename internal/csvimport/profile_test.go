@@ -113,9 +113,9 @@ func TestCreateProfile(t *testing.T) {
 				if err == nil {
 					t.Fatal("expected validation error, got nil")
 				}
-				var valErr ErrValidation
+				var valErr ValidationError
 				if !errors.As(err, &valErr) {
-					t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+					t.Fatalf("expected ValidationError, got %T: %v", err, err)
 				}
 				if err.Error() != tc.wantErr {
 					t.Errorf("expected error %q, got %q", tc.wantErr, err.Error())
@@ -280,9 +280,9 @@ func TestUpdateProfile(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
 		}
-		var valErr ErrValidation
+		var valErr ValidationError
 		if !errors.As(err, &valErr) {
-			t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+			t.Fatalf("expected ValidationError, got %T: %v", err, err)
 		}
 	})
 

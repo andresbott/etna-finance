@@ -11,7 +11,7 @@ import (
 
 // mustRegisterPair registers an FX pair or fails the test. FX series must exist before ingest
 // (ingest no longer auto-registers).
-func mustRegisterPair(t *testing.T, ctx context.Context, store *Store, main, secondary string) {
+func mustRegisterPair(ctx context.Context, t *testing.T, store *Store, main, secondary string) {
 	t.Helper()
 	if err := store.RegisterPair(ctx, main, secondary); err != nil {
 		t.Fatalf("register %s/%s: %v", main, secondary, err)
@@ -117,7 +117,7 @@ func TestRateHistory(t *testing.T) {
 			if err := store.RegisterPair(ctx, "CHF", "USD"); err != nil {
 				t.Fatalf("register: %v", err)
 			}
-			for i := 0; i < 5; i++ {
+			for i := range 5 {
 				err := store.IngestRate(ctx, "CHF", "USD", base.AddDate(0, 0, i), 1.0+float64(i)*0.01)
 				if err != nil {
 					t.Fatalf("seed ingest: %v", err)
@@ -194,26 +194,26 @@ func TestLatestRate(t *testing.T) {
 			}
 
 			t.Run("empty main returns error", func(t *testing.T) {
-				_, err := store.LatestRate(ctx, "", "USD")
+				_, _, err := store.LatestRate(ctx, "", "USD")
 				if err == nil {
 					t.Fatal("expected error for empty main")
 				}
 			})
 
 			t.Run("empty secondary returns error", func(t *testing.T) {
-				_, err := store.LatestRate(ctx, "EUR", "")
+				_, _, err := store.LatestRate(ctx, "EUR", "")
 				if err == nil {
 					t.Fatal("expected error for empty secondary")
 				}
 			})
 
-			t.Run("non-existent pair returns nil", func(t *testing.T) {
-				rec, err := store.LatestRate(ctx, "ZZZ", "QQQ")
+			t.Run("non-existent pair is not found", func(t *testing.T) {
+				rec, found, err := store.LatestRate(ctx, "ZZZ", "QQQ")
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if rec != nil {
-					t.Errorf("expected nil, got %+v", rec)
+				if found {
+					t.Errorf("expected no record, got %+v", rec)
 				}
 			})
 
@@ -226,12 +226,12 @@ func TestLatestRate(t *testing.T) {
 				_ = store.IngestRate(ctx, "GBP", "EUR", base.AddDate(0, 0, 1), 1.16)
 				_ = store.IngestRate(ctx, "GBP", "EUR", base.AddDate(0, 0, 2), 1.17)
 
-				rec, err := store.LatestRate(ctx, "GBP", "EUR")
+				rec, found, err := store.LatestRate(ctx, "GBP", "EUR")
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if rec == nil {
-					t.Fatal("expected a record, got nil")
+				if !found {
+					t.Fatal("expected a record, got none")
 				}
 				if rec.Main != "GBP" || rec.Secondary != "EUR" {
 					t.Errorf("expected GBP/EUR, got %s/%s", rec.Main, rec.Secondary)
@@ -263,7 +263,7 @@ func TestEditRate(t *testing.T) {
 
 			t.Run("update rate value in place", func(t *testing.T) {
 				base := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
-				mustRegisterPair(t, ctx, store, "JPY", "USD")
+				mustRegisterPair(ctx, t, store, "JPY", "USD")
 				err := store.IngestRate(ctx, "JPY", "USD", base, 0.0067)
 				if err != nil {
 					t.Fatal(err)
@@ -299,7 +299,7 @@ func TestEditRate(t *testing.T) {
 			t.Run("editing a record's date is rejected", func(t *testing.T) {
 				base := time.Date(2025, 7, 1, 0, 0, 0, 0, time.UTC)
 				newTime := time.Date(2025, 7, 15, 0, 0, 0, 0, time.UTC)
-				mustRegisterPair(t, ctx, store, "CAD", "USD")
+				mustRegisterPair(ctx, t, store, "CAD", "USD")
 				if err := store.IngestRate(ctx, "CAD", "USD", base, 0.74); err != nil {
 					t.Fatal(err)
 				}
@@ -311,19 +311,19 @@ func TestEditRate(t *testing.T) {
 				}
 
 				// Nothing changed: original rate intact at base, no record at newTime.
-				atOld, err := store.RateAt(ctx, "CAD", "USD", base)
+				atOld, found, err := store.RateAt(ctx, "CAD", "USD", base)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if atOld == nil || atOld.Rate != 0.74 {
+				if !found || atOld.Rate != 0.74 {
 					t.Errorf("expected original record unchanged (rate 0.74), got %+v", atOld)
 				}
 				// As-of read at newTime still carries the base value forward (no new 0.75 record).
-				atNew, err := store.RateAt(ctx, "CAD", "USD", newTime)
+				atNew, found, err := store.RateAt(ctx, "CAD", "USD", newTime)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if atNew == nil || atNew.Rate != 0.74 {
+				if !found || atNew.Rate != 0.74 {
 					t.Errorf("expected as-of rate at %v to remain 0.74 (no new record), got %+v", newTime, atNew)
 				}
 			})

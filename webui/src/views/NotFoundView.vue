@@ -6,7 +6,7 @@ import Button from 'primevue/button'
 </script>
 
 <template>
-    <HorizontalLayout :fullHeight="true" :centerContent="true" :verticalCenterContent="true">
+    <HorizontalLayout :full-height="true" :center-content="true" :vertical-center-content="true">
         <template #default>
             <Placeholder :width="'960px'" :height="'auto'">
                 <Card>

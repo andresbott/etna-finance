@@ -10,36 +10,37 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andresbott/etna/internal/accounting"
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/andresbott/etna/internal/accounting"
 )
 
 func TestFinanceHandler_CreateTx(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		payload    io.Reader
-		expecErr   string
+		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "successful request",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"description":"Salary", "Amount":1000.0, "date":"2024-01-01T00:00:00Z", "type":"income", "AccountId":1, "categoryId":0}`)),
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "empty payload",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    nil,
-			expecErr:   "request had empty body",
+			expectErr:  "request had empty body",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "malformed payload",
-			userId:     tenant1,
+			userID:     tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"description":"Salary"`)),
-			expecErr:   "unable to decode json: unexpected EOF",
+			expectErr:  "unable to decode json: unexpected EOF",
 			expectCode: http.StatusBadRequest,
 		},
 	}
@@ -50,11 +51,11 @@ func TestFinanceHandler_CreateTx(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("POST", "/api/entries", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/api/entries", tc.payload)
 			handler := h.CreateTx()
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -63,8 +64,8 @@ func TestFinanceHandler_CreateTx(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {
@@ -78,10 +79,10 @@ func TestFinanceHandler_CreateTx(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if entry.Id == 0 {
+				if entry.ID == 0 {
 					t.Error("returned entry id is empty")
 				}
-				_, err = h.Store.GetTransaction(t.Context(), entry.Id)
+				_, err = h.Store.GetTransaction(t.Context(), entry.ID)
 				if err != nil {
 					t.Errorf("unexpected error in transaction store: %v", err)
 				}
@@ -93,31 +94,31 @@ func TestFinanceHandler_CreateTx(t *testing.T) {
 func TestFinanceHandler_UpdateTx(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
-		entryId    uint
+		userID     string
+		entryID    uint
 		payload    io.Reader
 		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "successful request",
-			userId:     tenant1,
-			entryId:    1,
+			userID:     tenant1,
+			entryID:    1,
 			payload:    bytes.NewBuffer([]byte(`{"description":"Updated Salary", "amount":2000.5}`)),
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "empty payload",
-			userId:     tenant1,
-			entryId:    1,
+			userID:     tenant1,
+			entryID:    1,
 			payload:    nil,
 			expectErr:  "request had empty body",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "malformed payload",
-			userId:     tenant1,
-			entryId:    1,
+			userID:     tenant1,
+			entryID:    1,
 			payload:    bytes.NewBuffer([]byte(`{"description":"Updated Salary"`)),
 			expectErr:  "unable to decode json: unexpected EOF",
 			expectCode: http.StatusBadRequest,
@@ -130,8 +131,8 @@ func TestFinanceHandler_UpdateTx(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("PUT", "/api/entries/"+strconv.FormatUint(uint64(tc.entryId), 10), tc.payload)
-			handler := h.UpdateTx(tc.entryId)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPut, "/api/entries/"+strconv.FormatUint(uint64(tc.entryID), 10), tc.payload)
+			handler := h.UpdateTx(tc.entryID)
 			handler.ServeHTTP(recorder, req)
 
 			if tc.expectErr != "" {
@@ -160,15 +161,15 @@ func TestFinanceHandler_UpdateTx(t *testing.T) {
 func TestFinanceHandler_DeleteTx(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
-		entryId    uint
-		expecErr   string
+		userID     string
+		entryID    uint
+		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "successful request",
-			userId:     tenant1,
-			entryId:    1,
+			userID:     tenant1,
+			entryID:    1,
 			expectCode: http.StatusOK,
 		},
 	}
@@ -179,11 +180,11 @@ func TestFinanceHandler_DeleteTx(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("DELETE", "/api/entries/"+strconv.FormatUint(uint64(tc.entryId), 10), nil)
-			handler := h.DeleteTx(tc.entryId)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/entries/"+strconv.FormatUint(uint64(tc.entryID), 10), nil)
+			handler := h.DeleteTx(tc.entryID)
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -192,8 +193,8 @@ func TestFinanceHandler_DeleteTx(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {
@@ -209,7 +210,7 @@ func TestFinanceHandler_DeleteTx(t *testing.T) {
 func TestFinanceHandler_ListTx(t *testing.T) {
 	tcs := []struct {
 		name             string
-		userId           string
+		userID           string
 		query            string
 		expectErr        string
 		expectCode       int
@@ -217,98 +218,98 @@ func TestFinanceHandler_ListTx(t *testing.T) {
 	}{
 		{
 			name:             "successful request with date range",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?startDate=2025-01-01&endDate=2025-01-05",
 			expectCode:       http.StatusOK,
 			expectItemsCount: 5,
 		},
 		{
 			name:             "successful request with default date range",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "",
 			expectCode:       http.StatusOK,
 			expectItemsCount: 1,
 		},
 		{
 			name:             "successful request with only start date",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?startDate=2025-01-16",
 			expectCode:       http.StatusOK,
 			expectItemsCount: 5,
 		},
 		{
 			name:             "successful request with only end date",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?endDate=3026-01-03", // intentionally sing a date in the fare future
 			expectCode:       http.StatusOK,
 			expectItemsCount: 1,
 		},
 		{
 			name:       "invalid start date format",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?startDate=invalid&endDate=2024-12-31",
 			expectErr:  "unable to parse start date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "invalid end date format",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?startDate=2024-01-01&endDate=invalid",
 			expectErr:  "unable to parse end date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:             "successful request with single accountId",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?startDate=2025-01-01&endDate=2025-01-05&accountIds=1",
 			expectCode:       http.StatusOK,
 			expectItemsCount: 3,
 		},
 		{
 			name:             "successful request with multiple accountIds",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?startDate=2025-01-01&endDate=2025-01-05&accountIds=1,2",
 			expectCode:       http.StatusOK,
 			expectItemsCount: 5,
 		},
 		{
 			name:             "filter by types expense",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?startDate=2025-01-01&endDate=2025-01-05&types=expense",
 			expectCode:       http.StatusOK,
 			expectItemsCount: 5,
 		},
 		{
 			name:             "filter by types income",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?startDate=2025-01-01&endDate=2025-01-31&types=income",
 			expectCode:       http.StatusOK,
 			expectItemsCount: 1,
 		},
 		{
 			name:             "filter by types investment group",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?startDate=2025-01-01&endDate=2025-01-05&types=investment",
 			expectCode:       http.StatusOK,
 			expectItemsCount: 0,
 		},
 		{
 			name:             "filter by search text",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?startDate=2025-01-01&endDate=2025-01-05&search=e1",
 			expectCode:       http.StatusOK,
 			expectItemsCount: 1,
 		},
 		{
 			name:             "filter by hasAttachment",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?startDate=2025-01-01&endDate=2025-01-05&hasAttachment=true",
 			expectCode:       http.StatusOK,
 			expectItemsCount: 0,
 		},
 		{
 			name:             "search too long truncated to 100",
-			userId:           tenant1,
+			userID:           tenant1,
 			query:            "?startDate=2025-01-01&endDate=2025-01-05&search=" + strings.Repeat("a", 150),
 			expectCode:       http.StatusOK,
 			expectItemsCount: 0,
@@ -321,7 +322,7 @@ func TestFinanceHandler_ListTx(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("GET", "/api/entries"+tc.query, nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/entries"+tc.query, nil)
 			handler := h.ListTx()
 			handler.ServeHTTP(recorder, req)
 

@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { getBalanceReport, getAccountBalance, getAccountBalances, getIncomeExpenseReport } from '@/lib/api/report'
+import {
+    getBalanceReport,
+    getAccountBalance,
+    getAccountBalances,
+    getIncomeExpenseReport
+} from '@/lib/api/report'
 
 vi.mock('./client', () => ({
-    apiClient: { get: vi.fn() },
+    apiClient: { get: vi.fn() }
 }))
 
 import { apiClient } from './client'
@@ -79,7 +84,7 @@ describe('getAccountBalance', () => {
 
     it('extracts the native balance from the first entry of the matching account', async () => {
         mockGet.mockResolvedValue({
-            data: { accounts: { 7: [{ nativeBalance: 1234.56 }] } },
+            data: { accounts: { 7: [{ nativeBalance: 1234.56 }] } }
         })
 
         const result = await getAccountBalance(7, '2025-01-01')
@@ -90,7 +95,7 @@ describe('getAccountBalance', () => {
     it('returns the balance in the account currency, not the main-currency one', async () => {
         // Regression: a EUR account's opening balance came back converted to CHF.
         mockGet.mockResolvedValue({
-            data: { accounts: { 2: [{ nativeBalance: 27309.96, mainCurrencyBalance: 25689.66 }] } },
+            data: { accounts: { 2: [{ nativeBalance: 27309.96, mainCurrencyBalance: 25689.66 }] } }
         })
 
         const result = await getAccountBalance(2, '2026-09-07')
@@ -116,7 +121,7 @@ describe('getAccountBalance', () => {
 
     it('returns 0 when the native balance is missing, without falling back to the main-currency one', async () => {
         mockGet.mockResolvedValue({
-            data: { accounts: { 10: [{ mainCurrencyBalance: 500 }] } },
+            data: { accounts: { 10: [{ mainCurrencyBalance: 500 }] } }
         })
 
         const result = await getAccountBalance(10, '2025-01-01')
@@ -126,7 +131,7 @@ describe('getAccountBalance', () => {
 
     it('returns 0 when the native balance is 0', async () => {
         mockGet.mockResolvedValue({
-            data: { accounts: { 10: [{ nativeBalance: 0 }] } },
+            data: { accounts: { 10: [{ nativeBalance: 0 }] } }
         })
 
         const result = await getAccountBalance(10, '2025-01-01')
@@ -152,7 +157,7 @@ describe('getAccountBalance', () => {
 
     it('uses only the first entry even when multiple entries exist', async () => {
         mockGet.mockResolvedValue({
-            data: { accounts: { 3: [{ nativeBalance: 100 }, { nativeBalance: 999 }] } },
+            data: { accounts: { 3: [{ nativeBalance: 100 }, { nativeBalance: 999 }] } }
         })
 
         const result = await getAccountBalance(3, '2025-01-01')
@@ -186,9 +191,9 @@ describe('getAccountBalances', () => {
             data: {
                 accounts: {
                     1: [{ nativeBalance: 500, mainCurrencyBalance: 500 }],
-                    2: [{ nativeBalance: 27309.96, mainCurrencyBalance: 25424.48 }],
-                },
-            },
+                    2: [{ nativeBalance: 27309.96, mainCurrencyBalance: 25424.48 }]
+                }
+            }
         })
 
         const result = await getAccountBalances([1, 2], '2026-10-13')

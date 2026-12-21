@@ -1,10 +1,15 @@
+// Package router connects the handlers to the URL paths of the API and the web UI.
 package router
 
 import (
-	_ "embed"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	"github.com/go-bumbu/http/middleware"
+	"github.com/gorilla/mux"
+	"gorm.io/gorm"
 
 	handlrs "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/app/spa"
@@ -15,9 +20,6 @@ import (
 	"github.com/andresbott/etna/internal/marketdata/importer"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/go-bumbu/http/middleware"
-	"github.com/gorilla/mux"
-	"gorm.io/gorm"
 )
 
 type Cfg struct {
@@ -44,13 +46,14 @@ type Cfg struct {
 	ReferenceClient importer.ReferenceClient
 }
 
-// MainAppHandler is the entrypoint http handler for the whole application
+// MainAppHandler is the entrypoint http handler for the whole application.
 type MainAppHandler struct {
 	router            *mux.Router
 	db                *gorm.DB
 	finStore          *accounting.Store
 	marketStore       *marketdata.Store
 	authGuard         mux.MiddlewareFunc // the one guard in front of every /api/v0 route
+	logger            *slog.Logger
 	logLevel          string
 	backupDestination string
 	productionMode    bool
@@ -80,6 +83,7 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 		router:            r,
 		db:                cfg.Db,
 		authGuard:         authGuard,
+		logger:            cfg.Logger,
 		logLevel:          cfg.LogLevel,
 		backupDestination: cfg.BackupDestination,
 		productionMode:    cfg.ProductionMode,
@@ -95,7 +99,7 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 	}
 
 	if cfg.MarketStore == nil || cfg.FinStore == nil {
-		return nil, fmt.Errorf("router Cfg: MarketStore and FinStore are required")
+		return nil, errors.New("router Cfg: MarketStore and FinStore are required")
 	}
 	app.marketStore = cfg.MarketStore
 	app.finStore = cfg.FinStore
@@ -113,9 +117,7 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 	r.Use(prodMid.Middleware)
 
 	// add a handler for /api/v0, every route in it is behind the auth guard
-	if err := app.attachApiV0(app.router.PathPrefix("/api/v0").Subrouter()); err != nil {
-		return nil, err
-	}
+	app.attachAPIV0(app.router.PathPrefix("/api/v0").Subrouter())
 
 	// add the spa to path /
 	if err := app.attachSpa(app.router.PathPrefix("/").Subrouter(), "/"); err != nil {
@@ -137,12 +139,13 @@ func (h *MainAppHandler) attachSpa(r *mux.Router, path string) error {
 }
 
 func StatusErr(status int) func(w http.ResponseWriter, r *http.Request) {
-	return func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, http.StatusText(status), status)
 	}
 }
+
 func StatusErrText(status int, text string) func(w http.ResponseWriter, r *http.Request) {
-	return func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, text, status)
 	}
 }

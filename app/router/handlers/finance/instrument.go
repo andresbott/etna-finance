@@ -3,13 +3,13 @@ package finance
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 
+	"golang.org/x/text/currency"
+
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
-	"golang.org/x/text/currency"
 )
 
 // ---------------------------------------------------------------------------
@@ -47,7 +47,11 @@ func instrumentToPayload(s marketdata.Instrument) instrumentPayload {
 	}
 }
 
-var instrumentValidationErr = marketdata.ErrValidation("")
+// isInstrumentValidationError tells if the store refused the instrument of the client.
+func isInstrumentValidationError(err error) bool {
+	var target marketdata.ValidationError
+	return errors.As(err, &target)
+}
 
 // checkBody writes 400 if r.Body is nil and returns false; otherwise returns true.
 func checkBody(w http.ResponseWriter, r *http.Request) bool {
@@ -67,7 +71,7 @@ func (h *Handler) ListInstruments() http.Handler {
 
 		items, err := h.InstrumentStore.ListInstruments(r.Context())
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list instruments: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list instruments: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -81,7 +85,7 @@ func (h *Handler) ListInstruments() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(response{Items: out}); err != nil {
-			http.Error(w, fmt.Sprintf("error encoding JSON: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error encoding JSON: "+err.Error(), http.StatusInternalServerError)
 		}
 	})
 }
@@ -99,7 +103,7 @@ func (h *Handler) CreateInstrument() http.Handler {
 
 		var payload instrumentCreatePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -114,7 +118,7 @@ func (h *Handler) CreateInstrument() http.Handler {
 
 		curr, err := currency.ParseISO(payload.Currency)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("invalid currency: %s", payload.Currency), http.StatusBadRequest)
+			http.Error(w, "invalid currency: "+payload.Currency, http.StatusBadRequest)
 			return
 		}
 
@@ -129,7 +133,7 @@ func (h *Handler) CreateInstrument() http.Handler {
 
 		id, err := h.InstrumentStore.CreateInstrument(r.Context(), item)
 		if err != nil {
-			if errors.As(err, &instrumentValidationErr) {
+			if isInstrumentValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -137,7 +141,7 @@ func (h *Handler) CreateInstrument() http.Handler {
 				http.Error(w, err.Error(), http.StatusConflict)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to create instrument: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to create instrument: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -169,7 +173,7 @@ func (h *Handler) GetInstrument(id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to get instrument: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to get instrument: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -198,7 +202,7 @@ func (h *Handler) UpdateInstrument(id uint) http.Handler {
 		}
 		var payload instrumentUpdatePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		if payload.Type != nil && *payload.Type == "" {
@@ -219,23 +223,24 @@ func (h *Handler) UpdateInstrument(id uint) http.Handler {
 		}
 		err := h.InstrumentStore.UpdateInstrument(r.Context(), id, item)
 		if err != nil {
-			if errors.As(err, &instrumentValidationErr) {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			if errors.Is(err, marketdata.ErrNoChanges) {
-				http.Error(w, "no changes applied", http.StatusBadRequest)
-				return
-			}
-			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-				http.Error(w, err.Error(), http.StatusNotFound)
-				return
-			}
-			http.Error(w, fmt.Sprintf("unable to update instrument: %s", err.Error()), http.StatusInternalServerError)
+			writeInstrumentUpdateError(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
 	})
+}
+
+func writeInstrumentUpdateError(w http.ResponseWriter, err error) {
+	switch {
+	case isInstrumentValidationError(err):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, marketdata.ErrNoChanges):
+		http.Error(w, "no changes applied", http.StatusBadRequest)
+	case errors.Is(err, marketdata.ErrInstrumentNotFound):
+		http.Error(w, err.Error(), http.StatusNotFound)
+	default:
+		http.Error(w, "unable to update instrument: "+err.Error(), http.StatusInternalServerError)
+	}
 }
 
 func (h *Handler) DeleteInstrument(id uint) http.Handler {
@@ -251,7 +256,7 @@ func (h *Handler) DeleteInstrument(id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to delete instrument: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to delete instrument: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)

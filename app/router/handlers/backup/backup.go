@@ -1,12 +1,16 @@
+// Package backup holds the HTTP handlers to list, download, delete and restore backups.
 package backup
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +18,9 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
+	"github.com/andresbott/etna/app/adapter"
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/backup"
 	"github.com/andresbott/etna/internal/csvimport"
@@ -23,18 +30,34 @@ import (
 	"github.com/andresbott/etna/internal/toolsdata"
 )
 
+// Handler serves the backup files and restores them.
 type Handler struct {
 	Destination    string
+	DB             *gorm.DB // the database of all stores
 	Store          *accounting.Store
 	MdStore        *marketdata.Store
 	CsvStore       *csvimport.Store
 	FileStore      *filestore.Store
 	ToolsDataStore *toolsdata.Store
 	ScheduleStore  *taskrunner.ScheduleStore
+	Logger         *slog.Logger // optional
+}
+
+func (h *Handler) stores() backup.Stores {
+	return backup.Stores{
+		DB:                   h.DB,
+		Accounting:           h.Store,
+		MarketData:           h.MdStore,
+		AccountingMarketData: adapter.MarketData,
+		CSVImport:            h.CsvStore,
+		Files:                h.FileStore,
+		ToolsData:            h.ToolsDataStore,
+		Schedules:            h.ScheduleStore,
+	}
 }
 
 type listPayload struct {
-	Id       string    `json:"id"`
+	ID       string    `json:"id"`
 	Filename string    `json:"filename"`
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
@@ -44,7 +67,7 @@ type listResponse struct {
 }
 
 func (h *Handler) List() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		absPath, err := filepath.Abs(h.Destination)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("failed to resolve destination: %v", err), http.StatusInternalServerError)
@@ -66,7 +89,7 @@ func (h *Handler) List() http.Handler {
 					return
 				}
 				payloads = append(payloads, listPayload{
-					Id:       hashFilename(f.Name()),
+					ID:       hashFilename(f.Name()),
 					Filename: f.Name(),
 					Size:     finfo.Size(),
 					Modified: finfo.ModTime(),
@@ -100,7 +123,6 @@ func hashFilename(name string) string {
 
 func (h *Handler) Download(id string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-
 		absPath, err := filepath.Abs(h.Destination)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("failed to resolve destination: %v", err), http.StatusInternalServerError)
@@ -137,7 +159,7 @@ func (h *Handler) Download(id string) http.Handler {
 }
 
 func (h *Handler) Delete(id string) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		absPath, err := filepath.Abs(h.Destination)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("failed to resolve destination: %v", err), http.StatusInternalServerError)
@@ -173,7 +195,7 @@ func (h *Handler) Delete(id string) http.Handler {
 	})
 }
 
-// generateRandomFilename creates a random filename with timestamp
+// generateRandomFilename creates a random filename with timestamp.
 func generateRandomFilename() (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
@@ -184,7 +206,50 @@ func generateRandomFilename() (string, error) {
 	return fmt.Sprintf("restore-%s-%s.zip", timestamp, randomStr), nil
 }
 
-// RestoreUpload handles uploading a backup file and restoring from it
+// restore restores the backup file and writes the response. It goes on when the client disconnects, because
+// the timeout of a proxy would stop every long restore. The result is also logged, as nobody may be left to
+// read the response.
+func (h *Handler) restore(w http.ResponseWriter, r *http.Request, file string) {
+	logger := h.Logger
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	logger = logger.With(slog.String("component", "backup"), slog.String("file", file))
+
+	if err := backup.Import(context.WithoutCancel(r.Context()), h.stores(), file, h.Logger); err != nil {
+		logger.Error("restore failed, the data is unchanged", slog.String("error", err.Error()))
+		status := http.StatusInternalServerError
+		if errors.Is(err, backup.ErrInvalidBackup) {
+			status = http.StatusBadRequest
+		}
+		http.Error(w, fmt.Sprintf("failed to restore backup: %v", err), status)
+		return
+	}
+	logger.Info("restore completed")
+	w.WriteHeader(http.StatusOK)
+}
+
+// saveUpload copies an uploaded file to dstPath, and removes the part that it wrote when the copy fails.
+func saveUpload(dstPath string, src io.Reader) error {
+	dst, err := os.Create(dstPath) //nolint:gosec // variable value is controlled
+	if err != nil {
+		return fmt.Errorf("failed to create file: %w", err)
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+		if remErr := os.Remove(dstPath); remErr != nil {
+			return fmt.Errorf("failed to save file because of: %w and failed to cleanup afterwards: %w", err, remErr)
+		}
+		return fmt.Errorf("failed to save file: %w", err)
+	}
+	// Close the file before a restore reads it
+	if err := dst.Close(); err != nil {
+		return fmt.Errorf("failed to close uploaded file: %w", err)
+	}
+	return nil
+}
+
+// RestoreUpload handles uploading a backup file and restoring from it.
 func (h *Handler) RestoreUpload() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Limit the upload size (100MB)
@@ -201,11 +266,8 @@ func (h *Handler) RestoreUpload() http.Handler {
 			http.Error(w, fmt.Sprintf("failed to get file: %v", err), http.StatusBadRequest)
 			return
 		}
-		defer func() {
-			if err := file.Close(); err != nil {
-				http.Error(w, fmt.Sprintf("failed to close file: %v", err), http.StatusInternalServerError)
-			}
-		}()
+		// The file was only read, and the response may be out already, so an error here has no use for the client
+		defer func() { _ = file.Close() }()
 
 		// Only allow .zip files
 		if !strings.HasSuffix(strings.ToLower(handler.Filename), ".zip") {
@@ -227,40 +289,17 @@ func (h *Handler) RestoreUpload() http.Handler {
 		}
 
 		dstPath := filepath.Join(absPath, randomFilename)
-		dstFile, err := os.Create(dstPath) //nolint:gosec // variable value is controlled
-		if err != nil {
-			http.Error(w, fmt.Sprintf("failed to create file: %v", err), http.StatusInternalServerError)
-			return
-		}
-
-		// Copy uploaded file to destination
-		if _, err := io.Copy(dstFile, file); err != nil {
-			_ = dstFile.Close()
-			remErr := os.Remove(dstPath) // Clean up on error
-			if remErr != nil {
-				http.Error(w, fmt.Sprintf("failed to save file because of: %v and failed to cleanup afterwards: %v", err, remErr), http.StatusInternalServerError)
-			}
-			http.Error(w, fmt.Sprintf("failed to save file: %v", err), http.StatusInternalServerError)
-			return
-		}
-
-		// Close the file before attempting to restore from it
-		if err := dstFile.Close(); err != nil {
-			http.Error(w, fmt.Sprintf("failed to close uploaded file: %v", err), http.StatusInternalServerError)
+		if err := saveUpload(dstPath, file); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		// Attempt to restore from the uploaded file
-		if err := backup.Import(r.Context(), h.Store, h.MdStore, h.CsvStore, h.FileStore, h.ToolsDataStore, h.ScheduleStore, dstPath); err != nil {
-			http.Error(w, fmt.Sprintf("failed to restore backup: %v", err), http.StatusInternalServerError)
-			return
-		}
-
-		w.WriteHeader(http.StatusOK)
+		h.restore(w, r, dstPath)
 	})
 }
 
-// RestoreFromExisting restores from an existing backup file by id
+// RestoreFromExisting restores from an existing backup file by id.
 func (h *Handler) RestoreFromExisting(id string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		absPath, err := filepath.Abs(h.Destination)
@@ -289,11 +328,6 @@ func (h *Handler) RestoreFromExisting(id string) http.Handler {
 		}
 
 		// Attempt to restore from the file
-		if err := backup.Import(r.Context(), h.Store, h.MdStore, h.CsvStore, h.FileStore, h.ToolsDataStore, h.ScheduleStore, targetFile); err != nil {
-			http.Error(w, fmt.Sprintf("failed to restore backup: %v", err), http.StatusInternalServerError)
-			return
-		}
-
-		w.WriteHeader(http.StatusOK)
+		h.restore(w, r, targetFile)
 	})
 }

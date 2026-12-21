@@ -22,7 +22,7 @@ const props = defineProps({
     }
 })
 
-const visible = defineModel('visible', { default: false })
+const visible = defineModel('visible', { type: Boolean, default: false })
 const emit = defineEmits(['confirm'])
 
 function handleConfirm() {
@@ -41,7 +41,9 @@ function handleConfirm() {
         @keydown.enter="handleConfirm"
     >
         <span class="block mb-4">{{ message }} {{ name ? `"${name}"` : '' }}</span>
-        <Message v-if="props.error" severity="error" :closable="false" class="mb-2">{{ props.error }}</Message>
+        <Message v-if="props.error" severity="error" :closable="false" class="mb-2">{{
+            props.error
+        }}</Message>
         <div class="flex justify-content-end gap-3">
             <Button type="button" label="Ok" icon="ti ti-check" @click="handleConfirm"></Button>
             <Button

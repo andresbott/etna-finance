@@ -120,42 +120,58 @@ async function fetchBalance() {
 
 // Reset form when dialog opens
 const formKey = ref(0)
-watch(() => props.visible, async (visible) => {
-    if (!visible) return
-    formValues.value = {
-        description: props.description || (props.isEdit ? '' : defaultDescription(props.date)),
-        notes: props.notes,
-        targetBalance: 0,
-        AccountId: getFormattedAccountId(props.accountId),
-        date: getDateOnly(props.date)
-    }
-    existingAttachmentId.value = props.attachmentId || null
-    selectedFile.value = null
-    attachmentPendingDelete.value = false
-    currentBalance.value = 0
-    balanceFetched.value = false
-    balanceTouched.value = false
-    formKey.value++
+watch(
+    () => props.visible,
+    async (visible) => {
+        if (!visible) return
+        formValues.value = {
+            description: props.description || (props.isEdit ? '' : defaultDescription(props.date)),
+            notes: props.notes,
+            targetBalance: 0,
+            AccountId: getFormattedAccountId(props.accountId),
+            date: getDateOnly(props.date)
+        }
+        existingAttachmentId.value = props.attachmentId || null
+        selectedFile.value = null
+        attachmentPendingDelete.value = false
+        currentBalance.value = 0
+        balanceFetched.value = false
+        balanceTouched.value = false
+        formKey.value++
 
-    await fetchBalance()
-    if (props.isEdit) {
-        formValues.value.targetBalance = recordedBalance.value ?? currentBalance.value
-        balanceTouched.value = true
+        await fetchBalance()
+        if (props.isEdit) {
+            formValues.value.targetBalance = recordedBalance.value ?? currentBalance.value
+            balanceTouched.value = true
+        }
     }
-})
+)
 
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
 // Re-fetch balance when account or date changes
-watch(() => formValues.value.AccountId, () => fetchBalance())
-watch(() => formValues.value.date, () => fetchBalance())
+watch(
+    () => formValues.value.AccountId,
+    () => fetchBalance()
+)
+watch(
+    () => formValues.value.date,
+    () => fetchBalance()
+)
 
 const resolver = computed(() => {
-    return zodResolver(z.object({
-        date: dateValidation.value,
-        targetBalance: z.number({ message: 'Target balance is required' }),
-        AccountId: accountValidation
-    }))
+    return zodResolver(
+        z.object({
+            date: dateValidation.value,
+            targetBalance: z.number({ message: 'Target balance is required' }),
+            AccountId: accountValidation
+        })
+    )
 })
 
 const dialogTitle = computed(() => {
@@ -211,10 +227,20 @@ const handleSubmit = async (e) => {
 
         let attachmentChanged = false
         if (shouldDeleteAttachment) {
-            try { await deleteAttachment(savedId); attachmentChanged = true } catch (e) { console.error('Failed to delete attachment:', e) }
+            try {
+                await deleteAttachment(savedId)
+                attachmentChanged = true
+            } catch (e) {
+                console.error('Failed to delete attachment:', e)
+            }
         }
         if (fileToUpload) {
-            try { await uploadAttachment(savedId, fileToUpload); attachmentChanged = true } catch (e) { console.error('Failed to upload attachment:', e) }
+            try {
+                await uploadAttachment(savedId, fileToUpload)
+                attachmentChanged = true
+            } catch (e) {
+                console.error('Failed to upload attachment:', e)
+            }
         }
         if (attachmentChanged) {
             queryClient.invalidateQueries({ queryKey: ['entries'] })
@@ -238,22 +264,24 @@ const emit = defineEmits(['update:visible'])
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="dialogTitle"
         class="entry-dialog"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="formKey"
             v-slot="$form"
             :resolver="resolver"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="false"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="false"
             @submit="handleSubmit"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div class="flex flex-column gap-3">
                 <!-- Description Field -->
                 <div>
@@ -266,17 +294,16 @@ const emit = defineEmits(['update:visible'])
                     />
                 </div>
 
-
                 <!-- Target Balance Field -->
                 <div>
                     <label for="targetBalance" class="form-label">Balance</label>
                     <InputNumber
                         id="targetBalance"
                         v-model="formValues.targetBalance"
-                        name="targetBalance"
-                        :minFractionDigits="2"
-                        :maxFractionDigits="2"
                         v-focus
+                        name="targetBalance"
+                        :min-fraction-digits="2"
+                        :max-fraction-digits="2"
                         @blur="balanceTouched = true"
                     />
                     <Message v-if="$form.targetBalance?.invalid" severity="error" size="small">
@@ -287,7 +314,12 @@ const emit = defineEmits(['update:visible'])
                 <!-- Computed Delta (info) -->
                 <div v-if="computedDelta !== null" class="delta-info">
                     <label class="form-label">Change</label>
-                    <div :class="['text-lg font-semibold', computedDelta >= 0 ? 'text-green-500' : 'text-red-500']">
+                    <div
+                        :class="[
+                            'text-lg font-semibold',
+                            computedDelta >= 0 ? 'text-green-500' : 'text-red-500'
+                        ]"
+                    >
                         {{ computedDelta >= 0 ? '+' : '' }}{{ formatCurrency(computedDelta) }}
                     </div>
                 </div>
@@ -297,12 +329,12 @@ const emit = defineEmits(['update:visible'])
                     <label for="date" class="form-label">Date</label>
                     <DatePicker
                         id="date"
-                        name="date"
                         v-model="formValues.date"
-                        :showIcon="true"
-                        iconDisplay="input"
-                        :dateFormat="pickerDateFormat"
-                        :showButtonBar="true"
+                        name="date"
+                        :show-icon="true"
+                        icon-display="input"
+                        :date-format="pickerDateFormat"
+                        :show-button-bar="true"
                     />
                     <Message v-if="$form.date?.invalid" severity="error" size="small">
                         {{ $form.date.error?.message }}
@@ -315,7 +347,7 @@ const emit = defineEmits(['update:visible'])
                     <AccountSelector
                         v-model="formValues.AccountId"
                         name="AccountId"
-                        :accountTypes="['pension', 'savings']"
+                        :account-types="['pension', 'savings']"
                     />
                     <Message v-if="$form.AccountId?.invalid" severity="error" size="small">
                         {{ $form.AccountId.error?.message }}
@@ -330,14 +362,17 @@ const emit = defineEmits(['update:visible'])
                         v-model="formValues.notes"
                         name="notes"
                         rows="3"
-                        autoResize
+                        auto-resize
                         fluid
                     />
                 </div>
 
                 <div>
                     <label class="form-label">Attachment</label>
-                    <div v-if="existingAttachmentId && !attachmentPendingDelete && !selectedFile" class="flex align-items-center gap-2">
+                    <div
+                        v-if="existingAttachmentId && !attachmentPendingDelete && !selectedFile"
+                        class="flex align-items-center gap-2"
+                    >
                         <Button
                             icon="ti ti-paperclip"
                             label="View attachment"
@@ -346,13 +381,13 @@ const emit = defineEmits(['update:visible'])
                             @click="viewAttachment"
                         />
                         <Button
+                            v-tooltip.bottom="'Remove attachment'"
                             icon="ti ti-trash"
                             text
                             rounded
                             severity="danger"
                             size="small"
                             @click="attachmentPendingDelete = true"
-                            v-tooltip.bottom="'Remove attachment'"
                         />
                     </div>
                     <div v-else>

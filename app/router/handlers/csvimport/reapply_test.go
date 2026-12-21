@@ -10,13 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/csvimport"
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/glebarez/sqlite"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/app/adapter"
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/csvimport"
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 func TestCategoryRulesPreview(t *testing.T) {
@@ -30,7 +32,7 @@ func TestCategoryRulesPreview(t *testing.T) {
 	defer func() { _ = uDb.Close() }()
 
 	mktStore, _ := marketdata.NewStore(db)
-	finStore, _ := accounting.NewStore(db, mktStore)
+	finStore, _ := accounting.NewStore(db, adapter.MarketData(mktStore))
 	csvStore, _ := csvimport.NewStore(db)
 
 	ctx := context.Background()
@@ -129,7 +131,7 @@ func TestCategoryRulesPreview(t *testing.T) {
 		FinStore: finStore,
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/import/category-rules-preview", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/import/category-rules-preview", nil)
 	w := httptest.NewRecorder()
 
 	handler.CategoryRulesPreview().ServeHTTP(w, req)
@@ -165,7 +167,7 @@ func TestCategoryRulesPreviewAdhoc(t *testing.T) {
 	defer func() { _ = uDb.Close() }()
 
 	mktStore, _ := marketdata.NewStore(db)
-	finStore, _ := accounting.NewStore(db, mktStore)
+	finStore, _ := accounting.NewStore(db, adapter.MarketData(mktStore))
 	csvStore, _ := csvimport.NewStore(db)
 
 	ctx := context.Background()
@@ -220,7 +222,7 @@ func TestCategoryRulesPreviewAdhoc(t *testing.T) {
 
 	t.Run("adhoc substring match returns only matching transactions", func(t *testing.T) {
 		body := fmt.Sprintf(`{"adhocRule":{"categoryId":%d,"pattern":"grocery","isRegex":false}}`, foodCatID)
-		req := httptest.NewRequest(http.MethodPost, "/import/category-rules-preview", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/import/category-rules-preview", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		handler.CategoryRulesPreview().ServeHTTP(w, req)
@@ -241,7 +243,7 @@ func TestCategoryRulesPreviewAdhoc(t *testing.T) {
 
 	t.Run("adhoc zero categoryId returns 400", func(t *testing.T) {
 		body := `{"adhocRule":{"categoryId":0,"pattern":"grocery","isRegex":false}}`
-		req := httptest.NewRequest(http.MethodPost, "/import/category-rules-preview", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/import/category-rules-preview", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		handler.CategoryRulesPreview().ServeHTTP(w, req)
@@ -252,7 +254,7 @@ func TestCategoryRulesPreviewAdhoc(t *testing.T) {
 
 	t.Run("adhoc empty pattern returns 400", func(t *testing.T) {
 		body := fmt.Sprintf(`{"adhocRule":{"categoryId":%d,"pattern":"","isRegex":false}}`, foodCatID)
-		req := httptest.NewRequest(http.MethodPost, "/import/category-rules-preview", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/import/category-rules-preview", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		handler.CategoryRulesPreview().ServeHTTP(w, req)
@@ -263,7 +265,7 @@ func TestCategoryRulesPreviewAdhoc(t *testing.T) {
 
 	t.Run("adhoc invalid regex returns 400", func(t *testing.T) {
 		body := fmt.Sprintf(`{"adhocRule":{"categoryId":%d,"pattern":"[invalid","isRegex":true}}`, foodCatID)
-		req := httptest.NewRequest(http.MethodPost, "/import/category-rules-preview", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/import/category-rules-preview", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		handler.CategoryRulesPreview().ServeHTTP(w, req)
@@ -284,7 +286,7 @@ func TestCategoryRulesSubmit(t *testing.T) {
 	defer func() { _ = uDb.Close() }()
 
 	mktStore, _ := marketdata.NewStore(db)
-	finStore, _ := accounting.NewStore(db, mktStore)
+	finStore, _ := accounting.NewStore(db, adapter.MarketData(mktStore))
 	csvStore, _ := csvimport.NewStore(db)
 
 	ctx := context.Background()
@@ -331,7 +333,7 @@ func TestCategoryRulesSubmit(t *testing.T) {
 
 	t.Run("successful update", func(t *testing.T) {
 		body := fmt.Sprintf(`[{"transactionId":%d,"transactionType":"expense","newCategoryId":%d}]`, txID, foodCatID)
-		req := httptest.NewRequest(http.MethodPost, "/import/category-rules-submit", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/import/category-rules-submit", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 
@@ -352,7 +354,7 @@ func TestCategoryRulesSubmit(t *testing.T) {
 
 	t.Run("rejects mismatched category type", func(t *testing.T) {
 		body := fmt.Sprintf(`[{"transactionId":%d,"transactionType":"expense","newCategoryId":%d}]`, txID, salaryCatID)
-		req := httptest.NewRequest(http.MethodPost, "/import/category-rules-submit", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/import/category-rules-submit", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 

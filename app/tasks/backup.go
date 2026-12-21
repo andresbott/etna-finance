@@ -2,19 +2,20 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
 	"time"
+
+	"github.com/go-bumbu/tempo"
 
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/backup"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
-	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/go-bumbu/tempo"
 )
 
 const (
@@ -57,11 +58,7 @@ type BackupTaskCfg struct {
 
 // NewBackupTaskFn returns the task function that performs the actual backup export.
 // It can be used to enqueue a one-off backup from the API.
-func NewBackupTaskFn(store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore, destination string, l *slog.Logger) func(ctx context.Context) error {
-	return newBackupFunc(store, mdStore, csvStore, fileStore, tdStore, schStore, destination, l)
-}
-
-func newBackupFunc(store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore, destination string, l *slog.Logger) func(ctx context.Context) error {
+func NewBackupTaskFn(stores backup.Stores, destination string, l *slog.Logger) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		zipFile := filepath.Join(destination, backupFileName(time.Now()))
 
@@ -69,15 +66,15 @@ func newBackupFunc(store *accounting.Store, mdStore *marketdata.Store, csvStore 
 			slog.String("component", "tasks"),
 			slog.String("file", zipFile),
 		)
-		tempo.Info(ctx, fmt.Sprintf("starting backup: %s", zipFile))
+		tempo.Info(ctx, "starting backup: "+zipFile)
 
-		err := backup.ExportToFile(ctx, store, mdStore, csvStore, fileStore, tdStore, schStore, zipFile)
+		err := backup.ExportToFile(ctx, stores, zipFile)
 		if err != nil {
 			l.Error("backup failed",
 				slog.String("component", "tasks"),
 				slog.String("error", err.Error()),
 			)
-			tempo.Error(ctx, fmt.Sprintf("backup failed: %v", err))
+			logBackupError(ctx, err)
 			return fmt.Errorf("backup export failed: %w", err)
 		}
 
@@ -85,7 +82,31 @@ func newBackupFunc(store *accounting.Store, mdStore *marketdata.Store, csvStore 
 			slog.String("component", "tasks"),
 			slog.String("file", zipFile),
 		)
-		tempo.Info(ctx, fmt.Sprintf("backup completed: %s", zipFile))
+		tempo.Info(ctx, "backup completed: "+zipFile)
 		return nil
+	}
+}
+
+// logBackupError writes the error of a backup to the task log, with one line for each transaction with missing shares
+// and for each missing or damaged attachment.
+func logBackupError(ctx context.Context, err error) {
+	var incomplete *backup.IncompleteError
+	if !errors.As(err, &incomplete) {
+		tempo.Error(ctx, fmt.Sprintf("backup failed: %v", err))
+		return
+	}
+	if len(incomplete.MissingShares) > 0 {
+		tempo.Error(ctx, fmt.Sprintf("the backup cannot be restored: %s was written, but shares are missing:", incomplete.ZipFile))
+		for _, m := range incomplete.MissingShares {
+			tempo.Error(ctx, m.String())
+		}
+		tempo.Error(ctx, backup.MissingSharesHint)
+	}
+	if len(incomplete.Missing) > 0 {
+		tempo.Error(ctx, fmt.Sprintf("the backup is incomplete: %s was written, but these attachments are missing or damaged:", incomplete.ZipFile))
+		for _, m := range incomplete.Missing {
+			tempo.Error(ctx, m.String())
+		}
+		tempo.Error(ctx, backup.MissingAttachmentHint)
 	}
 }

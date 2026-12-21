@@ -26,11 +26,21 @@ const open = () => {
 
 const handleApply = () => {
     if (!categoryId.value) {
-        toast.add({ severity: 'warn', summary: 'Validation Error', detail: 'Category is required', life: 3000 })
+        toast.add({
+            severity: 'warn',
+            summary: 'Validation Error',
+            detail: 'Category is required',
+            life: 3000
+        })
         return
     }
     if (!pattern.value.trim()) {
-        toast.add({ severity: 'warn', summary: 'Validation Error', detail: 'Pattern is required', life: 3000 })
+        toast.add({
+            severity: 'warn',
+            summary: 'Validation Error',
+            detail: 'Pattern is required',
+            life: 3000
+        })
         return
     }
     visible.value = false
@@ -41,9 +51,9 @@ const handleApply = () => {
             adhocRule: {
                 categoryId: categoryId.value,
                 pattern: pattern.value.trim(),
-                isRegex: isRegex.value,
-            },
-        },
+                isRegex: isRegex.value
+            }
+        }
     })
 }
 
@@ -61,12 +71,16 @@ defineExpose({ open })
         <div class="adhoc-dialog-content">
             <div class="field">
                 <label for="adhocPattern">Pattern *</label>
-                <InputText id="adhocPattern" v-model="pattern"
-                    placeholder="e.g., AMAZON or .*amazon.*" class="w-full" />
+                <InputText
+                    id="adhocPattern"
+                    v-model="pattern"
+                    placeholder="e.g., AMAZON or .*amazon.*"
+                    class="w-full"
+                />
             </div>
 
             <div class="flex align-items-center gap-2">
-                <Checkbox v-model="isRegex" :binary="true" inputId="adhocRegex" />
+                <Checkbox v-model="isRegex" :binary="true" input-id="adhocRegex" />
                 <label for="adhocRegex" class="text-sm">Is Regex</label>
             </div>
 

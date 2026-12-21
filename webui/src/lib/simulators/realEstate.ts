@@ -5,7 +5,7 @@ import {
     calcMortgagePrincipal,
     calcRecurringCosts,
     calcTotalEquity,
-    calcTotalInterest,
+    calcTotalInterest
 } from './property'
 import type { RecurringCosts } from './property'
 import { irrPct } from './irr'
@@ -35,7 +35,9 @@ export type RealEstateMortgage = RealEstateSimulatorParams['mortgages'][number]
 // A case as stored. Older cases lack the newer fields. Legacy cases keep each mortgage's
 // principal instead of its split, and a monthly instead of an annual income.
 export type StoredRealEstateParams = Partial<Omit<RealEstateSimulatorParams, 'mortgages'>> & {
-    mortgages?: Array<Omit<RealEstateMortgage, 'splitPct'> & { splitPct?: number; principal?: number }>
+    mortgages?: Array<
+        Omit<RealEstateMortgage, 'splitPct'> & { splitPct?: number; principal?: number }
+    >
     grossMonthlyIncome?: number
 }
 
@@ -178,7 +180,16 @@ export function defaultRealEstateParams(): CompleteRealEstateParams {
         mortgageDeedCost: 1500,
         cashEquity: 100000,
         additionalEquity: [],
-        mortgages: [{ name: '1st Mortgage', splitPct: 100, interestRate: 1.5, termYears: 25, amortize: true, amortizationType: 'annuity' }],
+        mortgages: [
+            {
+                name: '1st Mortgage',
+                splitPct: 100,
+                interestRate: 1.5,
+                termYears: 25,
+                amortize: true,
+                amortizationType: 'annuity'
+            }
+        ],
         grossAnnualIncome: 96000,
         housingPriceIncreasePct: 2,
         rentIncreasePct: 1.5,
@@ -189,14 +200,16 @@ export function defaultRealEstateParams(): CompleteRealEstateParams {
         imputedRentalValue: 0,
         // Held as long as the comparison chart's default, then sold with agent and notary fees
         holdingYears: 20,
-        sellingCostPct: 3,
+        sellingCostPct: 3
     }
 }
 
 // Fills in what a stored case lacks and converts the legacy fields. Every screen that reads
 // a stored case uses it, so they all see the same case. A new case is stored without mortgages
 // and gets the default one; a case saved with none keeps none, and the page warns.
-export function normalizeRealEstateParams(stored: StoredRealEstateParams): CompleteRealEstateParams {
+export function normalizeRealEstateParams(
+    stored: StoredRealEstateParams
+): CompleteRealEstateParams {
     const d = defaultRealEstateParams()
     // A new case is stored empty and starts as a home you live in. A saved case without the
     // Rented out switch was saved before it existed, when every case was a rental.
@@ -221,10 +234,11 @@ export function normalizeRealEstateParams(stored: StoredRealEstateParams): Compl
         landRegistryPct: stored.landRegistryPct ?? d.landRegistryPct,
         mortgageDeedCost: stored.mortgageDeedCost ?? d.mortgageDeedCost,
         cashEquity: stored.cashEquity ?? d.cashEquity,
-        additionalEquity: (stored.additionalEquity ?? []).map(e => ({ ...e })),
+        additionalEquity: (stored.additionalEquity ?? []).map((e) => ({ ...e })),
         mortgages: stored.mortgages ? normalizeMortgages(stored.mortgages) : d.mortgages,
-        grossAnnualIncome: stored.grossAnnualIncome
-            ?? (stored.grossMonthlyIncome ? stored.grossMonthlyIncome * 12 : d.grossAnnualIncome),
+        grossAnnualIncome:
+            stored.grossAnnualIncome ??
+            (stored.grossMonthlyIncome ? stored.grossMonthlyIncome * 12 : d.grossAnnualIncome),
         housingPriceIncreasePct: stored.housingPriceIncreasePct ?? d.housingPriceIncreasePct,
         rentIncreasePct: stored.rentIncreasePct ?? d.rentIncreasePct,
         costInflationPct: stored.costInflationPct ?? d.costInflationPct,
@@ -232,23 +246,23 @@ export function normalizeRealEstateParams(stored: StoredRealEstateParams): Compl
         gainsTaxPct: stored.gainsTaxPct ?? d.gainsTaxPct,
         imputedRentalValue: stored.imputedRentalValue ?? d.imputedRentalValue,
         holdingYears: stored.holdingYears ?? d.holdingYears,
-        sellingCostPct: stored.sellingCostPct ?? d.sellingCostPct,
+        sellingCostPct: stored.sellingCostPct ?? d.sellingCostPct
     }
 }
 
 type StoredMortgage = NonNullable<StoredRealEstateParams['mortgages']>[number]
 
 function normalizeMortgages(stored: StoredMortgage[]): RealEstateMortgage[] {
-    const legacy = stored.filter(m => m.splitPct == null)
-    return stored.map(m => ({
+    const legacy = stored.filter((m) => m.splitPct == null)
+    return stored.map((m) => ({
         name: m.name,
         // The page hides the split of a single mortgage, so it always finances everything
-        splitPct: stored.length === 1 ? 100 : m.splitPct ?? legacySplitPct(legacy, m.principal),
+        splitPct: stored.length === 1 ? 100 : (m.splitPct ?? legacySplitPct(legacy, m.principal)),
         interestRate: m.interestRate,
         // The type requires it, but a malformed case may lack it: 0, like a cleared Term field
         termYears: m.termYears ?? 0,
         amortize: m.amortize,
-        amortizationType: m.amortizationType ?? 'annuity',
+        amortizationType: m.amortizationType ?? 'annuity'
     }))
 }
 
@@ -271,7 +285,10 @@ function deriveTotalMortgageNeeded(params: RealEstateSimulatorParams): number {
     return calcMortgageNeeded(params.purchasePrice, deriveTotalEquity(params))
 }
 
-function deriveMortgagePrincipal(params: RealEstateSimulatorParams, m: { splitPct: number }): number {
+function deriveMortgagePrincipal(
+    params: RealEstateSimulatorParams,
+    m: { splitPct: number }
+): number {
     return calcMortgagePrincipal(deriveTotalMortgageNeeded(params), m.splitPct)
 }
 
@@ -290,41 +307,51 @@ function deriveRentReceived(params: RealEstateSimulatorParams): number {
 // the price paid, and vacancy and management a share of the rent. A home you live in has no
 // tenant, so no vacancy or management.
 function deriveRecurringCosts(params: RealEstateSimulatorParams): RecurringCosts {
-    const costs = params.isRental === false ? { ...params, vacancyPct: 0, managementPct: 0 } : params
+    const costs =
+        params.isRental === false ? { ...params, vacancyPct: 0, managementPct: 0 } : params
     return calcRecurringCosts(costs, {
         purchasePrice: params.purchasePrice ?? 0,
         maintenanceBase: params.marketValue ?? 0,
-        annualRent: deriveAnnualRent(params),
+        annualRent: deriveAnnualRent(params)
     })
 }
 
 // One-time purchase costs are a share of the price paid, plus the mortgage deed
 function deriveOneTimeCosts(params: RealEstateSimulatorParams) {
     const price = params.purchasePrice ?? 0
-    const transferTax = price * (params.transferTaxPct ?? 0) / 100
-    const notaryFee = price * (params.notaryFeePct ?? 0) / 100
-    const landRegistry = price * (params.landRegistryPct ?? 0) / 100
-    return { transferTax, notaryFee, landRegistry, total: transferTax + notaryFee + landRegistry + (params.mortgageDeedCost ?? 0) }
+    const transferTax = (price * (params.transferTaxPct ?? 0)) / 100
+    const notaryFee = (price * (params.notaryFeePct ?? 0)) / 100
+    const landRegistry = (price * (params.landRegistryPct ?? 0)) / 100
+    return {
+        transferTax,
+        notaryFee,
+        landRegistry,
+        total: transferTax + notaryFee + landRegistry + (params.mortgageDeedCost ?? 0)
+    }
 }
 
 function deriveAnnualAppreciation(params: RealEstateSimulatorParams): number {
-    return (params.marketValue ?? 0) * (params.housingPriceIncreasePct ?? 0) / 100
+    return ((params.marketValue ?? 0) * (params.housingPriceIncreasePct ?? 0)) / 100
 }
 
 function deriveMaxTerm(params: RealEstateSimulatorParams): number {
     const mortgages = params.mortgages ?? []
     if (mortgages.length === 0) return 1
-    const hasNonAmortizing = mortgages.some(m => !m.amortize)
-    const amortizing = mortgages.filter(m => m.amortize)
-    const baseTerm = amortizing.length > 0
-        ? Math.max(...amortizing.map(m => m.termYears ?? 0), 1)
-        : Math.max(...mortgages.map(m => m.termYears ?? 0), 1)
+    const hasNonAmortizing = mortgages.some((m) => !m.amortize)
+    const amortizing = mortgages.filter((m) => m.amortize)
+    const baseTerm =
+        amortizing.length > 0
+            ? Math.max(...amortizing.map((m) => m.termYears ?? 0), 1)
+            : Math.max(...mortgages.map((m) => m.termYears ?? 0), 1)
     return hasNonAmortizing ? baseTerm + 5 : baseTerm
 }
 
 // ── Main computation functions ───────────────────────────────────────
 
-function computeAmortizationScheduleForYears(params: RealEstateSimulatorParams, minYears: number): AmortizationYear[] {
+function computeAmortizationScheduleForYears(
+    params: RealEstateSimulatorParams,
+    minYears: number
+): AmortizationYear[] {
     const maxTerm = Math.max(deriveMaxTerm(params), minYears)
     return computeAmortizationScheduleInternal(params, maxTerm)
 }
@@ -333,11 +360,14 @@ export function computeAmortizationSchedule(params: RealEstateSimulatorParams): 
     return computeAmortizationScheduleInternal(params, deriveMaxTerm(params))
 }
 
-function computeAmortizationScheduleInternal(params: RealEstateSimulatorParams, maxTerm: number): AmortizationYear[] {
+function computeAmortizationScheduleInternal(
+    params: RealEstateSimulatorParams,
+    maxTerm: number
+): AmortizationYear[] {
     const mortgages = params.mortgages ?? []
     const years: AmortizationYear[] = []
 
-    const balances = mortgages.map(m => deriveMortgagePrincipal(params, m))
+    const balances = mortgages.map((m) => deriveMortgagePrincipal(params, m))
 
     for (let y = 1; y <= maxTerm; y++) {
         const yearData = mortgages.map((m, i) => {
@@ -358,7 +388,12 @@ function computeAmortizationScheduleInternal(params: RealEstateSimulatorParams, 
             let yearPrincipal = 0
             let currentBal = bal
 
-            const monthlyPayment = calcMonthlyPayment(principal, m.interestRate, m.termYears, m.amortize)
+            const monthlyPayment = calcMonthlyPayment(
+                principal,
+                m.interestRate,
+                m.termYears,
+                m.amortize
+            )
             // A linear repayment takes the same part of the principal off each month
             const linearPrincipal = principal / (m.termYears * 12)
 
@@ -367,7 +402,10 @@ function computeAmortizationScheduleInternal(params: RealEstateSimulatorParams, 
                 const interestThisMonth = currentBal * monthlyRate
                 let principalThisMonth: number
                 if (m.amortize) {
-                    const due = m.amortizationType === 'linear' ? linearPrincipal : monthlyPayment - interestThisMonth
+                    const due =
+                        m.amortizationType === 'linear'
+                            ? linearPrincipal
+                            : monthlyPayment - interestThisMonth
                     principalThisMonth = Math.min(due, currentBal)
                 } else {
                     principalThisMonth = 0
@@ -408,8 +446,17 @@ const RATE_STRESS_SHIFTS = [1, 2]
 // How far up the rates move at most when looking for the break-even, in points
 const MAX_RATE_SHIFT = 1000
 
-function withRatesShifted(params: RealEstateSimulatorParams, shift: number): RealEstateSimulatorParams {
-    return { ...params, mortgages: (params.mortgages ?? []).map(m => ({ ...m, interestRate: (m.interestRate ?? 0) + shift })) }
+function withRatesShifted(
+    params: RealEstateSimulatorParams,
+    shift: number
+): RealEstateSimulatorParams {
+    return {
+        ...params,
+        mortgages: (params.mortgages ?? []).map((m) => ({
+            ...m,
+            interestRate: (m.interestRate ?? 0) + shift
+        }))
+    }
 }
 
 // The year-1 cash flow before tax with every rate moved by shift points: the NOI minus a year of
@@ -424,8 +471,8 @@ function shiftedCashFlow(params: RealEstateSimulatorParams, noi: number, shift: 
 // below or above 0 in between. The cash flow falls as the rates rise, so halving the range finds it.
 // Only called when something is borrowed.
 function breakevenRateShift(params: RealEstateSimulatorParams, noi: number): number | null {
-    const borrowing = (params.mortgages ?? []).filter(m => deriveMortgagePrincipal(params, m) > 0)
-    let lo = -Math.min(...borrowing.map(m => m.interestRate ?? 0))
+    const borrowing = (params.mortgages ?? []).filter((m) => deriveMortgagePrincipal(params, m) > 0)
+    let lo = -Math.min(...borrowing.map((m) => m.interestRate ?? 0))
     let hi = MAX_RATE_SHIFT
     if (shiftedCashFlow(params, noi, lo) < 0 || shiftedCashFlow(params, noi, hi) > 0) return null
     while (hi - lo > 1e-10) {
@@ -438,7 +485,12 @@ function breakevenRateShift(params: RealEstateSimulatorParams, noi: number): num
 
 // Return on the cash put in for one year: cash flow after the mortgage, plus the principal paid
 // off (equity built up), plus appreciation
-function yearReturnPct(noi: number, year: AmortizationYear, appreciation: number, invested: number): number {
+function yearReturnPct(
+    noi: number,
+    year: AmortizationYear,
+    appreciation: number,
+    invested: number
+): number {
     if (invested <= 0) return 0
     const leveragedCashFlow = noi - (year.totalInterest + year.totalPrincipal)
     return ((leveragedCashFlow + year.totalPrincipal + appreciation) / invested) * 100
@@ -481,7 +533,10 @@ function grown(amount: number, pct: number | null | undefined, years: number): n
 
 // Year by year: the rent (and the imputed rental value) and the costs grow at their own rates,
 // the value compounds, and the mortgages follow their schedule
-export function computeRealEstateProjection(params: RealEstateSimulatorParams, years: number): RealEstateProjectionYear[] {
+export function computeRealEstateProjection(
+    params: RealEstateSimulatorParams,
+    years: number
+): RealEstateProjectionYear[] {
     const schedule = computeAmortizationScheduleForYears(params, years)
     const costs = deriveRecurringCosts(params)
     const annualRent = deriveAnnualRent(params)
@@ -496,7 +551,8 @@ export function computeRealEstateProjection(params: RealEstateSimulatorParams, y
     return schedule.slice(0, years).map((yr, i) => {
         const rent = grown(annualRent, params.rentIncreasePct, i)
         // Vacancy and management are a share of the rent; the other costs grow with inflation
-        const recurringCosts = grown(costs.fixed, params.costInflationPct, i) + costs.rentShare * rent
+        const recurringCosts =
+            grown(costs.fixed, params.costInflationPct, i) + costs.rentShare * rent
         const noi = rent - recurringCosts
         const cashFlow = noi - yr.totalInterest - yr.totalPrincipal
         let taxableIncome = noi - yr.totalInterest
@@ -529,7 +585,7 @@ export function computeRealEstateProjection(params: RealEstateSimulatorParams, y
             gainsTax,
             saleProceeds,
             netWorth,
-            growthPct: invested > 0 ? (netWorth / invested - 1) * 100 : 0,
+            growthPct: invested > 0 ? (netWorth / invested - 1) * 100 : 0
         }
     })
 }
@@ -565,7 +621,10 @@ function holdingCashFlows(params: RealEstateSimulatorParams, years: number): Cas
     const sale = projection[years - 1].saleProceeds
     return [
         { t: 0, amount: -invested },
-        ...projection.map(y => ({ t: y.year, amount: y.afterTaxCashFlow + (y.year === years ? sale : 0) })),
+        ...projection.map((y) => ({
+            t: y.year,
+            amount: y.afterTaxCashFlow + (y.year === years ? sale : 0)
+        }))
     ]
 }
 
@@ -578,8 +637,10 @@ export function computeRealEstateReturn(params: RealEstateSimulatorParams): Real
     return {
         years,
         irr: irrPct(flows),
-        irrWithoutAppreciation: irrPct(holdingCashFlows({ ...params, housingPriceIncreasePct: 0 }, years)),
-        equityMultiple: paidIn > 0 ? paidOut / paidIn : null,
+        irrWithoutAppreciation: irrPct(
+            holdingCashFlows({ ...params, housingPriceIncreasePct: 0 }, years)
+        ),
+        equityMultiple: paidIn > 0 ? paidOut / paidIn : null
     }
 }
 
@@ -598,10 +659,17 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
         const principal = deriveMortgagePrincipal(params, m)
         // A linear repayment pays less each month as the interest falls: report what year 1 pays
         const { interestPaid, principalPaid } = year1.mortgages[i]
-        const annualPayment = m.amortize && m.amortizationType === 'linear'
-            ? interestPaid + principalPaid
-            : calcMonthlyPayment(principal, interestRate, termYears, m.amortize) * 12
-        const totalInterest = calcTotalInterest(principal, interestRate, termYears, m.amortize, m.amortizationType)
+        const annualPayment =
+            m.amortize && m.amortizationType === 'linear'
+                ? interestPaid + principalPaid
+                : calcMonthlyPayment(principal, interestRate, termYears, m.amortize) * 12
+        const totalInterest = calcTotalInterest(
+            principal,
+            interestRate,
+            termYears,
+            m.amortize,
+            m.amortizationType
+        )
         return {
             ...m,
             interestRate,
@@ -610,15 +678,23 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
             monthlyPayment: annualPayment / 12,
             annualPayment,
             totalInterest,
-            interestToPrincipalRatio: principal > 0 ? (totalInterest / principal) * 100 : 0,
+            interestToPrincipalRatio: principal > 0 ? (totalInterest / principal) * 100 : 0
         }
     })
     const totalAnnualMortgagePayments = mortgageDetails.reduce((sum, m) => sum + m.annualPayment, 0)
-    const totalMonthlyMortgagePayments = mortgageDetails.reduce((sum, m) => sum + m.monthlyPayment, 0)
+    const totalMonthlyMortgagePayments = mortgageDetails.reduce(
+        (sum, m) => sum + m.monthlyPayment,
+        0
+    )
     // Principal repaid per year if spread evenly over each amortizing mortgage's term
     const linearPrincipal = mortgageDetails.reduce(
-        (sum, m) => sum + (m.amortize && m.termYears > 0 ? m.principal / m.termYears : 0), 0)
-    const annualInterestOnly = mortgageDetails.reduce((sum, m) => sum + m.principal * m.interestRate / 100, 0)
+        (sum, m) => sum + (m.amortize && m.termYears > 0 ? m.principal / m.termYears : 0),
+        0
+    )
+    const annualInterestOnly = mortgageDetails.reduce(
+        (sum, m) => sum + (m.principal * m.interestRate) / 100,
+        0
+    )
 
     const oneTimeCosts = deriveOneTimeCosts(params)
     const totalOneTimeCosts = oneTimeCosts.total
@@ -634,29 +710,35 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
     const appreciation = deriveAnnualAppreciation(params)
     // Each year pays what the mortgages ask that year, so a mortgage paid off before the sale stops
     // counting, and the costs grow at their own rates
-    const averageHousingCost = held.reduce((sum, y) => sum + y.interest + y.principal + y.recurringCosts, 0) / held.length
+    const averageHousingCost =
+        held.reduce((sum, y) => sum + y.interest + y.principal + y.recurringCosts, 0) / held.length
     const monthlyIncome = (params.grossAnnualIncome ?? 0) / 12
     // Banks lend against the lower of purchase price and market value
     const lendingValue = Math.min(price, marketValue)
     const swiss = swissMortgageRules(params.isRental !== false)
-    const swissFirstMortgage = lendingValue * 2 / 3
-    const swissMaxMortgage = lendingValue * swiss.maxLtvPct / 100
+    const swissFirstMortgage = (lendingValue * 2) / 3
+    const swissMaxMortgage = (lendingValue * swiss.maxLtvPct) / 100
     const borrowed = mortgageDetails.reduce((sum, m) => sum + m.principal, 0)
     // Affordability charges what a bank's check does, but with the case's own rates and costs
     // instead of an imputed rate and upkeep: interest on the whole mortgage, the part above 2/3 of
     // the lending value amortized within the Swiss term, and the recurring costs
-    const affordabilityAmortization = Math.max(0, borrowed - swissFirstMortgage) / swiss.amortizationYears
+    const affordabilityAmortization =
+        Math.max(0, borrowed - swissFirstMortgage) / swiss.amortizationYears
     const affordabilityCost = annualInterestOnly + affordabilityAmortization + costs.total
     // The rent pays first and only the rest comes out of the owner's income; for a home you live
     // in, that is all of it
     const paidFromIncome = Math.max(0, affordabilityCost - deriveRentReceived(params))
-    const pctOfInvested = (amount: number) => totalInvested > 0 ? (amount / totalInvested) * 100 : 0
-    const pctOfMarketValue = (amount: number) => marketValue > 0 ? (amount / marketValue) * 100 : 0
-    const pctOfIncome = (yearly: number) => monthlyIncome > 0 ? (yearly / 12 / monthlyIncome) * 100 : 0
+    const pctOfInvested = (amount: number) =>
+        totalInvested > 0 ? (amount / totalInvested) * 100 : 0
+    const pctOfMarketValue = (amount: number) =>
+        marketValue > 0 ? (amount / marketValue) * 100 : 0
+    const pctOfIncome = (yearly: number) =>
+        monthlyIncome > 0 ? (yearly / 12 / monthlyIncome) * 100 : 0
     const totalPurchaseCost = price + totalOneTimeCosts
-    const averageInterestRate = borrowed > 0
-        ? mortgageDetails.reduce((sum, m) => sum + m.principal * m.interestRate, 0) / borrowed
-        : null
+    const averageInterestRate =
+        borrowed > 0
+            ? mortgageDetails.reduce((sum, m) => sum + m.principal * m.interestRate, 0) / borrowed
+            : null
     const breakevenShift = borrowed > 0 ? breakevenRateShift(params, noi) : null
 
     return {
@@ -691,25 +773,34 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
         // The rent that leaves no cash flow. Vacancy and management are a share of that rent too,
         // so there is none when they take all of it. For a home you live in, owning then costs as
         // much as renting.
-        breakevenMonthlyRent: costs.rentShare < 1
-            ? (costs.fixed + totalAnnualMortgagePayments) / (12 * (1 - costs.rentShare))
-            : null,
-        debtServiceCoverageRatio: totalAnnualMortgagePayments > 0 ? noi / totalAnnualMortgagePayments : null,
+        breakevenMonthlyRent:
+            costs.rentShare < 1
+                ? (costs.fixed + totalAnnualMortgagePayments) / (12 * (1 - costs.rentShare))
+                : null,
+        debtServiceCoverageRatio:
+            totalAnnualMortgagePayments > 0 ? noi / totalAnnualMortgagePayments : null,
         cashOnCashReturn: pctOfInvested(leveragedCashFlow),
         netYieldOnTotalCost: totalPurchaseCost > 0 ? (noi / totalPurchaseCost) * 100 : 0,
         averageInterestRate,
-        breakevenInterestRate: averageInterestRate !== null && breakevenShift !== null ? averageInterestRate + breakevenShift : null,
-        rateStress: RATE_STRESS_SHIFTS.map(shift => ({
+        breakevenInterestRate:
+            averageInterestRate !== null && breakevenShift !== null
+                ? averageInterestRate + breakevenShift
+                : null,
+        rateStress: RATE_STRESS_SHIFTS.map((shift) => ({
             shift,
             averageInterestRate: averageInterestRate === null ? null : averageInterestRate + shift,
-            cashFlow: shiftedCashFlow(params, noi, shift),
+            cashFlow: shiftedCashFlow(params, noi, shift)
         })),
         leveredYield: yearReturnPct(noi, year1, 0, totalInvested),
         avgLeveredYield: pctOfInvested(leveragedCashFlow + linearPrincipal),
         totalLeveredYield: yearReturnPct(noi, year1, appreciation, totalInvested),
         // A sale would owe the gains tax on the appreciation
-        afterTaxTotalLeveredYield: pctOfInvested(noi - year1.totalInterest - projected.incomeTax
-            + appreciation * (1 - (params.gainsTaxPct ?? 0) / 100)),
+        afterTaxTotalLeveredYield: pctOfInvested(
+            noi -
+                year1.totalInterest -
+                projected.incomeTax +
+                appreciation * (1 - (params.gainsTaxPct ?? 0) / 100)
+        ),
         avgTotalLeveredYield: pctOfInvested(leveragedCashFlow + linearPrincipal + appreciation),
         // Interest and the recurring costs of living there (no vacancy or management): what
         // owning costs before any equity is built
@@ -725,6 +816,6 @@ export function computeRealEstateSnapshot(params: RealEstateSimulatorParams): Re
         swissFirstMortgage,
         swissSecondMortgage: Math.max(0, swissMaxMortgage - swissFirstMortgage),
         // What is paid above the market value comes on top of the minimum equity
-        swissMinEquity: price - swissMaxMortgage,
+        swissMinEquity: price - swissMaxMortgage
     }
 }

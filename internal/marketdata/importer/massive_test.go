@@ -49,7 +49,7 @@ func TestMassiveClient_FetchDailyPrices(t *testing.T) {
 	})
 
 	t.Run("propagates API errors", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, `{"status":"ERROR"}`, http.StatusInternalServerError)
 		}))
 		defer srv.Close()
@@ -130,7 +130,7 @@ func TestMassiveClient_GetTickerDetails(t *testing.T) {
 	})
 
 	t.Run("treats 404 as a clean not-found", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, `{"status":"NOT_FOUND"}`, http.StatusNotFound)
 		}))
 		defer srv.Close()
@@ -145,7 +145,7 @@ func TestMassiveClient_GetTickerDetails(t *testing.T) {
 	})
 
 	t.Run("surfaces other errors", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, `{"status":"ERROR"}`, http.StatusInternalServerError)
 		}))
 		defer srv.Close()
@@ -191,7 +191,7 @@ func TestMassiveClient_FetchEPS(t *testing.T) {
 	})
 
 	t.Run("returns ErrNoFinancials when the provider has none", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, `{"results":[]}`)
 		}))
 		defer srv.Close()

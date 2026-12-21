@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { computeBondsProjection, computeBondsExpectedReturn, monthsToMaturity, normalizeBondsParams } from './bonds'
+import {
+    computeBondsProjection,
+    computeBondsExpectedReturn,
+    monthsToMaturity,
+    normalizeBondsParams
+} from './bonds'
 import type { StoredBondsParams } from './bonds'
 import type { BondsSimulatorParams } from '@/lib/api/ToolsData'
 
@@ -9,7 +14,7 @@ const BASE: BondsSimulatorParams = {
     couponRatePct: 4,
     couponFrequency: 1,
     maturityDate: '2036-06-01',
-    taxesPct: 0,
+    taxesPct: 0
 }
 
 // The page counts from the start of this month
@@ -23,7 +28,7 @@ describe('normalizeBondsParams', () => {
             couponRatePct: 4,
             couponFrequency: 2,
             maturityDate: '2036-10-01',
-            taxesPct: 25,
+            taxesPct: 25
         })
     })
 
@@ -86,8 +91,16 @@ describe('computeBondsExpectedReturn — YTM properties', () => {
 
     it('pins the YTM of a discount bond and of a taxed semi-annual one', () => {
         // What the bond's own solver computed before the shared IRR replaced it
-        expect(computeBondsExpectedReturn({ ...BASE, purchasePrice: 900 })).toBeCloseTo(5.314925812361862, 6)
-        expect(computeBondsExpectedReturn({ ...BASE, couponFrequency: 2, purchasePrice: 950, taxesPct: 25 }, 7.5)).toBeCloseTo(3.653474301712422, 6)
+        expect(computeBondsExpectedReturn({ ...BASE, purchasePrice: 900 })).toBeCloseTo(
+            5.314925812361862,
+            6
+        )
+        expect(
+            computeBondsExpectedReturn(
+                { ...BASE, couponFrequency: 2, purchasePrice: 950, taxesPct: 25 },
+                7.5
+            )
+        ).toBeCloseTo(3.653474301712422, 6)
     })
 })
 
@@ -101,7 +114,7 @@ describe('computeBondsProjection', () => {
 
     it('invested series is flat at purchase price', () => {
         const p = computeBondsProjection(BASE)
-        expect(p.series.invested.every(v => v === 1000)).toBe(true)
+        expect(p.series.invested.every((v) => v === 1000)).toBe(true)
     })
 
     it('total value starts at purchase price and ends above it for a profitable bond', () => {
@@ -146,6 +159,6 @@ describe('computeBondsProjection', () => {
         const p = computeBondsProjection({ ...BASE, faceValue: 0, purchasePrice: 0 })
         expect(p.netYTM).toBe(0)
         expect(p.finalValue).toBe(0)
-        expect(p.series.totalValue.every(v => v === 0)).toBe(true)
+        expect(p.series.totalValue.every((v) => v === 0)).toBe(true)
     })
 })

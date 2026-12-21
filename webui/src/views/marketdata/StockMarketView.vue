@@ -156,7 +156,8 @@ const addDialogInstrument = ref(null)
 const addDialogVisible = ref(false)
 const addDialogForm = ref({ date: '', price: 0 })
 const addDialogSymbol = computed(() => addDialogInstrument.value?.symbol ?? '')
-const { createPrice: createPriceMutation, isCreating: isCreatingPrice } = useMarketDataMutations(addDialogSymbol)
+const { createPrice: createPriceMutation, isCreating: isCreatingPrice } =
+    useMarketDataMutations(addDialogSymbol)
 
 function openAddDialog(inst) {
     addDialogInstrument.value = inst
@@ -172,10 +173,22 @@ async function saveAddDialog() {
     try {
         // The quick-add dialog captures a single price; map it to a flat OHLC bar
         // (open=high=low=close) since the backend expects the full price record.
-        await createPriceMutation({ time, open: price, high: price, low: price, close: price, volume: 0 })
+        await createPriceMutation({
+            time,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: 0
+        })
         addDialogVisible.value = false
     } catch (err) {
-        toast.add({ severity: 'error', summary: 'Error', detail: getApiErrorMessage(err), life: 5000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: getApiErrorMessage(err),
+            life: 5000
+        })
         console.error('Failed to add price:', err)
     }
 }
@@ -235,7 +248,12 @@ const confirmDeleteInstrument = async () => {
         deleteInstrumentDialogVisible.value = false
         instrumentToDelete.value = null
     } catch (err) {
-        toast.add({ severity: 'error', summary: 'Error', detail: getApiErrorMessage(err), life: 5000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: getApiErrorMessage(err),
+            life: 5000
+        })
         console.error('Failed to delete instrument:', err)
     }
 }
@@ -266,7 +284,12 @@ const saveInstrument = async (payload) => {
         }
         instrumentDialogVisible.value = false
     } catch (err) {
-        toast.add({ severity: 'error', summary: 'Error', detail: getApiErrorMessage(err), life: 5000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: getApiErrorMessage(err),
+            life: 5000
+        })
         console.error('Failed to save instrument:', err)
     }
 }
@@ -277,7 +300,7 @@ const onRowClick = (event) => {
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="mb-2 flex align-items-start justify-content-between gap-2">
@@ -306,13 +329,13 @@ const onRowClick = (event) => {
                             @click="exitCompareMode"
                         />
                         <Button
+                            v-tooltip.bottom="compareTooltip"
                             icon="ti ti-git-compare"
                             :label="compareMode ? `Compare (${compare.count})` : 'Compare'"
                             severity="secondary"
                             outlined
                             size="small"
                             :disabled="compareMode && !compare.canCompare"
-                            v-tooltip.bottom="compareTooltip"
                             @click="onCompareClick"
                         />
                         <Button
@@ -324,6 +347,7 @@ const onRowClick = (event) => {
                             @click="filtersExpanded = !filtersExpanded"
                         />
                         <Button
+                            v-tooltip.bottom="'Import recent prices for all instruments'"
                             icon="ti ti-refresh"
                             label="Update"
                             severity="secondary"
@@ -331,7 +355,6 @@ const onRowClick = (event) => {
                             size="small"
                             :loading="isTriggeringImport || isImporting"
                             :disabled="isTriggeringImport || isImporting"
-                            v-tooltip.bottom="'Import recent prices for all instruments'"
                             @click="handleImport"
                         />
                         <Button
@@ -356,7 +379,13 @@ const onRowClick = (event) => {
                     <div class="flex align-items-center gap-2 flex-wrap">
                         <i class="ti ti-alert-triangle"></i>
                         <span>{{ error?.message ?? 'Failed to load market data.' }}</span>
-                        <Button label="Retry" icon="ti ti-refresh" text size="small" @click="refetch" />
+                        <Button
+                            label="Retry"
+                            icon="ti ti-refresh"
+                            text
+                            size="small"
+                            @click="refetch"
+                        />
                     </div>
                 </Message>
 
@@ -374,23 +403,28 @@ const onRowClick = (event) => {
                         <DataTable
                             :value="filteredInstruments"
                             :loading="isLoading"
-                            dataKey="id"
-                            stripedRows
-                            sortField="symbol"
-                            :sortOrder="1"
+                            data-key="id"
+                            striped-rows
+                            sort-field="symbol"
+                            :sort-order="1"
                             :paginator="filteredInstruments.length > 15"
                             :rows="15"
                             class="p-datatable-sm clickable-rows stock-table"
-                            selectionMode="single"
-                            @rowClick="onRowClick"
+                            selection-mode="single"
+                            @row-click="onRowClick"
                         >
-                            <Column v-if="compareMode" header="" :exportable="false" style="width: 3rem; min-width: 3rem">
+                            <Column
+                                v-if="compareMode"
+                                header=""
+                                :exportable="false"
+                                style="width: 3rem; min-width: 3rem"
+                            >
                                 <template #body="{ data }">
                                     <Checkbox
-                                        :modelValue="compare.isSelected(data.id)"
+                                        :model-value="compare.isSelected(data.id)"
                                         binary
                                         @click.stop
-                                        @update:modelValue="() => onToggleCompare(data.id)"
+                                        @update:model-value="() => onToggleCompare(data.id)"
                                     />
                                 </template>
                             </Column>
@@ -404,12 +438,12 @@ const onRowClick = (event) => {
                                     <span>{{ data.name }}</span>
                                     <Button
                                         v-if="data.notes"
+                                        v-tooltip.bottom="'View note'"
                                         icon="ti ti-help-circle"
                                         text
                                         rounded
                                         size="small"
                                         class="p-1 ml-1 note-btn"
-                                        v-tooltip.bottom="'View note'"
                                         @click.stop="openNotesDialog(data)"
                                     />
                                 </template>
@@ -421,8 +455,12 @@ const onRowClick = (event) => {
                             </Column>
                             <Column field="lastPrice" header="Price" sortable>
                                 <template #body="{ data }">
-                                    <span class="font-semibold">{{ formatPrice(data.lastPrice) }}</span>
-                                    <span class="text-color-secondary text-sm ml-1">{{ data.currency }}</span>
+                                    <span class="font-semibold">{{
+                                        formatPrice(data.lastPrice)
+                                    }}</span>
+                                    <span class="text-color-secondary text-sm ml-1">{{
+                                        data.currency
+                                    }}</span>
                                 </template>
                             </Column>
                             <Column field="changePct" header="Change" sortable>
@@ -433,38 +471,51 @@ const onRowClick = (event) => {
                                     />
                                 </template>
                             </Column>
-                            <Column field="lastUpdate" header="Last update" sortable bodyClass="last-update-cell" headerClass="last-update-cell">
+                            <Column
+                                field="lastUpdate"
+                                header="Last update"
+                                sortable
+                                body-class="last-update-cell"
+                                header-class="last-update-cell"
+                            >
                                 <template #body="{ data }">
                                     {{ data.lastUpdate ? formatDate(data.lastUpdate) : '-' }}
                                 </template>
                             </Column>
-                            <Column header="Actions" class="actions-column" style="width: 7rem; min-width: 7rem">
+                            <Column
+                                header="Actions"
+                                class="actions-column"
+                                style="width: 7rem; min-width: 7rem"
+                            >
                                 <template #body="{ data }">
                                     <div class="flex gap-2 justify-content-end">
                                         <Button
+                                            v-tooltip.bottom="'Add price'"
                                             icon="ti ti-plus"
                                             text
                                             rounded
                                             class="p-1"
-                                            v-tooltip.bottom="'Add price'"
-                                            :loading="isCreatingPrice && addDialogInstrument?.id === data.id"
+                                            :loading="
+                                                isCreatingPrice &&
+                                                addDialogInstrument?.id === data.id
+                                            "
                                             @click.stop="openAddDialog(data)"
                                         />
                                         <Button
+                                            v-tooltip.bottom="'Edit'"
                                             icon="ti ti-pencil"
                                             text
                                             rounded
                                             class="p-1"
-                                            v-tooltip.bottom="'Edit'"
                                             @click.stop="editInstrument(data)"
                                         />
                                         <Button
+                                            v-tooltip.bottom="'Delete'"
                                             icon="ti ti-trash"
                                             text
                                             rounded
                                             severity="danger"
                                             class="p-1"
-                                            v-tooltip.bottom="'Delete'"
                                             @click.stop="showDeleteInstrumentDialog(data)"
                                         />
                                     </div>
@@ -492,11 +543,19 @@ const onRowClick = (event) => {
                             <label for="add-data-date">Date</label>
                             <DatePicker
                                 id="add-data-date"
-                                :modelValue="addDialogForm.date ? new Date(addDialogForm.date + 'T12:00:00') : null"
-                                @update:modelValue="(d) => { addDialogForm.date = d ? toLocalDateString(d) : '' }"
-                                :dateFormat="pickerDateFormat"
-                                showIcon
+                                :model-value="
+                                    addDialogForm.date
+                                        ? new Date(addDialogForm.date + 'T12:00:00')
+                                        : null
+                                "
+                                :date-format="pickerDateFormat"
+                                show-icon
                                 class="w-full"
+                                @update:model-value="
+                                    (d) => {
+                                        addDialogForm.date = d ? toLocalDateString(d) : ''
+                                    }
+                                "
                             />
                         </div>
                         <div class="field">
@@ -505,28 +564,47 @@ const onRowClick = (event) => {
                                 id="add-data-price"
                                 v-model="addDialogForm.price"
                                 mode="decimal"
-                                :minFractionDigits="2"
-                                :maxFractionDigits="2"
+                                :min-fraction-digits="2"
+                                :max-fraction-digits="2"
                                 :min="0"
                                 class="w-full"
                             />
                         </div>
                     </div>
                     <template #footer>
-                        <Button label="Save" icon="ti ti-check" :loading="isCreatingPrice" @click="saveAddDialog" />
-                        <Button label="Cancel" text severity="secondary" @click="addDialogVisible = false" />
+                        <Button
+                            label="Save"
+                            icon="ti ti-check"
+                            :loading="isCreatingPrice"
+                            @click="saveAddDialog"
+                        />
+                        <Button
+                            label="Cancel"
+                            text
+                            severity="secondary"
+                            @click="addDialogVisible = false"
+                        />
                     </template>
                 </Dialog>
 
                 <Dialog
                     v-model:visible="notesDialogVisible"
-                    :header="notesDialogInstrument ? `Note – ${notesDialogInstrument.symbol}` : 'Note'"
+                    :header="
+                        notesDialogInstrument ? `Note – ${notesDialogInstrument.symbol}` : 'Note'
+                    "
                     modal
                     class="entry-dialog"
                 >
-                    <p v-if="notesDialogInstrument" class="notes-content">{{ notesDialogInstrument.notes }}</p>
+                    <p v-if="notesDialogInstrument" class="notes-content">
+                        {{ notesDialogInstrument.notes }}
+                    </p>
                     <template #footer>
-                        <Button label="Close" text severity="secondary" @click="notesDialogVisible = false" />
+                        <Button
+                            label="Close"
+                            text
+                            severity="secondary"
+                            @click="notesDialogVisible = false"
+                        />
                     </template>
                 </Dialog>
 

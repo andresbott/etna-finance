@@ -7,9 +7,9 @@ describe('buildTree', () => {
     })
 
     it('returns empty array for null/undefined-like falsy input', () => {
-        // The function checks !items, so passing null/undefined (cast) should return []
-        expect(buildTree(null as any)).toEqual([])
-        expect(buildTree(undefined as any)).toEqual([])
+        // The function checks !items, so null/undefined should return []
+        expect(buildTree(null)).toEqual([])
+        expect(buildTree(undefined)).toEqual([])
     })
 
     it('builds a flat list with no parents into multiple roots', () => {
@@ -20,7 +20,7 @@ describe('buildTree', () => {
         ]
         const result = buildTree(items)
         expect(result).toHaveLength(3)
-        result.forEach((node: any) => {
+        result.forEach((node) => {
             expect(node.children).toEqual([])
         })
     })
@@ -126,7 +126,7 @@ describe('buildTreeForTable', () => {
         expect(root.data).toEqual({ id: 1, parentId: null, name: 'Root' })
         expect(root.children).toHaveLength(1)
 
-        const child = root.children[0]
+        const child = root.children![0]
         expect(child.key).toBe('2')
         expect(child.data).toEqual({ id: 2, parentId: 1, name: 'Child' })
         // Leaf nodes have children: undefined (no array initialized)
@@ -161,15 +161,15 @@ describe('buildTreeForTable', () => {
         expect(l0.key).toBe('10')
         expect(l0.children).toHaveLength(1)
 
-        const l1 = l0.children[0]
+        const l1 = l0.children![0]
         expect(l1.key).toBe('20')
         expect(l1.children).toHaveLength(1)
 
-        const l2 = l1.children[0]
+        const l2 = l1.children![0]
         expect(l2.key).toBe('30')
         expect(l2.children).toHaveLength(1)
 
-        const l3 = l2.children[0]
+        const l3 = l2.children![0]
         expect(l3.key).toBe('40')
         expect(l3.data.name).toBe('L3')
         expect(l3.children).toBeUndefined()
@@ -185,7 +185,13 @@ describe('buildTreeForTable', () => {
     it('data contains all original item fields', () => {
         const items = [{ id: 1, parentId: null, name: 'Test', amount: 100, currency: 'EUR' }]
         const result = buildTreeForTable(items)
-        expect(result[0].data).toEqual({ id: 1, parentId: null, name: 'Test', amount: 100, currency: 'EUR' })
+        expect(result[0].data).toEqual({
+            id: 1,
+            parentId: null,
+            name: 'Test',
+            amount: 100,
+            currency: 'EUR'
+        })
     })
 
     it('orphan items with non-existent parentId are dropped', () => {

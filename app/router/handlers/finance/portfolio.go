@@ -8,12 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
 	"github.com/gorilla/mux"
+
+	"github.com/andresbott/etna/internal/accounting"
 )
 
 type positionPayload struct {
-	Id           uint    `json:"id"`
+	ID           uint    `json:"id"`
 	AccountID    uint    `json:"accountId"`
 	InstrumentID uint    `json:"instrumentId"`
 	Quantity     float64 `json:"quantity"`
@@ -22,7 +23,7 @@ type positionPayload struct {
 }
 
 type lotPayload struct {
-	Id           uint    `json:"id"`
+	ID           uint    `json:"id"`
 	TradeID      uint    `json:"tradeId"`
 	AccountID    uint    `json:"accountId"`
 	InstrumentID uint    `json:"instrumentId"`
@@ -36,7 +37,7 @@ type lotPayload struct {
 }
 
 type tradePayload struct {
-	Id            uint    `json:"id"`
+	ID            uint    `json:"id"`
 	TransactionID uint    `json:"transactionId"`
 	AccountID     uint    `json:"accountId"`
 	InstrumentID  uint    `json:"instrumentId"`
@@ -52,8 +53,8 @@ func (h *Handler) ListPositions() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var opts accounting.ListPositionsOpts
 
-		if accountIdStr := r.URL.Query().Get("accountId"); accountIdStr != "" {
-			id, err := strconv.ParseUint(accountIdStr, 10, 64)
+		if accountIDStr := r.URL.Query().Get("accountId"); accountIDStr != "" {
+			id, err := strconv.ParseUint(accountIDStr, 10, 64)
 			if err != nil {
 				http.Error(w, "invalid accountId", http.StatusBadRequest)
 				return
@@ -63,14 +64,14 @@ func (h *Handler) ListPositions() http.Handler {
 
 		positions, err := h.Store.ListPositions(r.Context(), opts)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error listing positions: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error listing positions: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		payload := make([]positionPayload, len(positions))
 		for i, p := range positions {
 			payload[i] = positionPayload{
-				Id:           p.Id,
+				ID:           p.ID,
 				AccountID:    p.AccountID,
 				InstrumentID: p.InstrumentID,
 				Quantity:     p.Quantity,
@@ -79,7 +80,7 @@ func (h *Handler) ListPositions() http.Handler {
 			}
 		}
 
-		respJSON, err := json.Marshal(map[string]interface{}{"items": payload})
+		respJSON, err := json.Marshal(map[string]any{"items": payload})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -93,39 +94,39 @@ func (h *Handler) ListPositions() http.Handler {
 func (h *Handler) GetPositionDetail() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		vars := mux.Vars(r)
-		accountId, err := strconv.ParseUint(vars["accountId"], 10, 64)
+		accountID, err := strconv.ParseUint(vars["accountId"], 10, 64)
 		if err != nil {
 			http.Error(w, "invalid accountId", http.StatusBadRequest)
 			return
 		}
-		instrumentId, err := strconv.ParseUint(vars["instrumentId"], 10, 64)
+		instrumentID, err := strconv.ParseUint(vars["instrumentId"], 10, 64)
 		if err != nil {
 			http.Error(w, "invalid instrumentId", http.StatusBadRequest)
 			return
 		}
 
-		pos, err := h.Store.GetPosition(r.Context(), uint(accountId), uint(instrumentId))
+		pos, err := h.Store.GetPosition(r.Context(), uint(accountID), uint(instrumentID))
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error getting position: %s", err.Error()), http.StatusNotFound)
+			http.Error(w, "error getting position: "+err.Error(), http.StatusNotFound)
 			return
 		}
 
 		// Also fetch lots for detail
 		openStatus := accounting.LotOpen
 		lots, err := h.Store.ListLots(r.Context(), accounting.ListLotsOpts{
-			AccountID:    uint(accountId),
-			InstrumentID: uint(instrumentId),
+			AccountID:    uint(accountID),
+			InstrumentID: uint(instrumentID),
 			Status:       &openStatus,
 		})
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error listing lots: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error listing lots: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		lotPayloads := make([]lotPayload, len(lots))
 		for i, l := range lots {
 			lp := lotPayload{
-				Id:           l.Id,
+				ID:           l.ID,
 				TradeID:      l.TradeID,
 				AccountID:    l.AccountID,
 				InstrumentID: l.InstrumentID,
@@ -143,9 +144,9 @@ func (h *Handler) GetPositionDetail() http.Handler {
 			lotPayloads[i] = lp
 		}
 
-		resp := map[string]interface{}{
+		resp := map[string]any{
 			"position": positionPayload{
-				Id:           pos.Id,
+				ID:           pos.ID,
 				AccountID:    pos.AccountID,
 				InstrumentID: pos.InstrumentID,
 				Quantity:     pos.Quantity,
@@ -169,22 +170,16 @@ func (h *Handler) GetPositionDetail() http.Handler {
 func (h *Handler) ListLots() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var opts accounting.ListLotsOpts
-
-		if s := r.URL.Query().Get("accountId"); s != "" {
-			id, err := strconv.ParseUint(s, 10, 64)
-			if err != nil {
-				http.Error(w, "invalid accountId", http.StatusBadRequest)
-				return
-			}
-			opts.AccountID = uint(id)
+		var err error
+		opts.AccountID, err = queryID(r, "accountId")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
-		if s := r.URL.Query().Get("instrumentId"); s != "" {
-			id, err := strconv.ParseUint(s, 10, 64)
-			if err != nil {
-				http.Error(w, "invalid instrumentId", http.StatusBadRequest)
-				return
-			}
-			opts.InstrumentID = uint(id)
+		opts.InstrumentID, err = queryID(r, "instrumentId")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
 		if s := r.URL.Query().Get("beforeDate"); s != "" {
 			t, err := time.Parse("2006-01-02", s)
@@ -197,14 +192,14 @@ func (h *Handler) ListLots() http.Handler {
 
 		lots, err := h.Store.ListLots(r.Context(), opts)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error listing lots: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error listing lots: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		payload := make([]lotPayload, len(lots))
 		for i, l := range lots {
 			lp := lotPayload{
-				Id:           l.Id,
+				ID:           l.ID,
 				TradeID:      l.TradeID,
 				AccountID:    l.AccountID,
 				InstrumentID: l.InstrumentID,
@@ -222,7 +217,7 @@ func (h *Handler) ListLots() http.Handler {
 			payload[i] = lp
 		}
 
-		respJSON, err := json.Marshal(map[string]interface{}{"items": payload})
+		respJSON, err := json.Marshal(map[string]any{"items": payload})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -236,22 +231,16 @@ func (h *Handler) ListLots() http.Handler {
 func (h *Handler) ListPortfolioTrades() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var opts accounting.ListTradesOpts
-
-		if s := r.URL.Query().Get("accountId"); s != "" {
-			id, err := strconv.ParseUint(s, 10, 64)
-			if err != nil {
-				http.Error(w, "invalid accountId", http.StatusBadRequest)
-				return
-			}
-			opts.AccountID = uint(id)
+		var err error
+		opts.AccountID, err = queryID(r, "accountId")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
-		if s := r.URL.Query().Get("instrumentId"); s != "" {
-			id, err := strconv.ParseUint(s, 10, 64)
-			if err != nil {
-				http.Error(w, "invalid instrumentId", http.StatusBadRequest)
-				return
-			}
-			opts.InstrumentID = uint(id)
+		opts.InstrumentID, err = queryID(r, "instrumentId")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
 
 		// Parse optional date range
@@ -274,14 +263,14 @@ func (h *Handler) ListPortfolioTrades() http.Handler {
 
 		trades, err := h.Store.ListTrades(r.Context(), opts)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error listing trades: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error listing trades: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		payload := make([]tradePayload, len(trades))
 		for i, t := range trades {
 			payload[i] = tradePayload{
-				Id:            t.Id,
+				ID:            t.ID,
 				TransactionID: t.TransactionID,
 				AccountID:     t.AccountID,
 				InstrumentID:  t.InstrumentID,
@@ -294,7 +283,7 @@ func (h *Handler) ListPortfolioTrades() http.Handler {
 			}
 		}
 
-		respJSON, err := json.Marshal(map[string]interface{}{"items": payload})
+		respJSON, err := json.Marshal(map[string]any{"items": payload})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -320,7 +309,7 @@ func (h *Handler) ListInstrumentReturns() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		returns, err := h.Store.ListInstrumentReturns(r.Context())
 		if err != nil {
-			http.Error(w, fmt.Sprintf("error listing instrument returns: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error listing instrument returns: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -338,7 +327,7 @@ func (h *Handler) ListInstrumentReturns() http.Handler {
 			}
 		}
 
-		respJSON, err := json.Marshal(map[string]interface{}{"items": payload})
+		respJSON, err := json.Marshal(map[string]any{"items": payload})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -352,4 +341,17 @@ func (h *Handler) ListInstrumentReturns() http.Handler {
 func parseDateParam(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
 	return time.Parse("2006-01-02", s)
+}
+
+// queryID returns the ID of a query parameter, or 0 without one.
+func queryID(r *http.Request, name string) (uint, error) {
+	s := r.URL.Query().Get(name)
+	if s == "" {
+		return 0, nil
+	}
+	id, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid %s", name) // the answer does not tell the cause
+	}
+	return uint(id), nil
 }

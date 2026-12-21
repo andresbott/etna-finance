@@ -3,14 +3,17 @@ package backup
 import (
 	"archive/zip"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
-	"sort"
-	"strings"
+	"slices"
 	"time"
+
+	"github.com/go-bumbu/tempo"
+	"golang.org/x/text/currency"
+	"gorm.io/gorm"
 
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/csvimport"
@@ -18,127 +21,204 @@ import (
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/go-bumbu/tempo"
-	"github.com/hashicorp/go-multierror"
-	"golang.org/x/text/currency"
 )
 
-func wipeStores(ctx context.Context, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore) error {
-	if err := store.WipeData(ctx); err != nil {
+// Import replaces the data of all stores with the backup in the zip file. It either restores everything or
+// changes nothing: it checks the whole backup before the first change, runs all changes in one database
+// transaction, and removes the old attachment files only after the commit.
+//
+// The error is ErrInvalidBackup when the backup file is the cause, and not the server.
+//
+// An old attachment file that cannot be removed is only logged, because the data is restored by then. An
+// attachment in the backup that does not have its original size is restored and logged. The logger is optional.
+func Import(ctx context.Context, stores Stores, file string, logger *slog.Logger) error {
+	if err := stores.validate(); err != nil {
 		return err
 	}
-	if err := mdStore.WipeData(ctx); err != nil {
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	release, err := acquire(ctx)
+	if err != nil {
 		return err
 	}
-	if err := csvStore.WipeData(ctx); err != nil {
-		return err
-	}
-	if tdStore != nil {
-		if err := tdStore.WipeData(ctx); err != nil {
-			return err
-		}
-	}
-	if fileStore != nil {
-		if err := fileStore.WipeData(ctx); err != nil {
-			return err
-		}
-	}
-	if schStore != nil {
-		if err := schStore.WipeData(ctx); err != nil {
-			return err
-		}
-	}
-	return nil
-}
+	defer release()
 
-func Import(ctx context.Context, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store, schStore *taskrunner.ScheduleStore, file string) error {
 	zipPath, err := checkZip(file)
 	if err != nil {
 		return err
 	}
-
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {
-		return fmt.Errorf("failed to open zip: %w", err)
+		return readError(fmt.Errorf("failed to open zip: %w", err))
 	}
 	defer func() {
 		_ = r.Close()
 	}()
 
-	metaInfo, err := loadV1Json[metaInfoV1](r, metaInfoFile)
+	data, err := loadBackup(r.File)
 	if err != nil {
-		return err
+		return readError(err)
 	}
-	if metaInfo.Version != "1.0.0" {
-		return fmt.Errorf("unsuported backup shema: %s", metaInfo.Version)
-	}
-
-	if err := wipeStores(ctx, store, mdStore, csvStore, fileStore, tdStore, schStore); err != nil {
-		return err
-	}
-
-	profilesMap, err := importProfiles(ctx, csvStore, r)
-	if err != nil {
-		return err
-	}
-
-	accountsMap, err := importAccounts(ctx, store, r, profilesMap)
-	if err != nil {
-		return err
-	}
-	inMap, exMap, err := importCategories(ctx, store, r)
-	if err != nil {
-		return err
-	}
-
-	instrumentsMap, err := importInstruments(ctx, mdStore, r)
-	if err != nil {
-		return err
-	}
-
-	attachmentsMap, err := importAttachments(ctx, fileStore, r)
-	if err != nil {
-		return err
-	}
-
-	err = importTransactions(ctx, store, r, accountsMap, inMap, exMap, instrumentsMap, attachmentsMap)
-	if err != nil {
-		return err
-	}
-
-	err = importPriceHistory(ctx, mdStore, r)
-	if err != nil {
-		return err
-	}
-
-	err = importFXRates(ctx, mdStore, r)
-	if err != nil {
-		return err
-	}
-
-	err = importCategoryRules(ctx, csvStore, r, inMap, exMap)
-	if err != nil {
-		return err
-	}
-
-	if err := importCaseStudies(ctx, tdStore, r, attachmentsMap); err != nil {
-		return err
-	}
-
-	return importSchedules(ctx, schStore, r)
+	return restore(ctx, stores, r.File, data, logger)
 }
 
-func importSchedules(ctx context.Context, schStore *taskrunner.ScheduleStore, r *zip.ReadCloser) error {
-	if schStore == nil {
-		return nil
-	}
-	schedules, err := loadV1Json[[]scheduleV1](r, schedulesFile)
+// restore writes the attachment files of the backup as new files, replaces the rows of all stores in one
+// transaction, and removes the old files. When it fails, also with a panic, it removes the new files.
+func restore(ctx context.Context, stores Stores, files []*zip.File, data backupData, logger *slog.Logger) (err error) {
+	var staged []stagedAttachment
+	committed := false
+	defer func() {
+		if !committed && len(staged) > 0 {
+			err = errors.Join(err, stores.Files.RemoveFiles(stagedPaths(staged)))
+		}
+	}()
+
+	// This reads every attachment of the backup before the first change of the data
+	staged, err = stageAttachments(stores.Files, files, data.attachments, logger)
 	if err != nil {
-		// Old backups may not have this file; skip gracefully.
-		if strings.Contains(err.Error(), "not found in zip") {
-			return nil
+		return err
+	}
+
+	var oldFiles []string
+	err = inTransaction(ctx, stores.DB, func(tx *gorm.DB) error {
+		var err error
+		oldFiles, err = replaceData(ctx, tx, stores, data, staged)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	committed = true
+
+	if err := removeOldFiles(stores.Files, oldFiles, stagedPaths(staged)); err != nil {
+		logger.Warn("the restore is complete, but some old attachment files could not be removed",
+			slog.String("component", "backup"),
+			slog.String("error", err.Error()),
+		)
+	}
+	return nil
+}
+
+// inTransaction runs fn in a transaction that is closed in every case when inTransaction returns.
+func inTransaction(ctx context.Context, db *gorm.DB, fn func(tx *gorm.DB) error) error {
+	return db.WithContext(ctx).Connection(func(conn *gorm.DB) error {
+		committing := false
+		err := conn.Transaction(func(tx *gorm.DB) error {
+			err := fn(tx)
+			committing = err == nil
+			return err
+		})
+		if err != nil && committing {
+			// SQLite can keep a transaction open when its commit fails, for example while another process
+			// reads the database. database/sql takes it for closed and reuses the connection, which would
+			// block all other writes. The error of the rollback says that the transaction is closed already.
+			_, _ = conn.Statement.ConnPool.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
 		}
 		return err
+	})
+}
+
+// replaceData deletes the rows of all stores and creates those of the backup, all in tx. It returns the
+// storage paths of the old attachment files, which it does not touch.
+func replaceData(ctx context.Context, tx *gorm.DB, stores Stores, data backupData, staged []stagedAttachment) ([]string, error) {
+	// The first statement must be a write, so this wipe comes before withTx, which reads. In SQLite, a
+	// transaction that starts with a read fails at its first write after another connection has committed.
+	if err := stores.CSVImport.WithTx(tx).WipeData(ctx); err != nil {
+		return nil, err
+	}
+	bound, err := stores.withTx(tx)
+	if err != nil {
+		return nil, err
+	}
+	oldFiles, err := wipeOtherStores(ctx, bound)
+	if err != nil {
+		return nil, err
+	}
+	return oldFiles, contentError(importData(ctx, bound, data, staged))
+}
+
+// wipeOtherStores deletes the rows of all stores but the csv import store. It returns the storage paths of
+// the attachment files.
+func wipeOtherStores(ctx context.Context, stores Stores) ([]string, error) {
+	if err := stores.Accounting.WipeData(ctx); err != nil {
+		return nil, err
+	}
+	if err := stores.MarketData.WipeData(ctx); err != nil {
+		return nil, err
+	}
+	if stores.ToolsData != nil {
+		if err := stores.ToolsData.WipeData(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if stores.Schedules != nil {
+		if err := stores.Schedules.WipeData(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if stores.Files == nil {
+		return nil, nil
+	}
+	return stores.Files.WipeRows(ctx)
+}
+
+// importData creates the rows of the backup in the empty stores.
+func importData(ctx context.Context, stores Stores, data backupData, staged []stagedAttachment) error {
+	profilesMap, err := importProfiles(ctx, stores.CSVImport, data.importProfiles)
+	if err != nil {
+		return err
+	}
+	providersMap, err := importAccountProviders(ctx, stores.Accounting, data.providers)
+	if err != nil {
+		return err
+	}
+	m := importMaps{}
+	m.accounts, err = importAccounts(ctx, stores.Accounting, data.accounts, providersMap, profilesMap)
+	if err != nil {
+		return err
+	}
+	m.income, err = importCategories(ctx, stores.Accounting, data.incomeCategories, accounting.IncomeCategory)
+	if err != nil {
+		return err
+	}
+	m.expense, err = importCategories(ctx, stores.Accounting, data.expenseCategories, accounting.ExpenseCategory)
+	if err != nil {
+		return err
+	}
+	m.instruments, err = importInstruments(ctx, stores.MarketData, data.instruments)
+	if err != nil {
+		return err
+	}
+	m.attachments, err = importAttachments(ctx, stores.Files, staged)
+	if err != nil {
+		return err
+	}
+	m.deletedAccounts, m.deletedInstruments, err = importPlaceholders(ctx, stores, data.transactions, m)
+	if err != nil {
+		return err
+	}
+	if err := importTransactions(ctx, stores.Accounting, data.transactions, m); err != nil {
+		return err
+	}
+	if err := importPriceHistory(ctx, stores.MarketData, data.priceHistory); err != nil {
+		return err
+	}
+	if err := importFXRates(ctx, stores.MarketData, data.fxRates); err != nil {
+		return err
+	}
+	if err := importCategoryRules(ctx, stores.CSVImport, data.categoryRules, m.income, m.expense); err != nil {
+		return err
+	}
+	if err := importCaseStudies(ctx, stores.ToolsData, data.caseStudies, m.attachments); err != nil {
+		return err
+	}
+	return importSchedules(ctx, stores.Schedules, data.schedules)
+}
+
+func importSchedules(ctx context.Context, schStore *taskrunner.ScheduleStore, schedules []scheduleV1) error {
+	if schStore == nil {
+		return nil
 	}
 	for _, sch := range schedules {
 		if _, err := schStore.UpsertByTaskName(ctx, sch.TaskName, sch.CronExpression, sch.Enabled); err != nil {
@@ -148,26 +228,21 @@ func importSchedules(ctx context.Context, schStore *taskrunner.ScheduleStore, r 
 	return nil
 }
 
-func importAccounts(ctx context.Context, store *accounting.Store, r *zip.ReadCloser, profilesMap map[uint]uint) (map[uint]uint, error) {
-	providers, err := loadV1Json[[]accountProviderV1](r, accountProviderFile)
-	if err != nil {
-		return nil, err
-	}
+func importAccountProviders(ctx context.Context, store *accounting.Store, providers []accountProviderV1) (map[uint]uint, error) {
 	// map the provider id from the zip to the one created in the DB
 	providersMap := map[uint]uint{}
 	for _, provider := range providers {
 		item := accounting.AccountProvider{Name: provider.Name, Description: provider.Description, Icon: provider.Icon}
-		prId, err := store.CreateAccountProvider(ctx, item)
+		prID, err := store.RestoreAccountProvider(ctx, item)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create account provider: %w", err)
 		}
-		providersMap[provider.ID] = prId
+		providersMap[provider.ID] = prID
 	}
+	return providersMap, nil
+}
 
-	accounts, err := loadV1Json[[]accountV1](r, accountsFile)
-	if err != nil {
-		return nil, err
-	}
+func importAccounts(ctx context.Context, store *accounting.Store, accounts []accountV1, providersMap, profilesMap map[uint]uint) (map[uint]uint, error) {
 	// map the accountIds from the zip to the one created in the DB
 	accountsMap := map[uint]uint{}
 	for _, account := range accounts {
@@ -179,21 +254,21 @@ func importAccounts(ctx context.Context, store *accounting.Store, r *zip.ReadClo
 
 		cur, err := currency.ParseISO(account.Currency)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse currency %s: %w", account.Currency, err)
+			return nil, invalidBackup(fmt.Errorf("failed to parse currency %s: %w", account.Currency, err))
 		}
 		item.Currency = cur
 
 		t := parseAccountType(account.Type)
 		if t == accounting.UnknownAccountType {
-			return nil, fmt.Errorf("unable to parse account type, got unexpected %s", account.Type)
+			return nil, invalidBackup(fmt.Errorf("unable to parse account type, got unexpected %s", account.Type))
 		}
 		item.Type = t
 
-		accId, err := store.CreateAccount(ctx, item)
+		accID, err := store.RestoreAccount(ctx, item)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create account: %w", err)
 		}
-		accountsMap[account.ID] = accId
+		accountsMap[account.ID] = accID
 	}
 	return accountsMap, nil
 }
@@ -221,34 +296,18 @@ func parseAccountType(in string) accounting.AccountType {
 	}
 }
 
-func importCategories(ctx context.Context, store *accounting.Store, r *zip.ReadCloser) (map[uint]uint, map[uint]uint, error) {
-	incomes, err := loadV1Json[[]categoryV1](r, incomeCategoriesFile)
-	if err != nil {
-		return nil, nil, err
+func importCategories(ctx context.Context, store *accounting.Store, categories []categoryV1, t accounting.CategoryType) (map[uint]uint, error) {
+	categoriesMap := map[uint]uint{}
+	if err := createCategoriesRecursive(ctx, store, categories, 0, t, &categoriesMap); err != nil {
+		return nil, err
 	}
-	incomeCategoriesMap := map[uint]uint{}
-	err = createCategoriesRecursive(ctx, store, incomes, 0, accounting.IncomeCategory, &incomeCategoriesMap)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	expenses, err := loadV1Json[[]categoryV1](r, expenseCategoriesFile)
-	if err != nil {
-		return nil, nil, err
-	}
-	expenseCategoriesMap := map[uint]uint{}
-	err = createCategoriesRecursive(ctx, store, expenses, 0, accounting.ExpenseCategory, &expenseCategoriesMap)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return incomeCategoriesMap, expenseCategoriesMap, nil
+	return categoriesMap, nil
 }
 
-// Recursive function to create categories
+// Recursive function to create categories.
 func createCategoriesRecursive(ctx context.Context, store *accounting.Store, categories []categoryV1, parentID uint, t accounting.CategoryType, categoriesMap *map[uint]uint) error {
 	for _, cat := range categories {
-		if cat.ParentId == parentID {
+		if cat.ParentID == parentID {
 			data := accounting.CategoryData{
 				Name:        cat.Name,
 				Description: cat.Description,
@@ -261,7 +320,7 @@ func createCategoriesRecursive(ctx context.Context, store *accounting.Store, cat
 				newParent = (*categoriesMap)[parentID]
 			}
 
-			newID, err := store.CreateCategory(ctx, data, newParent)
+			newID, err := store.RestoreCategory(ctx, data, newParent)
 			if err != nil {
 				return err
 			}
@@ -281,156 +340,168 @@ type importMaps struct {
 	expense     map[uint]uint
 	instruments map[uint]uint
 	attachments map[uint]uint
+
+	// the placeholders for the accounts and instruments that only stock transactions still know
+	deletedAccounts    map[uint]uint
+	deletedInstruments map[uint]uint
 }
 
-func v1ToBasicTx(tx TransactionV1, m importMaps, attID *uint) (accounting.Transaction, bool) {
+// stockAccount returns the new ID of an account of a stock transaction.
+func (m importMaps) stockAccount(id uint) uint {
+	if newID, ok := m.accounts[id]; ok {
+		return newID
+	}
+	return m.deletedAccounts[id]
+}
+
+// instrument returns the new ID of an instrument of a stock transaction.
+func (m importMaps) instrument(id uint) uint {
+	if newID, ok := m.instruments[id]; ok {
+		return newID
+	}
+	return m.deletedInstruments[id]
+}
+
+// importPlaceholders creates a deleted account and a deleted instrument for each one that a stock transaction has,
+// but the backup lacks: the user has deleted it, and etna keeps its transactions. Each lost ID has its own
+// placeholder, because transactions with the same one share their lots.
+func importPlaceholders(ctx context.Context, stores Stores, txs []TransactionV1, m importMaps) (accounts, instruments map[uint]uint, err error) {
+	accounts, instruments = map[uint]uint{}, map[uint]uint{}
+	for _, tx := range txs {
+		from, to := shareAccounts(tx)
+		if from == 0 && to == 0 {
+			continue
+		}
+		for _, id := range []uint{from, to, tx.CashAccountID} {
+			if err := addPlaceholder(ctx, id, m.accounts, accounts, stores.Accounting.CreateDeletedAccount); err != nil {
+				return nil, nil, fmt.Errorf("failed to create the deleted account %d: %w", id, err)
+			}
+		}
+		if err := addPlaceholder(ctx, tx.InstrumentID, m.instruments, instruments, stores.MarketData.CreateDeletedInstrument); err != nil {
+			return nil, nil, fmt.Errorf("failed to create the deleted instrument %d: %w", tx.InstrumentID, err)
+		}
+	}
+	return accounts, instruments, nil
+}
+
+// addPlaceholder adds the ID to the placeholders, unless it is 0 or known already.
+func addPlaceholder(ctx context.Context, id uint, known, placeholders map[uint]uint, create func(context.Context) (uint, error)) error {
+	if id == 0 || known[id] != 0 || placeholders[id] != 0 {
+		return nil
+	}
+	newID, err := create(ctx)
+	if err != nil {
+		return err
+	}
+	placeholders[id] = newID
+	return nil
+}
+
+// v1LacksAccount reports whether a transaction has lost an account it needs. The import skips such a
+// transaction, like the export does.
+func v1LacksAccount(tx TransactionV1) bool {
+	switch tx.Type {
+	case txTypeIncome, txTypeExpense:
+		return tx.AccountID == 0
+	case txTypeTransfer:
+		return tx.OriginAccountID == 0 || tx.TargetAccountID == 0
+	default:
+		return false
+	}
+}
+
+func v1ToBasicTx(tx TransactionV1, m importMaps, attID *uint) (accounting.Transaction, error) {
 	switch tx.Type {
 	case txTypeIncome:
-		if tx.AccountID == 0 {
-			return nil, false
-		}
 		return accounting.Income{
 			Description: tx.Description, Notes: tx.Notes, Amount: tx.Amount,
 			AccountID: m.accounts[tx.AccountID], CategoryID: m.income[tx.CategoryID],
 			Date: tx.Date, AttachmentID: attID,
-		}, true
+		}, nil
 	case txTypeExpense:
-		if tx.AccountID == 0 {
-			return nil, false
-		}
 		return accounting.Expense{
 			Description: tx.Description, Notes: tx.Notes, Amount: tx.Amount,
 			AccountID: m.accounts[tx.AccountID], CategoryID: m.expense[tx.CategoryID],
 			Date: tx.Date, AttachmentID: attID,
-		}, true
+		}, nil
 	case txTypeTransfer:
-		if tx.OriginAccountID == 0 || tx.TargetAccountID == 0 {
-			return nil, false
-		}
 		return accounting.Transfer{
 			Description: tx.Description, Notes: tx.Notes,
 			OriginAmount: tx.OriginAmount, TargetAmount: tx.TargetAmount,
 			OriginAccountID: m.accounts[tx.OriginAccountID], TargetAccountID: m.accounts[tx.TargetAccountID],
 			Date: tx.Date, AttachmentID: attID,
-		}, true
+		}, nil
 	case txTypeStockBuy:
 		return accounting.StockBuy{
 			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			InvestmentAccountID: m.accounts[tx.InvestmentAccountID], CashAccountID: m.accounts[tx.CashAccountID],
-			InstrumentID: m.instruments[tx.InstrumentID], Quantity: tx.Quantity,
+			InvestmentAccountID: m.stockAccount(tx.InvestmentAccountID), CashAccountID: m.stockAccount(tx.CashAccountID),
+			InstrumentID: m.instrument(tx.InstrumentID), Quantity: tx.Quantity,
 			TotalAmount: tx.TotalAmount, StockAmount: tx.StockAmount, AttachmentID: attID,
-		}, true
+		}, nil
 	case txTypeStockSell:
 		return accounting.StockSell{
 			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			InvestmentAccountID: m.accounts[tx.InvestmentAccountID], CashAccountID: m.accounts[tx.CashAccountID],
-			InstrumentID: m.instruments[tx.InstrumentID], Quantity: tx.Quantity,
+			InvestmentAccountID: m.stockAccount(tx.InvestmentAccountID), CashAccountID: m.stockAccount(tx.CashAccountID),
+			InstrumentID: m.instrument(tx.InstrumentID), Quantity: tx.Quantity,
 			PricePerShare: tx.PricePerShare, TotalAmount: tx.TotalAmount, Fees: tx.Fees, AttachmentID: attID,
-		}, true
+		}, nil
 	case txTypeStockGrant:
 		return accounting.StockGrant{
 			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			AccountID: m.accounts[tx.AccountID], InstrumentID: m.instruments[tx.InstrumentID],
+			AccountID: m.stockAccount(tx.AccountID), InstrumentID: m.instrument(tx.InstrumentID),
 			Quantity: tx.Quantity, FairMarketValue: tx.FairMarketValue, AttachmentID: attID,
-		}, true
+		}, nil
 	case txTypeStockTransfer:
 		return accounting.StockTransfer{
 			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			SourceAccountID: m.accounts[tx.SourceAccountID], TargetAccountID: m.accounts[tx.TargetAccountID],
-			InstrumentID: m.instruments[tx.InstrumentID], Quantity: tx.Quantity, AttachmentID: attID,
-		}, true
+			SourceAccountID: m.stockAccount(tx.SourceAccountID), TargetAccountID: m.stockAccount(tx.TargetAccountID),
+			InstrumentID: m.instrument(tx.InstrumentID), Quantity: tx.Quantity, AttachmentID: attID,
+		}, nil
+	case txTypeStockVest:
+		return accounting.StockVest{
+			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
+			SourceAccountID: m.stockAccount(tx.SourceAccountID), TargetAccountID: m.stockAccount(tx.TargetAccountID),
+			InstrumentID: m.instrument(tx.InstrumentID), Quantity: tx.Quantity, VestingPrice: tx.VestingPrice,
+			CategoryID: m.income[tx.CategoryID], AttachmentID: attID,
+		}, nil
+	case txTypeStockForfeit:
+		return accounting.StockForfeit{
+			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
+			AccountID: m.stockAccount(tx.AccountID), InstrumentID: m.instrument(tx.InstrumentID),
+			Quantity: tx.Quantity, AttachmentID: attID,
+		}, nil
 	case txTypeBalanceStatus:
 		return accounting.BalanceStatus{
 			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
 			Amount: tx.Amount, AccountID: m.accounts[tx.AccountID], AttachmentID: attID,
-		}, true
+		}, nil
 	case txTypeRevaluation:
 		return accounting.Revaluation{
 			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
 			Amount: tx.Amount, Balance: tx.Balance, AccountID: m.accounts[tx.AccountID], AttachmentID: attID,
-		}, true
+		}, nil
 	default:
-		return nil, false
+		return nil, unknownTxTypeError(tx)
 	}
 }
 
-func v1ToLotTx(ctx context.Context, store *accounting.Store, tx TransactionV1, m importMaps, attID *uint) (accounting.Transaction, error) {
-	switch tx.Type {
-	case txTypeStockVest:
-		sourceAccID := m.accounts[tx.SourceAccountID]
-		instID := m.instruments[tx.InstrumentID]
-		lotSels, err := fifoLotSelections(ctx, store, sourceAccID, instID, tx.Quantity, tx.Date)
-		if err != nil {
-			return nil, fmt.Errorf("failed to build lot selections for vest %q: %w", tx.Description, err)
-		}
-		return accounting.StockVest{
-			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			SourceAccountID: sourceAccID, TargetAccountID: m.accounts[tx.TargetAccountID],
-			InstrumentID: instID, VestingPrice: tx.VestingPrice,
-			CategoryID: m.income[tx.CategoryID], LotSelections: lotSels, AttachmentID: attID,
-		}, nil
-	case txTypeStockForfeit:
-		accID := m.accounts[tx.AccountID]
-		instID := m.instruments[tx.InstrumentID]
-		lotSels, err := fifoLotSelections(ctx, store, accID, instID, tx.Quantity, tx.Date)
-		if err != nil {
-			return nil, fmt.Errorf("failed to build lot selections for forfeit %q: %w", tx.Description, err)
-		}
-		return accounting.StockForfeit{
-			Description: tx.Description, Notes: tx.Notes, Date: tx.Date,
-			AccountID: accID, InstrumentID: instID, LotSelections: lotSels, AttachmentID: attID,
-		}, nil
-	default:
-		return nil, nil
-	}
-}
-
-func importTransactions(ctx context.Context, store *accounting.Store, r *zip.ReadCloser, accountsMap, incomeMap, expenseMap, instrumentsMap, attachmentsMap map[uint]uint) error {
-	txs, err := loadV1Json[[]TransactionV1](r, transactionsFile)
-	if err != nil {
-		return err
-	}
-
-	// Sort transactions by date ASC (then by original ID) so that buys/grants
-	// create lots before sells/transfers try to consume them.
-	sort.Slice(txs, func(i, j int) bool {
-		if txs[i].Date.Equal(txs[j].Date) {
-			return txs[i].Id < txs[j].Id
-		}
-		return txs[i].Date.Before(txs[j].Date)
-	})
-
-	m := importMaps{accounts: accountsMap, income: incomeMap, expense: expenseMap, instruments: instrumentsMap, attachments: attachmentsMap}
-
-	for _, tx := range txs {
+func importTransactions(ctx context.Context, store *accounting.Store, txs []TransactionV1, m importMaps) error {
+	ordered, _ := orderTransactions(txs) // loadBackup has refused a backup with missing shares
+	for _, tx := range ordered {
 		var remappedAttID *uint
 		if tx.AttachmentID != nil {
-			if newID, ok := attachmentsMap[*tx.AttachmentID]; ok {
+			if newID, ok := m.attachments[*tx.AttachmentID]; ok {
 				remappedAttID = &newID
 			}
 		}
 
-		var item accounting.Transaction
-		switch tx.Type {
-		case txTypeStockVest, txTypeStockForfeit:
-			item, err = v1ToLotTx(ctx, store, tx, m, remappedAttID)
-			if err != nil {
-				return err
-			}
-		default:
-			var ok bool
-			item, ok = v1ToBasicTx(tx, m, remappedAttID)
-			if !ok {
-				continue
-			}
-		}
-
-		if item == nil {
-			continue
-		}
-		newTxID, err := store.CreateTransaction(ctx, item)
+		item, err := v1ToBasicTx(tx, m, remappedAttID)
 		if err != nil {
-			return fmt.Errorf("failed to create transaction: %w", err)
+			return err
+		}
+		newTxID, err := store.RestoreTransaction(ctx, item, usedLots(tx))
+		if err != nil {
+			return fmt.Errorf("failed to create transaction %d: %w", tx.ID, err)
 		}
 		if remappedAttID != nil {
 			if err := store.SetAttachmentID(ctx, newTxID, remappedAttID); err != nil {
@@ -439,74 +510,6 @@ func importTransactions(ctx context.Context, store *accounting.Store, r *zip.Rea
 		}
 	}
 	return nil
-}
-
-// fifoLotSelections builds lot selections by picking open lots in FIFO order
-// until the requested quantity is fulfilled. Only lots opened on or before txDate are considered.
-func fifoLotSelections(ctx context.Context, store *accounting.Store, accountID, instrumentID uint, quantity float64, txDate time.Time) ([]accounting.LotSelection, error) {
-	lots, err := store.ListLots(ctx, accounting.ListLotsOpts{AccountID: accountID, InstrumentID: instrumentID, BeforeDate: &txDate})
-	if err != nil {
-		return nil, err
-	}
-	var sels []accounting.LotSelection
-	remaining := quantity
-	for _, lot := range lots {
-		if remaining <= 0 {
-			break
-		}
-		if lot.Quantity <= 0 {
-			continue
-		}
-		take := lot.Quantity
-		if take > remaining {
-			take = remaining
-		}
-		sels = append(sels, accounting.LotSelection{LotID: lot.Id, Quantity: take})
-		remaining -= take
-	}
-	if remaining > 0 {
-		return nil, fmt.Errorf("not enough lots: need %.2f more shares", remaining)
-	}
-	return sels, nil
-}
-
-// Load V1 data from json files
-func loadV1Json[T metaInfoV1 | []accountProviderV1 | []accountV1 | []categoryV1 | []TransactionV1 | []instrumentV1 | []priceRecordV1 | []fxRateRecordV1 | []importProfileV1 | []categoryRuleGroupV1 | []caseStudyV1 | []scheduleV1](r *zip.ReadCloser, fileName string) (T, error) {
-	var result T
-
-	for _, f := range r.File {
-		if f.Name != fileName {
-			continue
-		}
-
-		fn := func() (T, error) {
-			rc, err := f.Open()
-			if err != nil {
-				return result, fmt.Errorf("failed to open file %s: %w", f.Name, err)
-			}
-			defer func() {
-				cerr := rc.Close()
-				if cerr != nil {
-					err = multierror.Append(err, cerr)
-				}
-			}()
-
-			data, err := io.ReadAll(rc)
-			if err != nil {
-				return result, fmt.Errorf("failed to read file %s: %w", f.Name, err)
-			}
-
-			if err := json.Unmarshal(data, &result); err != nil {
-				return result, fmt.Errorf("failed to unmarshal json: %w", err)
-			}
-
-			return result, nil
-		}
-
-		return fn()
-	}
-
-	return result, fmt.Errorf("file %s not found in zip", fileName)
 }
 
 // checkZip validates that the given path is a zip file
@@ -536,16 +539,12 @@ func checkZip(path string) (string, error) {
 	return absPath, nil
 }
 
-func importInstruments(ctx context.Context, mdStore *marketdata.Store, r *zip.ReadCloser) (map[uint]uint, error) {
-	instruments, err := loadV1Json[[]instrumentV1](r, instrumentsFile)
-	if err != nil {
-		return nil, err
-	}
+func importInstruments(ctx context.Context, mdStore *marketdata.Store, instruments []instrumentV1) (map[uint]uint, error) {
 	instrumentsMap := map[uint]uint{}
 	for _, inst := range instruments {
 		cur, err := currency.ParseISO(inst.Currency)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse currency %s: %w", inst.Currency, err)
+			return nil, invalidBackup(fmt.Errorf("failed to parse currency %s: %w", inst.Currency, err))
 		}
 		item := marketdata.Instrument{
 			// InstrumentProviderID is copied verbatim: there is no instrument-provider
@@ -556,7 +555,7 @@ func importInstruments(ctx context.Context, mdStore *marketdata.Store, r *zip.Re
 			Currency:             cur,
 			Notes:                inst.Notes,
 		}
-		newID, err := mdStore.CreateInstrument(ctx, item)
+		newID, err := mdStore.RestoreInstrument(ctx, item)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create instrument: %w", err)
 		}
@@ -565,11 +564,7 @@ func importInstruments(ctx context.Context, mdStore *marketdata.Store, r *zip.Re
 	return instrumentsMap, nil
 }
 
-func importPriceHistory(ctx context.Context, mdStore *marketdata.Store, r *zip.ReadCloser) error {
-	records, err := loadV1Json[[]priceRecordV1](r, priceHistoryFile)
-	if err != nil {
-		return err
-	}
+func importPriceHistory(ctx context.Context, mdStore *marketdata.Store, records []priceRecordV1) error {
 	// Pre-OHLCV backups carry a single legacy "price" value rather than a candle. We do not
 	// synthesize flat candles from those: instead we skip them, leaving the series empty so the
 	// financial-backfill job refills the window with real OHLCV from the provider. (Backfill only
@@ -594,6 +589,10 @@ func importPriceHistory(ctx context.Context, mdStore *marketdata.Store, r *zip.R
 		tempo.Info(ctx, fmt.Sprintf("backup restore: skipped %d legacy price-only record(s) without OHLCV; run the financial-backfill task to refill candles", skippedLegacy))
 	}
 	for symbol, points := range bySymbol {
+		// The prices of a deleted instrument stay, so the series can exist without an instrument
+		if err := mdStore.RegisterInstrument(ctx, symbol); err != nil {
+			return fmt.Errorf("failed to register the prices of %s: %w", symbol, err)
+		}
 		if err := mdStore.IngestPricesBulk(ctx, symbol, points); err != nil {
 			return fmt.Errorf("failed to ingest prices for %s: %w", symbol, err)
 		}
@@ -601,11 +600,7 @@ func importPriceHistory(ctx context.Context, mdStore *marketdata.Store, r *zip.R
 	return nil
 }
 
-func importFXRates(ctx context.Context, mdStore *marketdata.Store, r *zip.ReadCloser) error {
-	records, err := loadV1Json[[]fxRateRecordV1](r, fxRatesFile)
-	if err != nil {
-		return err
-	}
+func importFXRates(ctx context.Context, mdStore *marketdata.Store, records []fxRateRecordV1) error {
 	type pair struct{ main, secondary string }
 	byPair := map[pair][]marketdata.RatePoint{}
 	for _, rec := range records {
@@ -628,11 +623,7 @@ func importFXRates(ctx context.Context, mdStore *marketdata.Store, r *zip.ReadCl
 	return nil
 }
 
-func importProfiles(ctx context.Context, csvStore *csvimport.Store, r *zip.ReadCloser) (map[uint]uint, error) {
-	profiles, err := loadV1Json[[]importProfileV1](r, importProfilesFile)
-	if err != nil {
-		return nil, err
-	}
+func importProfiles(ctx context.Context, csvStore *csvimport.Store, profiles []importProfileV1) (map[uint]uint, error) {
 	profilesMap := map[uint]uint{}
 	for _, p := range profiles {
 		item := csvimport.ImportProfile{
@@ -656,17 +647,9 @@ func importProfiles(ctx context.Context, csvStore *csvimport.Store, r *zip.ReadC
 	return profilesMap, nil
 }
 
-func importCaseStudies(ctx context.Context, tdStore *toolsdata.Store, r *zip.ReadCloser, attachmentsMap map[uint]uint) error {
+func importCaseStudies(ctx context.Context, tdStore *toolsdata.Store, studies []caseStudyV1, attachmentsMap map[uint]uint) error {
 	if tdStore == nil {
 		return nil
-	}
-	studies, err := loadV1Json[[]caseStudyV1](r, caseStudiesFile)
-	if err != nil {
-		// Old backups may not have this file; skip gracefully.
-		if strings.Contains(err.Error(), "not found in zip") {
-			return nil
-		}
-		return err
 	}
 	for _, s := range studies {
 		created, err := tdStore.Create(ctx, toolsdata.CaseStudy{
@@ -692,11 +675,7 @@ func importCaseStudies(ctx context.Context, tdStore *toolsdata.Store, r *zip.Rea
 	return nil
 }
 
-func importCategoryRules(ctx context.Context, csvStore *csvimport.Store, r *zip.ReadCloser, incomeMap, expenseMap map[uint]uint) error {
-	groups, err := loadV1Json[[]categoryRuleGroupV1](r, categoryRulesFile)
-	if err != nil {
-		return err
-	}
+func importCategoryRules(ctx context.Context, csvStore *csvimport.Store, groups []categoryRuleGroupV1, incomeMap, expenseMap map[uint]uint) error {
 	for _, g := range groups {
 		catID := incomeMap[g.CategoryID]
 		if catID == 0 {
@@ -713,7 +692,7 @@ func importCategoryRules(ctx context.Context, csvStore *csvimport.Store, r *zip.
 				IsRegex: p.IsRegex,
 			})
 		}
-		_, err := csvStore.CreateCategoryRuleGroup(ctx, item)
+		_, err := csvStore.RestoreCategoryRuleGroup(ctx, item)
 		if err != nil {
 			return fmt.Errorf("failed to create category rule group: %w", err)
 		}
@@ -721,70 +700,72 @@ func importCategoryRules(ctx context.Context, csvStore *csvimport.Store, r *zip.
 	return nil
 }
 
-func importAttachments(ctx context.Context, fileStore *filestore.Store, r *zip.ReadCloser) (map[uint]uint, error) {
-	attachmentsMap := map[uint]uint{}
+// stagedAttachment is an attachment of the backup whose file is written, but not yet in the database.
+type stagedAttachment struct {
+	id   uint // the ID in the backup
+	file filestore.StoredFile
+}
+
+func stagedPaths(staged []stagedAttachment) []string {
+	paths := make([]string, len(staged))
+	for i, att := range staged {
+		paths[i] = att.file.StoragePath
+	}
+	return paths
+}
+
+// stageAttachments writes the attachments of the backup as new files. It also returns the files written
+// before an error, so that the caller can remove them. Without a file store there are no attachments. A file
+// of another size than in the list is only logged: the export has already reported it.
+func stageAttachments(fileStore *filestore.Store, files []*zip.File, attachments []attachmentV1, logger *slog.Logger) ([]stagedAttachment, error) {
 	if fileStore == nil {
-		return attachmentsMap, nil
+		return nil, nil
 	}
-
-	manifest, err := loadAttachmentManifest(r)
-	if err != nil {
-		return attachmentsMap, nil // gracefully skip (old backup without attachments)
-	}
-
-	for _, att := range manifest {
-		content, err := readZipBinary(r, att.ZipPath)
+	var staged []stagedAttachment
+	now := time.Now()
+	limit := max(maxAttachmentSize, fileStore.MaxSize())
+	for _, att := range attachments {
+		content, err := readEntry(files, att.ZipPath, limit)
 		if err != nil {
-			return nil, fmt.Errorf("failed to read attachment %s from zip: %w", att.ZipPath, err)
+			return staged, readError(fmt.Errorf("failed to read attachment %d from zip: %w", att.ID, err))
 		}
-
-		date := time.Now()
-		newID, err := fileStore.SaveRaw(ctx, date, content, att.OriginalName, att.MimeType)
+		if size := int64(len(content)); size != att.FileSize {
+			logger.Warn("an attachment in the backup does not have its original size",
+				slog.String("component", "backup"),
+				slog.Uint64("id", uint64(att.ID)),
+				slog.String("name", att.OriginalName),
+				slog.Int64("bytes", size),
+				slog.Int64("expected_bytes", att.FileSize),
+			)
+		}
+		file, err := fileStore.RestoreFile(now, content, att.OriginalName, att.MimeType)
 		if err != nil {
-			return nil, fmt.Errorf("failed to save attachment %d: %w", att.ID, err)
+			return staged, contentError(fmt.Errorf("failed to write attachment %d: %w", att.ID, err))
 		}
-		attachmentsMap[att.ID] = newID
+		staged = append(staged, stagedAttachment{id: att.ID, file: file})
 	}
+	return staged, nil
+}
 
+// importAttachments creates the rows of the staged attachments and maps their IDs in the backup to the new ones.
+func importAttachments(ctx context.Context, fileStore *filestore.Store, staged []stagedAttachment) (map[uint]uint, error) {
+	attachmentsMap := map[uint]uint{}
+	for _, att := range staged {
+		newID, err := fileStore.AddRecord(ctx, att.file)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create attachment %d: %w", att.id, err)
+		}
+		attachmentsMap[att.id] = newID
+	}
 	return attachmentsMap, nil
 }
 
-func loadAttachmentManifest(r *zip.ReadCloser) ([]attachmentV1, error) {
-	for _, f := range r.File {
-		if f.Name != attachmentsFile {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = rc.Close() }()
-
-		data, err := io.ReadAll(rc)
-		if err != nil {
-			return nil, err
-		}
-
-		var manifest []attachmentV1
-		if err := json.Unmarshal(data, &manifest); err != nil {
-			return nil, err
-		}
-		return manifest, nil
+// removeOldFiles removes the attachment files from before the restore. A row of a deleted attachment stays
+// in the database without its file, so a new file can have the same name: keep all new files.
+func removeOldFiles(fileStore *filestore.Store, oldFiles, newFiles []string) error {
+	oldFiles = slices.DeleteFunc(oldFiles, func(path string) bool { return slices.Contains(newFiles, path) })
+	if len(oldFiles) == 0 {
+		return nil
 	}
-	return nil, fmt.Errorf("attachments manifest not found")
-}
-
-func readZipBinary(r *zip.ReadCloser, path string) ([]byte, error) {
-	for _, f := range r.File {
-		if f.Name != path {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = rc.Close() }()
-		return io.ReadAll(rc)
-	}
-	return nil, fmt.Errorf("file %s not found in zip", path)
+	return fileStore.RemoveFiles(oldFiles)
 }

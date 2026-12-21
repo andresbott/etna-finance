@@ -47,10 +47,20 @@ const categoryTreeData = computed(() => {
         const expenseChildren = convertTree(ExpenseTreeData.value)
         const incomeChildren = convertTree(IncomeTreeData.value)
         if (expenseChildren.length) {
-            items.push({ key: 'expense-group', label: 'Expense', selectable: false, children: expenseChildren })
+            items.push({
+                key: 'expense-group',
+                label: 'Expense',
+                selectable: false,
+                children: expenseChildren
+            })
         }
         if (incomeChildren.length) {
-            items.push({ key: 'income-group', label: 'Income', selectable: false, children: incomeChildren })
+            items.push({
+                key: 'income-group',
+                label: 'Income',
+                selectable: false,
+                children: incomeChildren
+            })
         }
     } else {
         const rawTreeData = props.type === 'expense' ? ExpenseTreeData.value : IncomeTreeData.value
@@ -123,15 +133,15 @@ const selectedCategoryIcon = computed(() => {
         <label for="category-select">{{ label }}</label>
         <TreeSelect
             id="category-select"
-            :options="categoryTreeData"
             v-model="selectionKeys"
-            :expandedKeys="expandedKeys"
+            :options="categoryTreeData"
+            :expanded-keys="expandedKeys"
             :placeholder="placeholder"
             class="w-full"
-            scrollHeight="400px"
+            scroll-height="400px"
             filter
-            filterPlaceholder="Search categories..."
-            @update:modelValue="onSelectionChange"
+            filter-placeholder="Search categories..."
+            @update:model-value="onSelectionChange"
         >
             <template #value>
                 <span v-if="selectedCategoryDisplay" class="flex items-center gap-2">

@@ -1,8 +1,4 @@
 version: 2
-before:
-  hooks:
-    - go mod tidy
-    - go mod vendor
 builds:
   # =====================================================================================
   # Linux build
@@ -106,7 +102,7 @@ nfpms:
     # Default is extracted from `version` if it is semver compatible.
     #    prerelease: snapshot
 
-    #pacakge classification
+    #package classification
     section: default
     priority: optional
 

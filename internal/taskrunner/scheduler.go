@@ -2,6 +2,7 @@ package taskrunner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -71,7 +72,7 @@ func NormalizeCronExpression(cron string) string {
 // Returns an error describing the problem if invalid. Use this before persisting a schedule (e.g. in API handlers).
 func ValidateCronExpression(cron string) error {
 	if cron == "" {
-		return fmt.Errorf("cron expression is required")
+		return errors.New("cron expression is required")
 	}
 	cron = NormalizeCronExpression(cron)
 	_, err := quartz.NewCronTrigger(cron)
@@ -81,10 +82,10 @@ func ValidateCronExpression(cron string) error {
 // NewScheduler creates a new scheduler. Call Start to load schedules from the store and begin firing.
 func NewScheduler(cfg SchedulerCfg) (*Scheduler, error) {
 	if cfg.ScheduleStore == nil {
-		return nil, fmt.Errorf("schedule store is required")
+		return nil, errors.New("schedule store is required")
 	}
 	if cfg.Enqueuer == nil {
-		return nil, fmt.Errorf("enqueuer is required")
+		return nil, errors.New("enqueuer is required")
 	}
 	logger := cfg.Logger
 	if logger == nil {

@@ -9,7 +9,7 @@ const BUY: BuyVsRentSimulatorParams = {
     additionalEquity: [{ name: 'Pillar 3a', amount: 30000 }],
     mortgages: [
         { name: '1st Mortgage', splitPct: 66, interestRate: 1.5, termYears: 25, amortize: false },
-        { name: '2nd Mortgage', splitPct: 34, interestRate: 1.8, termYears: 15, amortize: true },
+        { name: '2nd Mortgage', splitPct: 34, interestRate: 1.8, termYears: 15, amortize: true }
     ],
     propertyTax: 900,
     insurance: 450,
@@ -23,7 +23,7 @@ const BUY: BuyVsRentSimulatorParams = {
     housingPriceIncreasePct: 2,
     currentMonthlyRent: 2400,
     rentIncreasePct: 1.5,
-    etfReturnPct: 6,
+    etfReturnPct: 6
 }
 const BUY_SIMPLE: BuyVsRentSimulatorParams = { ...BUY, useSimpleCosts: true }
 
@@ -56,7 +56,7 @@ describe('computeBuyVsRentSummary', () => {
         expect(s.totalEquity).toBe(180000)
         expect(s.totalMortgageNeeded).toBe(720000)
         expect(s.totalSplitPct).toBe(100)
-        expect(s.mortgages.map(m => m.principal)).toEqual([475200, 244800])
+        expect(s.mortgages.map((m) => m.principal)).toEqual([475200, 244800])
         expect(s.financingGap).toBeCloseTo(0, 6)
     })
 
@@ -64,7 +64,10 @@ describe('computeBuyVsRentSummary', () => {
         const [first, second] = BUY.mortgages
         const underSplit = { ...BUY, mortgages: [first, { ...second, splitPct: 24 }] }
         expect(computeBuyVsRentSummary(underSplit).financingGap).toBeCloseTo(72000, 6)
-        expect(computeBuyVsRentSummary({ ...BUY, mortgages: [] }).financingGap).toBeCloseTo(720000, 6)
+        expect(computeBuyVsRentSummary({ ...BUY, mortgages: [] }).financingGap).toBeCloseTo(
+            720000,
+            6
+        )
     })
 
     it('takes maintenance on the price, and vacancy and management on the rent paid today', () => {

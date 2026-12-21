@@ -69,13 +69,16 @@ const emit = defineEmits(['update:visible'])
 const formKey = ref(0)
 const formErrors = ref({})
 
-watch(() => props.visible, (v) => {
-    if (!v) {
-        backendError.value = ''
-    } else {
-        formErrors.value = {}
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) {
+            backendError.value = ''
+        } else {
+            formErrors.value = {}
+        }
     }
-})
+)
 
 const formValues = ref({
     instrumentId: props.instrumentId,
@@ -115,7 +118,10 @@ watch(
             const keepExisting = props.isEdit && instrumentId === props.instrumentId
             const currentDesc = (formValues.value.description ?? '').toString().trim()
             if (!keepExisting || !currentDesc) {
-                formValues.value = { ...formValues.value, description: getDefaultDescriptionForInstrument(instrumentId) }
+                formValues.value = {
+                    ...formValues.value,
+                    description: getDefaultDescriptionForInstrument(instrumentId)
+                }
                 formKey.value++
             }
         }
@@ -129,20 +135,19 @@ const lotAllocations = ref([])
 
 const accountIdRef = computed(() => extractAccountId(formValues.value.AccountId))
 const instrumentIdRef = computed(() => formValues.value.instrumentId ?? null)
-const beforeDateRef = computed(() => formValues.value.date ? toDateString(formValues.value.date) : null)
+const beforeDateRef = computed(() =>
+    formValues.value.date ? toDateString(formValues.value.date) : null
+)
 
 const { lots } = useLots(accountIdRef, instrumentIdRef, beforeDateRef)
 
-const visibleLots = computed(() =>
-    lots.value.filter(l => getLotAvailable(l) > 0)
-)
-
+const visibleLots = computed(() => lots.value.filter((l) => getLotAvailable(l) > 0))
 
 // When editing, each lot's "available" quantity is its current DB quantity plus
 // whatever was already allocated to this forfeit (which was subtracted when the forfeit was created).
 const initialAllocMap = computed(() => {
     const map = {}
-    for (const a of (props.initialLotAllocations ?? [])) {
+    for (const a of props.initialLotAllocations ?? []) {
         map[a.lotId] = (map[a.lotId] || 0) + a.quantity
     }
     return map
@@ -153,12 +158,12 @@ function getLotAvailable(lot) {
 }
 
 function getLotQty(lotId) {
-    const entry = lotAllocations.value.find(a => a.lotId === lotId)
+    const entry = lotAllocations.value.find((a) => a.lotId === lotId)
     return entry ? entry.quantity : 0
 }
 
 function setLotQty(lotId, qty) {
-    const idx = lotAllocations.value.findIndex(a => a.lotId === lotId)
+    const idx = lotAllocations.value.findIndex((a) => a.lotId === lotId)
     if (idx >= 0) {
         if (!qty || qty <= 0) {
             lotAllocations.value.splice(idx, 1)
@@ -185,7 +190,10 @@ watch(
     () => [props.visible, formValues.value.instrumentId, formValues.value.AccountId],
     ([visible]) => {
         if (visible && props.isEdit && props.initialLotAllocations?.length > 0) {
-            lotAllocations.value = props.initialLotAllocations.map(a => ({ lotId: a.lotId, quantity: a.quantity }))
+            lotAllocations.value = props.initialLotAllocations.map((a) => ({
+                lotId: a.lotId,
+                quantity: a.quantity
+            }))
         } else {
             lotAllocations.value = []
         }
@@ -233,7 +241,7 @@ const doSave = async () => {
     const date = v.date
     const accountId = extractAccountId(v.AccountId)
 
-    const activeAllocations = lotAllocations.value.filter(a => a.quantity > 0)
+    const activeAllocations = lotAllocations.value.filter((a) => a.quantity > 0)
     if (activeAllocations.length === 0) return
 
     backendError.value = ''
@@ -265,32 +273,35 @@ const doSave = async () => {
         emit('update:visible', false)
     } catch (err) {
         backendError.value = getApiErrorMessage(err)
-        console.error(props.isEdit ? 'Failed to update stock forfeit:' : 'Failed to create stock forfeit:', err)
+        console.error(
+            props.isEdit ? 'Failed to update stock forfeit:' : 'Failed to create stock forfeit:',
+            err
+        )
     }
 }
 
-const dialogTitle = computed(() =>
-    props.isEdit ? 'Edit forfeit' : 'Forfeit shares'
-)
+const dialogTitle = computed(() => (props.isEdit ? 'Edit forfeit' : 'Forfeit shares'))
 </script>
 
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="dialogTitle"
         class="entry-dialog entry-dialog--wide"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="formKey"
             :resolver="zodResolver(z.object({}))"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="false"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="false"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div v-focustrap class="flex flex-column gap-3">
                 <div>
                     <label for="instrumentId" class="form-label">Investment instrument</label>
@@ -299,8 +310,8 @@ const dialogTitle = computed(() =>
                         v-model="formValues.instrumentId"
                         name="instrumentId"
                         :options="instrumentOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="Select instrument"
                     />
                     <Message v-if="formErrors.instrumentId" severity="error" size="small">
@@ -323,12 +334,12 @@ const dialogTitle = computed(() =>
                     <label for="date" class="form-label">Date</label>
                     <DatePicker
                         id="date"
-                        name="date"
                         v-model="formValues.date"
-                        :showIcon="true"
-                        iconDisplay="input"
-                        :dateFormat="pickerDateFormat"
-                        :showButtonBar="true"
+                        name="date"
+                        :show-icon="true"
+                        icon-display="input"
+                        :date-format="pickerDateFormat"
+                        :show-button-bar="true"
                     />
                     <Message v-if="formErrors.date" severity="error" size="small">
                         {{ formErrors.date }}
@@ -340,7 +351,7 @@ const dialogTitle = computed(() =>
                         v-model="formValues.AccountId"
                         name="AccountId"
                         placeholder="Select restricted stock account"
-                        :accountTypes="['restrictedstock']"
+                        :account-types="['restrictedstock']"
                     />
                     <Message v-if="formErrors.AccountId" severity="error" size="small">
                         {{ formErrors.AccountId }}
@@ -353,8 +364,20 @@ const dialogTitle = computed(() =>
                         <div class="flex align-items-center justify-content-between mb-2">
                             <span class="font-semibold text-sm">Lot selection</span>
                             <div class="flex gap-2">
-                                <Button type="button" label="All" size="small" severity="secondary" @click="applyAll" />
-                                <Button type="button" label="Clear" size="small" severity="secondary" @click="clearAllocations" />
+                                <Button
+                                    type="button"
+                                    label="All"
+                                    size="small"
+                                    severity="secondary"
+                                    @click="applyAll"
+                                />
+                                <Button
+                                    type="button"
+                                    label="Clear"
+                                    size="small"
+                                    severity="secondary"
+                                    @click="clearAllocations"
+                                />
                             </div>
                         </div>
                         <table class="lot-table w-full">
@@ -369,18 +392,20 @@ const dialogTitle = computed(() =>
                             <tbody>
                                 <tr v-for="lot in visibleLots" :key="lot.id">
                                     <td>{{ formatDate(lot.openDate) }}</td>
-                                    <td class="text-right">{{ getLotAvailable(lot).toFixed(3) }}</td>
+                                    <td class="text-right">
+                                        {{ getLotAvailable(lot).toFixed(3) }}
+                                    </td>
                                     <td class="text-right">{{ lot.costPerShare?.toFixed(3) }}</td>
                                     <td class="text-right">
                                         <InputNumber
-                                            :modelValue="getLotQty(lot.id)"
-                                            @update:modelValue="setLotQty(lot.id, $event)"
+                                            :model-value="getLotQty(lot.id)"
                                             :min="0"
                                             :max="getLotAvailable(lot)"
-                                            :minFractionDigits="0"
-                                            :maxFractionDigits="4"
+                                            :min-fraction-digits="0"
+                                            :max-fraction-digits="4"
                                             size="small"
                                             class="lot-qty-input"
+                                            @update:model-value="setLotQty(lot.id, $event)"
                                         />
                                     </td>
                                 </tr>
@@ -388,10 +413,16 @@ const dialogTitle = computed(() =>
                         </table>
                         <div class="flex justify-content-between mt-2">
                             <span class="lot-summary">
-                                Total to forfeit: {{ allocatedTotal.toFixed(4).replace(/\.?0+$/, '') }}
+                                Total to forfeit:
+                                {{ allocatedTotal.toFixed(4).replace(/\.?0+$/, '') }}
                             </span>
                         </div>
-                        <Message v-if="formErrors.lots" severity="error" size="small" :closable="false">
+                        <Message
+                            v-if="formErrors.lots"
+                            severity="error"
+                            size="small"
+                            :closable="false"
+                        >
                             {{ formErrors.lots }}
                         </Message>
                     </div>
@@ -410,7 +441,7 @@ const dialogTitle = computed(() =>
                         v-model="formValues.notes"
                         name="notes"
                         rows="3"
-                        autoResize
+                        auto-resize
                         fluid
                     />
                 </div>

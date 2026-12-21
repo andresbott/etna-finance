@@ -3,12 +3,14 @@ package accounting
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/go-bumbu/testdbs"
+	"github.com/google/go-cmp/cmp"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 )
@@ -22,7 +24,7 @@ func TestGetTrade(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("tradeGet"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			buyID, err := store.CreateStockBuy(ctx, StockBuy{
 				Description:         "Buy 10",
@@ -47,7 +49,7 @@ func TestGetTrade(t *testing.T) {
 				t.Fatalf("expected 1 trade, got %d", len(trades))
 			}
 
-			got, err := store.GetTrade(ctx, trades[0].Id)
+			got, err := store.GetTrade(ctx, trades[0].ID)
 			if err != nil {
 				t.Fatalf("GetTrade: %v", err)
 			}
@@ -103,8 +105,8 @@ func TestListTrades(t *testing.T) {
 			inv1, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "inv1", Currency: currency.USD, Type: InvestmentAccountType})
 			inv2, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "inv2", Currency: currency.USD, Type: InvestmentAccountType})
 			cash, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "cash", Currency: currency.USD, Type: CashAccountType})
-			inst1, _ := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "AAA", Name: "AAA Inc", Currency: currency.USD})
-			inst2, _ := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "BBB", Name: "BBB Inc", Currency: currency.USD})
+			inst1 := mktStore.addInstrument("AAA", currency.USD)
+			inst2 := mktStore.addInstrument("BBB", currency.USD)
 
 			buy := func(invID, instID uint, qty, amount float64, date string) {
 				t.Helper()
@@ -185,7 +187,7 @@ func TestLotStates(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("lotStates"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// Buy 10 → one lot, Open.
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -272,8 +274,8 @@ func TestListLots_Filters(t *testing.T) {
 			inv1, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "inv1", Currency: currency.USD, Type: InvestmentAccountType})
 			inv2, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "inv2", Currency: currency.USD, Type: InvestmentAccountType})
 			cash, _ := store.CreateAccount(ctx, Account{AccountProviderID: provID, Name: "cash", Currency: currency.USD, Type: CashAccountType})
-			inst1, _ := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "AAA", Name: "AAA Inc", Currency: currency.USD})
-			inst2, _ := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "BBB", Name: "BBB Inc", Currency: currency.USD})
+			inst1 := mktStore.addInstrument("AAA", currency.USD)
+			inst2 := mktStore.addInstrument("BBB", currency.USD)
 
 			// inv1: 10 inst1 (open), 5 inst2 (open); inv2: 8 inst1, sold 4 → partial.
 			_, err := store.CreateStockBuy(ctx, StockBuy{Description: "b", Date: getDate("2025-01-01"), InvestmentAccountID: inv1, CashAccountID: cash, InstrumentID: inst1, Quantity: 10, TotalAmount: 1000, StockAmount: 1000})
@@ -334,7 +336,7 @@ func TestFIFO_LotSelection(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("fifoLot"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// Lot A: 5 shares @ $100 = $500 cost, opened first.
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -371,7 +373,7 @@ func TestFIFO_LotSelection(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 500 {
 				t.Errorf("FIFO cost basis got %v, want 500 (lot A)", s.CostBasis)
 			}
@@ -407,7 +409,7 @@ func TestFIFO_PartialOldestLot(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("fifoPartial"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// Lot A: 10 @ $100.
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -439,8 +441,11 @@ func TestFIFO_PartialOldestLot(t *testing.T) {
 			}
 
 			// Cost basis: 10*100 + 5*200 = 2000.
-			got, _ := store.GetTransaction(ctx, sellID)
-			s := got.(StockSell)
+			got, err := store.GetTransaction(ctx, sellID)
+			if err != nil {
+				t.Fatalf("GetTransaction: %v", err)
+			}
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 2000 {
 				t.Errorf("cost basis got %v, want 2000 (10*100 + 5*200)", s.CostBasis)
 			}
@@ -472,7 +477,7 @@ func TestPosition_AfterBuy(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("posAfterBuy"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			_, err := store.CreateStockBuy(ctx, StockBuy{
 				Description: "Buy 10 @ 100", Date: getDate("2025-01-01"),
@@ -505,7 +510,7 @@ func TestPosition_MultipleBuys(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("posMultiBuy"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// Buy 10 @ $100.
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -550,7 +555,7 @@ func TestPosition_AfterPartialSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("posPartialSell"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			_, err := store.CreateStockBuy(ctx, StockBuy{
 				Description: "Buy 10 @ 100", Date: getDate("2025-01-01"),
@@ -601,7 +606,7 @@ func TestPosition_ZeroAfterFullSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("posZero"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			_, err := store.CreateStockBuy(ctx, StockBuy{
 				Description: "Buy 5", Date: getDate("2025-01-01"),
@@ -650,14 +655,14 @@ func TestPosition_AfterGrant(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("posGrant"))
-			grantAccID, _, instID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			grantAccID, _, instID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			_, err := store.CreateStockGrant(ctx, StockGrant{
-				Description:    "RSU vest",
-				Date:           getDate("2025-03-01"),
-				AccountID:      grantAccID,
-				InstrumentID:   instID,
-				Quantity:       100,
+				Description:     "RSU vest",
+				Date:            getDate("2025-03-01"),
+				AccountID:       grantAccID,
+				InstrumentID:    instID,
+				Quantity:        100,
 				FairMarketValue: 50,
 			})
 			if err != nil {
@@ -716,18 +721,15 @@ func TestPosition_AfterTransfer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instID := mktStore.addInstrument("RSU", currency.USD)
 
 			// Grant 100 shares @ FMV $50 into investment A.
 			_, err = store.CreateStockGrant(ctx, StockGrant{
-				Description:    "RSU grant",
-				Date:           getDate("2025-03-01"),
-				AccountID:      invA,
-				InstrumentID:   instID,
-				Quantity:       100,
+				Description:     "RSU grant",
+				Date:            getDate("2025-03-01"),
+				AccountID:       invA,
+				InstrumentID:    instID,
+				Quantity:        100,
 				FairMarketValue: 50,
 			})
 			if err != nil {
@@ -795,7 +797,7 @@ func TestManualLotAllocation(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("manualLotAlloc"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// Buy lot 1: 10 shares at $100 each = $1000 cost basis
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -836,7 +838,7 @@ func TestManualLotAllocation(t *testing.T) {
 				t.Fatalf("expected 2 lots, got %d", len(lots))
 			}
 			// Lots are ordered by open_date ASC: lots[0] = lot1 ($100/share), lots[1] = lot2 ($200/share).
-			lot2ID := lots[1].Id
+			lot2ID := lots[1].ID
 
 			// Sell 5 shares explicitly from lot 2 (cost basis = 5 * $200 = $1000).
 			_, err = store.CreateStockSell(ctx, StockSell{
@@ -862,7 +864,7 @@ func TestManualLotAllocation(t *testing.T) {
 			}
 			var lot2After *Lot
 			for i := range updatedLots {
-				if updatedLots[i].Id == lot2ID {
+				if updatedLots[i].ID == lot2ID {
 					lot2After = &updatedLots[i]
 					break
 				}
@@ -880,7 +882,7 @@ func TestManualLotAllocation(t *testing.T) {
 			// Lot 1 must be untouched (FIFO would have consumed lot 1 first).
 			var lot1After *Lot
 			for i := range updatedLots {
-				if updatedLots[i].Id == lots[0].Id {
+				if updatedLots[i].ID == lots[0].ID {
 					lot1After = &updatedLots[i]
 					break
 				}
@@ -904,7 +906,7 @@ func TestManualLotAllocation(t *testing.T) {
 
 // setupVestLotsTest creates accounts, instrument, grants shares, and vests 60 of them.
 // Returns the unvested account ID, investment account ID, instrument ID, and vest date.
-func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store, dbName string) (
+func setupVestLotsTest(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) (
 	unvestedID, investID, instID uint, vestDate time.Time,
 ) {
 	t.Helper()
@@ -926,12 +928,7 @@ func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore
 	if err != nil {
 		t.Fatal(err)
 	}
-	instID, err = mktStore.CreateInstrument(ctx, marketdata.Instrument{
-		Symbol: "VEST", Name: "Vest Corp", Currency: currency.USD,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	instID = mktStore.addInstrument("VEST", currency.USD)
 
 	_, err = store.CreateStockGrant(ctx, StockGrant{
 		Description: "RSU grant", Date: getDate("2025-01-15"),
@@ -949,7 +946,7 @@ func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore
 	if len(lots) != 1 {
 		t.Fatalf("expected 1 lot, got %d", len(lots))
 	}
-	sourceLotID := lots[0].Id
+	sourceLotID := lots[0].ID
 
 	vestDate = getDate("2025-06-01")
 	vestingPrice := 75.0
@@ -960,7 +957,7 @@ func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore
 			return err
 		}
 		trade := dbTrade{
-			TransactionID: tx.Id, AccountID: investID, InstrumentID: instID,
+			TransactionID: tx.ID, AccountID: investID, InstrumentID: instID,
 			TradeType: TransferInTrade, Quantity: 60, PricePerShare: vestingPrice,
 			TotalAmount: 60 * vestingPrice, Currency: "USD", Date: vestDate,
 		}
@@ -969,7 +966,7 @@ func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore
 		}
 		return store.vestLots(ctx, dbTx, []LotSelection{
 			{LotID: sourceLotID, Quantity: 60},
-		}, vestingPrice, vestDate, trade.Id, unvestedID, investID, instID)
+		}, LotQtyEpsilon, vestingPrice, vestDate, trade.ID, unvestedID, investID, instID)
 	})
 	if err != nil {
 		t.Fatalf("vestLots transaction: %v", err)
@@ -977,7 +974,7 @@ func setupVestLotsTest(t *testing.T, ctx context.Context, store *Store, mktStore
 	return unvestedID, investID, instID, vestDate
 }
 
-func verifyVestLotsSource(t *testing.T, ctx context.Context, store *Store, unvestedID, instID uint) {
+func verifyVestLotsSource(ctx context.Context, t *testing.T, store *Store, unvestedID, instID uint) {
 	t.Helper()
 	srcLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instID})
 	if err != nil {
@@ -1001,7 +998,7 @@ func verifyVestLotsSource(t *testing.T, ctx context.Context, store *Store, unves
 	}
 }
 
-func verifyVestLotsTarget(t *testing.T, ctx context.Context, store *Store, investID, instID uint, vestDate time.Time) {
+func verifyVestLotsTarget(ctx context.Context, t *testing.T, store *Store, investID, instID uint, vestDate time.Time) {
 	t.Helper()
 	tgtLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: investID, InstrumentID: instID})
 	if err != nil {
@@ -1033,13 +1030,13 @@ func TestVestLots(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("vestLots"))
-			unvestedID, investID, instID, vestDate := setupVestLotsTest(t, ctx, store, mktStore, "vestLots")
+			unvestedID, investID, instID, vestDate := setupVestLotsTest(ctx, t, store, mktStore)
 
 			t.Run("verify source lot", func(t *testing.T) {
-				verifyVestLotsSource(t, ctx, store, unvestedID, instID)
+				verifyVestLotsSource(ctx, t, store, unvestedID, instID)
 			})
 			t.Run("verify target lot", func(t *testing.T) {
-				verifyVestLotsTarget(t, ctx, store, investID, instID, vestDate)
+				verifyVestLotsTarget(ctx, t, store, investID, instID, vestDate)
 			})
 		})
 	}
@@ -1067,14 +1064,7 @@ func TestForfeitLots(t *testing.T) {
 			}
 
 			// Create instrument.
-			instID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
-				Symbol:   "FORF",
-				Name:     "Forfeit Corp",
-				Currency: currency.USD,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instID := mktStore.addInstrument("FORF", currency.USD)
 
 			// Grant 100 shares at FMV $50 into unvested account.
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -1097,7 +1087,7 @@ func TestForfeitLots(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot, got %d", len(lots))
 			}
-			sourceLotID := lots[0].Id
+			sourceLotID := lots[0].ID
 
 			// Create a dbTransaction + dbTrade for FK safety.
 			forfeitDate := getDate("2025-06-01")
@@ -1112,7 +1102,7 @@ func TestForfeitLots(t *testing.T) {
 					return err
 				}
 				trade := dbTrade{
-					TransactionID: tx.Id,
+					TransactionID: tx.ID,
 					AccountID:     unvestedID,
 					InstrumentID:  instID,
 					TradeType:     ForfeitTrade,
@@ -1126,7 +1116,7 @@ func TestForfeitLots(t *testing.T) {
 				// Call forfeitLots: forfeit 40 of the 100 shares.
 				return store.forfeitLots(ctx, dbTx, []LotSelection{
 					{LotID: sourceLotID, Quantity: 40},
-				}, forfeitDate, trade.Id, unvestedID, instID)
+				}, LotQtyEpsilon, forfeitDate, trade.ID, unvestedID, instID)
 			})
 			if err != nil {
 				t.Fatalf("forfeitLots transaction: %v", err)
@@ -1200,14 +1190,7 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 			}
 
 			// Create instrument.
-			instID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
-				Symbol:   "XACCT",
-				Name:     "Cross Account Corp",
-				Currency: currency.USD,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instID := mktStore.addInstrument("XACCT", currency.USD)
 
 			// Grant 100 shares into account A.
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -1230,7 +1213,7 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot, got %d", len(lots))
 			}
-			lotFromA := lots[0].Id
+			lotFromA := lots[0].ID
 
 			// Try to vest the lot from account A but pass account B as the source.
 			vestDate := getDate("2025-06-01")
@@ -1246,7 +1229,7 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 					return err
 				}
 				trade := dbTrade{
-					TransactionID: tx.Id,
+					TransactionID: tx.ID,
 					AccountID:     investID,
 					InstrumentID:  instID,
 					TradeType:     TransferInTrade,
@@ -1261,18 +1244,193 @@ func TestVestLots_RejectsCrossAccountLot(t *testing.T) {
 				// Pass unvestedB as sourceAccountID, but lotFromA belongs to unvestedA.
 				return store.vestLots(ctx, dbTx, []LotSelection{
 					{LotID: lotFromA, Quantity: 50},
-				}, vestingPrice, vestDate, trade.Id, unvestedB, investID, instID)
+				}, LotQtyEpsilon, vestingPrice, vestDate, trade.ID, unvestedB, investID, instID)
 			})
 
 			if err == nil {
 				t.Fatal("expected validation error for cross-account lot, got nil")
 			}
-			var validationErr ErrValidation
+			var validationErr ValidationError
 			if !errors.As(err, &validationErr) {
-				t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+				t.Fatalf("expected ValidationError, got %T: %v", err, err)
 			}
 			if !strings.Contains(string(validationErr), "does not belong to the source account") {
 				t.Errorf("unexpected error message: %q", validationErr)
+			}
+		})
+	}
+}
+
+// A vest and a forfeit refuse the same lots. A refused one changes nothing.
+func TestVestAndForfeitRefuseLots(t *testing.T) {
+	tcs := []struct {
+		name    string
+		lots    []LotSelection
+		wantErr string // for a forfeit, with the word forfeit instead of vest
+	}{
+		{"unknown lot", []LotSelection{{LotID: 1, Quantity: 1}, {LotID: 99, Quantity: 1}}, "lot 99 not found"},
+		{"lot of another account", []LotSelection{{LotID: 1, Quantity: 1}, {LotID: 3, Quantity: 1}}, "lot 3 does not belong to the source account"},
+		{"lot of another instrument", []LotSelection{{LotID: 1, Quantity: 1}, {LotID: 4, Quantity: 1}}, "lot 4 instrument does not match the vest instrument"},
+		{"closed lot", []LotSelection{{LotID: 1, Quantity: 1}, {LotID: 5, Quantity: 1}}, "lot 5 is already closed"},
+		{"lot that the first selection closes", []LotSelection{{LotID: 1, Quantity: 10}, {LotID: 1, Quantity: 1}}, "lot 1 is already closed"},
+		{"too many shares", []LotSelection{{LotID: 1, Quantity: 1}, {LotID: 2, Quantity: 10.0002}}, "lot 2 has only 10.0000 shares available, requested 10.0002"},
+		{"too many shares of a closed lot", []LotSelection{{LotID: 5, Quantity: 99}}, "lot 5 is already closed"},
+		{"too many shares of a closed lot of another instrument", []LotSelection{{LotID: 6, Quantity: 99}}, "lot 6 instrument does not match the vest instrument"},
+		{"too many shares of a closed lot of another instrument and account", []LotSelection{{LotID: 7, Quantity: 99}}, "lot 7 does not belong to the source account"},
+	}
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f, rsu2 := newLotsFixture(t, db, "refuseLots") // lots 1 to 3, the last one in another account
+			other := f.market.addInstrument("BBB", currency.USD)
+			add := func(account, instrument uint) {
+				t.Helper()
+				grant := f.grant(account)
+				grant.InstrumentID = instrument
+				f.add(t, grant)
+			}
+			add(f.rsu, other)        // lot 4
+			add(f.rsu, f.instrument) // lot 5
+			add(f.rsu, other)        // lot 6
+			add(rsu2, other)         // lot 7
+			if err := f.store.db.Model(&dbLot{}).Where("id >= 5").Update("status", LotClosed).Error; err != nil {
+				t.Fatal(err)
+			}
+			before := f.tables(t)
+
+			for _, tc := range tcs {
+				for _, tx := range []Transaction{f.vest(tc.lots...), f.forfeit(tc.lots...)} {
+					want := tc.wantErr
+					if _, ok := tx.(StockForfeit); ok {
+						want = strings.Replace(want, "vest", "forfeit", 1)
+					}
+					t.Run(fmt.Sprintf("%T/%s", tx, tc.name), func(t *testing.T) {
+						_, err := f.store.CreateTransaction(t.Context(), tx)
+						checkRefused(t, err, want, nil)
+						if diff := cmp.Diff(before, f.tables(t)); diff != "" {
+							t.Errorf("the refused transaction changed the tables (-before +after):\n%s", diff)
+						}
+					})
+				}
+			}
+		})
+	}
+}
+
+// The quantity of a selection can be up to LotQtyEpsilon above the lot. A selection without shares does nothing.
+func TestVestAndForfeitTakeLots(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		for i, kind := range []string{"vest", "forfeit"} {
+			t.Run(db.DbType()+"/"+kind, func(t *testing.T) {
+				f, rsu2 := newLotsFixture(t, db, fmt.Sprint("takeLots", i))
+				selected := []LotSelection{{LotID: 1, Quantity: 10.0001}, {LotID: 99}, {LotID: 2, Quantity: 0.1}}
+				want := []lotOf{{f.rsu, 0, 5, 0, LotClosed}, {f.rsu, 9.9, 6, 59.4, LotPartial}, {rsu2, 10, 7, 70, LotOpen}}
+				var tx Transaction = f.forfeit(selected...)
+				if kind == "vest" {
+					tx = f.vest(selected...)
+					want = append(want, lotOf{f.inv, 10.0001, 20, 200, LotOpen}, lotOf{f.inv, 0.1, 20, 2, LotOpen})
+				}
+				f.add(t, tx)
+				if diff := cmp.Diff(want, f.shares(t).Lots); diff != "" {
+					t.Errorf("unexpected lots (-want +got):\n%s", diff)
+				}
+
+				day := f.day.AddDate(0, 1, 0)
+				got := f.tables(t)
+				if closed := got.Lots[0].ClosedDate; closed == nil || !closed.Equal(day) || got.Lots[1].ClosedDate != nil {
+					t.Errorf("got the closed dates %v and %v, want %v and none", closed, got.Lots[1].ClosedDate, day)
+				}
+				trade := got.Trades[len(got.Trades)-1].ID
+				wantDisposals := []dbLotDisposal{{ID: 1, LotID: 1, SellTradeID: trade, Quantity: 10.0001, Date: day}, {ID: 2, LotID: 2, SellTradeID: trade, Quantity: 0.1, Date: day}}
+				if diff := cmp.Diff(wantDisposals, got.Disposals); diff != "" {
+					t.Errorf("unexpected disposals (-want +got):\n%s", diff)
+				}
+			})
+		}
+	}
+}
+
+func TestListInstrumentReturns(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f, rsu2 := newLotsFixture(t, db, "instrumentReturns") // 30 shares for 180, from f.day to 2 days later
+			date := func(days int) time.Time { return f.day.AddDate(0, 0, days) }
+			buy, earlyBuy, sell, late := f.buy(f.inv, 10, 100), f.buy(f.inv, 10, 200), f.sell(15, 400, 0), f.grant(rsu2)
+			buy.Date, earlyBuy.Date, sell.Date, late.Date = date(3), date(-5), date(9), date(1)
+			for _, tx := range []Transaction{buy, earlyBuy, sell, late} { // not in the order of their dates
+				f.add(t, tx)
+			}
+			granted := f.grant(f.rsu)
+			granted.InstrumentID = f.market.addInstrument("BBB", currency.USD)
+			f.add(t, granted)
+
+			// Instruments without a buy or grant: one with shares that moved in, one that is sold, and one without trades.
+			moved, sold, lost := f.market.addInstrument("CCC", currency.USD), f.market.addInstrument("DDD", currency.USD), f.market.addInstrument("EEE", currency.USD)
+			for _, row := range []any{
+				&dbTrade{AccountID: f.inv, InstrumentID: moved, TradeType: TransferInTrade, Quantity: 2, Date: date(20)},
+				&dbPosition{AccountID: f.inv, InstrumentID: moved, Quantity: 2, CostBasis: 8},
+				&dbTrade{ID: 100, AccountID: f.inv, InstrumentID: sold, TradeType: SellTrade, Quantity: 1, Date: date(30)},
+				&dbLot{ID: 100, AccountID: f.inv, InstrumentID: sold, OpenDate: f.day, Status: LotClosed},
+				&dbLotDisposal{LotID: 100, SellTradeID: 100, Quantity: 1, Proceeds: 9, RealizedGL: 4, Date: date(30)},
+				&dbPosition{AccountID: f.inv, InstrumentID: lost, Quantity: 1, CostBasis: 1},
+			} {
+				if err := f.store.db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			got, err := f.store.ListInstrumentReturns(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			slices.SortFunc(got, func(a, b InstrumentReturn) int { return int(a.InstrumentID) - int(b.InstrumentID) })
+			want := []InstrumentReturn{
+				// the sell takes 10 shares at 20 and 5 at 10
+				{InstrumentID: f.instrument, TotalInvested: 530, RealizedProceeds: 400, RealizedGL: 150, CurrentQuantity: 45, CurrentCostBasis: 280, FirstTradeDate: date(-5), LastTradeDate: date(9)},
+				{InstrumentID: granted.InstrumentID, TotalInvested: 50, CurrentQuantity: 10, CurrentCostBasis: 50, FirstTradeDate: f.day, LastTradeDate: f.day},
+				{InstrumentID: moved, CurrentQuantity: 2, CurrentCostBasis: 8, FirstTradeDate: date(20), LastTradeDate: date(20)},
+				{InstrumentID: sold, RealizedProceeds: 9, RealizedGL: 4, FirstTradeDate: date(30), LastTradeDate: date(30)},
+				{InstrumentID: lost, CurrentQuantity: 1, CurrentCostBasis: 1},
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("unexpected returns (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// A new and an edited sell can take up to LotQtyEpsilon more than the selected lot has, and not more.
+func TestSellSelectedLotTolerance(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "sellSelectedLotTolerance")
+			f.add(t, f.buy(f.inv, 10, 100))
+			f.add(t, f.buy(f.inv, 10, 200))
+			sellOf := func(lot uint, quantity float64) StockSell {
+				sell := f.sell(quantity, 300, 0)
+				sell.LotSelections = []LotSelection{{LotID: lot, Quantity: quantity}}
+				return sell
+			}
+			edited := f.add(t, sellOf(2, 4))
+			edit := func(quantity float64) error {
+				update := StockSellUpdate{Quantity: &quantity, LotSelections: []LotSelection{{LotID: 2, Quantity: quantity}}}
+				return f.store.UpdateTransaction(t.Context(), update, edited)
+			}
+
+			before := f.tables(t)
+			_, err := f.store.CreateTransaction(t.Context(), sellOf(1, 10.0002))
+			checkRefused(t, err, "lot 1 has only 10.0000 shares available, requested 10.0002", nil)
+			checkRefused(t, edit(10.0002), "lot 2 has only 10.0000 shares available, requested 10.0002", nil)
+			if diff := cmp.Diff(before, f.tables(t)); diff != "" {
+				t.Errorf("the refused sells changed the tables (-before +after):\n%s", diff)
+			}
+
+			f.add(t, sellOf(1, 10.0001))
+			if err := edit(10.0001); err != nil {
+				t.Fatal(err)
+			}
+			want := []lotOf{{f.inv, 0, 10, 0, LotClosed}, {f.inv, 0, 20, 0, LotClosed}}
+			if diff := cmp.Diff(want, f.shares(t).Lots); diff != "" {
+				t.Errorf("unexpected lots (-want +got):\n%s", diff)
 			}
 		})
 	}

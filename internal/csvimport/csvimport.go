@@ -1,7 +1,9 @@
+// Package csvimport parses CSV files of banks and stores the import profiles and the category rules.
 package csvimport
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"gorm.io/gorm"
@@ -13,7 +15,7 @@ type Store struct {
 
 func NewStore(db *gorm.DB) (*Store, error) {
 	if db == nil {
-		return nil, fmt.Errorf("db cannot be nil")
+		return nil, errors.New("db cannot be nil")
 	}
 
 	err := db.AutoMigrate(&dbImportProfile{}, &dbCategoryRuleGroup{}, &dbCategoryRulePattern{})
@@ -27,6 +29,13 @@ func NewStore(db *gorm.DB) (*Store, error) {
 	}
 
 	return &Store{db: db}, nil
+}
+
+// WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
+func (s *Store) WithTx(tx *gorm.DB) *Store {
+	bound := *s
+	bound.db = tx
+	return &bound
 }
 
 func migrateOldCategoryRules(db *gorm.DB) error {

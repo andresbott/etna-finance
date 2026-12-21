@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata/importer"
 	"github.com/go-bumbu/testdbs"
+
+	"github.com/andresbott/etna/internal/marketdata/importer"
 )
 
 //nolint:gocyclo // table-driven test with many independent sub-cases; complexity is inherent and readable
@@ -60,11 +61,11 @@ func TestEPSStore(t *testing.T) {
 					t.Errorf("record 2 mismatch: %+v", recs[2])
 				}
 
-				latest, err := store.LatestEPS(ctx, "AAA")
+				latest, found, err := store.LatestEPS(ctx, "AAA")
 				if err != nil {
 					t.Fatalf("LatestEPS: %v", err)
 				}
-				if latest == nil || latest.Basic != 1.2 {
+				if !found || latest.Basic != 1.2 {
 					t.Errorf("expected latest Basic=1.2, got %+v", latest)
 				}
 			})
@@ -87,7 +88,7 @@ func TestEPSStore(t *testing.T) {
 				}
 			})
 
-			t.Run("history of unknown symbol is nil, latest is nil", func(t *testing.T) {
+			t.Run("history of unknown symbol is nil, latest is not found", func(t *testing.T) {
 				recs, err := store.EPSHistory(ctx, "NOPE", time.Time{}, time.Time{})
 				if err != nil {
 					t.Fatalf("EPSHistory: %v", err)
@@ -95,12 +96,12 @@ func TestEPSStore(t *testing.T) {
 				if recs != nil {
 					t.Errorf("expected nil for unknown symbol, got %v", recs)
 				}
-				latest, err := store.LatestEPS(ctx, "NOPE")
+				latest, found, err := store.LatestEPS(ctx, "NOPE")
 				if err != nil {
 					t.Fatalf("LatestEPS: %v", err)
 				}
-				if latest != nil {
-					t.Errorf("expected nil latest, got %+v", latest)
+				if found {
+					t.Errorf("expected no latest, got %+v", latest)
 				}
 			})
 

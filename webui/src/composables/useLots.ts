@@ -9,8 +9,14 @@ export function useLots(
     beforeDate?: Ref<string | null>
 ) {
     const { data, isLoading } = useQuery({
-        queryKey: computed(() => ['portfolio-lots', accountId.value, instrumentId.value, beforeDate?.value]),
-        queryFn: () => getLots(accountId.value!, instrumentId.value!, beforeDate?.value ?? undefined),
+        queryKey: computed(() => [
+            'portfolio-lots',
+            accountId.value,
+            instrumentId.value,
+            beforeDate?.value
+        ]),
+        queryFn: () =>
+            getLots(accountId.value!, instrumentId.value!, beforeDate?.value ?? undefined),
         enabled: computed(() => accountId.value != null && instrumentId.value != null),
         staleTime: 30_000
     })

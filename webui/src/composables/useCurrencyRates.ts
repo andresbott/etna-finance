@@ -37,7 +37,11 @@ export function useFXOverview() {
     })
 
     const overviewQuery = useQuery({
-        queryKey: computed(() => [...FX_OVERVIEW_QUERY_KEY, 'rows', pairsQuery.data.value?.join(',')]),
+        queryKey: computed(() => [
+            ...FX_OVERVIEW_QUERY_KEY,
+            'rows',
+            pairsQuery.data.value?.join(',')
+        ]),
         queryFn: async (): Promise<FXOverviewRow[]> => {
             const pairs = pairsQuery.data.value ?? []
             if (pairs.length === 0) return []
@@ -91,15 +95,27 @@ export function useRateHistory(
     range: MaybeRefOrGetter<RateHistoryRange>
 ) {
     const mainVal = computed(() => (typeof main === 'function' ? main() : unref(main)))
-    const secondaryVal = computed(() => (typeof secondary === 'function' ? secondary() : unref(secondary)))
+    const secondaryVal = computed(() =>
+        typeof secondary === 'function' ? secondary() : unref(secondary)
+    )
     const rangeVal = computed(() => (typeof range === 'function' ? range() : unref(range)))
 
     const historyQuery = useQuery({
-        queryKey: computed(() => [FX_RATE_HISTORY_QUERY_KEY, mainVal.value, secondaryVal.value, rangeVal.value]),
+        queryKey: computed(() => [
+            FX_RATE_HISTORY_QUERY_KEY,
+            mainVal.value,
+            secondaryVal.value,
+            rangeVal.value
+        ]),
         queryFn: async () => {
             const m = mainVal.value
             const s = secondaryVal.value
-            if (!m || !s) return { dates: [] as string[], prices: [] as number[], records: [] as RateRecord[] }
+            if (!m || !s)
+                return {
+                    dates: [] as string[],
+                    prices: [] as number[],
+                    records: [] as RateRecord[]
+                }
             const { start, end } = rangeToStartEnd(rangeVal.value)
             const items = await getRateHistory(m, s, start, end)
             const dates = items.map((r) => r.time)
@@ -123,7 +139,10 @@ export function useRateHistory(
     }
 }
 
-export function useFXMutations(main: MaybeRefOrGetter<string>, secondary: MaybeRefOrGetter<string>) {
+export function useFXMutations(
+    main: MaybeRefOrGetter<string>,
+    secondary: MaybeRefOrGetter<string>
+) {
     const queryClient = useQueryClient()
     const getMain = () => (typeof main === 'function' ? main() : unref(main))
     const getSecondary = () => (typeof secondary === 'function' ? secondary() : unref(secondary))

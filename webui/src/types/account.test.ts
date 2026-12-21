@@ -8,7 +8,7 @@ import {
     getAccountTypeLabel,
     getAccountTypeIcon,
     getAllowedOperations,
-    isOperationAllowed,
+    isOperationAllowed
 } from './account'
 import type { AccountType, EntryOperation } from './account'
 
@@ -88,7 +88,7 @@ describe('getAllowedOperations', () => {
             ENTRY_OPERATIONS.EXPENSE,
             ENTRY_OPERATIONS.TRANSFER,
             ENTRY_OPERATIONS.BALANCE_STATUS,
-            ENTRY_OPERATIONS.IMPORT_CSV,
+            ENTRY_OPERATIONS.IMPORT_CSV
         ])
     })
 
@@ -99,7 +99,7 @@ describe('getAllowedOperations', () => {
             ENTRY_OPERATIONS.EXPENSE,
             ENTRY_OPERATIONS.TRANSFER,
             ENTRY_OPERATIONS.BALANCE_STATUS,
-            ENTRY_OPERATIONS.IMPORT_CSV,
+            ENTRY_OPERATIONS.IMPORT_CSV
         ])
     })
 
@@ -111,7 +111,7 @@ describe('getAllowedOperations', () => {
             ENTRY_OPERATIONS.TRANSFER,
             ENTRY_OPERATIONS.BALANCE_STATUS,
             ENTRY_OPERATIONS.REVALUATION,
-            ENTRY_OPERATIONS.IMPORT_CSV,
+            ENTRY_OPERATIONS.IMPORT_CSV
         ])
     })
 
@@ -121,7 +121,7 @@ describe('getAllowedOperations', () => {
             ENTRY_OPERATIONS.INCOME,
             ENTRY_OPERATIONS.EXPENSE,
             ENTRY_OPERATIONS.TRANSFER,
-            ENTRY_OPERATIONS.BALANCE_STATUS,
+            ENTRY_OPERATIONS.BALANCE_STATUS
         ])
     })
 
@@ -131,7 +131,7 @@ describe('getAllowedOperations', () => {
             ENTRY_OPERATIONS.BUY_STOCK,
             ENTRY_OPERATIONS.SELL_STOCK,
             ENTRY_OPERATIONS.GRANT_STOCK,
-            ENTRY_OPERATIONS.TRANSFER_INSTRUMENT,
+            ENTRY_OPERATIONS.TRANSFER_INSTRUMENT
         ])
     })
 
@@ -141,27 +141,32 @@ describe('getAllowedOperations', () => {
             ENTRY_OPERATIONS.GRANT_STOCK,
             ENTRY_OPERATIONS.TRANSFER_INSTRUMENT,
             ENTRY_OPERATIONS.VEST_STOCK,
-            ENTRY_OPERATIONS.FORFEIT_STOCK,
+            ENTRY_OPERATIONS.FORFEIT_STOCK
         ])
     })
 
     it('returns transfer and revaluation operations for PENSION', () => {
         const result = getAllowedOperations(ACCOUNT_TYPES.PENSION)
-        expect(result).toEqual([
-            ENTRY_OPERATIONS.TRANSFER,
-            ENTRY_OPERATIONS.REVALUATION,
-        ])
+        expect(result).toEqual([ENTRY_OPERATIONS.TRANSFER, ENTRY_OPERATIONS.REVALUATION])
     })
 
     it('does not include expense in investment accounts', () => {
-        expect(getAllowedOperations(ACCOUNT_TYPES.INVESTMENT)).not.toContain(ENTRY_OPERATIONS.EXPENSE)
-        expect(getAllowedOperations(ACCOUNT_TYPES.RESTRICTED_STOCK)).not.toContain(ENTRY_OPERATIONS.EXPENSE)
+        expect(getAllowedOperations(ACCOUNT_TYPES.INVESTMENT)).not.toContain(
+            ENTRY_OPERATIONS.EXPENSE
+        )
+        expect(getAllowedOperations(ACCOUNT_TYPES.RESTRICTED_STOCK)).not.toContain(
+            ENTRY_OPERATIONS.EXPENSE
+        )
     })
 
     it('does not include buyStock in cash-like accounts', () => {
         expect(getAllowedOperations(ACCOUNT_TYPES.CASH)).not.toContain(ENTRY_OPERATIONS.BUY_STOCK)
-        expect(getAllowedOperations(ACCOUNT_TYPES.CHECKING)).not.toContain(ENTRY_OPERATIONS.BUY_STOCK)
-        expect(getAllowedOperations(ACCOUNT_TYPES.SAVINGS)).not.toContain(ENTRY_OPERATIONS.BUY_STOCK)
+        expect(getAllowedOperations(ACCOUNT_TYPES.CHECKING)).not.toContain(
+            ENTRY_OPERATIONS.BUY_STOCK
+        )
+        expect(getAllowedOperations(ACCOUNT_TYPES.SAVINGS)).not.toContain(
+            ENTRY_OPERATIONS.BUY_STOCK
+        )
         expect(getAllowedOperations(ACCOUNT_TYPES.LENT)).not.toContain(ENTRY_OPERATIONS.BUY_STOCK)
     })
 })
@@ -172,13 +177,13 @@ describe('isOperationAllowed', () => {
             ACCOUNT_TYPES.CASH,
             ACCOUNT_TYPES.CHECKING,
             ACCOUNT_TYPES.SAVINGS,
-            ACCOUNT_TYPES.LENT,
+            ACCOUNT_TYPES.LENT
         ]
         const allowedOps: EntryOperation[] = [
             ENTRY_OPERATIONS.INCOME,
             ENTRY_OPERATIONS.EXPENSE,
             ENTRY_OPERATIONS.TRANSFER,
-            ENTRY_OPERATIONS.BALANCE_STATUS,
+            ENTRY_OPERATIONS.BALANCE_STATUS
         ]
 
         for (const acctType of cashLike) {
@@ -193,13 +198,13 @@ describe('isOperationAllowed', () => {
             ACCOUNT_TYPES.CASH,
             ACCOUNT_TYPES.CHECKING,
             ACCOUNT_TYPES.SAVINGS,
-            ACCOUNT_TYPES.LENT,
+            ACCOUNT_TYPES.LENT
         ]
         const disallowedOps: EntryOperation[] = [
             ENTRY_OPERATIONS.BUY_STOCK,
             ENTRY_OPERATIONS.SELL_STOCK,
             ENTRY_OPERATIONS.GRANT_STOCK,
-            ENTRY_OPERATIONS.TRANSFER_INSTRUMENT,
+            ENTRY_OPERATIONS.TRANSFER_INSTRUMENT
         ]
 
         for (const acctType of cashLike) {
@@ -214,7 +219,7 @@ describe('isOperationAllowed', () => {
             ENTRY_OPERATIONS.BUY_STOCK,
             ENTRY_OPERATIONS.SELL_STOCK,
             ENTRY_OPERATIONS.GRANT_STOCK,
-            ENTRY_OPERATIONS.TRANSFER_INSTRUMENT,
+            ENTRY_OPERATIONS.TRANSFER_INSTRUMENT
         ]
         for (const op of investmentOps) {
             expect(isOperationAllowed(op, ACCOUNT_TYPES.INVESTMENT)).toBe(true)
@@ -225,26 +230,30 @@ describe('isOperationAllowed', () => {
             ENTRY_OPERATIONS.GRANT_STOCK,
             ENTRY_OPERATIONS.TRANSFER_INSTRUMENT,
             ENTRY_OPERATIONS.VEST_STOCK,
-            ENTRY_OPERATIONS.FORFEIT_STOCK,
+            ENTRY_OPERATIONS.FORFEIT_STOCK
         ]
         for (const op of restrictedStockOps) {
             expect(isOperationAllowed(op, ACCOUNT_TYPES.RESTRICTED_STOCK)).toBe(true)
         }
-        expect(isOperationAllowed(ENTRY_OPERATIONS.BUY_STOCK, ACCOUNT_TYPES.RESTRICTED_STOCK)).toBe(false)
-        expect(isOperationAllowed(ENTRY_OPERATIONS.SELL_STOCK, ACCOUNT_TYPES.RESTRICTED_STOCK)).toBe(false)
+        expect(isOperationAllowed(ENTRY_OPERATIONS.BUY_STOCK, ACCOUNT_TYPES.RESTRICTED_STOCK)).toBe(
+            false
+        )
+        expect(
+            isOperationAllowed(ENTRY_OPERATIONS.SELL_STOCK, ACCOUNT_TYPES.RESTRICTED_STOCK)
+        ).toBe(false)
     })
 
     it('returns false for disallowed operations on investment accounts', () => {
         const investmentLike: AccountType[] = [
             ACCOUNT_TYPES.INVESTMENT,
-            ACCOUNT_TYPES.RESTRICTED_STOCK,
+            ACCOUNT_TYPES.RESTRICTED_STOCK
         ]
         const disallowedOps: EntryOperation[] = [
             ENTRY_OPERATIONS.INCOME,
             ENTRY_OPERATIONS.EXPENSE,
             ENTRY_OPERATIONS.TRANSFER,
             ENTRY_OPERATIONS.BALANCE_STATUS,
-            ENTRY_OPERATIONS.IMPORT_CSV,
+            ENTRY_OPERATIONS.IMPORT_CSV
         ]
 
         for (const acctType of investmentLike) {

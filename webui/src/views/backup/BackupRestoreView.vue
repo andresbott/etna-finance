@@ -11,6 +11,7 @@ import FileInput from '@/components/common/FileInput.vue'
 import { useBackups } from '@/composables/useBackups'
 import { useBackupTask } from '@/composables/useBackupTask'
 import { useDateFormat } from '@/composables/useDateFormat'
+import { getApiErrorMessage } from '@/utils/apiError'
 
 const { formatDateTime } = useDateFormat()
 
@@ -55,9 +56,14 @@ watch(lastBackupStatus, (status) => {
     if (status === 'complete') {
         successMessage.value = 'Backup created successfully!'
     } else if (status === 'failed' || status === 'panicked') {
-        errorMessage.value = 'Backup failed. Check the Tasks page for details.'
+        errorMessage.value = 'Backup failed or is incomplete. Check the Tasks page for details.'
     }
 })
+
+// The server starts its answer with the same words, and the message shows them once.
+const restoreErrorMessage = (error) =>
+    'Failed to restore backup: ' +
+    getApiErrorMessage(error).replace(/^failed to restore backup: /i, '')
 
 const openUploadRestoreDialog = () => {
     selectedFile.value = null
@@ -70,11 +76,11 @@ const handleUploadRestore = async () => {
 
     try {
         await restoreBackup(selectedFile.value)
-        uploadRestoreDialogVisible.value = false
         successMessage.value = 'Data restored successfully from uploaded backup!'
     } catch (error) {
-        errorMessage.value = 'Failed to restore data: ' + error.message
+        errorMessage.value = restoreErrorMessage(error)
     } finally {
+        uploadRestoreDialogVisible.value = false // after an error too, or it covers the message
         selectedFile.value = null
     }
 }
@@ -97,7 +103,7 @@ const handleDeleteBackup = async () => {
 const handleDownloadBackup = async (backup) => {
     successMessage.value = ''
     errorMessage.value = ''
-    
+
     try {
         await downloadBackup({ id: backup.id, filename: backup.filename })
         successMessage.value = `Backup "${backup.filename}" downloaded successfully!`
@@ -114,23 +120,24 @@ const openRestoreDialog = (backup) => {
 const handleRestoreBackup = async () => {
     successMessage.value = ''
     errorMessage.value = ''
-    
+
     try {
         await restoreBackupFromExisting(backupToRestore.value.id)
-        restoreDialogVisible.value = false
         successMessage.value = `Data restored successfully from "${backupToRestore.value.filename}"!`
     } catch (error) {
-        errorMessage.value = 'Failed to restore backup: ' + error.message
+        errorMessage.value = restoreErrorMessage(error)
+    } finally {
+        restoreDialogVisible.value = false // after an error too, or it covers the message
     }
 }
 
 const formatFileSize = (bytes) => {
     if (bytes === 0) return '0 Bytes'
-    
+
     const k = 1024
     const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB']
     const i = Math.floor(Math.log(bytes) / Math.log(k))
-    
+
     return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i]
 }
 </script>
@@ -146,25 +153,37 @@ const formatFileSize = (bytes) => {
                 <Button
                     label="Create Backup"
                     icon="ti ti-download"
-                    @click="handleBackup"
                     :loading="isTriggering || isBackupRunning"
                     :disabled="isRestoring || isTriggering || isBackupRunning"
+                    @click="handleBackup"
                 />
                 <Button
                     label="Upload & Restore"
                     icon="ti ti-upload"
                     severity="secondary"
-                    @click="openUploadRestoreDialog"
                     :disabled="isTriggering || isBackupRunning || isRestoring"
+                    @click="openUploadRestoreDialog"
                 />
             </div>
         </div>
 
-        <Message v-if="successMessage" severity="success" :closable="true" @close="successMessage = ''" class="mb-3">
+        <Message
+            v-if="successMessage"
+            severity="success"
+            :closable="true"
+            class="mb-3"
+            @close="successMessage = ''"
+        >
             {{ successMessage }}
         </Message>
 
-        <Message v-if="errorMessage" severity="error" :closable="true" @close="errorMessage = ''" class="mb-3">
+        <Message
+            v-if="errorMessage"
+            severity="error"
+            :closable="true"
+            class="mb-3"
+            @close="errorMessage = ''"
+        >
             {{ errorMessage }}
         </Message>
 
@@ -172,75 +191,90 @@ const formatFileSize = (bytes) => {
             <template #content>
                 <!-- Backup Files Table -->
                 <div>
-                            <DataTable
-                                :value="backupFiles"
-                                :loading="isLoading"
-                                stripedRows
-                                sortField="modified"
-                                :sortOrder="-1"
-                                :paginator="backupFiles && backupFiles.length > 10"
-                                :rows="10"
-                                responsiveLayout="scroll"
-                            >
-                                <template #empty>
-                                    <div class="empty-state">
-                                        <i class="ti ti-inbox"></i>
-                                        <p>No backup files found</p>
-                                    </div>
-                                </template>
-                                
-                                <Column field="filename" header="Filename" :sortable="true">
-                                    <template #body="{ data }">
-                                        <span class="filename">{{ data.filename }}</span>
-                                    </template>
-                                </Column>
-                                
-                                <Column field="modified" header="Date" :sortable="true" headerStyle="width: 180px">
-                                    <template #body="{ data }">
-                                        {{ formatDateTime(data.modified) }}
-                                    </template>
-                                </Column>
+                    <DataTable
+                        :value="backupFiles"
+                        :loading="isLoading"
+                        striped-rows
+                        sort-field="modified"
+                        :sort-order="-1"
+                        :paginator="backupFiles && backupFiles.length > 10"
+                        :rows="10"
+                        responsive-layout="scroll"
+                    >
+                        <template #empty>
+                            <div class="empty-state">
+                                <i class="ti ti-inbox"></i>
+                                <p>No backup files found</p>
+                            </div>
+                        </template>
 
-                                <Column field="size" header="Size" :sortable="true" headerStyle="width: 120px">
-                                    <template #body="{ data }">
-                                        {{ formatFileSize(data.size) }}
-                                    </template>
-                                </Column>
+                        <Column field="filename" header="Filename" :sortable="true">
+                            <template #body="{ data }">
+                                <span class="filename">{{ data.filename }}</span>
+                            </template>
+                        </Column>
 
-                                <Column header="Actions" :exportable="false" headerStyle="width: 200px; text-align: center" bodyStyle="text-align: center">
-                                    <template #body="{ data }">
-                                        <Button
-                                            icon="ti ti-download"
-                                            severity="info"
-                                            text
-                                            rounded
-                                            :loading="isDownloading"
-                                            @click="handleDownloadBackup(data)"
-                                            v-tooltip.top="'Download backup'"
-                                            class="mr-2"
-                                        />
-                                        <Button
-                                            icon="ti ti-rotate"
-                                            severity="success"
-                                            text
-                                            rounded
-                                            :loading="isRestoring"
-                                            @click="openRestoreDialog(data)"
-                                            v-tooltip.top="'Restore backup'"
-                                            class="mr-2"
-                                        />
-                                        <Button
-                                            icon="ti ti-trash"
-                                            severity="danger"
-                                            text
-                                            rounded
-                                            :loading="isDeleting"
-                                            @click="openDeleteDialog(data)"
-                                            v-tooltip.top="'Delete backup'"
-                                        />
-                                    </template>
-                                </Column>
-                            </DataTable>
+                        <Column
+                            field="modified"
+                            header="Date"
+                            :sortable="true"
+                            header-style="width: 180px"
+                        >
+                            <template #body="{ data }">
+                                {{ formatDateTime(data.modified) }}
+                            </template>
+                        </Column>
+
+                        <Column
+                            field="size"
+                            header="Size"
+                            :sortable="true"
+                            header-style="width: 120px"
+                        >
+                            <template #body="{ data }">
+                                {{ formatFileSize(data.size) }}
+                            </template>
+                        </Column>
+
+                        <Column
+                            header="Actions"
+                            :exportable="false"
+                            header-style="width: 200px; text-align: center"
+                            body-style="text-align: center"
+                        >
+                            <template #body="{ data }">
+                                <Button
+                                    v-tooltip.top="'Download backup'"
+                                    icon="ti ti-download"
+                                    severity="info"
+                                    text
+                                    rounded
+                                    :loading="isDownloading"
+                                    class="mr-2"
+                                    @click="handleDownloadBackup(data)"
+                                />
+                                <Button
+                                    v-tooltip.top="'Restore backup'"
+                                    icon="ti ti-rotate"
+                                    severity="success"
+                                    text
+                                    rounded
+                                    :loading="isRestoring"
+                                    class="mr-2"
+                                    @click="openRestoreDialog(data)"
+                                />
+                                <Button
+                                    v-tooltip.top="'Delete backup'"
+                                    icon="ti ti-trash"
+                                    severity="danger"
+                                    text
+                                    rounded
+                                    :loading="isDeleting"
+                                    @click="openDeleteDialog(data)"
+                                />
+                            </template>
+                        </Column>
+                    </DataTable>
                 </div>
             </template>
         </Card>
@@ -273,8 +307,14 @@ const formatFileSize = (bytes) => {
         header="Restore from file"
         class="entry-dialog"
     >
-        <Message severity="warn" :closable="false" class="mb-3" :pt="{ transition: { name: 'none' } }">
-            <strong>Warning:</strong> Restoring a backup will permanently wipe all current data and replace it with the contents of the uploaded file. This action cannot be undone.
+        <Message
+            severity="warn"
+            :closable="false"
+            class="mb-3"
+            :pt="{ transition: { name: 'none' } }"
+        >
+            <strong>Warning:</strong> Restoring a backup will permanently wipe all current data and
+            replace it with the contents of the uploaded file. This action cannot be undone.
         </Message>
 
         <div class="mb-4">
@@ -309,13 +349,13 @@ const formatFileSize = (bytes) => {
     text-align: center;
     padding: 2rem;
     color: var(--text-color-secondary);
-    
+
     i {
         font-size: 3rem;
         margin-bottom: 1rem;
         opacity: 0.5;
     }
-    
+
     p {
         margin: 0;
         font-size: 1.1rem;
@@ -331,4 +371,3 @@ const formatFileSize = (bytes) => {
     padding-top: 0;
 }
 </style>
-

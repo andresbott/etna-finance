@@ -1,9 +1,11 @@
+// Package toolsdata holds the HTTP handlers for the saved cases of the financial tools.
 package toolsdata
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"time"
 
@@ -46,7 +48,7 @@ func (h *Handler) ListCases(toolType string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		items, err := h.Store.List(r.Context(), toolType)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list case studies: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list case studies: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		payloads := make([]casePayload, len(items))
@@ -72,7 +74,7 @@ func (h *Handler) GetCase(toolType string, id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to get case study: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to get case study: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		respJSON, err := json.Marshal(toPayload(cs))
@@ -94,7 +96,7 @@ func (h *Handler) CreateCase(toolType string) http.Handler {
 		}
 		var payload casePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -108,12 +110,12 @@ func (h *Handler) CreateCase(toolType string) http.Handler {
 
 		created, err := h.Store.Create(r.Context(), cs)
 		if err != nil {
-			var target toolsdata.ErrValidation
+			var target toolsdata.ValidationError
 			if errors.As(err, &target) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to create case study: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to create case study: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -136,7 +138,7 @@ func (h *Handler) UpdateCase(toolType string, id uint) http.Handler {
 		}
 		var payload casePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -149,7 +151,7 @@ func (h *Handler) UpdateCase(toolType string, id uint) http.Handler {
 
 		updated, err := h.Store.Update(r.Context(), toolType, id, cs)
 		if err != nil {
-			var target toolsdata.ErrValidation
+			var target toolsdata.ValidationError
 			if errors.As(err, &target) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
@@ -158,7 +160,7 @@ func (h *Handler) UpdateCase(toolType string, id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to update case study: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to update case study: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -189,7 +191,7 @@ func (h *Handler) DeleteCase(toolType string, id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to delete case study: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to delete case study: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -197,7 +199,7 @@ func (h *Handler) DeleteCase(toolType string, id uint) http.Handler {
 }
 
 type attachmentPayload struct {
-	Id           uint   `json:"id"`
+	ID           uint   `json:"id"`
 	OriginalName string `json:"originalName"`
 	MimeType     string `json:"mimeType"`
 	FileSize     int64  `json:"fileSize"`
@@ -220,16 +222,9 @@ func (h *Handler) UploadAttachment(toolType string, id uint) http.Handler {
 			return
 		}
 
-		r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
-		//nolint:gosec // G120: body is bounded by http.MaxBytesReader above; gosec taint analysis does not track the r.Body reassignment
-		if err := r.ParseMultipartForm(32 << 20); err != nil {
-			http.Error(w, fmt.Sprintf("unable to parse multipart form: %v", err), http.StatusBadRequest)
-			return
-		}
-
-		file, header, err := r.FormFile("file")
+		file, header, err := uploadedFile(w, r)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to read file from form: %v", err), http.StatusBadRequest)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		defer func() { _ = file.Close() }()
@@ -241,15 +236,7 @@ func (h *Handler) UploadAttachment(toolType string, id uint) http.Handler {
 
 		attID, err := h.FileStore.Save(r.Context(), time.Now(), file, header)
 		if err != nil {
-			if errors.Is(err, filestore.ErrMimeNotAllowed) {
-				http.Error(w, "file type not allowed", http.StatusBadRequest)
-				return
-			}
-			if errors.Is(err, filestore.ErrTooLarge) {
-				http.Error(w, "file too large", http.StatusBadRequest)
-				return
-			}
-			http.Error(w, fmt.Sprintf("unable to save file: %v", err), http.StatusInternalServerError)
+			writeSaveError(w, err)
 			return
 		}
 
@@ -266,7 +253,7 @@ func (h *Handler) UploadAttachment(toolType string, id uint) http.Handler {
 		}
 
 		respJSON, err := json.Marshal(attachmentPayload{
-			Id:           att.Id,
+			ID:           att.ID,
 			OriginalName: att.OriginalName,
 			MimeType:     att.MimeType,
 			FileSize:     att.FileSize,
@@ -279,6 +266,31 @@ func (h *Handler) UploadAttachment(toolType string, id uint) http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(respJSON)
 	})
+}
+
+// uploadedFile returns the field "file" of a form of at most 32 MB. The caller closes the file.
+func uploadedFile(w http.ResponseWriter, r *http.Request) (multipart.File, *multipart.FileHeader, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
+	//nolint:gosec // G120: body is bounded by http.MaxBytesReader above; gosec taint analysis does not track the r.Body reassignment
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		return nil, nil, fmt.Errorf("unable to parse multipart form: %w", err)
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		return nil, nil, fmt.Errorf("unable to read file from form: %w", err)
+	}
+	return file, header, nil
+}
+
+func writeSaveError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, filestore.ErrMimeNotAllowed):
+		http.Error(w, "file type not allowed", http.StatusBadRequest)
+	case errors.Is(err, filestore.ErrTooLarge):
+		http.Error(w, "file too large", http.StatusBadRequest)
+	default:
+		http.Error(w, fmt.Sprintf("unable to save file: %v", err), http.StatusInternalServerError)
+	}
 }
 
 func (h *Handler) GetAttachment(toolType string, id uint) http.Handler {

@@ -59,6 +59,13 @@ func NewScheduleStore(db *gorm.DB) (*ScheduleStore, error) {
 	return &ScheduleStore{db: db}, nil
 }
 
+// WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
+func (s *ScheduleStore) WithTx(tx *gorm.DB) *ScheduleStore {
+	bound := *s
+	bound.db = tx
+	return &bound
+}
+
 // List returns all schedules (including disabled).
 func (s *ScheduleStore) List(ctx context.Context) ([]Schedule, error) {
 	var list []dbSchedule
@@ -149,7 +156,7 @@ func (s *ScheduleStore) Update(ctx context.Context, sch Schedule) error {
 		return errors.New("schedule id is required for update")
 	}
 	return s.db.WithContext(ctx).Model(&dbSchedule{}).Where("id = ?", sch.ID).
-		Updates(map[string]interface{}{
+		Updates(map[string]any{
 			"cron_expression": sch.CronExpression,
 			"enabled":         sch.Enabled,
 		}).Error

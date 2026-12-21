@@ -15,7 +15,15 @@ export interface OhlcvData {
     points: PriceRecord[]
 }
 
-const EMPTY: OhlcvData = { dates: [], opens: [], highs: [], lows: [], closes: [], volumes: [], points: [] }
+const EMPTY: OhlcvData = {
+    dates: [],
+    opens: [],
+    highs: [],
+    lows: [],
+    closes: [],
+    volumes: [],
+    points: []
+}
 
 interface TsdbResult {
     ohlcv: OhlcvData
@@ -29,7 +37,8 @@ export function useTsdbPrices(
 ) {
     const getSymbol = () => (typeof symbol === 'function' ? symbol() : unref(symbol))
     const getRange = () => (typeof range === 'function' ? range() : unref(range))
-    const getWarmup = () => (warmupDays ? (typeof warmupDays === 'function' ? warmupDays() : unref(warmupDays)) : 0)
+    const getWarmup = () =>
+        warmupDays ? (typeof warmupDays === 'function' ? warmupDays() : unref(warmupDays)) : 0
 
     const query = useQuery({
         queryKey: computed(() => ['tsdbPrices', getSymbol(), getRange(), getWarmup()]),
@@ -48,12 +57,12 @@ export function useTsdbPrices(
             const items = await getPriceHistory(sym, fetchStart, end)
             return {
                 ohlcv: {
-                    dates: items.map(p => p.time),
-                    opens: items.map(p => p.open),
-                    highs: items.map(p => p.high),
-                    lows: items.map(p => p.low),
-                    closes: items.map(p => p.close),
-                    volumes: items.map(p => p.volume),
+                    dates: items.map((p) => p.time),
+                    opens: items.map((p) => p.open),
+                    highs: items.map((p) => p.high),
+                    lows: items.map((p) => p.low),
+                    closes: items.map((p) => p.close),
+                    volumes: items.map((p) => p.volume),
                     points: items
                 },
                 visibleStartDate: start

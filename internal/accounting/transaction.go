@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 )
@@ -33,11 +32,11 @@ const (
 )
 
 type dbTransaction struct {
-	Id          uint      `gorm:"primaryKey"`
-	Date        time.Time `gorm:"not null"`
-	Description string    `gorm:"size:255"`
-	Notes       string    `gorm:"size:1024"`
-	Type        TxType
+	ID           uint      `gorm:"primaryKey"`
+	Date         time.Time `gorm:"not null"`
+	Description  string    `gorm:"size:255"`
+	Notes        string    `gorm:"size:1024"`
+	Type         TxType
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	AttachmentID *uint
@@ -53,12 +52,16 @@ type baseTx struct{}
 
 func (t baseTx) isTransaction() {}
 
+// EmptyTransaction stands for a stored transaction whose type has no Go type of its own.
 type EmptyTransaction struct {
+	ID   uint
+	Type TxType
+
 	baseTx
 }
 
 type Income struct {
-	Id           uint
+	ID           uint
 	Description  string
 	Notes        string
 	Amount       float64
@@ -71,7 +74,7 @@ type Income struct {
 }
 
 type Expense struct {
-	Id           uint
+	ID           uint
 	Description  string
 	Notes        string
 	Amount       float64
@@ -84,7 +87,7 @@ type Expense struct {
 }
 
 type Transfer struct {
-	Id              uint
+	ID              uint
 	Description     string
 	Notes           string
 	OriginAmount    float64
@@ -101,7 +104,7 @@ type Transfer struct {
 // It creates two entries: one on the investment account (securities), one on the cash account (money out).
 // Currencies may differ between accounts.
 type StockBuy struct {
-	Id                  uint
+	ID                  uint
 	Description         string
 	Notes               string
 	Date                time.Time
@@ -119,7 +122,7 @@ type StockBuy struct {
 // Creates 2–4 entries: position decrease at cost, capital repatriation, optional P&L, optional fees.
 // CostBasis and RealizedGainLoss are computed from replay; Fees is user input.
 type StockSell struct {
-	Id                  uint
+	ID                  uint
 	Description         string
 	Notes               string
 	Date                time.Time
@@ -127,11 +130,11 @@ type StockSell struct {
 	CashAccountID       uint
 	InstrumentID        uint
 	Quantity            float64
-	PricePerShare       float64  // user-supplied sale price per share
-	TotalAmount         float64  // gross proceeds (positive)
-	Fees                float64  // sell-side fees (optional, default 0)
-	CostBasis           float64  // allocated cost from replay (computed)
-	RealizedGainLoss    float64  // P&L = totalAmount - costBasis - fees (computed)
+	PricePerShare       float64        // user-supplied sale price per share
+	TotalAmount         float64        // gross proceeds (positive)
+	Fees                float64        // sell-side fees (optional, default 0)
+	CostBasis           float64        // allocated cost from replay (computed)
+	RealizedGainLoss    float64        // P&L = totalAmount - costBasis - fees (computed)
 	LotSelections       []LotSelection // nil/empty → FIFO; non-nil → manual allocation
 	AttachmentID        *uint
 	baseTx
@@ -141,7 +144,7 @@ type StockSell struct {
 // Single entry on a position account (Investment or Grant).
 // FairMarketValue is per-share FMV at grant/vest; used for cost basis when shares are sold or transferred.
 type StockGrant struct {
-	Id              uint
+	ID              uint
 	Description     string
 	Notes           string
 	Date            time.Time
@@ -155,7 +158,7 @@ type StockGrant struct {
 
 // StockTransfer represents a transfer of shares between two position accounts (e.g. RestrictedStock → Investment).
 type StockTransfer struct {
-	Id              uint
+	ID              uint
 	Description     string
 	Notes           string
 	Date            time.Time
@@ -171,12 +174,12 @@ type StockTransfer struct {
 // Investment account, lot cost basis is updated to the market price at vesting, and
 // compensation income is recorded for category reporting.
 type StockVest struct {
-	Id              uint
+	ID              uint
 	Description     string
 	Notes           string
 	Date            time.Time
-	SourceAccountID uint           // Restricted Stock account
-	TargetAccountID uint           // Investment account
+	SourceAccountID uint // Restricted Stock account
+	TargetAccountID uint // Investment account
 	InstrumentID    uint
 	Quantity        float64        // total shares vested (derived from trades, authoritative)
 	VestingPrice    float64        // market price per share at vesting
@@ -190,13 +193,13 @@ type StockVest struct {
 // remaining unvested RSUs are forfeited. This simply closes/reduces lots in the
 // restricted stock account. No target account, no income entry, just closing lots.
 type StockForfeit struct {
-	Id            uint
+	ID            uint
 	Description   string
 	Notes         string
 	Date          time.Time
-	AccountID     uint           // restricted stock account
+	AccountID     uint // restricted stock account
 	InstrumentID  uint
-	Quantity      float64        // total forfeited (derived from trade)
+	Quantity      float64 // total forfeited (derived from trade)
 	LotSelections []LotSelection
 	AttachmentID  *uint
 	baseTx
@@ -205,7 +208,7 @@ type StockForfeit struct {
 // BalanceStatus records the real bank statement balance at a point in time.
 // It does NOT affect the running balance calculation.
 type BalanceStatus struct {
-	Id           uint
+	ID           uint
 	Description  string
 	Notes        string
 	Amount       float64
@@ -219,7 +222,7 @@ type BalanceStatus struct {
 // Amount is the delta (positive = gain, negative = loss). It IS included in balance calculations
 // but NOT in category reports.
 type Revaluation struct {
-	Id           uint
+	ID           uint
 	Description  string
 	Notes        string
 	Amount       float64 // delta: positive = gain, negative = loss
@@ -265,7 +268,7 @@ func (store *Store) CreateTransaction(ctx context.Context, input Transaction) (u
 
 func (store *Store) CreateIncome(ctx context.Context, item Income) (uint, error) {
 	if item.AccountID == 0 {
-		return 0, ErrValidation("account id is required")
+		return 0, ValidationError("account id is required")
 	}
 
 	acc, err := store.GetAccount(ctx, item.AccountID)
@@ -286,7 +289,22 @@ func (store *Store) CreateIncome(ctx context.Context, item Income) (uint, error)
 		}
 	}
 
-	tx := dbTransaction{
+	return store.createChecked(ctx, incomeToDb(item))
+}
+
+// createChecked validates and stores a transaction that has only entries.
+func (store *Store) createChecked(ctx context.Context, tx dbTransaction) (uint, error) {
+	if err := validateTransaction(tx); err != nil {
+		return 0, err
+	}
+	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
+		return 0, err
+	}
+	return tx.ID, nil
+}
+
+func incomeToDb(item Income) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -300,20 +318,11 @@ func (store *Store) CreateIncome(ctx context.Context, item Income) (uint, error)
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
-		return 0, err
-	}
-	return tx.Id, nil
 }
 
 func (store *Store) CreateExpense(ctx context.Context, item Expense) (uint, error) {
 	if item.AccountID == 0 {
-		return 0, ErrValidation("account id is required")
+		return 0, ValidationError("account id is required")
 	}
 	acc, err := store.GetAccount(ctx, item.AccountID)
 	if err != nil {
@@ -333,7 +342,11 @@ func (store *Store) CreateExpense(ctx context.Context, item Expense) (uint, erro
 		}
 	}
 
-	tx := dbTransaction{
+	return store.createChecked(ctx, expenseToDb(item))
+}
+
+func expenseToDb(item Expense) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -347,20 +360,11 @@ func (store *Store) CreateExpense(ctx context.Context, item Expense) (uint, erro
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
-		return 0, err
-	}
-	return tx.Id, nil
 }
 
 func (store *Store) CreateBalanceStatus(ctx context.Context, item BalanceStatus) (uint, error) {
 	if item.AccountID == 0 {
-		return 0, ErrValidation("account id is required")
+		return 0, ValidationError("account id is required")
 	}
 
 	acc, err := store.GetAccount(ctx, item.AccountID)
@@ -371,7 +375,11 @@ func (store *Store) CreateBalanceStatus(ctx context.Context, item BalanceStatus)
 		return 0, NewValidationErr(fmt.Sprintf("incompatible account type %s for balance status transaction", acc.Type.String()))
 	}
 
-	tx := dbTransaction{
+	return store.createChecked(ctx, balanceStatusToDb(item))
+}
+
+func balanceStatusToDb(item BalanceStatus) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -384,20 +392,11 @@ func (store *Store) CreateBalanceStatus(ctx context.Context, item BalanceStatus)
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
-		return 0, err
-	}
-	return tx.Id, nil
 }
 
 func (store *Store) CreateRevaluation(ctx context.Context, item Revaluation) (uint, error) {
 	if item.AccountID == 0 {
-		return 0, ErrValidation("account id is required")
+		return 0, ValidationError("account id is required")
 	}
 
 	acc, err := store.GetAccount(ctx, item.AccountID)
@@ -408,7 +407,11 @@ func (store *Store) CreateRevaluation(ctx context.Context, item Revaluation) (ui
 		return 0, NewValidationErr(fmt.Sprintf("incompatible account type %s for revaluation transaction", acc.Type.String()))
 	}
 
-	tx := dbTransaction{
+	return store.createChecked(ctx, revaluationToDb(item))
+}
+
+func revaluationToDb(item Revaluation) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -422,25 +425,15 @@ func (store *Store) CreateRevaluation(ctx context.Context, item Revaluation) (ui
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
-		return 0, err
-	}
-	return tx.Id, nil
 }
 
 func (store *Store) CreateTransfer(ctx context.Context, item Transfer) (uint, error) {
-
 	if item.OriginAccountID == 0 || item.TargetAccountID == 0 {
-		return 0, ErrValidation("origin and target account IDs are required")
+		return 0, ValidationError("origin and target account IDs are required")
 	}
 
 	if item.OriginAccountID == item.TargetAccountID {
-		return 0, ErrValidation("origin and target account must be different")
+		return 0, ValidationError("origin and target account must be different")
 	}
 
 	originAcc, err := store.GetAccount(ctx, item.OriginAccountID)
@@ -459,7 +452,11 @@ func (store *Store) CreateTransfer(ctx context.Context, item Transfer) (uint, er
 		return 0, NewValidationErr(fmt.Sprintf("incompatible account type %s for transfer transaction", targetAcc.Type.String()))
 	}
 
-	tx := dbTransaction{
+	return store.createChecked(ctx, transferToDb(item))
+}
+
+func transferToDb(item Transfer) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -477,15 +474,6 @@ func (store *Store) CreateTransfer(ctx context.Context, item Transfer) (uint, er
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	if err := store.db.WithContext(ctx).Create(&tx).Error; err != nil {
-		return 0, err
-	}
-	return tx.Id, nil
 }
 
 // allowedIncomeAccountTypes lists account types that can receive income transactions.
@@ -557,7 +545,7 @@ func (store *Store) resolveAccountCurrencyFromTx(ctx context.Context, txID uint)
 func (store *Store) validateStockCurrencyMatch(
 	ctx context.Context, txID uint,
 	newAccountID *uint, newInstrumentID *uint,
-	newInstrument *marketdata.Instrument, txType TxType,
+	newInstrument *Instrument,
 ) error {
 	if newAccountID == nil && newInstrumentID == nil {
 		return nil
@@ -602,22 +590,22 @@ func (store *Store) validateStockCurrencyMatch(
 
 func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, error) {
 	if item.InvestmentAccountID == 0 {
-		return 0, ErrValidation("investment account id is required")
+		return 0, ValidationError("investment account id is required")
 	}
 	if item.CashAccountID == 0 {
-		return 0, ErrValidation("cash account id is required")
+		return 0, ValidationError("cash account id is required")
 	}
 	if item.InstrumentID == 0 {
-		return 0, ErrValidation("instrument id is required")
+		return 0, ValidationError("instrument id is required")
 	}
 	if item.Quantity <= 0 {
-		return 0, ErrValidation("quantity must be positive")
+		return 0, ValidationError("quantity must be positive")
 	}
 	if item.TotalAmount <= 0 {
-		return 0, ErrValidation("total amount must be positive")
+		return 0, ValidationError("total amount must be positive")
 	}
 	if item.StockAmount <= 0 {
-		return 0, ErrValidation("stock amount must be positive")
+		return 0, ValidationError("stock amount must be positive")
 	}
 
 	invAcc, err := store.GetAccount(ctx, item.InvestmentAccountID)
@@ -638,8 +626,8 @@ func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, er
 
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
-		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-			return 0, ErrValidation("instrument not found")
+		if errors.Is(err, ErrInstrumentNotFound) {
+			return 0, ValidationError("instrument not found")
 		}
 		return 0, fmt.Errorf("error creating stock buy: %w", err)
 	}
@@ -655,8 +643,48 @@ func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, er
 			instrument.Currency, cashAcc.Currency))
 	}
 
-	// Cash entry only — position is tracked via trades/lots
-	tx := dbTransaction{
+	if err := validateTransaction(stockBuyToDb(item)); err != nil {
+		return 0, err
+	}
+	return store.writeStockBuy(ctx, item, instrument.Currency.String())
+}
+
+// writeStockBuy stores a buy without any check.
+func (store *Store) writeStockBuy(ctx context.Context, item StockBuy, instrumentCurrency string) (uint, error) {
+	tx := stockBuyToDb(item)
+	var txID uint
+	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+		if err := dbTx.Create(&tx).Error; err != nil {
+			return err
+		}
+		txID = tx.ID
+
+		pricePerShare := 0.0
+		if item.Quantity > 0 {
+			pricePerShare = item.StockAmount / item.Quantity
+		}
+		trade := dbTrade{
+			TransactionID: tx.ID,
+			AccountID:     item.InvestmentAccountID,
+			InstrumentID:  item.InstrumentID,
+			TradeType:     BuyTrade,
+			Quantity:      item.Quantity,
+			PricePerShare: pricePerShare,
+			TotalAmount:   item.StockAmount,
+			Currency:      instrumentCurrency,
+			Date:          item.Date,
+		}
+		return store.createTrade(ctx, dbTx, trade)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return txID, nil
+}
+
+// stockBuyToDb returns a transaction with the cash entry only: trades and lots track the position.
+func stockBuyToDb(item StockBuy) dbTransaction {
+	return dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
 		Date:        item.Date,
@@ -669,40 +697,6 @@ func (store *Store) CreateStockBuy(ctx context.Context, item StockBuy) (uint, er
 			},
 		},
 	}
-
-	if err := validateTransaction(tx); err != nil {
-		return 0, err
-	}
-
-	var txID uint
-	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		if err := dbTx.Create(&tx).Error; err != nil {
-			return err
-		}
-		txID = tx.Id
-
-		pricePerShare := 0.0
-		if item.Quantity > 0 {
-			pricePerShare = item.StockAmount / item.Quantity
-		}
-		trade := dbTrade{
-			TransactionID: tx.Id,
-			AccountID:     item.InvestmentAccountID,
-			InstrumentID:  item.InstrumentID,
-			TradeType:     BuyTrade,
-			Quantity:      item.Quantity,
-			PricePerShare: pricePerShare,
-			TotalAmount:   item.StockAmount,
-			Currency:      instrument.Currency.String(),
-			Date:          item.Date,
-		}
-		_, err := store.createTrade(ctx, dbTx, trade)
-		return err
-	})
-	if err != nil {
-		return 0, err
-	}
-	return txID, nil
 }
 
 // Note: computeCostBasisForSell and ListStockPositionTransactions have been removed.
@@ -713,58 +707,58 @@ func roundMoney(v float64) float64 {
 }
 
 // validateStockSell validates all inputs for a stock sell and returns the resolved instrument and computed fees.
-func (store *Store) validateStockSell(ctx context.Context, item StockSell) (marketdata.Instrument, float64, error) {
+func (store *Store) validateStockSell(ctx context.Context, item StockSell) (Instrument, float64, error) {
 	if item.InvestmentAccountID == 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("investment account id is required")
+		return Instrument{}, 0, ValidationError("investment account id is required")
 	}
 	if item.CashAccountID == 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("cash account id is required")
+		return Instrument{}, 0, ValidationError("cash account id is required")
 	}
 	if item.InstrumentID == 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("instrument id is required")
+		return Instrument{}, 0, ValidationError("instrument id is required")
 	}
 	if item.Quantity <= 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("quantity must be positive")
+		return Instrument{}, 0, ValidationError("quantity must be positive")
 	}
 	if item.TotalAmount <= 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("total amount must be positive")
+		return Instrument{}, 0, ValidationError("total amount must be positive")
 	}
 	fees := roundMoney(item.Fees)
 	if fees < 0 {
-		return marketdata.Instrument{}, 0, ErrValidation("fees cannot be negative")
+		return Instrument{}, 0, ValidationError("fees cannot be negative")
 	}
 
 	invAcc, err := store.GetAccount(ctx, item.InvestmentAccountID)
 	if err != nil {
-		return marketdata.Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
+		return Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
 	}
 	if invAcc.Type != InvestmentAccountType {
-		return marketdata.Instrument{}, 0, NewValidationErr("investment account must be an Investment account for stock sell")
+		return Instrument{}, 0, NewValidationErr("investment account must be an Investment account for stock sell")
 	}
 
 	cashAcc, err := store.GetAccount(ctx, item.CashAccountID)
 	if err != nil {
-		return marketdata.Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
+		return Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
 	}
 	if !slices.Contains(allowedStockCashAccountTypes, cashAcc.Type) {
-		return marketdata.Instrument{}, 0, NewValidationErr("cash account must be Cash, Checkin or Savings for stock sell")
+		return Instrument{}, 0, NewValidationErr("cash account must be Cash, Checkin or Savings for stock sell")
 	}
 
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
-		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-			return marketdata.Instrument{}, 0, ErrValidation("instrument not found")
+		if errors.Is(err, ErrInstrumentNotFound) {
+			return Instrument{}, 0, ValidationError("instrument not found")
 		}
-		return marketdata.Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
+		return Instrument{}, 0, fmt.Errorf("error creating stock sell: %w", err)
 	}
 
 	if instrument.Currency != invAcc.Currency {
-		return marketdata.Instrument{}, 0, NewValidationErr(fmt.Sprintf(
+		return Instrument{}, 0, NewValidationErr(fmt.Sprintf(
 			"instrument currency %s does not match investment account currency %s",
 			instrument.Currency, invAcc.Currency))
 	}
 	if instrument.Currency != cashAcc.Currency {
-		return marketdata.Instrument{}, 0, NewValidationErr(fmt.Sprintf(
+		return Instrument{}, 0, NewValidationErr(fmt.Sprintf(
 			"instrument currency %s does not match cash account currency %s",
 			instrument.Currency, cashAcc.Currency))
 	}
@@ -776,79 +770,30 @@ func (store *Store) CreateStockSell(ctx context.Context, item StockSell) (uint, 
 	if err != nil {
 		return 0, err
 	}
+	item.Fees = fees
+	if len(item.LotSelections) > 0 {
+		if err := checkLotTotal(item.LotSelections, item.Quantity); err != nil {
+			return 0, err
+		}
+	}
+	return store.writeStockSell(ctx, item, instrument.Currency.String(), LotQtyEpsilon, validateTransaction)
+}
 
+// writeStockSell stores a sell. The only checks are the one on the finished row, and that there are enough
+// shares. A lot selection can have up to tolerance more than its lot. Without lot selections, it takes the shares from
+// the oldest lots.
+func (store *Store) writeStockSell(ctx context.Context, item StockSell, instrumentCurrency string, tolerance float64, check func(dbTransaction) error) (uint, error) {
 	var txID uint
-	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		// Create the sell trade first (to get its ID for lot disposals)
-		pricePerShare := item.PricePerShare
-		if pricePerShare == 0 && item.Quantity > 0 {
-			pricePerShare = item.TotalAmount / item.Quantity
-		}
-		trade := dbTrade{
-			AccountID:     item.InvestmentAccountID,
-			InstrumentID:  item.InstrumentID,
-			TradeType:     SellTrade,
-			Quantity:      item.Quantity,
-			PricePerShare: pricePerShare,
-			TotalAmount:   item.TotalAmount,
-			Currency:      instrument.Currency.String(),
-			Date:          item.Date,
-		}
+		trade := sellTrade(item)
+		trade.Currency = instrumentCurrency
 		if err := dbTx.Create(&trade).Error; err != nil {
 			return err
 		}
-
-		// Lot allocation: manual if selections provided, otherwise FIFO
-		var allocations []LotAllocation
-		var costBasis float64
-		var lotErr error
-		if len(item.LotSelections) > 0 {
-			allocations, costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, item.LotSelections, item.TotalAmount, item.Quantity, item.Date, trade.Id)
-		} else {
-			allocations, costBasis, lotErr = store.allocateLotsForSell(ctx, dbTx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, item.TotalAmount, item.Date, trade.Id, FIFO)
-		}
-		if lotErr != nil {
-			return lotErr
-		}
-		_ = allocations
-		costBasis = roundMoney(costBasis)
-		realizedGainLoss := roundMoney(item.TotalAmount - fees - costBasis)
-
-		// Cash entries
-		entries := []dbEntry{
-			{
-				AccountID: item.CashAccountID,
-				Amount:    item.TotalAmount - fees,
-				EntryType: stockCashInEntry,
-			},
-		}
-		if realizedGainLoss > 0 {
-			entries = append(entries, dbEntry{
-				AccountID: item.CashAccountID,
-				Amount:    realizedGainLoss,
-				EntryType: incomeEntry,
-			})
-		} else if realizedGainLoss < 0 {
-			entries = append(entries, dbEntry{
-				AccountID: item.CashAccountID,
-				Amount:    realizedGainLoss, // negative, consistent with regular expense convention
-				EntryType: expenseEntry,
-			})
-		}
-		if fees > 0 {
-			entries = append(entries, dbEntry{
-				AccountID: item.CashAccountID,
-				Amount:    -fees, // negative, consistent with regular expense convention
-				EntryType: expenseEntry,
-			})
-		}
-		// Investment account entry: cost basis leaving the position
-		if costBasis != 0 {
-			entries = append(entries, dbEntry{
-				AccountID: item.InvestmentAccountID,
-				Amount:    -costBasis,
-				EntryType: stockSellEntry,
-			})
+		costBasis, err := store.allocateSell(ctx, dbTx, item, tolerance, trade.ID)
+		if err != nil {
+			return err
 		}
 
 		tx := dbTransaction{
@@ -856,18 +801,18 @@ func (store *Store) CreateStockSell(ctx context.Context, item StockSell) (uint, 
 			Notes:       item.Notes,
 			Date:        item.Date,
 			Type:        StockSellTransaction,
-			Entries:     entries,
+			Entries:     sellEntries(item, item.Fees, costBasis),
 		}
-		if err := validateTransaction(tx); err != nil {
+		if err := check(tx); err != nil {
 			return err
 		}
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
-		txID = tx.Id
+		txID = tx.ID
 
 		// Update trade with transaction ID
-		if err := dbTx.Model(&trade).Update("transaction_id", tx.Id).Error; err != nil {
+		if err := dbTx.Model(&trade).Update("transaction_id", tx.ID).Error; err != nil {
 			return err
 		}
 
@@ -880,15 +825,68 @@ func (store *Store) CreateStockSell(ctx context.Context, item StockSell) (uint, 
 	return txID, nil
 }
 
+// sellTrade returns the trade of a sell, without the transaction and the currency. Without a price per share, it
+// calculates it from the total amount.
+func sellTrade(item StockSell) dbTrade {
+	pricePerShare := item.PricePerShare
+	if pricePerShare == 0 && item.Quantity > 0 {
+		pricePerShare = item.TotalAmount / item.Quantity
+	}
+	return dbTrade{
+		AccountID:     item.InvestmentAccountID,
+		InstrumentID:  item.InstrumentID,
+		TradeType:     SellTrade,
+		Quantity:      item.Quantity,
+		PricePerShare: pricePerShare,
+		TotalAmount:   item.TotalAmount,
+		Date:          item.Date,
+	}
+}
+
+// allocateSell takes the shares of a sell from the selected lots, or from the oldest ones without a selection. It
+// returns their cost, rounded to cents.
+func (store *Store) allocateSell(ctx context.Context, dbTx *gorm.DB, item StockSell, tolerance float64, tradeID uint) (float64, error) {
+	var costBasis float64
+	var err error
+	if len(item.LotSelections) > 0 {
+		costBasis, err = store.allocateLotsManual(ctx, dbTx, item.LotSelections, tolerance, item.TotalAmount, item.Quantity, item.Date, tradeID)
+	} else {
+		costBasis, err = store.allocateLotsForSell(ctx, dbTx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, item.TotalAmount, item.Date, tradeID)
+	}
+	if err != nil {
+		return 0, err
+	}
+	return roundMoney(costBasis), nil
+}
+
+// sellEntries returns the entries of a sell: the cash, the gain or loss, the fees, and the cost that leaves the position.
+// A loss and the fees are negative, as in a regular expense.
+func sellEntries(item StockSell, fees, costBasis float64) []dbEntry {
+	entries := []dbEntry{{AccountID: item.CashAccountID, Amount: item.TotalAmount - fees, EntryType: stockCashInEntry}}
+	realizedGainLoss := roundMoney(item.TotalAmount - fees - costBasis)
+	if realizedGainLoss > 0 {
+		entries = append(entries, dbEntry{AccountID: item.CashAccountID, Amount: realizedGainLoss, EntryType: incomeEntry})
+	} else if realizedGainLoss < 0 {
+		entries = append(entries, dbEntry{AccountID: item.CashAccountID, Amount: realizedGainLoss, EntryType: expenseEntry})
+	}
+	if fees > 0 {
+		entries = append(entries, dbEntry{AccountID: item.CashAccountID, Amount: -fees, EntryType: expenseEntry})
+	}
+	if costBasis != 0 {
+		entries = append(entries, dbEntry{AccountID: item.InvestmentAccountID, Amount: -costBasis, EntryType: stockSellEntry})
+	}
+	return entries
+}
+
 func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint, error) {
 	if item.AccountID == 0 {
-		return 0, ErrValidation("account id is required")
+		return 0, ValidationError("account id is required")
 	}
 	if item.InstrumentID == 0 {
-		return 0, ErrValidation("instrument id is required")
+		return 0, ValidationError("instrument id is required")
 	}
 	if item.Quantity <= 0 {
-		return 0, ErrValidation("quantity must be positive")
+		return 0, ValidationError("quantity must be positive")
 	}
 
 	acc, err := store.GetAccount(ctx, item.AccountID)
@@ -901,8 +899,8 @@ func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint
 
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
-		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-			return 0, ErrValidation("instrument not found")
+		if errors.Is(err, ErrInstrumentNotFound) {
+			return 0, ValidationError("instrument not found")
 		}
 		return 0, fmt.Errorf("error creating stock grant: %w", err)
 	}
@@ -913,11 +911,20 @@ func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint
 			instrument.Currency, acc.Currency))
 	}
 
-	grantCostBasis := item.FairMarketValue * item.Quantity
 	if item.FairMarketValue < 0 {
-		return 0, ErrValidation("fair market value cannot be negative")
+		return 0, ValidationError("fair market value cannot be negative")
 	}
+	if item.Description == "" {
+		return 0, NewValidationErr("description cannot be empty")
+	}
+	if item.Date.IsZero() {
+		return 0, NewValidationErr("date cannot be zero")
+	}
+	return store.writeStockGrant(ctx, item, instrument.Currency.String())
+}
 
+// writeStockGrant stores a grant without any check.
+func (store *Store) writeStockGrant(ctx context.Context, item StockGrant, instrumentCurrency string) (uint, error) {
 	// Grant: no cash movement, so no entries in db_entries. Only trade + lot + position.
 	tx := dbTransaction{
 		Description: item.Description,
@@ -926,33 +933,25 @@ func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint
 		Type:        StockGrantTransaction,
 	}
 
-	if tx.Description == "" {
-		return 0, NewValidationErr("description cannot be empty")
-	}
-	if tx.Date.IsZero() {
-		return 0, NewValidationErr("date cannot be zero")
-	}
-
 	var txID uint
-	err = store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
+	err := store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
-		txID = tx.Id
+		txID = tx.ID
 
 		trade := dbTrade{
-			TransactionID: tx.Id,
+			TransactionID: tx.ID,
 			AccountID:     item.AccountID,
 			InstrumentID:  item.InstrumentID,
 			TradeType:     GrantTrade,
 			Quantity:      item.Quantity,
 			PricePerShare: item.FairMarketValue,
-			TotalAmount:   grantCostBasis,
-			Currency:      instrument.Currency.String(),
+			TotalAmount:   item.FairMarketValue * item.Quantity,
+			Currency:      instrumentCurrency,
 			Date:          item.Date,
 		}
-		_, err := store.createTrade(ctx, dbTx, trade)
-		return err
+		return store.createTrade(ctx, dbTx, trade)
 	})
 	if err != nil {
 		return 0, err
@@ -963,16 +962,16 @@ func (store *Store) CreateStockGrant(ctx context.Context, item StockGrant) (uint
 // validateStockTransfer validates all inputs for a stock transfer.
 func (store *Store) validateStockTransfer(ctx context.Context, item StockTransfer) error {
 	if item.SourceAccountID == 0 || item.TargetAccountID == 0 {
-		return ErrValidation("source and target account ids are required")
+		return ValidationError("source and target account ids are required")
 	}
 	if item.SourceAccountID == item.TargetAccountID {
-		return ErrValidation("source and target accounts must be different")
+		return ValidationError("source and target accounts must be different")
 	}
 	if item.InstrumentID == 0 {
-		return ErrValidation("instrument id is required")
+		return ValidationError("instrument id is required")
 	}
 	if item.Quantity <= 0 {
-		return ErrValidation("quantity must be positive")
+		return ValidationError("quantity must be positive")
 	}
 	if item.Description == "" {
 		return NewValidationErr("description cannot be empty")
@@ -999,8 +998,8 @@ func (store *Store) validateStockTransfer(ctx context.Context, item StockTransfe
 
 	instrument, err := store.GetInstrument(ctx, item.InstrumentID)
 	if err != nil {
-		if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-			return ErrValidation("instrument not found")
+		if errors.Is(err, ErrInstrumentNotFound) {
+			return ValidationError("instrument not found")
 		}
 		return fmt.Errorf("error creating stock transfer: %w", err)
 	}
@@ -1021,25 +1020,25 @@ func (store *Store) validateStockTransfer(ctx context.Context, item StockTransfe
 // validateStockVest validates all inputs for a stock vest transaction.
 func (store *Store) validateStockVest(ctx context.Context, item StockVest) error {
 	if item.SourceAccountID == 0 {
-		return ErrValidation("source account is required")
+		return ValidationError("source account is required")
 	}
 	if item.TargetAccountID == 0 {
-		return ErrValidation("target account is required")
+		return ValidationError("target account is required")
 	}
 	if item.SourceAccountID == item.TargetAccountID {
-		return ErrValidation("source and target must be different accounts")
+		return ValidationError("source and target must be different accounts")
 	}
 	if item.InstrumentID == 0 {
-		return ErrValidation("instrument is required")
+		return ValidationError("instrument is required")
 	}
 	if len(item.LotSelections) == 0 {
-		return ErrValidation("lot selections are required")
+		return ValidationError("lot selections are required")
 	}
 	if item.VestingPrice <= 0 {
-		return ErrValidation("vesting price must be greater than 0")
+		return ValidationError("vesting price must be greater than 0")
 	}
 	if item.CategoryID == 0 {
-		return ErrValidation("category is required")
+		return ValidationError("category is required")
 	}
 
 	cat, err := store.GetCategory(ctx, item.CategoryID)
@@ -1047,7 +1046,7 @@ func (store *Store) validateStockVest(ctx context.Context, item StockVest) error
 		return fmt.Errorf("error validating stock vest: %w", err)
 	}
 	if cat.Type != IncomeCategory {
-		return ErrValidation("category must be an income category for stock vest")
+		return ValidationError("category must be an income category for stock vest")
 	}
 
 	sourceAccount, err := store.GetAccount(ctx, item.SourceAccountID)
@@ -1055,7 +1054,7 @@ func (store *Store) validateStockVest(ctx context.Context, item StockVest) error
 		return err
 	}
 	if sourceAccount.Type != RestrictedStockAccountType {
-		return ErrValidation("source account must be a restricted stock account")
+		return ValidationError("source account must be a restricted stock account")
 	}
 
 	targetAccount, err := store.GetAccount(ctx, item.TargetAccountID)
@@ -1063,7 +1062,7 @@ func (store *Store) validateStockVest(ctx context.Context, item StockVest) error
 		return err
 	}
 	if targetAccount.Type != InvestmentAccountType {
-		return ErrValidation("target account must be an investment account")
+		return ValidationError("target account must be an investment account")
 	}
 
 	return nil
@@ -1073,22 +1072,22 @@ func (store *Store) validateStockVest(ctx context.Context, item StockVest) error
 // Used by UpdateStockVest where lot selections are reconstructed later if not provided.
 func (store *Store) validateStockVestFields(ctx context.Context, item StockVest) error {
 	if item.SourceAccountID == 0 {
-		return ErrValidation("source account is required")
+		return ValidationError("source account is required")
 	}
 	if item.TargetAccountID == 0 {
-		return ErrValidation("target account is required")
+		return ValidationError("target account is required")
 	}
 	if item.SourceAccountID == item.TargetAccountID {
-		return ErrValidation("source and target must be different accounts")
+		return ValidationError("source and target must be different accounts")
 	}
 	if item.InstrumentID == 0 {
-		return ErrValidation("instrument is required")
+		return ValidationError("instrument is required")
 	}
 	if item.VestingPrice <= 0 {
-		return ErrValidation("vesting price must be greater than 0")
+		return ValidationError("vesting price must be greater than 0")
 	}
 	if item.CategoryID == 0 {
-		return ErrValidation("category is required")
+		return ValidationError("category is required")
 	}
 
 	cat, err := store.GetCategory(ctx, item.CategoryID)
@@ -1096,7 +1095,7 @@ func (store *Store) validateStockVestFields(ctx context.Context, item StockVest)
 		return fmt.Errorf("error validating stock vest: %w", err)
 	}
 	if cat.Type != IncomeCategory {
-		return ErrValidation("category must be an income category for stock vest")
+		return ValidationError("category must be an income category for stock vest")
 	}
 
 	sourceAccount, err := store.GetAccount(ctx, item.SourceAccountID)
@@ -1104,7 +1103,7 @@ func (store *Store) validateStockVestFields(ctx context.Context, item StockVest)
 		return err
 	}
 	if sourceAccount.Type != RestrictedStockAccountType {
-		return ErrValidation("source account must be a restricted stock account")
+		return ValidationError("source account must be a restricted stock account")
 	}
 
 	targetAccount, err := store.GetAccount(ctx, item.TargetAccountID)
@@ -1112,7 +1111,7 @@ func (store *Store) validateStockVestFields(ctx context.Context, item StockVest)
 		return err
 	}
 	if targetAccount.Type != InvestmentAccountType {
-		return ErrValidation("target account must be an investment account")
+		return ValidationError("target account must be an investment account")
 	}
 
 	return nil
@@ -1122,7 +1121,12 @@ func (store *Store) CreateStockTransfer(ctx context.Context, item StockTransfer)
 	if err := store.validateStockTransfer(ctx, item); err != nil {
 		return 0, err
 	}
+	return store.writeStockTransfer(ctx, item, item.Quantity, nil)
+}
 
+// writeStockTransfer stores a transfer. The only check is that the source has lotQuantity shares to move. Without lot
+// selections, it moves the shares of the oldest lots.
+func (store *Store) writeStockTransfer(ctx context.Context, item StockTransfer, lotQuantity float64, selections []LotSelection) (uint, error) {
 	// Transfer: no cash movement, lot transfer logic + trade records for metadata.
 	tx := dbTransaction{
 		Description: item.Description,
@@ -1136,11 +1140,11 @@ func (store *Store) CreateStockTransfer(ctx context.Context, item StockTransfer)
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
-		txID = tx.Id
+		txID = tx.ID
 
 		// Create trade records for metadata (source out + target in)
 		outTrade := dbTrade{
-			TransactionID: tx.Id,
+			TransactionID: tx.ID,
 			AccountID:     item.SourceAccountID,
 			InstrumentID:  item.InstrumentID,
 			TradeType:     TransferOutTrade,
@@ -1151,7 +1155,7 @@ func (store *Store) CreateStockTransfer(ctx context.Context, item StockTransfer)
 			return err
 		}
 		inTrade := dbTrade{
-			TransactionID: tx.Id,
+			TransactionID: tx.ID,
 			AccountID:     item.TargetAccountID,
 			InstrumentID:  item.InstrumentID,
 			TradeType:     TransferInTrade,
@@ -1163,7 +1167,7 @@ func (store *Store) CreateStockTransfer(ctx context.Context, item StockTransfer)
 		}
 
 		// Transfer lots from source to target
-		if err := store.transferLots(ctx, dbTx, item.SourceAccountID, item.TargetAccountID, item.InstrumentID, item.Quantity, item.Date, inTrade.Id); err != nil {
+		if err := store.transferLots(ctx, dbTx, item.SourceAccountID, item.TargetAccountID, item.InstrumentID, lotQuantity, selections, item.Date, inTrade.ID); err != nil {
 			return err
 		}
 
@@ -1190,9 +1194,14 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 	}
 
 	if totalQuantity <= 0 {
-		return 0, ErrValidation("total vesting quantity must be greater than 0")
+		return 0, ValidationError("total vesting quantity must be greater than 0")
 	}
+	item.Quantity = totalQuantity
+	return store.writeStockVest(ctx, item, LotQtyEpsilon)
+}
 
+// writeStockVest stores a vest. The only checks are those of the lot selections, see vestLots.
+func (store *Store) writeStockVest(ctx context.Context, item StockVest, tolerance float64) (uint, error) {
 	tx := dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
@@ -1205,12 +1214,12 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
-		txID = tx.Id
+		txID = tx.ID
 
 		// Create income entry for category tracking
-		incomeAmount := roundMoney(item.VestingPrice * totalQuantity)
+		incomeAmount := roundMoney(item.VestingPrice * item.Quantity)
 		entry := dbEntry{
-			TransactionID: tx.Id,
+			TransactionID: tx.ID,
 			AccountID:     item.TargetAccountID,
 			Amount:        incomeAmount,
 			EntryType:     stockVestIncomeEntry,
@@ -1222,22 +1231,22 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 
 		// Create trade records for metadata
 		outTrade := dbTrade{
-			TransactionID: tx.Id,
+			TransactionID: tx.ID,
 			AccountID:     item.SourceAccountID,
 			InstrumentID:  item.InstrumentID,
 			TradeType:     TransferOutTrade,
-			Quantity:      totalQuantity,
+			Quantity:      item.Quantity,
 			Date:          item.Date,
 		}
 		if err := dbTx.Create(&outTrade).Error; err != nil {
 			return err
 		}
 		inTrade := dbTrade{
-			TransactionID: tx.Id,
+			TransactionID: tx.ID,
 			AccountID:     item.TargetAccountID,
 			InstrumentID:  item.InstrumentID,
 			TradeType:     TransferInTrade,
-			Quantity:      totalQuantity,
+			Quantity:      item.Quantity,
 			PricePerShare: item.VestingPrice,
 			Date:          item.Date,
 		}
@@ -1246,7 +1255,7 @@ func (store *Store) CreateStockVest(ctx context.Context, item StockVest) (uint, 
 		}
 
 		// Vest lots: close/reduce source, create new with vesting price
-		if err := store.vestLots(ctx, dbTx, item.LotSelections, item.VestingPrice, item.Date, inTrade.Id, item.SourceAccountID, item.TargetAccountID, item.InstrumentID); err != nil {
+		if err := store.vestLots(ctx, dbTx, item.LotSelections, tolerance, item.VestingPrice, item.Date, inTrade.ID, item.SourceAccountID, item.TargetAccountID, item.InstrumentID); err != nil {
 			return err
 		}
 
@@ -1280,21 +1289,22 @@ func validateTransaction(tx dbTransaction) error {
 	return nil
 }
 
-var ErrTransactionNotFound = errors.New("transaction not found")
-var ErrTransactionTypeNotFound = errors.New("transaction type not found")
-var ErrEntryNotFound = errors.New("transaction entry not found")
+var (
+	ErrTransactionNotFound     = errors.New("transaction not found")
+	ErrTransactionTypeNotFound = errors.New("transaction type not found")
+	ErrEntryNotFound           = errors.New("transaction entry not found")
+)
 
 // GetTransaction Returns a transaction after reading it from the DB
-// Note that type assertion needs to be used to transform the Transaction into a specific type
-func (store *Store) GetTransaction(ctx context.Context, Id uint) (Transaction, error) {
+// Note that type assertion needs to be used to transform the Transaction into a specific type.
+func (store *Store) GetTransaction(ctx context.Context, id uint) (Transaction, error) {
 	var payload dbTransaction
-	q := store.db.WithContext(ctx).Preload("Entries").Preload("Trades").Where("id = ?", Id).First(&payload)
+	q := store.db.WithContext(ctx).Preload("Entries").Preload("Trades").Where("id = ?", id).First(&payload)
 	if q.Error != nil {
 		if errors.Is(q.Error, gorm.ErrRecordNotFound) {
 			return nil, ErrTransactionNotFound
-		} else {
-			return nil, q.Error
 		}
+		return nil, q.Error
 	}
 	tr, err := publicTransactions(payload)
 	if err != nil {
@@ -1321,7 +1331,7 @@ func (store *Store) GetTransaction(ctx context.Context, Id uint) (Transaction, e
 	return tr, nil
 }
 
-// publicTransactions takes a db representation of the transaction and returns a specific type
+// publicTransactions takes a db representation of the transaction and returns a specific type.
 func publicTransactions(in dbTransaction) (Transaction, error) {
 	switch in.Type {
 	case IncomeTransaction:
@@ -1365,7 +1375,7 @@ func incomeFromDb(in dbTransaction) (Transaction, error) {
 
 func balanceStatusFromDb(in dbTransaction) (Transaction, error) {
 	return BalanceStatus{
-		Id:           in.Id,
+		ID:           in.ID,
 		Description:  in.Description,
 		Notes:        in.Notes,
 		Date:         in.Date,
@@ -1377,7 +1387,7 @@ func balanceStatusFromDb(in dbTransaction) (Transaction, error) {
 
 func revaluationFromDb(in dbTransaction) (Transaction, error) {
 	return Revaluation{
-		Id:           in.Id,
+		ID:           in.ID,
 		Description:  in.Description,
 		Notes:        in.Notes,
 		Date:         in.Date,
@@ -1444,10 +1454,10 @@ func stockBuyFromDb(in dbTransaction) (Transaction, error) {
 	}
 
 	if trade == nil || cashEntry == nil {
-		return nil, fmt.Errorf("stock buy transaction must have trade and cash entry")
+		return nil, errors.New("stock buy transaction must have trade and cash entry")
 	}
 	return StockBuy{
-		Id:                  in.Id,
+		ID:                  in.ID,
 		Description:         in.Description,
 		Notes:               in.Notes,
 		Date:                in.Date,
@@ -1503,11 +1513,13 @@ func stockSellFromDb(in dbTransaction) (Transaction, error) {
 			incomeAmount += e.Amount
 		case expenseEntry:
 			expenseAmounts = append(expenseAmounts, math.Abs(e.Amount))
+		default:
+			// the other entry types do not count for a sell: its shares come from the trade
 		}
 	}
 
 	if trade == nil {
-		return nil, fmt.Errorf("stock sell transaction must have a sell trade")
+		return nil, errors.New("stock sell transaction must have a sell trade")
 	}
 
 	// Derive cost basis from lot disposals or compute from entries
@@ -1522,7 +1534,7 @@ func stockSellFromDb(in dbTransaction) (Transaction, error) {
 	}
 
 	return StockSell{
-		Id:                  in.Id,
+		ID:                  in.ID,
 		Description:         in.Description,
 		Notes:               in.Notes,
 		Date:                in.Date,
@@ -1548,10 +1560,10 @@ func stockGrantFromDb(in dbTransaction) (Transaction, error) {
 		}
 	}
 	if trade == nil {
-		return nil, fmt.Errorf("stock grant transaction must have a grant trade")
+		return nil, errors.New("stock grant transaction must have a grant trade")
 	}
 	return StockGrant{
-		Id:              in.Id,
+		ID:              in.ID,
 		Description:     in.Description,
 		Notes:           in.Notes,
 		Date:            in.Date,
@@ -1572,13 +1584,15 @@ func stockTransferFromDb(in dbTransaction) (Transaction, error) {
 			outTrade = t
 		case TransferInTrade:
 			inTrade = t
+		default:
+			// only the pair of transfer trades counts here
 		}
 	}
 	if outTrade == nil || inTrade == nil {
-		return nil, fmt.Errorf("stock transfer transaction must have out and in trade records")
+		return nil, errors.New("stock transfer transaction must have out and in trade records")
 	}
 	return StockTransfer{
-		Id:              in.Id,
+		ID:              in.ID,
 		Description:     in.Description,
 		Notes:           in.Notes,
 		Date:            in.Date,
@@ -1599,10 +1613,12 @@ func stockVestFromDb(in dbTransaction) (Transaction, error) {
 			outTrade = t
 		case TransferInTrade:
 			inTrade = t
+		default:
+			// only the pair of transfer trades counts here
 		}
 	}
 	if outTrade == nil || inTrade == nil {
-		return nil, fmt.Errorf("stock vest transaction must have out and in trade records")
+		return nil, errors.New("stock vest transaction must have out and in trade records")
 	}
 
 	var categoryID uint
@@ -1614,7 +1630,7 @@ func stockVestFromDb(in dbTransaction) (Transaction, error) {
 	}
 
 	return StockVest{
-		Id:              in.Id,
+		ID:              in.ID,
 		Description:     in.Description,
 		Notes:           in.Notes,
 		Date:            in.Date,
@@ -1641,12 +1657,12 @@ func (store *Store) guardGrantHasDownstream(ctx context.Context, tx *gorm.DB, tr
 			continue
 		}
 		var lots []dbLot
-		if err := tx.WithContext(ctx).Where("trade_id = ?", trade.Id).Find(&lots).Error; err != nil {
+		if err := tx.WithContext(ctx).Where("trade_id = ?", trade.ID).Find(&lots).Error; err != nil {
 			return err
 		}
 		for _, lot := range lots {
 			if lot.Quantity < lot.OriginalQty-0.0001 {
-				return ErrValidation("cannot delete grant: some shares have been used by downstream transactions (vests, transfers, or sells)")
+				return ValidationError("cannot delete grant: some shares have been used by downstream transactions (vests, transfers, or sells)")
 			}
 		}
 	}
@@ -1666,7 +1682,7 @@ func (store *Store) guardVestHasDownstream(ctx context.Context, tx *gorm.DB, tra
 			continue
 		}
 		var targetLots []dbLot
-		if err := tx.WithContext(ctx).Where("trade_id = ?", trade.Id).Find(&targetLots).Error; err != nil {
+		if err := tx.WithContext(ctx).Where("trade_id = ?", trade.ID).Find(&targetLots).Error; err != nil {
 			return err
 		}
 		if len(targetLots) == 0 {
@@ -1674,7 +1690,7 @@ func (store *Store) guardVestHasDownstream(ctx context.Context, tx *gorm.DB, tra
 		}
 		targetLotIDs := make([]uint, len(targetLots))
 		for i, tl := range targetLots {
-			targetLotIDs[i] = tl.Id
+			targetLotIDs[i] = tl.ID
 		}
 		// Check for sells (lot disposals). Ignore disposals that:
 		//  - reference a sell trade that no longer exists (orphans left behind when a
@@ -1686,17 +1702,17 @@ func (store *Store) guardVestHasDownstream(ctx context.Context, tx *gorm.DB, tra
 		if err := tx.WithContext(ctx).Model(&dbLotDisposal{}).
 			Where("lot_id IN ?", targetLotIDs).
 			Where("sell_trade_id IN (?)", tx.Model(&dbTrade{}).Select("id")).
-			Where("quantity > ?", lotQtyEpsilon).
+			Where("quantity > ?", LotQtyEpsilon).
 			Count(&disposalCount).Error; err != nil {
 			return err
 		}
 		if disposalCount > 0 {
-			return ErrValidation("cannot modify vest: some vested shares have been sold")
+			return ValidationError("cannot modify vest: some vested shares have been sold")
 		}
 		// Check for transfers or other consumption (Quantity < OriginalQty)
 		for _, tl := range targetLots {
 			if tl.Quantity < tl.OriginalQty-0.0001 {
-				return ErrValidation("cannot modify vest: some vested shares have been used by downstream transactions (transfers or sells)")
+				return ValidationError("cannot modify vest: some vested shares have been used by downstream transactions (transfers or sells)")
 			}
 		}
 	}
@@ -1716,12 +1732,12 @@ func (store *Store) guardTransferHasDownstream(ctx context.Context, tx *gorm.DB,
 			continue
 		}
 		var targetLots []dbLot
-		if err := tx.WithContext(ctx).Where("trade_id = ?", trade.Id).Find(&targetLots).Error; err != nil {
+		if err := tx.WithContext(ctx).Where("trade_id = ?", trade.ID).Find(&targetLots).Error; err != nil {
 			return err
 		}
 		for _, tl := range targetLots {
 			if tl.Quantity < tl.OriginalQty-0.0001 {
-				return ErrValidation("cannot modify transfer: some transferred shares have been used by downstream transactions")
+				return ValidationError("cannot modify transfer: some transferred shares have been used by downstream transactions")
 			}
 		}
 		if len(targetLots) == 0 {
@@ -1729,7 +1745,7 @@ func (store *Store) guardTransferHasDownstream(ctx context.Context, tx *gorm.DB,
 		}
 		targetLotIDs := make([]uint, len(targetLots))
 		for i, tl := range targetLots {
-			targetLotIDs[i] = tl.Id
+			targetLotIDs[i] = tl.ID
 		}
 		// Only count disposals whose sell trade still exists and that represent a
 		// non-negligible quantity; orphaned or dust disposals must not permanently
@@ -1738,12 +1754,12 @@ func (store *Store) guardTransferHasDownstream(ctx context.Context, tx *gorm.DB,
 		if err := tx.WithContext(ctx).Model(&dbLotDisposal{}).
 			Where("lot_id IN ?", targetLotIDs).
 			Where("sell_trade_id IN (?)", tx.Model(&dbTrade{}).Select("id")).
-			Where("quantity > ?", lotQtyEpsilon).
+			Where("quantity > ?", LotQtyEpsilon).
 			Count(&disposalCount).Error; err != nil {
 			return err
 		}
 		if disposalCount > 0 {
-			return ErrValidation("cannot modify transfer: some transferred shares have been sold")
+			return ValidationError("cannot modify transfer: some transferred shares have been sold")
 		}
 	}
 	return nil
@@ -1806,7 +1822,7 @@ func (store *Store) restoreTransferSourceLots(ctx context.Context, tx *gorm.DB, 
 	inTrade := findInTrade(trades)
 	outTrade := findOutTrade(trades)
 	if inTrade != nil && outTrade != nil {
-		return restoreSourceLots(ctx, tx, inTrade.Id, outTrade.AccountID, outTrade.InstrumentID)
+		return restoreSourceLots(ctx, tx, inTrade.ID, outTrade.AccountID, outTrade.InstrumentID)
 	}
 	return nil
 }
@@ -1848,7 +1864,7 @@ func reconstructLotSelectionsFIFO(ctx context.Context, dbTx *gorm.DB, accountID,
 			break
 		}
 		take := math.Min(sl.Quantity, rem)
-		selections = append(selections, LotSelection{LotID: sl.Id, Quantity: take})
+		selections = append(selections, LotSelection{LotID: sl.ID, Quantity: take})
 		rem -= take
 	}
 	return selections, nil
@@ -1860,7 +1876,7 @@ func (store *Store) populateLotSelectionsFromDisposals(ctx context.Context, trad
 	for _, t := range trades {
 		if t.TradeType == tradeType {
 			var disposals []dbLotDisposal
-			if dbErr := store.db.WithContext(ctx).Where("sell_trade_id = ?", t.Id).Find(&disposals).Error; dbErr == nil && len(disposals) > 0 {
+			if dbErr := store.db.WithContext(ctx).Where("sell_trade_id = ?", t.ID).Find(&disposals).Error; dbErr == nil && len(disposals) > 0 {
 				selections := make([]LotSelection, 0, len(disposals))
 				for _, d := range disposals {
 					selections = append(selections, LotSelection{LotID: d.LotID, Quantity: d.Quantity})
@@ -1883,66 +1899,71 @@ func (store *Store) guardBeforeDelete(ctx context.Context, tx *gorm.DB, txType T
 		return store.guardVestHasDownstream(ctx, tx, id)
 	case StockTransferTransaction:
 		return store.guardTransferHasDownstream(ctx, tx, id)
+	default:
+		return nil
+	}
+}
+
+func (store *Store) DeleteTransaction(ctx context.Context, id uint) error {
+	return store.db.Transaction(func(tx *gorm.DB) error {
+		return store.deleteTransaction(ctx, tx, id)
+	})
+}
+
+func (store *Store) deleteTransaction(ctx context.Context, tx *gorm.DB, id uint) error {
+	var dbTx dbTransaction
+	if err := tx.WithContext(ctx).Where("id = ?", id).First(&dbTx).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrTransactionNotFound
+		}
+		return err
+	}
+
+	// Guard: block deletion if downstream operations depend on this transaction's lots.
+	if err := store.guardBeforeDelete(ctx, tx, dbTx.Type, id); err != nil {
+		return err
+	}
+
+	// For vest and transfer transactions, restore source lots before deleting trades.
+	// The generic deleteTrade does not handle TransferOut/In lot restoration,
+	// so we must do it explicitly here.
+	if dbTx.Type == StockVestTransaction || dbTx.Type == StockTransferTransaction {
+		if err := store.restoreTransferSourceLots(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+
+	// Delete trades (and cascading lots/disposals/positions) for stock transactions
+	if err := store.deleteTradesByTransactionID(ctx, tx, id); err != nil {
+		return err
+	}
+
+	// Delete entries
+	if err := tx.WithContext(ctx).
+		Where("transaction_id = ?", id).
+		Delete(&dbEntry{}).Error; err != nil {
+		return err
+	}
+
+	// Delete transaction
+	d := tx.WithContext(ctx).
+		Where("id = ?", id).
+		Delete(&dbTransaction{})
+	if d.Error != nil {
+		return d.Error
+	}
+	if d.RowsAffected == 0 {
+		return ErrTransactionNotFound
 	}
 	return nil
 }
 
-func (store *Store) DeleteTransaction(ctx context.Context, Id uint) error {
-	return store.db.Transaction(func(tx *gorm.DB) error {
-		var dbTx dbTransaction
-		if err := tx.WithContext(ctx).Where("id = ?", Id).First(&dbTx).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrTransactionNotFound
-			}
-			return err
-		}
-
-		// Guard: block deletion if downstream operations depend on this transaction's lots.
-		if err := store.guardBeforeDelete(ctx, tx, dbTx.Type, Id); err != nil {
-			return err
-		}
-
-		// For vest and transfer transactions, restore source lots before deleting trades.
-		// The generic deleteTrade does not handle TransferOut/In lot restoration,
-		// so we must do it explicitly here.
-		if dbTx.Type == StockVestTransaction || dbTx.Type == StockTransferTransaction {
-			if err := store.restoreTransferSourceLots(ctx, tx, Id); err != nil {
-				return err
-			}
-		}
-
-		// Delete trades (and cascading lots/disposals/positions) for stock transactions
-		if err := store.deleteTradesByTransactionID(ctx, tx, Id); err != nil {
-			return err
-		}
-
-		// Delete entries
-		if err := tx.WithContext(ctx).
-			Where("transaction_id = ?", Id).
-			Delete(&dbEntry{}).Error; err != nil {
-			return err
-		}
-
-		// Delete transaction
-		d := tx.WithContext(ctx).
-			Where("id = ?", Id).
-			Delete(&dbTransaction{})
-		if d.Error != nil {
-			return d.Error
-		}
-		if d.RowsAffected == 0 {
-			return ErrTransactionNotFound
-		}
-		return nil
-	})
-}
-
 // SetAttachmentID sets or clears the attachment ID on a transaction.
 // Pass nil to detach (clear) the attachment.
-func (store *Store) SetAttachmentID(ctx context.Context, txId uint, attachmentID *uint) error {
+func (store *Store) SetAttachmentID(ctx context.Context, txID uint, attachmentID *uint) error {
 	result := store.db.WithContext(ctx).
 		Model(&dbTransaction{}).
-		Where("id = ?", txId).
+		Where("id = ?", txID).
 		Update("attachment_id", attachmentID)
 	if result.Error != nil {
 		return result.Error
@@ -2101,30 +2122,30 @@ type RevaluationUpdate struct {
 
 // TODO: there is nothing preventing an income category to be tagged with an expense entry
 
-func (store *Store) UpdateTransaction(ctx context.Context, input TransactionUpdate, Id uint) error {
+func (store *Store) UpdateTransaction(ctx context.Context, input TransactionUpdate, id uint) error {
 	switch item := input.(type) {
 	case IncomeUpdate:
-		return store.UpdateIncome(ctx, item, Id)
+		return store.UpdateIncome(ctx, item, id)
 	case ExpenseUpdate:
-		return store.UpdateExpense(ctx, item, Id)
+		return store.UpdateExpense(ctx, item, id)
 	case TransferUpdate:
-		return store.UpdateTransfer(ctx, item, Id)
+		return store.UpdateTransfer(ctx, item, id)
 	case StockBuyUpdate:
-		return store.UpdateStockBuy(ctx, item, Id)
+		return store.UpdateStockBuy(ctx, item, id)
 	case StockSellUpdate:
-		return store.UpdateStockSell(ctx, item, Id)
+		return store.UpdateStockSell(ctx, item, id)
 	case StockGrantUpdate:
-		return store.UpdateStockGrant(ctx, item, Id)
+		return store.UpdateStockGrant(ctx, item, id)
 	case StockTransferUpdate:
-		return store.UpdateStockTransfer(ctx, item, Id)
+		return store.UpdateStockTransfer(ctx, item, id)
 	case StockVestUpdate:
-		return store.UpdateStockVest(ctx, item, Id)
+		return store.UpdateStockVest(ctx, item, id)
 	case StockForfeitUpdate:
-		return store.UpdateStockForfeit(ctx, item, Id)
+		return store.UpdateStockForfeit(ctx, item, id)
 	case BalanceStatusUpdate:
-		return store.UpdateBalanceStatus(ctx, item, Id)
+		return store.UpdateBalanceStatus(ctx, item, id)
 	case RevaluationUpdate:
-		return store.UpdateRevaluation(ctx, item, Id)
+		return store.UpdateRevaluation(ctx, item, id)
 	default:
 		return errors.New("invalid baseTx type")
 	}
@@ -2223,97 +2244,103 @@ func (store *Store) validateCategory(ctx context.Context, categoryID uint, expec
 	return nil
 }
 
-// updateIncomeExpense is a common function to update incomes and expenses
+// updateIncomeExpense is a common function to update incomes and expenses.
 func (store *Store) updateIncomeExpense(ctx context.Context, params updateIncomeExpenseParams, id uint) error {
-	var selectedFields []string
-	var updateStruct dbTransaction
-	var selectedEntryFields []string
-	var updateEntry dbEntry
-
-	// Description
-	if params.description != nil {
-		if *params.description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		updateStruct.Description = *params.description
-		selectedFields = append(selectedFields, "Description")
+	header, headerFields, err := updatedHeader(params.description, params.notes, params.date)
+	if err != nil {
+		return err
 	}
-
-	// Notes (allow setting to empty string to clear notes)
-	if params.notes != nil {
-		updateStruct.Notes = *params.notes
-		selectedFields = append(selectedFields, "Notes")
+	entry, entryFields, err := store.updatedEntry(ctx, params)
+	if err != nil {
+		return err
 	}
-
-	// Date
-	if params.date != nil {
-		if params.date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		updateStruct.Date = *params.date
-		selectedFields = append(selectedFields, "Date")
-	}
-
-	// Amount
-	if params.amount != nil {
-		if *params.amount == 0 {
-			return NewValidationErr("amount cannot be zero")
-		}
-		updateEntry.Amount = float64(params.amountMultiplier) * (*params.amount)
-		selectedEntryFields = append(selectedEntryFields, "Amount")
-	}
-
-	// Balance (informative, for revaluation)
-	if params.balance != nil {
-		updateEntry.Balance = *params.balance
-		selectedEntryFields = append(selectedEntryFields, "Balance")
-	}
-
-	// Account
-	if params.accountID != nil {
-		if *params.accountID == 0 {
-			return NewValidationErr("account cannot be zero")
-		}
-		acc, err := store.GetAccount(ctx, *params.accountID)
-		if err != nil {
-			return fmt.Errorf("error updating transaction: %w", err)
-		}
-
-		allowed := allowedTransferAccountTypes
-		if params.allowedAccountTypes != nil {
-			allowed = params.allowedAccountTypes
-		}
-		if !slices.Contains(allowed, acc.Type) {
-			return NewValidationErr(fmt.Sprintf("incompatible account type '%s' for transaction", acc.Type.String()))
-		}
-
-		updateEntry.AccountID = *params.accountID
-		selectedEntryFields = append(selectedEntryFields, "AccountID")
-	}
-
-	// Category
-	if params.categoryID != nil {
-		if err := store.validateCategory(ctx, *params.categoryID, params.expectedCategoryType); err != nil {
-			return err
-		}
-		updateEntry.CategoryID = *params.categoryID
-		selectedEntryFields = append(selectedEntryFields, "CategoryID")
-	}
-	if len(selectedFields) == 0 && len(selectedEntryFields) == 0 {
+	if len(headerFields) == 0 && len(entryFields) == 0 {
 		return ErrNoChanges
 	}
 
 	wParams := writeTxUpdateParams{
-		selectedFields:   selectedFields,
-		updateStruct:     updateStruct,
-		entryType1Fields: selectedEntryFields,
-		entryType1Values: updateEntry,
+		selectedFields:   headerFields,
+		updateStruct:     header,
+		entryType1Fields: entryFields,
+		entryType1Values: entry,
 		txType:           params.txType,
 		entryType1:       params.entryType,
 	}
 
 	if err := store.writeTxUpdate(wParams, id); err != nil {
 		return fmt.Errorf("error updating transaction: %w", err)
+	}
+	return nil
+}
+
+// updatedHeader returns the new values of the fields that every transaction has, and the names of the fields to write.
+// A nil field was not sent, so it stays.
+func updatedHeader(description, notes *string, date *time.Time) (dbTransaction, []string, error) {
+	var tx dbTransaction
+	if err := mergeHeader(&tx.Description, &tx.Notes, &tx.Date, description, notes, date); err != nil {
+		return dbTransaction{}, nil, err
+	}
+	var fields []string
+	if description != nil {
+		fields = append(fields, "Description")
+	}
+	if notes != nil { // an empty text clears the notes
+		fields = append(fields, "Notes")
+	}
+	if date != nil {
+		fields = append(fields, "Date")
+	}
+	return tx, fields, nil
+}
+
+// updatedEntry returns the new values of the entry of an income, expense, balance status or revaluation, and the names of
+// the fields to write.
+func (store *Store) updatedEntry(ctx context.Context, params updateIncomeExpenseParams) (dbEntry, []string, error) {
+	var entry dbEntry
+	var fields []string
+	if params.amount != nil {
+		if *params.amount == 0 {
+			return dbEntry{}, nil, NewValidationErr("amount cannot be zero")
+		}
+		entry.Amount = float64(params.amountMultiplier) * (*params.amount)
+		fields = append(fields, "Amount")
+	}
+	if params.balance != nil { // informative, for a revaluation
+		entry.Balance = *params.balance
+		fields = append(fields, "Balance")
+	}
+	if params.accountID != nil {
+		allowed := allowedTransferAccountTypes
+		if params.allowedAccountTypes != nil {
+			allowed = params.allowedAccountTypes
+		}
+		if err := store.checkEntryAccount(ctx, *params.accountID, allowed); err != nil {
+			return dbEntry{}, nil, err
+		}
+		entry.AccountID = *params.accountID
+		fields = append(fields, "AccountID")
+	}
+	if params.categoryID != nil {
+		if err := store.validateCategory(ctx, *params.categoryID, params.expectedCategoryType); err != nil {
+			return dbEntry{}, nil, err
+		}
+		entry.CategoryID = *params.categoryID
+		fields = append(fields, "CategoryID")
+	}
+	return entry, fields, nil
+}
+
+// checkEntryAccount makes sure that the new account of an entry exists and has one of the allowed types.
+func (store *Store) checkEntryAccount(ctx context.Context, accountID uint, allowed []AccountType) error {
+	if accountID == 0 {
+		return NewValidationErr("account cannot be zero")
+	}
+	acc, err := store.GetAccount(ctx, accountID)
+	if err != nil {
+		return fmt.Errorf("error updating transaction: %w", err)
+	}
+	if !slices.Contains(allowed, acc.Type) {
+		return NewValidationErr(fmt.Sprintf("incompatible account type '%s' for transaction", acc.Type.String()))
 	}
 	return nil
 }
@@ -2349,130 +2376,58 @@ func (store *Store) writeTxUpdate(params writeTxUpdateParams, id uint) error {
 				return ErrTransactionNotFound
 			}
 		}
-
-		// Update fields of the first related entries
-		if len(params.entryType1Fields) > 0 {
-			q := tx.Model(&dbEntry{}).
-				Where("transaction_id = ? AND entry_type = ?", id, params.entryType1).
-				Select(params.entryType1Fields).
-				Updates(params.entryType1Values)
-			if q.Error != nil {
-				return q.Error
-			}
-			if q.RowsAffected == 0 {
-				return ErrEntryNotFound
-			}
+		if err := writeEntryUpdate(tx, id, params.entryType1, params.entryType1Fields, params.entryType1Values); err != nil {
+			return err
 		}
-		// Update fields of the second related entries
-		if len(params.entryType2Fields) > 0 {
-			q := tx.Model(&dbEntry{}).
-				Where("transaction_id = ? AND entry_type = ?", id, params.entryType2).
-				Select(params.entryType2Fields).
-				Updates(params.entryType2Values)
-			if q.Error != nil {
-				return q.Error
-			}
-			if q.RowsAffected == 0 {
-				return ErrEntryNotFound
-			}
-		}
-
-		return nil
+		return writeEntryUpdate(tx, id, params.entryType2, params.entryType2Fields, params.entryType2Values)
 	})
 }
 
-//nolint:gocyclo// the linter flags it but the code is simply different input validations and payload generation
-func (store *Store) UpdateTransfer(ctx context.Context, input TransferUpdate, Id uint) error {
-	var selectedFields []string
-	var updateStruct dbTransaction
-
-	if input.Description != nil {
-		if *input.Description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		updateStruct.Description = *input.Description
-		selectedFields = append(selectedFields, "Description")
+// writeEntryUpdate writes the given fields of the entries of one type of a transaction. Without fields it does nothing.
+func writeEntryUpdate(tx *gorm.DB, id uint, kind entryType, fields []string, values dbEntry) error {
+	if len(fields) == 0 {
+		return nil
 	}
-
-	if input.Notes != nil {
-		updateStruct.Notes = *input.Notes
-		selectedFields = append(selectedFields, "Notes")
+	q := tx.Model(&dbEntry{}).
+		Where("transaction_id = ? AND entry_type = ?", id, kind).
+		Select(fields).
+		Updates(values)
+	if q.Error != nil {
+		return q.Error
 	}
-
-	if input.Date != nil {
-		if input.Date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		updateStruct.Date = *input.Date
-		selectedFields = append(selectedFields, "Date")
+	if q.RowsAffected == 0 {
+		return ErrEntryNotFound
 	}
+	return nil
+}
 
-	var targetEntry dbEntry
-	var targetFields []string
-
-	// these are entries
-	if input.TargetAmount != nil {
-		if *input.TargetAmount == 0 {
-			return NewValidationErr("amount cannot be zero")
-		}
-		targetEntry.Amount = *input.TargetAmount
-		targetFields = append(targetFields, "Amount")
+func (store *Store) UpdateTransfer(ctx context.Context, input TransferUpdate, id uint) error {
+	header, headerFields, err := updatedHeader(input.Description, input.Notes, input.Date)
+	if err != nil {
+		return err
 	}
-
-	if input.TargetAccountID != nil {
-		if *input.TargetAccountID == 0 {
-			return NewValidationErr("amount cannot be zero")
-		}
-		acc, err := store.GetAccount(ctx, *input.TargetAccountID)
-		if err != nil {
-			return fmt.Errorf("error creating transaction: %w", err)
-		}
-		if !slices.Contains(allowedTransferAccountTypes, acc.Type) {
-			return NewValidationErr(fmt.Sprintf("incompatible account type '%s' for transfer transaction", acc.Type.String()))
-		}
-		targetEntry.AccountID = *input.TargetAccountID
-		targetFields = append(targetFields, "AccountID")
+	targetEntry, targetFields, err := store.updatedTransferEntry(ctx, input.TargetAmount, input.TargetAccountID)
+	if err != nil {
+		return err
 	}
-
-	var originEntry dbEntry
-	var originFields []string
-
-	// these are entries
-	if input.OriginAmount != nil {
-		if *input.OriginAmount == 0 {
-			return NewValidationErr("amount cannot be zero")
-		}
-		originEntry.Amount = -*input.OriginAmount
-		originFields = append(originFields, "Amount")
+	originEntry, originFields, err := store.updatedTransferEntry(ctx, input.OriginAmount, input.OriginAccountID)
+	if err != nil {
+		return err
 	}
+	originEntry.Amount = -originEntry.Amount // the money leaves this account
 
-	if input.OriginAccountID != nil {
-		if *input.OriginAccountID == 0 {
-			return NewValidationErr("amount cannot be zero")
-		}
-		acc, err := store.GetAccount(ctx, *input.OriginAccountID)
-		if err != nil {
-			return fmt.Errorf("error creating transaction: %w", err)
-		}
-		if !slices.Contains(allowedTransferAccountTypes, acc.Type) {
-			return NewValidationErr(fmt.Sprintf("incompatible account type '%s' for transfer transaction", acc.Type.String()))
-		}
-		originEntry.AccountID = *input.OriginAccountID
-		originFields = append(originFields, "AccountID")
-	}
-
-	if len(selectedFields) == 0 && len(targetFields) == 0 && len(originFields) == 0 {
+	if len(headerFields) == 0 && len(targetFields) == 0 && len(originFields) == 0 {
 		return ErrNoChanges
 	}
 
 	// Prevent same origin and target account
-	if err := store.validateTransferAccounts(ctx, input, Id); err != nil {
+	if err := store.validateTransferAccounts(ctx, input, id); err != nil {
 		return err
 	}
 
 	wParams := writeTxUpdateParams{
-		selectedFields: selectedFields,
-		updateStruct:   updateStruct,
+		selectedFields: headerFields,
+		updateStruct:   header,
 		txType:         TransferTransaction,
 
 		entryType1Fields: targetFields,
@@ -2483,10 +2438,38 @@ func (store *Store) UpdateTransfer(ctx context.Context, input TransferUpdate, Id
 		entryType2Values: originEntry,
 		entryType2:       transferOutEntry,
 	}
-	if err := store.writeTxUpdate(wParams, Id); err != nil {
+	if err := store.writeTxUpdate(wParams, id); err != nil {
 		return fmt.Errorf("error updating transaction: %w", err)
 	}
 	return nil
+}
+
+// updatedTransferEntry returns the new values of one side of a transfer, and the names of the fields to write.
+func (store *Store) updatedTransferEntry(ctx context.Context, amount *float64, accountID *uint) (dbEntry, []string, error) {
+	var entry dbEntry
+	var fields []string
+	if amount != nil {
+		if *amount == 0 {
+			return dbEntry{}, nil, NewValidationErr("amount cannot be zero")
+		}
+		entry.Amount = *amount
+		fields = append(fields, "Amount")
+	}
+	if accountID != nil {
+		if *accountID == 0 {
+			return dbEntry{}, nil, NewValidationErr("amount cannot be zero")
+		}
+		acc, err := store.GetAccount(ctx, *accountID)
+		if err != nil {
+			return dbEntry{}, nil, fmt.Errorf("error creating transaction: %w", err)
+		}
+		if !slices.Contains(allowedTransferAccountTypes, acc.Type) {
+			return dbEntry{}, nil, NewValidationErr(fmt.Sprintf("incompatible account type '%s' for transfer transaction", acc.Type.String()))
+		}
+		entry.AccountID = *accountID
+		fields = append(fields, "AccountID")
+	}
+	return entry, fields, nil
 }
 
 func (store *Store) validateTransferAccounts(ctx context.Context, input TransferUpdate, id uint) error {
@@ -2532,80 +2515,26 @@ func (store *Store) validateTransferAccounts(ctx context.Context, input Transfer
 	return nil
 }
 
-//nolint:gocyclo // field merge applies individual nil-checks and validation for each optional field
 func (store *Store) mergeStockBuyFields(ctx context.Context, buy *StockBuy, input StockBuyUpdate) error {
-	if input.Description != nil {
-		if *input.Description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		buy.Description = *input.Description
+	if err := mergeHeader(&buy.Description, &buy.Notes, &buy.Date, input.Description, input.Notes, input.Date); err != nil {
+		return err
 	}
-	if input.Notes != nil {
-		buy.Notes = *input.Notes
+	if err := store.mergeAccount(ctx, &buy.InvestmentAccountID, input.InvestmentAccountID, positionAccount("investment account"), "stock buy"); err != nil {
+		return err
 	}
-	if input.Date != nil {
-		if input.Date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		buy.Date = *input.Date
+	if err := store.mergeInstrument(ctx, &buy.InstrumentID, input.InstrumentID, "stock buy"); err != nil {
+		return err
 	}
-	if input.InvestmentAccountID != nil {
-		if *input.InvestmentAccountID == 0 {
-			return NewValidationErr("investment account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.InvestmentAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock buy: %w", err)
-		}
-		if !slices.Contains(allowedPositionAccountTypes, acc.Type) {
-			return NewValidationErr("investment account must be Investment or RestrictedStock")
-		}
-		buy.InvestmentAccountID = *input.InvestmentAccountID
+	if err := store.mergeAccount(ctx, &buy.CashAccountID, input.CashAccountID, stockCashAccount(), "stock buy"); err != nil {
+		return err
 	}
-	if input.InstrumentID != nil {
-		if *input.InstrumentID == 0 {
-			return NewValidationErr("instrument is required")
-		}
-		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-				return ErrValidation("instrument not found")
-			}
-			return fmt.Errorf("error updating stock buy: %w", err)
-		}
-		buy.InstrumentID = *input.InstrumentID
+	if err := mergePositive(&buy.Quantity, input.Quantity, "quantity"); err != nil {
+		return err
 	}
-	if input.CashAccountID != nil {
-		if *input.CashAccountID == 0 {
-			return NewValidationErr("cash account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.CashAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock buy: %w", err)
-		}
-		if !slices.Contains(allowedStockCashAccountTypes, acc.Type) {
-			return NewValidationErr("cash account must be Cash, Checkin, Savings or Lent")
-		}
-		buy.CashAccountID = *input.CashAccountID
+	if err := mergePositive(&buy.TotalAmount, input.TotalAmount, "total amount"); err != nil {
+		return err
 	}
-	if input.Quantity != nil {
-		if *input.Quantity <= 0 {
-			return NewValidationErr("quantity must be positive")
-		}
-		buy.Quantity = *input.Quantity
-	}
-	if input.TotalAmount != nil {
-		if *input.TotalAmount <= 0 {
-			return NewValidationErr("total amount must be positive")
-		}
-		buy.TotalAmount = *input.TotalAmount
-	}
-	if input.StockAmount != nil {
-		if *input.StockAmount <= 0 {
-			return NewValidationErr("stock amount must be positive")
-		}
-		buy.StockAmount = *input.StockAmount
-	}
-	return nil
+	return mergePositive(&buy.StockAmount, input.StockAmount, "stock amount")
 }
 
 func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id uint) error {
@@ -2622,7 +2551,7 @@ func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id
 		return err
 	}
 
-	if err := store.validateStockCurrencyMatch(ctx, id, &buy.InvestmentAccountID, &buy.InstrumentID, nil, StockBuyTransaction); err != nil {
+	if err := store.validateStockCurrencyMatch(ctx, id, &buy.InvestmentAccountID, &buy.InstrumentID, nil); err != nil {
 		return err
 	}
 	cashAcc, err := store.GetAccount(ctx, buy.CashAccountID)
@@ -2649,7 +2578,7 @@ func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id
 		}
 
 		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
+		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
 			"description": buy.Description,
 			"notes":       buy.Notes,
 			"date":        buy.Date,
@@ -2683,86 +2612,32 @@ func (store *Store) UpdateStockBuy(ctx context.Context, input StockBuyUpdate, id
 			TotalAmount:   buy.StockAmount,
 			Date:          buy.Date,
 		}
-		_, err := store.createTrade(ctx, dbTx, trade)
-		return err
+		return store.createTrade(ctx, dbTx, trade)
 	})
 }
 
-//nolint:gocyclo // field merge applies individual nil-checks and validation for each optional field
 func (store *Store) mergeStockSellFields(ctx context.Context, sell *StockSell, input StockSellUpdate) error {
-	if input.Description != nil {
-		if *input.Description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		sell.Description = *input.Description
+	if err := mergeHeader(&sell.Description, &sell.Notes, &sell.Date, input.Description, input.Notes, input.Date); err != nil {
+		return err
 	}
-	if input.Notes != nil {
-		sell.Notes = *input.Notes
+	if err := store.mergeAccount(ctx, &sell.InvestmentAccountID, input.InvestmentAccountID, positionAccount("investment account"), "stock sell"); err != nil {
+		return err
 	}
-	if input.Date != nil {
-		if input.Date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		sell.Date = *input.Date
+	if err := store.mergeAccount(ctx, &sell.CashAccountID, input.CashAccountID, stockCashAccount(), "stock sell"); err != nil {
+		return err
 	}
-	if input.InvestmentAccountID != nil {
-		if *input.InvestmentAccountID == 0 {
-			return NewValidationErr("investment account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.InvestmentAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock sell: %w", err)
-		}
-		if !slices.Contains(allowedPositionAccountTypes, acc.Type) {
-			return NewValidationErr("investment account must be Investment or RestrictedStock")
-		}
-		sell.InvestmentAccountID = *input.InvestmentAccountID
+	if err := store.mergeInstrument(ctx, &sell.InstrumentID, input.InstrumentID, "stock sell"); err != nil {
+		return err
 	}
-	if input.CashAccountID != nil {
-		if *input.CashAccountID == 0 {
-			return NewValidationErr("cash account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.CashAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock sell: %w", err)
-		}
-		if !slices.Contains(allowedStockCashAccountTypes, acc.Type) {
-			return NewValidationErr("cash account must be Cash, Checkin, Savings or Lent")
-		}
-		sell.CashAccountID = *input.CashAccountID
+	if err := mergePositive(&sell.Quantity, input.Quantity, "quantity"); err != nil {
+		return err
 	}
-	if input.InstrumentID != nil {
-		if *input.InstrumentID == 0 {
-			return NewValidationErr("instrument is required")
-		}
-		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-				return ErrValidation("instrument not found")
-			}
-			return fmt.Errorf("error updating stock sell: %w", err)
-		}
-		sell.InstrumentID = *input.InstrumentID
+	merge(&sell.PricePerShare, input.PricePerShare)
+	if err := mergePositive(&sell.TotalAmount, input.TotalAmount, "total amount"); err != nil {
+		return err
 	}
-	if input.Quantity != nil {
-		if *input.Quantity <= 0 {
-			return NewValidationErr("quantity must be positive")
-		}
-		sell.Quantity = *input.Quantity
-	}
-	if input.PricePerShare != nil {
-		sell.PricePerShare = *input.PricePerShare
-	}
-	if input.TotalAmount != nil {
-		if *input.TotalAmount <= 0 {
-			return NewValidationErr("total amount must be positive")
-		}
-		sell.TotalAmount = *input.TotalAmount
-	}
-	if input.Fees != nil {
-		if *input.Fees < 0 {
-			return NewValidationErr("fees cannot be negative")
-		}
-		sell.Fees = *input.Fees
+	if err := mergeNotNegative(&sell.Fees, input.Fees, "fees"); err != nil {
+		return err
 	}
 	// Propagate manual lot selections (nil → keep FIFO)
 	sell.LotSelections = input.LotSelections
@@ -2783,7 +2658,7 @@ func (store *Store) UpdateStockSell(ctx context.Context, input StockSellUpdate, 
 		return err
 	}
 
-	if err := store.validateStockCurrencyMatch(ctx, id, &sell.InvestmentAccountID, &sell.InstrumentID, nil, StockSellTransaction); err != nil {
+	if err := store.validateStockCurrencyMatch(ctx, id, &sell.InvestmentAccountID, &sell.InstrumentID, nil); err != nil {
 		return err
 	}
 
@@ -2793,137 +2668,71 @@ func (store *Store) UpdateStockSell(ctx context.Context, input StockSellUpdate, 
 
 func (store *Store) recreateStockSell(ctx context.Context, id uint, sell StockSell) error {
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		// Delete old trades/lots/disposals
 		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
 			return err
 		}
-		// Delete old entries
-		if err := dbTx.Where("transaction_id = ?", id).Delete(&dbEntry{}).Error; err != nil {
+		if err := replaceTxHeader(dbTx, id, sell.Description, sell.Notes, sell.Date); err != nil {
 			return err
 		}
 
-		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
-			"description": sell.Description,
-			"notes":       sell.Notes,
-			"date":        sell.Date,
-		}).Error; err != nil {
-			return err
-		}
-
-		// Create sell trade
-		pricePerShare := sell.PricePerShare
-		if pricePerShare == 0 && sell.Quantity > 0 {
-			pricePerShare = sell.TotalAmount / sell.Quantity
-		}
-		trade := dbTrade{
-			TransactionID: id,
-			AccountID:     sell.InvestmentAccountID,
-			InstrumentID:  sell.InstrumentID,
-			TradeType:     SellTrade,
-			Quantity:      sell.Quantity,
-			PricePerShare: pricePerShare,
-			TotalAmount:   sell.TotalAmount,
-			Date:          sell.Date,
-		}
+		trade := sellTrade(sell)
+		trade.TransactionID = id
 		if err := dbTx.Create(&trade).Error; err != nil {
 			return err
 		}
-
-		// Lot allocation: manual if selections provided, otherwise FIFO
-		var costBasis float64
-		var lotErr error
 		if len(sell.LotSelections) > 0 {
-			_, costBasis, lotErr = store.allocateLotsManual(ctx, dbTx, sell.LotSelections, sell.TotalAmount, sell.Quantity, sell.Date, trade.Id)
-		} else {
-			_, costBasis, lotErr = store.allocateLotsForSell(ctx, dbTx, sell.InvestmentAccountID, sell.InstrumentID, sell.Quantity, sell.TotalAmount, sell.Date, trade.Id, FIFO)
+			if err := checkLotTotal(sell.LotSelections, sell.Quantity); err != nil {
+				return err
+			}
 		}
-		if lotErr != nil {
-			return lotErr
+		costBasis, err := store.allocateSell(ctx, dbTx, sell, LotQtyEpsilon, trade.ID)
+		if err != nil {
+			return err
 		}
-		costBasis = roundMoney(costBasis)
-		fees := roundMoney(sell.Fees)
-		realizedGainLoss := roundMoney(sell.TotalAmount - fees - costBasis)
 
-		// Cash entries
-		entries := []dbEntry{
-			{TransactionID: id, AccountID: sell.CashAccountID, Amount: sell.TotalAmount - fees, EntryType: stockCashInEntry},
-		}
-		if realizedGainLoss > 0 {
-			entries = append(entries, dbEntry{TransactionID: id, AccountID: sell.CashAccountID, Amount: realizedGainLoss, EntryType: incomeEntry})
-		} else if realizedGainLoss < 0 {
-			entries = append(entries, dbEntry{TransactionID: id, AccountID: sell.CashAccountID, Amount: realizedGainLoss, EntryType: expenseEntry})
-		}
-		if fees > 0 {
-			entries = append(entries, dbEntry{TransactionID: id, AccountID: sell.CashAccountID, Amount: -fees, EntryType: expenseEntry})
-		}
-		// Investment account entry: cost basis leaving the position
-		if costBasis != 0 {
-			entries = append(entries, dbEntry{TransactionID: id, AccountID: sell.InvestmentAccountID, Amount: -costBasis, EntryType: stockSellEntry})
+		entries := sellEntries(sell, roundMoney(sell.Fees), costBasis)
+		for i := range entries {
+			entries[i].TransactionID = id
 		}
 		if err := dbTx.Create(&entries).Error; err != nil {
 			return err
 		}
-
-		// Update position
 		return store.updatePosition(ctx, dbTx, sell.InvestmentAccountID, sell.InstrumentID)
 	})
 }
 
+// replaceTxHeader deletes the entries of a transaction, and writes the fields that every transaction has. An update of a
+// stock transaction uses it, before it writes the entries and trades again.
+func replaceTxHeader(dbTx *gorm.DB, id uint, description, notes string, date time.Time) error {
+	if err := dbTx.Where("transaction_id = ?", id).Delete(&dbEntry{}).Error; err != nil {
+		return err
+	}
+	return updateTxHeader(dbTx, id, description, notes, date)
+}
+
+// updateTxHeader writes the fields that every transaction has.
+func updateTxHeader(dbTx *gorm.DB, id uint, description, notes string, date time.Time) error {
+	return dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
+		"description": description,
+		"notes":       notes,
+		"date":        date,
+	}).Error
+}
+
 func (store *Store) mergeStockGrantFields(ctx context.Context, grant *StockGrant, input StockGrantUpdate) error {
-	if input.Description != nil {
-		if *input.Description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		grant.Description = *input.Description
+	if err := mergeHeader(&grant.Description, &grant.Notes, &grant.Date, input.Description, input.Notes, input.Date); err != nil {
+		return err
 	}
-	if input.Notes != nil {
-		grant.Notes = *input.Notes
+	if err := store.mergeAccount(ctx, &grant.AccountID, input.AccountID, positionAccount("account"), "stock grant"); err != nil {
+		return err
 	}
-	if input.Date != nil {
-		if input.Date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		grant.Date = *input.Date
+	if err := store.mergeInstrument(ctx, &grant.InstrumentID, input.InstrumentID, "stock grant"); err != nil {
+		return err
 	}
-	if input.AccountID != nil {
-		if *input.AccountID == 0 {
-			return NewValidationErr("account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.AccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock grant: %w", err)
-		}
-		if !slices.Contains(allowedPositionAccountTypes, acc.Type) {
-			return NewValidationErr("account must be Investment or RestrictedStock")
-		}
-		grant.AccountID = *input.AccountID
+	if err := mergePositive(&grant.Quantity, input.Quantity, "quantity"); err != nil {
+		return err
 	}
-	if input.InstrumentID != nil {
-		if *input.InstrumentID == 0 {
-			return NewValidationErr("instrument is required")
-		}
-		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-				return ErrValidation("instrument not found")
-			}
-			return fmt.Errorf("error updating stock grant: %w", err)
-		}
-		grant.InstrumentID = *input.InstrumentID
-	}
-	if input.Quantity != nil {
-		if *input.Quantity <= 0 {
-			return NewValidationErr("quantity must be positive")
-		}
-		grant.Quantity = *input.Quantity
-	}
-	if input.FairMarketValue != nil {
-		if *input.FairMarketValue < 0 {
-			return NewValidationErr("fair market value cannot be negative")
-		}
-		grant.FairMarketValue = *input.FairMarketValue
-	}
-	return nil
+	return mergeNotNegative(&grant.FairMarketValue, input.FairMarketValue, "fair market value")
 }
 
 func (store *Store) UpdateStockGrant(ctx context.Context, input StockGrantUpdate, id uint) error {
@@ -2952,7 +2761,7 @@ func (store *Store) UpdateStockGrant(ctx context.Context, input StockGrantUpdate
 		}
 
 		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
+		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]any{
 			"description": grant.Description,
 			"notes":       grant.Notes,
 			"date":        grant.Date,
@@ -2972,75 +2781,27 @@ func (store *Store) UpdateStockGrant(ctx context.Context, input StockGrantUpdate
 			TotalAmount:   grantCostBasis,
 			Date:          grant.Date,
 		}
-		_, err := store.createTrade(ctx, dbTx, trade)
-		return err
+		return store.createTrade(ctx, dbTx, trade)
 	})
 }
 
 func (store *Store) mergeStockTransferFields(ctx context.Context, transfer *StockTransfer, input StockTransferUpdate) error {
-	if input.Description != nil {
-		if *input.Description == "" {
-			return NewValidationErr("description cannot be empty")
-		}
-		transfer.Description = *input.Description
+	if err := mergeHeader(&transfer.Description, &transfer.Notes, &transfer.Date, input.Description, input.Notes, input.Date); err != nil {
+		return err
 	}
-	if input.Notes != nil {
-		transfer.Notes = *input.Notes
+	if err := store.mergeAccount(ctx, &transfer.SourceAccountID, input.SourceAccountID, positionAccount("source account"), "stock transfer"); err != nil {
+		return err
 	}
-	if input.Date != nil {
-		if input.Date.IsZero() {
-			return NewValidationErr("date cannot be zero")
-		}
-		transfer.Date = *input.Date
+	if err := store.mergeAccount(ctx, &transfer.TargetAccountID, input.TargetAccountID, positionAccount("target account"), "stock transfer"); err != nil {
+		return err
 	}
-	if input.SourceAccountID != nil {
-		if *input.SourceAccountID == 0 {
-			return NewValidationErr("source account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.SourceAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock transfer: %w", err)
-		}
-		if !slices.Contains(allowedPositionAccountTypes, acc.Type) {
-			return NewValidationErr("source account must be Investment or RestrictedStock")
-		}
-		transfer.SourceAccountID = *input.SourceAccountID
+	if err := store.mergeInstrument(ctx, &transfer.InstrumentID, input.InstrumentID, "stock transfer"); err != nil {
+		return err
 	}
-	if input.TargetAccountID != nil {
-		if *input.TargetAccountID == 0 {
-			return NewValidationErr("target account is required")
-		}
-		acc, err := store.GetAccount(ctx, *input.TargetAccountID)
-		if err != nil {
-			return fmt.Errorf("error updating stock transfer: %w", err)
-		}
-		if !slices.Contains(allowedPositionAccountTypes, acc.Type) {
-			return NewValidationErr("target account must be Investment or RestrictedStock")
-		}
-		transfer.TargetAccountID = *input.TargetAccountID
-	}
-	if input.InstrumentID != nil {
-		if *input.InstrumentID == 0 {
-			return NewValidationErr("instrument is required")
-		}
-		if _, err := store.GetInstrument(ctx, *input.InstrumentID); err != nil {
-			if errors.Is(err, marketdata.ErrInstrumentNotFound) {
-				return ErrValidation("instrument not found")
-			}
-			return fmt.Errorf("error updating stock transfer: %w", err)
-		}
-		transfer.InstrumentID = *input.InstrumentID
-	}
-	if input.Quantity != nil {
-		if *input.Quantity <= 0 {
-			return NewValidationErr("quantity must be positive")
-		}
-		transfer.Quantity = *input.Quantity
-	}
-	return nil
+	return mergePositive(&transfer.Quantity, input.Quantity, "quantity")
 }
 
-func (store *Store) mergeStockVestFields(ctx context.Context, existing *StockVest, input StockVestUpdate) error {
+func (store *Store) mergeStockVestFields(existing *StockVest, input StockVestUpdate) error {
 	if input.Description != nil {
 		existing.Description = *input.Description
 	}
@@ -3081,10 +2842,7 @@ func (store *Store) UpdateStockTransfer(ctx context.Context, input StockTransfer
 		return ErrTransactionNotFound
 	}
 
-	// Remember old account/instrument IDs for proper lot restoration and position updates
-	oldSourceAccountID := transfer.SourceAccountID
-	oldTargetAccountID := transfer.TargetAccountID
-	oldInstrumentID := transfer.InstrumentID
+	old := transfer // the lots and positions of its accounts and instrument change too
 
 	if err := store.mergeStockTransferFields(ctx, &transfer, input); err != nil {
 		return err
@@ -3098,63 +2856,64 @@ func (store *Store) UpdateStockTransfer(ctx context.Context, input StockTransfer
 		}
 
 		// Restore source lots before deleting trades
-		var trades []dbTrade
-		if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
+		if _, err := restoreConsumedLots(ctx, dbTx, id, old.SourceAccountID, old.InstrumentID); err != nil {
 			return err
 		}
-		if oldInTrade := findInTrade(trades); oldInTrade != nil {
-			if err := restoreSourceLots(ctx, dbTx, oldInTrade.Id, oldSourceAccountID, oldInstrumentID); err != nil {
-				return err
-			}
-		}
-
 		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
 			return err
 		}
 
-		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
-			"description": transfer.Description,
-			"notes":       transfer.Notes,
-			"date":        transfer.Date,
-		}).Error; err != nil {
+		if err := updateTxHeader(dbTx, id, transfer.Description, transfer.Notes, transfer.Date); err != nil {
 			return err
 		}
 
-		// Recreate trade records
-		outTrade := dbTrade{
-			TransactionID: id,
-			AccountID:     transfer.SourceAccountID,
-			InstrumentID:  transfer.InstrumentID,
-			TradeType:     TransferOutTrade,
-			Quantity:      transfer.Quantity,
-			Date:          transfer.Date,
-		}
-		if err := dbTx.Create(&outTrade).Error; err != nil {
-			return err
-		}
-		inTrade := dbTrade{
-			TransactionID: id,
-			AccountID:     transfer.TargetAccountID,
-			InstrumentID:  transfer.InstrumentID,
-			TradeType:     TransferInTrade,
-			Quantity:      transfer.Quantity,
-			Date:          transfer.Date,
-		}
-		if err := dbTx.Create(&inTrade).Error; err != nil {
+		inTradeID, err := createTransferTrades(dbTx, dbTrade{
+			TransactionID: id, InstrumentID: transfer.InstrumentID, Quantity: transfer.Quantity, Date: transfer.Date,
+		}, transfer.SourceAccountID, transfer.TargetAccountID, 0)
+		if err != nil {
 			return err
 		}
 
 		// Transfer lots
-		if err := store.transferLots(ctx, dbTx, transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID, transfer.Quantity, transfer.Date, inTrade.Id); err != nil {
+		if err := store.transferLots(ctx, dbTx, transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID, transfer.Quantity, nil, transfer.Date, inTradeID); err != nil {
 			return err
 		}
 
 		// Update positions for both new and old accounts/instruments
 		return store.updateTransferPositions(ctx, dbTx,
 			transfer.SourceAccountID, transfer.TargetAccountID, transfer.InstrumentID,
-			oldSourceAccountID, oldTargetAccountID, oldInstrumentID)
+			old.SourceAccountID, old.TargetAccountID, old.InstrumentID)
 	})
+}
+
+// restoreConsumedLots gives the shares of a transfer or vest back to the lots they came from, and returns how many the
+// transaction moved, or 0 without a transfer-in trade. Pass the account and instrument from before the update: those lots
+// were consumed.
+func restoreConsumedLots(ctx context.Context, dbTx *gorm.DB, id, sourceAccountID, instrumentID uint) (float64, error) {
+	var trades []dbTrade
+	if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
+		return 0, err
+	}
+	inTrade := findInTrade(trades)
+	if inTrade == nil {
+		return 0, nil
+	}
+	return inTrade.Quantity, restoreSourceLots(ctx, dbTx, inTrade.ID, sourceAccountID, instrumentID)
+}
+
+// createTransferTrades stores the trades of both sides of a transfer or vest, with the fields that trade has for both, and
+// returns the ID of the transfer-in trade. Only that one has a price: the vesting price, or 0.
+func createTransferTrades(dbTx *gorm.DB, trade dbTrade, sourceAccountID, targetAccountID uint, price float64) (uint, error) {
+	out, in := trade, trade
+	out.AccountID, out.TradeType = sourceAccountID, TransferOutTrade
+	if err := dbTx.Create(&out).Error; err != nil {
+		return 0, err
+	}
+	in.AccountID, in.TradeType, in.PricePerShare = targetAccountID, TransferInTrade, price
+	if err := dbTx.Create(&in).Error; err != nil {
+		return 0, err
+	}
+	return in.ID, nil
 }
 
 func (store *Store) UpdateStockVest(ctx context.Context, input StockVestUpdate, id uint) error {
@@ -3166,13 +2925,9 @@ func (store *Store) UpdateStockVest(ctx context.Context, input StockVestUpdate, 
 	if !ok {
 		return ErrTransactionNotFound
 	}
+	old := vest // the lots and positions of its accounts and instrument change too
 
-	// Remember old account/instrument IDs for proper lot restoration and position updates
-	oldSourceAccountID := vest.SourceAccountID
-	oldTargetAccountID := vest.TargetAccountID
-	oldInstrumentID := vest.InstrumentID
-
-	if err := store.mergeStockVestFields(ctx, &vest, input); err != nil {
+	if err := store.mergeStockVestFields(&vest, input); err != nil {
 		return err
 	}
 
@@ -3181,97 +2936,71 @@ func (store *Store) UpdateStockVest(ctx context.Context, input StockVestUpdate, 
 	}
 
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		// Guard: block update if vested lots have been consumed downstream
-		if err := store.guardVestHasDownstream(ctx, dbTx, id); err != nil {
-			return err
-		}
-
-		// Find existing trades so we can restore source lots before deletion.
-		var trades []dbTrade
-		if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
-			return err
-		}
-		oldInTrade := findInTrade(trades)
-
-		// Restore source lots using the OLD source account and instrument,
-		// since those are the lots that were originally consumed.
-		if oldInTrade != nil {
-			if err := restoreSourceLots(ctx, dbTx, oldInTrade.Id, oldSourceAccountID, oldInstrumentID); err != nil {
-				return err
-			}
-		}
-
-		// If LotSelections were not provided in the update, reconstruct from source lots (FIFO).
-		if len(vest.LotSelections) == 0 && oldInTrade != nil {
-			selections, err := reconstructLotSelectionsFIFO(ctx, dbTx, vest.SourceAccountID, vest.InstrumentID, oldInTrade.Quantity)
-			if err != nil {
-				return err
-			}
-			vest.LotSelections = selections
-		}
-
-		totalQuantity := 0.0
-		for _, sel := range vest.LotSelections {
-			totalQuantity += sel.Quantity
-		}
-
-		// Delete existing trades, lots, and entries
-		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
-			return err
-		}
-		if err := dbTx.Where("transaction_id = ?", id).Delete(&dbEntry{}).Error; err != nil {
-			return err
-		}
-
-		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
-			"description": vest.Description,
-			"notes":       vest.Notes,
-			"date":        vest.Date,
-		}).Error; err != nil {
-			return err
-		}
-
-		// Recreate income entry
-		incomeAmount := roundMoney(vest.VestingPrice * totalQuantity)
-		entry := dbEntry{
-			TransactionID: id,
-			AccountID:     vest.TargetAccountID,
-			Amount:        incomeAmount,
-			EntryType:     stockVestIncomeEntry,
-			CategoryID:    vest.CategoryID,
-		}
-		if err := dbTx.Create(&entry).Error; err != nil {
-			return err
-		}
-
-		// Recreate trades
-		outTrade := dbTrade{
-			TransactionID: id, AccountID: vest.SourceAccountID,
-			InstrumentID: vest.InstrumentID, TradeType: TransferOutTrade,
-			Quantity: totalQuantity, Date: vest.Date,
-		}
-		if err := dbTx.Create(&outTrade).Error; err != nil {
-			return err
-		}
-		inTrade := dbTrade{
-			TransactionID: id, AccountID: vest.TargetAccountID,
-			InstrumentID: vest.InstrumentID, TradeType: TransferInTrade,
-			Quantity: totalQuantity, PricePerShare: vest.VestingPrice, Date: vest.Date,
-		}
-		if err := dbTx.Create(&inTrade).Error; err != nil {
-			return err
-		}
-
-		if err := store.vestLots(ctx, dbTx, vest.LotSelections, vest.VestingPrice, vest.Date, inTrade.Id, vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID); err != nil {
-			return err
-		}
-
-		// Update positions for both old and new accounts/instruments
-		return store.updateTransferPositions(ctx, dbTx,
-			vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID,
-			oldSourceAccountID, oldTargetAccountID, oldInstrumentID)
+		return store.rewriteStockVest(ctx, dbTx, id, old, vest)
 	})
+}
+
+// rewriteStockVest deletes the entry, trades and lots of a vest, and stores the new version. Without lot selections, it
+// vests as many shares as before, from the oldest lots.
+func (store *Store) rewriteStockVest(ctx context.Context, dbTx *gorm.DB, id uint, old, vest StockVest) error {
+	// Guard: block update if vested lots have been consumed downstream
+	if err := store.guardVestHasDownstream(ctx, dbTx, id); err != nil {
+		return err
+	}
+
+	// Restore source lots before deletion
+	oldQuantity, err := restoreConsumedLots(ctx, dbTx, id, old.SourceAccountID, old.InstrumentID)
+	if err != nil {
+		return err
+	}
+	if len(vest.LotSelections) == 0 {
+		vest.LotSelections, err = reconstructLotSelectionsFIFO(ctx, dbTx, vest.SourceAccountID, vest.InstrumentID, oldQuantity)
+		if err != nil {
+			return err
+		}
+	}
+	vest.Quantity = sumLotSelections(vest.LotSelections)
+
+	if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
+		return err
+	}
+	if err := replaceTxHeader(dbTx, id, vest.Description, vest.Notes, vest.Date); err != nil {
+		return err
+	}
+
+	entry := dbEntry{
+		TransactionID: id,
+		AccountID:     vest.TargetAccountID,
+		Amount:        roundMoney(vest.VestingPrice * vest.Quantity),
+		EntryType:     stockVestIncomeEntry,
+		CategoryID:    vest.CategoryID,
+	}
+	if err := dbTx.Create(&entry).Error; err != nil {
+		return err
+	}
+	inTradeID, err := createTransferTrades(dbTx, dbTrade{
+		TransactionID: id, InstrumentID: vest.InstrumentID, Quantity: vest.Quantity, Date: vest.Date,
+	}, vest.SourceAccountID, vest.TargetAccountID, vest.VestingPrice)
+	if err != nil {
+		return err
+	}
+	if err := store.vestLots(ctx, dbTx, vest.LotSelections, LotQtyEpsilon, vest.VestingPrice, vest.Date, inTradeID, vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID); err != nil {
+		return err
+	}
+
+	// Update positions for both old and new accounts/instruments
+	return store.updateTransferPositions(ctx, dbTx,
+		vest.SourceAccountID, vest.TargetAccountID, vest.InstrumentID,
+		old.SourceAccountID, old.TargetAccountID, old.InstrumentID)
+}
+
+// sumLotSelections returns how many shares are selected.
+func sumLotSelections(selections []LotSelection) float64 {
+	total := 0.0
+	for _, sel := range selections {
+		total += sel.Quantity
+	}
+	return total
 }
 
 // updateTransferPositions updates positions for the current and old source/target accounts.
@@ -3301,13 +3030,13 @@ func (store *Store) updateTransferPositions(ctx context.Context, dbTx *gorm.DB,
 // validateStockForfeit validates all inputs for a stock forfeit transaction.
 func (store *Store) validateStockForfeit(ctx context.Context, item StockForfeit) error {
 	if item.AccountID == 0 {
-		return ErrValidation("account is required")
+		return ValidationError("account is required")
 	}
 	if item.InstrumentID == 0 {
-		return ErrValidation("instrument is required")
+		return ValidationError("instrument is required")
 	}
 	if len(item.LotSelections) == 0 {
-		return ErrValidation("lot selections are required")
+		return ValidationError("lot selections are required")
 	}
 	if item.Description == "" {
 		return NewValidationErr("description cannot be empty")
@@ -3321,7 +3050,7 @@ func (store *Store) validateStockForfeit(ctx context.Context, item StockForfeit)
 		return fmt.Errorf("error validating stock forfeit: %w", err)
 	}
 	if acc.Type != RestrictedStockAccountType {
-		return ErrValidation("account must be a restricted stock account")
+		return ValidationError("account must be a restricted stock account")
 	}
 
 	return nil
@@ -3331,10 +3060,10 @@ func (store *Store) validateStockForfeit(ctx context.Context, item StockForfeit)
 // Used by UpdateStockForfeit where lot selections are reconstructed later if not provided.
 func (store *Store) validateStockForfeitFields(ctx context.Context, item StockForfeit) error {
 	if item.AccountID == 0 {
-		return ErrValidation("account is required")
+		return ValidationError("account is required")
 	}
 	if item.InstrumentID == 0 {
-		return ErrValidation("instrument is required")
+		return ValidationError("instrument is required")
 	}
 	if item.Description == "" {
 		return NewValidationErr("description cannot be empty")
@@ -3348,7 +3077,7 @@ func (store *Store) validateStockForfeitFields(ctx context.Context, item StockFo
 		return fmt.Errorf("error validating stock forfeit: %w", err)
 	}
 	if acc.Type != RestrictedStockAccountType {
-		return ErrValidation("account must be a restricted stock account")
+		return ValidationError("account must be a restricted stock account")
 	}
 
 	return nil
@@ -3365,9 +3094,14 @@ func (store *Store) CreateStockForfeit(ctx context.Context, item StockForfeit) (
 	}
 
 	if totalQuantity <= 0 {
-		return 0, ErrValidation("total forfeit quantity must be greater than 0")
+		return 0, ValidationError("total forfeit quantity must be greater than 0")
 	}
+	item.Quantity = totalQuantity
+	return store.writeStockForfeit(ctx, item, LotQtyEpsilon)
+}
 
+// writeStockForfeit stores a forfeit. The only checks are those of the lot selections, see forfeitLots.
+func (store *Store) writeStockForfeit(ctx context.Context, item StockForfeit, tolerance float64) (uint, error) {
 	tx := dbTransaction{
 		Description: item.Description,
 		Notes:       item.Notes,
@@ -3380,15 +3114,15 @@ func (store *Store) CreateStockForfeit(ctx context.Context, item StockForfeit) (
 		if err := dbTx.Create(&tx).Error; err != nil {
 			return err
 		}
-		txID = tx.Id
+		txID = tx.ID
 
 		// Create a single forfeit trade
 		trade := dbTrade{
-			TransactionID: tx.Id,
+			TransactionID: tx.ID,
 			AccountID:     item.AccountID,
 			InstrumentID:  item.InstrumentID,
 			TradeType:     ForfeitTrade,
-			Quantity:      totalQuantity,
+			Quantity:      item.Quantity,
 			Date:          item.Date,
 		}
 		if err := dbTx.Create(&trade).Error; err != nil {
@@ -3396,7 +3130,7 @@ func (store *Store) CreateStockForfeit(ctx context.Context, item StockForfeit) (
 		}
 
 		// Forfeit lots: close/reduce source lots
-		if err := store.forfeitLots(ctx, dbTx, item.LotSelections, item.Date, trade.Id, item.AccountID, item.InstrumentID); err != nil {
+		if err := store.forfeitLots(ctx, dbTx, item.LotSelections, tolerance, item.Date, trade.ID, item.AccountID, item.InstrumentID); err != nil {
 			return err
 		}
 
@@ -3418,10 +3152,10 @@ func stockForfeitFromDb(in dbTransaction) (Transaction, error) {
 		}
 	}
 	if trade == nil {
-		return nil, fmt.Errorf("stock forfeit transaction must have a forfeit trade")
+		return nil, errors.New("stock forfeit transaction must have a forfeit trade")
 	}
 	return StockForfeit{
-		Id:           in.Id,
+		ID:           in.ID,
 		Description:  in.Description,
 		Notes:        in.Notes,
 		Date:         in.Date,
@@ -3432,7 +3166,7 @@ func stockForfeitFromDb(in dbTransaction) (Transaction, error) {
 	}, nil
 }
 
-func (store *Store) mergeStockForfeitFields(ctx context.Context, existing *StockForfeit, input StockForfeitUpdate) error {
+func (store *Store) mergeStockForfeitFields(existing *StockForfeit, input StockForfeitUpdate) error {
 	if input.Description != nil {
 		existing.Description = *input.Description
 	}
@@ -3463,12 +3197,9 @@ func (store *Store) UpdateStockForfeit(ctx context.Context, input StockForfeitUp
 	if !ok {
 		return ErrTransactionNotFound
 	}
+	old := forfeit // the position of its account and instrument changes too
 
-	// Remember old account/instrument IDs for position updates
-	oldAccountID := forfeit.AccountID
-	oldInstrumentID := forfeit.InstrumentID
-
-	if err := store.mergeStockForfeitFields(ctx, &forfeit, input); err != nil {
+	if err := store.mergeStockForfeitFields(&forfeit, input); err != nil {
 		return err
 	}
 
@@ -3477,92 +3208,87 @@ func (store *Store) UpdateStockForfeit(ctx context.Context, input StockForfeitUp
 	}
 
 	return store.db.WithContext(ctx).Transaction(func(dbTx *gorm.DB) error {
-		// Remember old forfeit trade quantity for FIFO reconstruction
-		var trades []dbTrade
-		if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
-			return err
-		}
-		var oldForfeitQty float64
-		for i := range trades {
-			if trades[i].TradeType == ForfeitTrade {
-				oldForfeitQty = trades[i].Quantity
-			}
-		}
-
-		// Delete existing trades (this also restores forfeited lots via deleteTrade)
-		if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
-			return err
-		}
-
-		// If LotSelections were not provided in the update, reconstruct from source lots (FIFO).
-		// Lots have been restored at this point by deleteTradesByTransactionID.
-		if len(forfeit.LotSelections) == 0 && oldForfeitQty > 0 {
-			selections, err := reconstructLotSelectionsFIFO(ctx, dbTx, forfeit.AccountID, forfeit.InstrumentID, oldForfeitQty)
-			if err != nil {
-				return err
-			}
-			forfeit.LotSelections = selections
-		}
-
-		totalQuantity := 0.0
-		for _, sel := range forfeit.LotSelections {
-			totalQuantity += sel.Quantity
-		}
-
-		// Update transaction fields
-		if err := dbTx.Model(&dbTransaction{}).Where("id = ?", id).Updates(map[string]interface{}{
-			"description": forfeit.Description,
-			"notes":       forfeit.Notes,
-			"date":        forfeit.Date,
-		}).Error; err != nil {
-			return err
-		}
-
-		// Recreate forfeit trade
-		trade := dbTrade{
-			TransactionID: id,
-			AccountID:     forfeit.AccountID,
-			InstrumentID:  forfeit.InstrumentID,
-			TradeType:     ForfeitTrade,
-			Quantity:      totalQuantity,
-			Date:          forfeit.Date,
-		}
-		if err := dbTx.Create(&trade).Error; err != nil {
-			return err
-		}
-
-		if err := store.forfeitLots(ctx, dbTx, forfeit.LotSelections, forfeit.Date, trade.Id, forfeit.AccountID, forfeit.InstrumentID); err != nil {
-			return err
-		}
-
-		// Update position
-		if err := store.updatePosition(ctx, dbTx, forfeit.AccountID, forfeit.InstrumentID); err != nil {
-			return err
-		}
-		// If account or instrument changed, also update old position
-		if oldAccountID != forfeit.AccountID || oldInstrumentID != forfeit.InstrumentID {
-			if err := store.updatePosition(ctx, dbTx, oldAccountID, oldInstrumentID); err != nil {
-				return err
-			}
-		}
-		return nil
+		return store.rewriteStockForfeit(ctx, dbTx, id, old, forfeit)
 	})
+}
+
+// rewriteStockForfeit deletes the trade of a forfeit, and stores the new version. Without lot selections, it forfeits as
+// many shares as before, from the oldest lots.
+func (store *Store) rewriteStockForfeit(ctx context.Context, dbTx *gorm.DB, id uint, old, forfeit StockForfeit) error {
+	oldQuantity, err := forfeitedQuantity(ctx, dbTx, id)
+	if err != nil {
+		return err
+	}
+
+	// Delete existing trades (this also restores forfeited lots via deleteTrade)
+	if err := store.deleteTradesByTransactionID(ctx, dbTx, id); err != nil {
+		return err
+	}
+	if len(forfeit.LotSelections) == 0 && oldQuantity > 0 {
+		forfeit.LotSelections, err = reconstructLotSelectionsFIFO(ctx, dbTx, forfeit.AccountID, forfeit.InstrumentID, oldQuantity)
+		if err != nil {
+			return err
+		}
+	}
+
+	if err := updateTxHeader(dbTx, id, forfeit.Description, forfeit.Notes, forfeit.Date); err != nil {
+		return err
+	}
+	trade := dbTrade{
+		TransactionID: id,
+		AccountID:     forfeit.AccountID,
+		InstrumentID:  forfeit.InstrumentID,
+		TradeType:     ForfeitTrade,
+		Quantity:      sumLotSelections(forfeit.LotSelections),
+		Date:          forfeit.Date,
+	}
+	if err := dbTx.Create(&trade).Error; err != nil {
+		return err
+	}
+	if err := store.forfeitLots(ctx, dbTx, forfeit.LotSelections, LotQtyEpsilon, forfeit.Date, trade.ID, forfeit.AccountID, forfeit.InstrumentID); err != nil {
+		return err
+	}
+
+	if err := store.updatePosition(ctx, dbTx, forfeit.AccountID, forfeit.InstrumentID); err != nil {
+		return err
+	}
+	if old.AccountID == forfeit.AccountID && old.InstrumentID == forfeit.InstrumentID {
+		return nil
+	}
+	return store.updatePosition(ctx, dbTx, old.AccountID, old.InstrumentID)
+}
+
+// forfeitedQuantity returns the quantity of the forfeit trade of a transaction, or 0 without one.
+func forfeitedQuantity(ctx context.Context, dbTx *gorm.DB, id uint) (float64, error) {
+	var trades []dbTrade
+	if err := dbTx.WithContext(ctx).Where("transaction_id = ?", id).Find(&trades).Error; err != nil {
+		return 0, err
+	}
+	var quantity float64
+	for i := range trades {
+		if trades[i].TradeType == ForfeitTrade {
+			quantity = trades[i].Quantity
+		}
+	}
+	return quantity, nil
 }
 
 type ListOpts struct {
 	StartDate     time.Time
 	EndDate       time.Time
-	AccountId     []int
+	AccountID     []int
 	Types         []TxType
-	CategoryIds   []uint
+	CategoryIDs   []uint
 	HasAttachment *bool
 	Search        string
 	Limit         int
 	Page          int
 }
 
-const MaxSearchResults = 300
-const DefaultSearchResults = 30
+const (
+	MaxSearchResults     = 300
+	DefaultSearchResults = 30
+)
 
 // ListTransactions returns a paginated list of transactions matching the filter criteria,
 // along with the total count of matching transactions (before pagination).
@@ -3573,52 +3299,52 @@ type intermediate struct {
 	Description   string
 	Notes         string
 	Type          TxType
-	TransactionId uint
+	TransactionID uint
 	AttachmentID  *uint
 
-	CategoryId       uint
-	AccountId        uint
-	IncomeAccountId  uint
+	CategoryID       uint
+	AccountID        uint
+	IncomeAccountID  uint
 	IncomeAmount     float64
-	ExpenseAccountId uint
+	ExpenseAccountID uint
 	ExpenseAmount    float64
-	OriginAccountId  uint
+	OriginAccountID  uint
 	OriginAmount     float64
-	TargetAccountId  uint
+	TargetAccountID  uint
 	TargetAmount     float64
 
-	StockCashAccountId uint
+	StockCashAccountID uint
 	StockCashAmount    float64
 
-	TradeBuyAccountId      uint
-	TradeBuyInstrumentId   uint
+	TradeBuyAccountID      uint
+	TradeBuyInstrumentID   uint
 	TradeBuyQuantity       float64
 	TradeBuyAmount         float64
-	TradeSellAccountId     uint
-	TradeSellInstrumentId  uint
+	TradeSellAccountID     uint
+	TradeSellInstrumentID  uint
 	TradeSellQuantity      float64
 	TradeSellPricePerShare float64
 	TradeSellAmount        float64
-	TradeGrantAccountId    uint
-	TradeGrantInstrumentId uint
+	TradeGrantAccountID    uint
+	TradeGrantInstrumentID uint
 	TradeGrantQuantity     float64
 	TradeGrantFmv          float64
 
-	TradeTransferSourceId     uint
-	TradeTransferTargetId     uint
-	TradeTransferInstrumentId uint
+	TradeTransferSourceID     uint
+	TradeTransferTargetID     uint
+	TradeTransferInstrumentID uint
 	TradeTransferQuantity     float64
 
 	BalanceStatusAmount float64
 
 	// Stock vest fields
 	VestingPrice     float64
-	VestCategoryId   uint
+	VestCategoryID   uint
 	VestIncomeAmount float64
 
 	// Stock forfeit fields
-	ForfeitAccountId    uint
-	ForfeitInstrumentId uint
+	ForfeitAccountID    uint
+	ForfeitInstrumentID uint
 	ForfeitQuantity     float64
 
 	RevaluationAmount  float64
@@ -3626,7 +3352,6 @@ type intermediate struct {
 }
 
 func (store *Store) ListTransactions(ctx context.Context, opts ListOpts) ([]Transaction, int64, error) {
-
 	db := store.db.WithContext(ctx).Table("db_transactions")
 
 	startDate := toDate(opts.StartDate)
@@ -3733,16 +3458,12 @@ func (store *Store) ListTransactions(ctx context.Context, opts ListOpts) ([]Tran
 
 	var target []intermediate
 	q := db.Scan(&target)
-	//q := db.Scan(&debugtarget)
 	if q.Error != nil {
 		if errors.Is(q.Error, gorm.ErrRecordNotFound) {
 			return nil, 0, ErrTransactionNotFound
-		} else {
-			return nil, 0, q.Error
 		}
+		return nil, 0, q.Error
 	}
-	//spew.Dump(debugtarget)
-	//return nil, nil
 
 	var txs []Transaction
 	for _, item := range target {
@@ -3756,16 +3477,16 @@ func applyListFilters(db *gorm.DB, startDate, endDate time.Time, opts ListOpts) 
 	if len(opts.Types) > 0 {
 		db = db.Where("db_transactions.type IN (?)", opts.Types)
 	}
-	if len(opts.AccountId) > 0 {
+	if len(opts.AccountID) > 0 {
 		db = db.Where(
 			"(EXISTS (SELECT 1 FROM db_entries AS e WHERE e.transaction_id = db_transactions.id AND e.account_id IN (?))"+
 				" OR EXISTS (SELECT 1 FROM db_trades AS t WHERE t.transaction_id = db_transactions.id AND t.account_id IN (?)))",
-			opts.AccountId, opts.AccountId)
+			opts.AccountID, opts.AccountID)
 	}
-	if len(opts.CategoryIds) > 0 {
+	if len(opts.CategoryIDs) > 0 {
 		db = db.Where(
 			"EXISTS (SELECT 1 FROM db_entries AS ce WHERE ce.transaction_id = db_transactions.id AND ce.category_id IN (?))",
-			opts.CategoryIds)
+			opts.CategoryIDs)
 		if len(opts.Types) == 0 {
 			db = db.Where("db_transactions.type IN (?)", []TxType{IncomeTransaction, ExpenseTransaction, StockVestTransaction})
 		}
@@ -3784,21 +3505,21 @@ func intermediateToTransaction(item intermediate) Transaction {
 	switch item.Type {
 	case IncomeTransaction:
 		return Income{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
-			Amount: item.IncomeAmount, AccountID: item.IncomeAccountId,
-			CategoryID: item.CategoryId, Date: item.Date, AttachmentID: item.AttachmentID,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
+			Amount: item.IncomeAmount, AccountID: item.IncomeAccountID,
+			CategoryID: item.CategoryID, Date: item.Date, AttachmentID: item.AttachmentID,
 		}
 	case ExpenseTransaction:
 		return Expense{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
-			Amount: -item.ExpenseAmount, AccountID: item.ExpenseAccountId,
-			CategoryID: item.CategoryId, Date: item.Date, AttachmentID: item.AttachmentID,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
+			Amount: -item.ExpenseAmount, AccountID: item.ExpenseAccountID,
+			CategoryID: item.CategoryID, Date: item.Date, AttachmentID: item.AttachmentID,
 		}
 	case TransferTransaction:
 		return Transfer{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
-			Date: item.Date, OriginAmount: -item.OriginAmount, OriginAccountID: item.OriginAccountId,
-			TargetAmount: item.TargetAmount, TargetAccountID: item.TargetAccountId,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
+			Date: item.Date, OriginAmount: -item.OriginAmount, OriginAccountID: item.OriginAccountID,
+			TargetAmount: item.TargetAmount, TargetAccountID: item.TargetAccountID,
 			AttachmentID: item.AttachmentID,
 		}
 	case StockBuyTransaction:
@@ -3807,9 +3528,9 @@ func intermediateToTransaction(item intermediate) Transaction {
 			totalAmount = -totalAmount
 		}
 		return StockBuy{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
-			Date: item.Date, InvestmentAccountID: item.TradeBuyAccountId,
-			CashAccountID: item.StockCashAccountId, InstrumentID: item.TradeBuyInstrumentId,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
+			Date: item.Date, InvestmentAccountID: item.TradeBuyAccountID,
+			CashAccountID: item.StockCashAccountID, InstrumentID: item.TradeBuyInstrumentID,
 			Quantity: item.TradeBuyQuantity, TotalAmount: totalAmount,
 			StockAmount: item.TradeBuyAmount, AttachmentID: item.AttachmentID,
 		}
@@ -3825,9 +3546,9 @@ func intermediateToTransaction(item intermediate) Transaction {
 		realizedGainLoss := roundMoney(item.IncomeAmount + item.ExpenseAmount + fees)
 		costBasis := roundMoney(item.TradeSellAmount - fees - realizedGainLoss)
 		return StockSell{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
-			Date: item.Date, InvestmentAccountID: item.TradeSellAccountId,
-			CashAccountID: item.StockCashAccountId, InstrumentID: item.TradeSellInstrumentId,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
+			Date: item.Date, InvestmentAccountID: item.TradeSellAccountID,
+			CashAccountID: item.StockCashAccountID, InstrumentID: item.TradeSellInstrumentID,
 			Quantity: item.TradeSellQuantity, PricePerShare: item.TradeSellPricePerShare,
 			TotalAmount: item.TradeSellAmount, Fees: fees,
 			CostBasis: costBasis, RealizedGainLoss: realizedGainLoss,
@@ -3835,51 +3556,51 @@ func intermediateToTransaction(item intermediate) Transaction {
 		}
 	case StockGrantTransaction:
 		return StockGrant{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
-			Date: item.Date, AccountID: item.TradeGrantAccountId,
-			InstrumentID: item.TradeGrantInstrumentId, Quantity: item.TradeGrantQuantity,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
+			Date: item.Date, AccountID: item.TradeGrantAccountID,
+			InstrumentID: item.TradeGrantInstrumentID, Quantity: item.TradeGrantQuantity,
 			FairMarketValue: item.TradeGrantFmv, AttachmentID: item.AttachmentID,
 		}
 	case StockTransferTransaction:
 		return StockTransfer{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
-			Date: item.Date, SourceAccountID: item.TradeTransferSourceId,
-			TargetAccountID: item.TradeTransferTargetId,
-			InstrumentID: item.TradeTransferInstrumentId,
-			Quantity: item.TradeTransferQuantity, AttachmentID: item.AttachmentID,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
+			Date: item.Date, SourceAccountID: item.TradeTransferSourceID,
+			TargetAccountID: item.TradeTransferTargetID,
+			InstrumentID:    item.TradeTransferInstrumentID,
+			Quantity:        item.TradeTransferQuantity, AttachmentID: item.AttachmentID,
 		}
 	case StockVestTransaction:
 		return StockVest{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
-			Date: item.Date, SourceAccountID: item.TradeTransferSourceId,
-			TargetAccountID: item.TradeTransferTargetId,
-			InstrumentID: item.TradeTransferInstrumentId,
-			Quantity: item.TradeTransferQuantity,
-			VestingPrice: item.VestingPrice, CategoryID: item.VestCategoryId,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
+			Date: item.Date, SourceAccountID: item.TradeTransferSourceID,
+			TargetAccountID: item.TradeTransferTargetID,
+			InstrumentID:    item.TradeTransferInstrumentID,
+			Quantity:        item.TradeTransferQuantity,
+			VestingPrice:    item.VestingPrice, CategoryID: item.VestCategoryID,
 			AttachmentID: item.AttachmentID,
 		}
 	case StockForfeitTransaction:
 		return StockForfeit{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
-			Date: item.Date, AccountID: item.ForfeitAccountId,
-			InstrumentID: item.ForfeitInstrumentId,
-			Quantity: item.ForfeitQuantity,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
+			Date: item.Date, AccountID: item.ForfeitAccountID,
+			InstrumentID: item.ForfeitInstrumentID,
+			Quantity:     item.ForfeitQuantity,
 			AttachmentID: item.AttachmentID,
 		}
 	case BalanceStatusTransaction:
 		return BalanceStatus{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
 			Date: item.Date, Amount: item.BalanceStatusAmount,
-			AccountID: item.AccountId, AttachmentID: item.AttachmentID,
+			AccountID: item.AccountID, AttachmentID: item.AttachmentID,
 		}
 	case RevaluationTransaction:
 		return Revaluation{
-			Id: item.TransactionId, Description: item.Description, Notes: item.Notes,
+			ID: item.TransactionID, Description: item.Description, Notes: item.Notes,
 			Date: item.Date, Amount: item.RevaluationAmount, Balance: item.RevaluationBalance,
-			AccountID: item.AccountId, AttachmentID: item.AttachmentID,
+			AccountID: item.AccountID, AttachmentID: item.AttachmentID,
 		}
 	default:
-		return EmptyTransaction{}
+		return EmptyTransaction{ID: item.TransactionID, Type: item.Type}
 	}
 }
 
@@ -3908,11 +3629,11 @@ func (store *Store) PriorPageBalance(ctx context.Context, opts ListOpts, account
 		Joins("LEFT JOIN db_trades ON db_trades.transaction_id = db_transactions.id").
 		Where("db_transactions.date BETWEEN ? AND ?", toDate(opts.StartDate), endOfDay(opts.EndDate))
 
-	if len(opts.AccountId) > 0 {
+	if len(opts.AccountID) > 0 {
 		subQ = subQ.Where(
 			"(EXISTS (SELECT 1 FROM db_entries AS e WHERE e.transaction_id = db_transactions.id AND e.account_id IN (?))"+
 				" OR EXISTS (SELECT 1 FROM db_trades AS t WHERE t.transaction_id = db_transactions.id AND t.account_id IN (?)))",
-			opts.AccountId, opts.AccountId)
+			opts.AccountID, opts.AccountID)
 	}
 
 	if len(opts.Types) > 0 {
@@ -3939,7 +3660,6 @@ func (store *Store) PriorPageBalance(ctx context.Context, opts ListOpts, account
 		Where("NOT (db_entries.entry_type IN (?) AND pbt.type = ?)",
 			[]entryType{incomeEntry, expenseEntry}, StockSellTransaction).
 		Scan(&result).Error
-
 	if err != nil {
 		return 0, fmt.Errorf("prior page balance: %w", err)
 	}

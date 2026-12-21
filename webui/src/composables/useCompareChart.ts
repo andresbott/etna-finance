@@ -1,5 +1,8 @@
 // webui/src/composables/useCompareChart.ts
 import { computed, type Ref } from 'vue'
+import type { LineSeriesOption } from 'echarts'
+import type { AxisTooltipParam } from '@/types/chart'
+import { format } from 'echarts/core'
 import { computeSMA, computeEMA, computeRSI } from '@/composables/useIndicators'
 import { useDateFormat } from '@/composables/useDateFormat'
 
@@ -8,21 +11,33 @@ export type CompareView = 'price' | 'sma' | 'ema' | 'rsi'
 export interface CompareChartSeries {
     symbol: string
     currency: string
-    dates: string[]   // full, warmup-inclusive
-    closes: number[]  // full, warmup-inclusive
+    dates: string[] // full, warmup-inclusive
+    closes: number[] // full, warmup-inclusive
 }
 
 export const COMPARE_PALETTE = [
-    '#3b82f6', '#ef4444', '#22c55e', '#f59e0b', '#a855f7',
-    '#06b6d4', '#ec4899', '#84cc16', '#f97316', '#6366f1'
+    '#3b82f6',
+    '#ef4444',
+    '#22c55e',
+    '#f59e0b',
+    '#a855f7',
+    '#06b6d4',
+    '#ec4899',
+    '#84cc16',
+    '#f97316',
+    '#6366f1'
 ]
 
 function seriesValues(closes: number[], view: CompareView, period: number): (number | null)[] {
     switch (view) {
-        case 'price': return closes
-        case 'sma': return computeSMA(closes, period)
-        case 'ema': return computeEMA(closes, period)
-        case 'rsi': return computeRSI(closes, period)
+        case 'price':
+            return closes
+        case 'sma':
+            return computeSMA(closes, period)
+        case 'ema':
+            return computeEMA(closes, period)
+        case 'rsi':
+            return computeRSI(closes, period)
     }
 }
 
@@ -63,7 +78,7 @@ export function buildCompareChartOption(
         const byDate = new Map<string, number | null>()
         for (let k = 0; k < s.dates.length; k++) byDate.set(s.dates[k], s.values[k])
         const color = COMPARE_PALETTE[idx % COMPARE_PALETTE.length]
-        const out: any = {
+        const out: LineSeriesOption = {
             name: s.symbol,
             type: 'line',
             data: axisDates.map((d) => (byDate.has(d) ? byDate.get(d)! : null)),
@@ -92,7 +107,7 @@ export function buildCompareChartOption(
         legend: { type: 'scroll', top: 0 },
         tooltip: {
             trigger: 'axis',
-            formatter: (params: any[]) => {
+            formatter: (params: AxisTooltipParam[]) => {
                 const header = params.length
                     ? `<strong>${formatDate(params[0].axisValue ?? params[0].name ?? '')}</strong>`
                     : ''
@@ -105,7 +120,7 @@ export function buildCompareChartOption(
                             maximumFractionDigits: 2
                         })
                         const suffix = view === 'price' ? ` ${cur}` : ''
-                        return `${p.marker}${p.seriesName}: <strong>${v}</strong>${suffix}`
+                        return `${p.marker}${format.encodeHTML(p.seriesName ?? '')}: <strong>${v}</strong>${suffix}`
                     })
                 return [header, ...lines].join('<br/>')
             }
@@ -134,7 +149,13 @@ export function useCompareChart(
 ) {
     const { formatDate } = useDateFormat()
     const chartOption = computed(() =>
-        buildCompareChartOption(series.value, view.value, period.value, visibleStartDate.value, formatDate)
+        buildCompareChartOption(
+            series.value,
+            view.value,
+            period.value,
+            visibleStartDate.value,
+            formatDate
+        )
     )
     return { chartOption }
 }

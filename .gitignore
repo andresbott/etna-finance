@@ -11,6 +11,7 @@
 *.test
 *.cover.out
 coverage.out
+coverage.out.partial
 *.report
 *.html
 
@@ -23,6 +24,8 @@ coverage.out
 dist/
 # local builds
 ./etna
+# pinned tools downloaded by `make tools`
+/bin/
 # application data
 /data
 

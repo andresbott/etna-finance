@@ -12,24 +12,28 @@ const sections = computed(() => {
         {
             title: 'Settings',
             items: [
-                { label: 'Configuration', icon: 'ti ti-settings', route: '/settings/configuration' },
-                { label: 'About', icon: 'ti ti-info-circle', route: '/settings/about' },
+                {
+                    label: 'Configuration',
+                    icon: 'ti ti-settings',
+                    route: '/settings/configuration'
+                },
+                { label: 'About', icon: 'ti ti-info-circle', route: '/settings/about' }
             ]
         },
         {
             title: 'Categories',
             items: [
                 { label: 'Categories', icon: 'ti ti-tags', route: '/settings/categories' },
-                { label: 'Category Rules', icon: 'ti ti-bolt', route: '/settings/category-rules' },
+                { label: 'Category Rules', icon: 'ti ti-bolt', route: '/settings/category-rules' }
             ]
-        },
+        }
     ]
 
     result.push({
         title: 'Maintenance',
         items: [
             { label: 'Backup/Restore', icon: 'ti ti-database', route: '/settings/backup-restore' },
-            { label: 'Tasks', icon: 'ti ti-briefcase', route: '/settings/tasks' },
+            { label: 'Tasks', icon: 'ti ti-briefcase', route: '/settings/tasks' }
         ]
     })
 

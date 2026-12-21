@@ -7,12 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/glebarez/sqlite"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/app/adapter"
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 func TestLoadExistingTransactions_PaginatesAll(t *testing.T) {
@@ -32,7 +34,7 @@ func TestLoadExistingTransactions_PaginatesAll(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unable to create marketdata store: %v", err)
 	}
-	store, err := accounting.NewStore(db, mktStore)
+	store, err := accounting.NewStore(db, adapter.MarketData(mktStore))
 	if err != nil {
 		t.Fatalf("unable to create accounting store: %v", err)
 	}
@@ -63,7 +65,7 @@ func TestLoadExistingTransactions_PaginatesAll(t *testing.T) {
 	// Insert more than MaxSearchResults (300) transactions
 	totalTx := accounting.MaxSearchResults + 50
 	baseDate := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-	for i := 0; i < totalTx; i++ {
+	for i := range totalTx {
 		tx := accounting.Expense{
 			Description: fmt.Sprintf("expense-%d", i),
 			Amount:      float64(i + 1),
@@ -77,7 +79,7 @@ func TestLoadExistingTransactions_PaginatesAll(t *testing.T) {
 	}
 
 	h := &ImportHandler{FinStore: store}
-	req, _ := http.NewRequest("GET", "/", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	existing, err := h.loadExistingTransactions(req, accID)
 	if err != nil {
 		t.Fatalf("loadExistingTransactions: %v", err)

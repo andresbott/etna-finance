@@ -24,17 +24,27 @@ const accountId = computed(() => route.params.id)
 
 /* --- Reactive State (synced with URL query params) --- */
 const today = new Date()
-const { startDate, endDate, page, limit, categoryIds, types, hasAttachment, search } = useRouteState({
-    startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 35),
-    endDate: new Date(),
-    limit: 25
-})
+const { startDate, endDate, page, limit, categoryIds, types, hasAttachment, search } =
+    useRouteState({
+        startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 35),
+        endDate: new Date(),
+        limit: 25
+    })
 
 // Create accountIds array for the API query - filters entries server-side
-const accountIds = computed(() => accountId.value ? [String(accountId.value)] : [])
+const accountIds = computed(() => (accountId.value ? [String(accountId.value)] : []))
 const first = computed(() => (page.value - 1) * limit.value)
 
-const { entries: fetchedEntries, totalRecords, priorBalance, isLoading, isFetching, deleteEntry, isDeleting, refetch } = useEntries({
+const {
+    entries: fetchedEntries,
+    totalRecords,
+    priorBalance,
+    isLoading,
+    isFetching,
+    deleteEntry,
+    isDeleting,
+    refetch
+} = useEntries({
     startDate,
     endDate,
     accountIds,
@@ -96,7 +106,7 @@ const accountTitle = computed(() => {
 /* --- Entries with Opening Balance --- */
 const entries = computed(() => {
     if (!accountId.value || !fetchedEntries.value) return []
-    
+
     // Create opening balance entry using the API-fetched balance + prior page balance
     // priorBalance accounts for entries on older pages not visible on the current page
     const openingBalanceEntry = {
@@ -108,7 +118,7 @@ const entries = computed(() => {
         accountId: accountId.value,
         isOpeningBalance: true
     }
-    
+
     // Return fetched entries (already filtered by backend) followed by opening balance at the end
     return [...fetchedEntries.value, openingBalanceEntry]
 })
@@ -121,7 +131,7 @@ watch(
             openingBalance.value = 0
             return
         }
-        
+
         try {
             isLoadingBalance.value = true
             // Use the day before startDate so the opening balance excludes
@@ -145,17 +155,26 @@ watch(
 )
 
 const {
-    selectedEntry, isEditMode, isDuplicateMode, dialogs,
-    deleteDialogVisible, entryToDelete, deleteError,
-    openEditEntryDialog, openDuplicateEntryDialog, openDeleteDialog, handleDeleteEntry,
-    openTransformToTransfer, transformDeleteId
+    selectedEntry,
+    isEditMode,
+    isDuplicateMode,
+    dialogs,
+    deleteDialogVisible,
+    entryToDelete,
+    deleteError,
+    openEditEntryDialog,
+    openDuplicateEntryDialog,
+    openDeleteDialog,
+    handleDeleteEntry,
+    openTransformToTransfer,
+    transformDeleteId
 } = useEntryDialogs(deleteEntry)
 
 const filtersExpanded = ref(
     categoryIds.value.length > 0 ||
-    types.value.length > 0 ||
-    hasAttachment.value ||
-    search.value !== ''
+        types.value.length > 0 ||
+        hasAttachment.value ||
+        search.value !== ''
 )
 
 /* --- Ad-hoc category rule dialog --- */
@@ -171,25 +190,25 @@ const adhocDialogRef = ref(null)
                 </h2>
                 <div class="date-filters">
                     <DateRangePicker
-                        v-model:startDate="startDate"
-                        v-model:endDate="endDate"
+                        v-model:start-date="startDate"
+                        v-model:end-date="endDate"
                         @change="refetch"
                     />
                     <Button
+                        v-tooltip.bottom="'Filters'"
                         :icon="filtersExpanded ? 'ti ti-filter-off' : 'ti ti-filter'"
                         :severity="filtersExpanded ? 'primary' : 'secondary'"
                         :outlined="!filtersExpanded"
                         class="toolbar-btn"
                         @click="filtersExpanded = !filtersExpanded"
-                        v-tooltip.bottom="'Filters'"
                     />
                     <Button
+                        v-tooltip.bottom="'Apply Ad-hoc Rule'"
                         icon="ti ti-bolt"
                         severity="secondary"
                         outlined
                         class="toolbar-btn"
                         @click="adhocDialogRef?.open()"
-                        v-tooltip.bottom="'Apply Ad-hoc Rule'"
                     />
                 </div>
                 <div class="add-entry-menu">
@@ -204,26 +223,28 @@ const adhocDialogRef = ref(null)
 
             <div class="filter-bar">
                 <EntryFilters
-                    v-model:categoryIds="categoryIds"
+                    v-model:category-ids="categoryIds"
                     v-model:types="types"
-                    v-model:hasAttachment="hasAttachment"
+                    v-model:has-attachment="hasAttachment"
                     v-model:search="search"
                     v-model:expanded="filtersExpanded"
-                    :accountType="accountType"
+                    :account-type="accountType"
                 />
             </div>
 
             <div class="entries-view">
                 <AccountEntriesTable
                     :entries="entries"
-                    :isLoading="isLoading || isFetching"
-                    :isDeleting="isDeleting"
-                    :accountId="accountId"
-                    :accountType="accountType"
-                    :totalRecords="paginationTotal"
+                    :is-loading="isLoading || isFetching"
+                    :is-deleting="isDeleting"
+                    :account-id="accountId"
+                    :account-type="accountType"
+                    :total-records="paginationTotal"
                     :rows="paginationRows"
                     :first="paginationFirst"
-                    :filtersActive="categoryIds.length > 0 || types.length > 0 || hasAttachment || search !== ''"
+                    :filters-active="
+                        categoryIds.length > 0 || types.length > 0 || hasAttachment || search !== ''
+                    "
                     @edit="openEditEntryDialog"
                     @duplicate="openDuplicateEntryDialog"
                     @delete="openDeleteDialog"
@@ -305,4 +326,3 @@ const adhocDialogRef = ref(null)
     padding: 1rem;
 }
 </style>
-

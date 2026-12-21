@@ -167,8 +167,7 @@ watch(
                 // No filtering, show all account types
                 const account = provider.accounts.find(
                     (acc) =>
-                        acc.id === accountId &&
-                        (!props.currency || acc.currency === props.currency)
+                        acc.id === accountId && (!props.currency || acc.currency === props.currency)
                 )
                 if (account) {
                     selectedTreeNode.value = {
@@ -222,7 +221,9 @@ const handleSelectionChange = (val) => {
                             : provider.accounts
 
                     const account = accountsToSearch.find(
-                        (acc) => acc.id === accountId && (!props.currency || acc.currency === props.currency)
+                        (acc) =>
+                            acc.id === accountId &&
+                            (!props.currency || acc.currency === props.currency)
                     )
                     if (account) {
                         selectedTreeNode.value = {
@@ -249,33 +250,35 @@ const handleSelectionChange = (val) => {
 <template>
     <div class="account-select">
         <TreeSelect
-            :modelValue="selectedTreeNode"
-            @update:modelValue="handleSelectionChange"
+            :model-value="selectedTreeNode"
             :name="name"
             :options="accountsTree"
-            :expandedKeys="expandedKeys"
+            :expanded-keys="expandedKeys"
             :disabled="disabled || isLoading"
             :placeholder="placeholder"
-            :showClear="true"
-            selectionMode="single"
+            :show-clear="true"
+            selection-mode="single"
             :required="required"
             class="w-full"
-            scrollHeight="400px"
+            scroll-height="400px"
             :loading="isLoading"
             fluid
+            @update:model-value="handleSelectionChange"
         >
             <!-- Empty state templates -->
             <template #empty>
-                <div class="p-2" v-if="isLoading">Loading accounts...</div>
-                <div class="p-2 text-red-500" v-else-if="isError">Failed to load accounts</div>
-                <div class="p-2" v-else>No accounts found</div>
+                <div v-if="isLoading" class="p-2">Loading accounts...</div>
+                <div v-else-if="isError" class="p-2 text-red-500">Failed to load accounts</div>
+                <div v-else class="p-2">No accounts found</div>
             </template>
 
             <!-- Selected value display template -->
             <template #value>
                 <div v-if="selectedTreeNode" class="flex items-center gap-2 account-select__value">
                     <i :class="['ti', `ti-${selectedTreeNode.data?.icon || 'wallet'}`]"></i>
-                    <span class="account-select__label">{{ selectedTreeNode.provider }}/{{ selectedTreeNode.label }}</span>
+                    <span class="account-select__label"
+                        >{{ selectedTreeNode.provider }}/{{ selectedTreeNode.label }}</span
+                    >
                 </div>
                 <span v-else>{{ placeholder }}</span>
             </template>

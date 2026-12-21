@@ -10,12 +10,11 @@ import (
 )
 
 // since almost all the logic is delegated to the closure-tree library
-// this test is just a simple smoke test
+// this test is just a simple smoke test.
 func TestStore_CategorySmoke(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		// test on all DBs
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			categoryTypes := map[string]CategoryType{
 				"income":  IncomeCategory,
 				"expense": ExpenseCategory,
@@ -80,8 +79,8 @@ func TestStore_CategorySmoke(t *testing.T) {
 					}
 
 					want := []Category{
-						{Id: cat2Id, ParentId: 0, CategoryData: CategoryData{Name: "test", Type: categoryType}},
-						{Id: cat1Id, ParentId: cat2Id, CategoryData: CategoryData{Name: "changed", Type: categoryType}},
+						{ID: cat2Id, ParentID: 0, CategoryData: CategoryData{Name: "test", Type: categoryType}},
+						{ID: cat1Id, ParentID: cat2Id, CategoryData: CategoryData{Name: "changed", Type: categoryType}},
 					}
 
 					if diff := cmp.Diff(got, want); diff != "" {
@@ -102,7 +101,7 @@ func TestStore_CategorySmoke(t *testing.T) {
 					}
 
 					want = []Category{
-						{Id: cat2Id, ParentId: 0, CategoryData: CategoryData{Name: "test", Type: categoryType}},
+						{ID: cat2Id, ParentID: 0, CategoryData: CategoryData{Name: "test", Type: categoryType}},
 					}
 
 					if diff := cmp.Diff(got, want); diff != "" {
@@ -168,19 +167,19 @@ func TestStore_MoveCategoryBetweenParents(t *testing.T) {
 			if len(got) != 3 {
 				t.Errorf("expected 3 categories after move, got %d", len(got))
 				for _, c := range got {
-					t.Logf("  id=%d name=%s parentId=%d", c.Id, c.Name, c.ParentId)
+					t.Logf("  id=%d name=%s parentId=%d", c.ID, c.Name, c.ParentID)
 				}
 			}
 
 			// Verify Child is now under ParentB
 			want := []Category{
-				{Id: parentA, ParentId: 0, CategoryData: CategoryData{Name: "ParentA", Type: ExpenseCategory}},
-				{Id: parentB, ParentId: 0, CategoryData: CategoryData{Name: "ParentB", Type: ExpenseCategory}},
-				{Id: child, ParentId: parentB, CategoryData: CategoryData{Name: "Child", Type: ExpenseCategory}},
+				{ID: parentA, ParentID: 0, CategoryData: CategoryData{Name: "ParentA", Type: ExpenseCategory}},
+				{ID: parentB, ParentID: 0, CategoryData: CategoryData{Name: "ParentB", Type: ExpenseCategory}},
+				{ID: child, ParentID: parentB, CategoryData: CategoryData{Name: "Child", Type: ExpenseCategory}},
 			}
 
-			sort.Slice(got, func(i, j int) bool { return got[i].Id < got[j].Id })
-			sort.Slice(want, func(i, j int) bool { return want[i].Id < want[j].Id })
+			sort.Slice(got, func(i, j int) bool { return got[i].ID < got[j].ID })
+			sort.Slice(want, func(i, j int) bool { return want[i].ID < want[j].ID })
 
 			if diff := cmp.Diff(got, want); diff != "" {
 				t.Errorf("unexpected result (-got +want):\n%s", diff)
@@ -193,7 +192,6 @@ func TestStore_CreateCategoryErrors(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		// test on all DBs
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			tcs := []struct {
 				name    string
 				input   CategoryData
@@ -218,22 +216,22 @@ func TestStore_CreateCategoryErrors(t *testing.T) {
 			}
 
 			// create an income
-			inCatId, err := store.CreateCategory(t.Context(), CategoryData{Name: "root income", Type: IncomeCategory}, 0)
+			inCatID, err := store.CreateCategory(t.Context(), CategoryData{Name: "root income", Type: IncomeCategory}, 0)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			_ = inCatId
+			_ = inCatID
 
-			expCatId, err := store.CreateCategory(t.Context(), CategoryData{Name: "root expense", Type: ExpenseCategory}, 0)
+			expCatID, err := store.CreateCategory(t.Context(), CategoryData{Name: "root expense", Type: ExpenseCategory}, 0)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			_ = expCatId
+			_ = expCatID
 
 			// test all category Types
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-					_, err = store.CreateCategory(t.Context(), tc.input, inCatId)
+					_, err = store.CreateCategory(t.Context(), tc.input, inCatID)
 					if err == nil {
 						t.Fatal("expected error but none got")
 					}
@@ -250,7 +248,6 @@ func TestStore_UpdateCategoryErrors(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		// test on all DBs
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			tcs := []struct {
 				name    string
 				input   CategoryData
@@ -268,29 +265,29 @@ func TestStore_UpdateCategoryErrors(t *testing.T) {
 				},
 			}
 
-			dbCon := db.ConnDbName("TestCreateCategoryErrors")
+			dbCon := db.ConnDbName("TestStore_UpdateCategoryErrors")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			// create an income
-			inCatId, err := store.CreateCategory(t.Context(), CategoryData{Name: "root income", Type: IncomeCategory}, 0)
+			inCatID, err := store.CreateCategory(t.Context(), CategoryData{Name: "root income", Type: IncomeCategory}, 0)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			_ = inCatId
+			_ = inCatID
 
-			expCatId, err := store.CreateCategory(t.Context(), CategoryData{Name: "root expense", Type: ExpenseCategory}, 0)
+			expCatID, err := store.CreateCategory(t.Context(), CategoryData{Name: "root expense", Type: ExpenseCategory}, 0)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			_ = expCatId
+			_ = expCatID
 
 			// test all category Types
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-					err = store.UpdateCategory(t.Context(), inCatId, tc.input)
+					err = store.UpdateCategory(t.Context(), inCatID, tc.input)
 					if err == nil {
 						t.Fatal("expected error but none got")
 					}
@@ -307,7 +304,6 @@ func TestStore_MoveCategoryErrors(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		// test on all DBs
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			tcs := []struct {
 				name    string
 				input   CategoryData
@@ -320,14 +316,14 @@ func TestStore_MoveCategoryErrors(t *testing.T) {
 				},
 			}
 
-			dbCon := db.ConnDbName("TestCreateCategoryErrors")
+			dbCon := db.ConnDbName("TestStore_MoveCategoryErrors")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			// create an income
-			inCatId, err := store.CreateCategory(t.Context(), CategoryData{Name: "root income", Type: IncomeCategory}, 0)
+			inCatID, err := store.CreateCategory(t.Context(), CategoryData{Name: "root income", Type: IncomeCategory}, 0)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -335,13 +331,12 @@ func TestStore_MoveCategoryErrors(t *testing.T) {
 			// test all category Types
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
-					testCatId, err := store.CreateCategory(t.Context(), tc.input, 0)
+					testCatID, err := store.CreateCategory(t.Context(), tc.input, 0)
 					if err != nil {
 						t.Fatalf("unexpected error: %v", err)
 					}
 
-					err = store.MoveCategory(t.Context(), inCatId, testCatId)
+					err = store.MoveCategory(t.Context(), inCatID, testCatID)
 					if err == nil {
 						t.Fatal("expected error but none got")
 					}
@@ -366,23 +361,26 @@ func TestGetCategory(t *testing.T) {
 			name:   "get a child income",
 			tenant: tenant1,
 			id:     5,
-			want: Category{Id: 5,
-				ParentId:     3,
-				CategoryData: CategoryData{Name: "MSFT", Icon: "pi-microsoft", Type: IncomeCategory}},
+			want: Category{
+				ID:           5,
+				ParentID:     3,
+				CategoryData: CategoryData{Name: "MSFT", Icon: "pi-microsoft", Type: IncomeCategory},
+			},
 		},
 		{
 			name:   "get a child expense",
 			tenant: tenant1,
 			id:     6,
-			want: Category{Id: 6,
-				ParentId:     2,
-				CategoryData: CategoryData{Name: "Groceries", Icon: "pi-shopping-cart", Type: ExpenseCategory}},
+			want: Category{
+				ID:           6,
+				ParentID:     2,
+				CategoryData: CategoryData{Name: "Groceries", Icon: "pi-shopping-cart", Type: ExpenseCategory},
+			},
 		},
 	}
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("storeGetCategory")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
@@ -393,7 +391,6 @@ func TestGetCategory(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					got, err := store.GetCategory(t.Context(), tc.id)
 					if tc.wantErr != "" {
 						if err == nil {
@@ -407,7 +404,7 @@ func TestGetCategory(t *testing.T) {
 							t.Fatalf("unexpected error: %v", err)
 						}
 
-						if diff := cmp.Diff(got, tc.want, cmp.AllowUnexported(categoryIds{})); diff != "" {
+						if diff := cmp.Diff(got, tc.want, cmp.AllowUnexported(categoryIDs{})); diff != "" {
 							t.Errorf("unexpected result (-got +want):\n%s", diff)
 						}
 					}
@@ -417,8 +414,8 @@ func TestGetCategory(t *testing.T) {
 	}
 }
 
-var ignoreCategoryIdFields = cmpopts.IgnoreFields(Category{},
-	"Id", "ParentId")
+var ignoreCategoryIDFields = cmpopts.IgnoreFields(Category{},
+	"ID", "ParentID")
 
 func TestGetCategoryChildren(t *testing.T) {
 	tcs := []struct {
@@ -426,35 +423,34 @@ func TestGetCategoryChildren(t *testing.T) {
 		catType CategoryType
 		tenant  string
 		wantErr string
-		want    []categoryIds
+		want    []categoryIDs
 	}{
 		{
 			name:    "get income categories",
 			catType: IncomeCategory,
 			tenant:  tenant1,
-			want: []categoryIds{
-				{Category: sampleCategories[4], childrenIds: []uint{5}},
-				{Category: sampleCategories[0], childrenIds: []uint{1, 3, 4, 5}},
-				{Category: sampleCategories[2], childrenIds: []uint{3, 4, 5}},
-				{Category: sampleCategories[3], childrenIds: []uint{4}},
+			want: []categoryIDs{
+				{Category: sampleCategories[4], childrenIDs: []uint{5}},
+				{Category: sampleCategories[0], childrenIDs: []uint{1, 3, 4, 5}},
+				{Category: sampleCategories[2], childrenIDs: []uint{3, 4, 5}},
+				{Category: sampleCategories[3], childrenIDs: []uint{4}},
 			},
 		},
 		{
 			name:    "get expense categories",
 			catType: ExpenseCategory,
 			tenant:  tenant1,
-			want: []categoryIds{
-				{Category: sampleCategories[6], childrenIds: []uint{7, 8}},       // Bills
-				{Category: sampleCategories[7], childrenIds: []uint{8}},          // Electricity
-				{Category: sampleCategories[5], childrenIds: []uint{6}},          // Groceries
-				{Category: sampleCategories[1], childrenIds: []uint{2, 6, 7, 8}}, // Home
+			want: []categoryIDs{
+				{Category: sampleCategories[6], childrenIDs: []uint{7, 8}},       // Bills
+				{Category: sampleCategories[7], childrenIDs: []uint{8}},          // Electricity
+				{Category: sampleCategories[5], childrenIDs: []uint{6}},          // Groceries
+				{Category: sampleCategories[1], childrenIDs: []uint{2, 6, 7, 8}}, // Home
 			},
 		},
 	}
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("storeGetDescendants")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
@@ -465,7 +461,6 @@ func TestGetCategoryChildren(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					ctx := t.Context()
 
 					got, err := store.getCategoryChildren(ctx, tc.catType)
@@ -486,7 +481,7 @@ func TestGetCategoryChildren(t *testing.T) {
 							return got[i].Name < got[j].Name
 						})
 
-						if diff := cmp.Diff(got, tc.want, ignoreCategoryIdFields, cmp.AllowUnexported(categoryIds{})); diff != "" {
+						if diff := cmp.Diff(got, tc.want, ignoreCategoryIDFields, cmp.AllowUnexported(categoryIDs{})); diff != "" {
 							t.Errorf("unexpected result (-got +want):\n%s", diff)
 						}
 					}
@@ -497,27 +492,26 @@ func TestGetCategoryChildren(t *testing.T) {
 }
 
 var sampleCategories = []Category{
-	{Id: 1, ParentId: 0, CategoryData: CategoryData{Name: "Salary", Icon: "pi-wallet", Type: IncomeCategory}},
-	{Id: 2, ParentId: 0, CategoryData: CategoryData{Name: "Home", Icon: "pi-home", Type: ExpenseCategory}},
-	{Id: 3, ParentId: 1, CategoryData: CategoryData{Name: "Stock benefits", Icon: "pi-chart-line", Type: IncomeCategory}},
-	{Id: 4, ParentId: 3, CategoryData: CategoryData{Name: "Voo", Icon: "pi-dollar", Type: IncomeCategory}},
-	{Id: 5, ParentId: 3, CategoryData: CategoryData{Name: "MSFT", Icon: "pi-microsoft", Type: IncomeCategory}},
-	{Id: 6, ParentId: 2, CategoryData: CategoryData{Name: "Groceries", Icon: "pi-shopping-cart", Type: ExpenseCategory}},
-	{Id: 7, ParentId: 2, CategoryData: CategoryData{Name: "Bills", Icon: "pi-file", Type: ExpenseCategory}},
-	{Id: 8, ParentId: 7, CategoryData: CategoryData{Name: "Electricity", Icon: "pi-bolt", Type: ExpenseCategory}},
+	{ID: 1, ParentID: 0, CategoryData: CategoryData{Name: "Salary", Icon: "pi-wallet", Type: IncomeCategory}},
+	{ID: 2, ParentID: 0, CategoryData: CategoryData{Name: "Home", Icon: "pi-home", Type: ExpenseCategory}},
+	{ID: 3, ParentID: 1, CategoryData: CategoryData{Name: "Stock benefits", Icon: "pi-chart-line", Type: IncomeCategory}},
+	{ID: 4, ParentID: 3, CategoryData: CategoryData{Name: "Voo", Icon: "pi-dollar", Type: IncomeCategory}},
+	{ID: 5, ParentID: 3, CategoryData: CategoryData{Name: "MSFT", Icon: "pi-microsoft", Type: IncomeCategory}},
+	{ID: 6, ParentID: 2, CategoryData: CategoryData{Name: "Groceries", Icon: "pi-shopping-cart", Type: ExpenseCategory}},
+	{ID: 7, ParentID: 2, CategoryData: CategoryData{Name: "Bills", Icon: "pi-file", Type: ExpenseCategory}},
+	{ID: 8, ParentID: 7, CategoryData: CategoryData{Name: "Electricity", Icon: "pi-bolt", Type: ExpenseCategory}},
 }
 
 func categorySampleData(t *testing.T, store *Store, categories []Category) {
-
+	t.Helper()
 	// =========================================
 	// create accounts
 	// =========================================
 
 	for _, cat := range categories {
-		_, err := store.CreateCategory(t.Context(), cat.CategoryData, cat.ParentId)
+		_, err := store.CreateCategory(t.Context(), cat.CategoryData, cat.ParentID)
 		if err != nil {
 			t.Fatalf("error creating account 1: %v", err)
 		}
 	}
-
 }

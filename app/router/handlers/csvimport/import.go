@@ -1,3 +1,4 @@
+// Package csvimport holds the HTTP handlers of the CSV import.
 package csvimport
 
 import (
@@ -23,25 +24,19 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 		//nolint:gosec // G120: body is bounded by http.MaxBytesReader above; gosec taint analysis does not track the r.Body reassignment
 		if err := r.ParseMultipartForm(10 << 20); err != nil {
-			http.Error(w, fmt.Sprintf("unable to parse multipart form: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to parse multipart form: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
-		accountIDStr := r.FormValue("accountId")
-		if accountIDStr == "" {
-			http.Error(w, "accountId is required", http.StatusBadRequest)
-			return
-		}
-		accountID64, err := strconv.ParseUint(accountIDStr, 10, 64)
+		accountID, err := parseAccountID(r.FormValue("accountId"))
 		if err != nil {
-			http.Error(w, fmt.Sprintf("invalid accountId: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		accountID := uint(accountID64)
 
 		file, _, err := r.FormFile("file")
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to get uploaded file: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to get uploaded file: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		defer func() { _ = file.Close() }()
@@ -49,7 +44,7 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 		// Look up account to get ImportProfileID
 		account, err := h.FinStore.GetAccount(r.Context(), accountID)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to get account: %s", err.Error()), http.StatusNotFound)
+			http.Error(w, "unable to get account: "+err.Error(), http.StatusNotFound)
 			return
 		}
 		if account.ImportProfileID == 0 {
@@ -60,28 +55,28 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 		// Look up profile
 		profile, err := h.CsvStore.GetProfile(r.Context(), account.ImportProfileID)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to get import profile: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to get import profile: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		// Load category rule groups
 		groups, err := h.CsvStore.ListCategoryRuleGroups(r.Context())
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list category rule groups: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list category rule groups: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		// Load existing transactions for duplicate detection
 		existing, err := h.loadExistingTransactions(r, accountID)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to load existing transactions: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to load existing transactions: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 		// Parse CSV
 		rows, err := csvimport.Parse(file, profile, groups, existing)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to parse CSV: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to parse CSV: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -97,6 +92,17 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 	})
 }
 
+func parseAccountID(s string) (uint, error) {
+	if s == "" {
+		return 0, errors.New("accountId is required")
+	}
+	id, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid accountId: %w", err)
+	}
+	return uint(id), nil
+}
+
 func (h *ImportHandler) loadExistingTransactions(r *http.Request, accountID uint) ([]csvimport.ExistingTx, error) {
 	if accountID > uint(math.MaxInt) {
 		return nil, fmt.Errorf("accountID %d overflows int", accountID)
@@ -109,7 +115,7 @@ func (h *ImportHandler) loadExistingTransactions(r *http.Request, accountID uint
 		opts := accounting.ListOpts{
 			StartDate: time.Date(1900, 1, 1, 0, 0, 0, 0, time.UTC),
 			EndDate:   time.Date(3000, 1, 1, 0, 0, 0, 0, time.UTC),
-			AccountId: []int{int(accountID)},
+			AccountID: []int{int(accountID)},
 			Limit:     accounting.MaxSearchResults,
 			Page:      page,
 		}
@@ -176,7 +182,7 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 
 		var req submitRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -187,42 +193,19 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 
 		created := 0
 		for _, row := range req.Rows {
-			date, err := time.Parse("2006-01-02", row.Date)
+			tx, err := row.transaction(req.AccountID)
 			if err != nil {
-				http.Error(w, fmt.Sprintf("invalid date %q: %s", row.Date, err.Error()), http.StatusBadRequest)
-				return
-			}
-
-			var tx accounting.Transaction
-			switch row.Type {
-			case "income":
-				tx = accounting.Income{
-					Description: row.Description,
-					Amount:      row.Amount,
-					AccountID:   req.AccountID,
-					CategoryID:  row.CategoryID,
-					Date:        date,
-				}
-			case "expense":
-				tx = accounting.Expense{
-					Description: row.Description,
-					Amount:      math.Abs(row.Amount),
-					AccountID:   req.AccountID,
-					CategoryID:  row.CategoryID,
-					Date:        date,
-				}
-			default:
-				http.Error(w, fmt.Sprintf("unsupported transaction type: %s", row.Type), http.StatusBadRequest)
+				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
 
 			if _, err := h.FinStore.CreateTransaction(r.Context(), tx); err != nil {
-				var valErr accounting.ErrValidation
+				var valErr accounting.ValidationError
 				if errors.As(err, &valErr) {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return
 				}
-				http.Error(w, fmt.Sprintf("error creating transaction: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "error creating transaction: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 			created++
@@ -238,4 +221,32 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(respJSON)
 	})
+}
+
+// transaction returns the income or expense of a row.
+func (row submitRow) transaction(accountID uint) (accounting.Transaction, error) {
+	date, err := time.Parse("2006-01-02", row.Date)
+	if err != nil {
+		return nil, fmt.Errorf("invalid date %q: %w", row.Date, err)
+	}
+	switch row.Type {
+	case "income":
+		return accounting.Income{
+			Description: row.Description,
+			Amount:      row.Amount,
+			AccountID:   accountID,
+			CategoryID:  row.CategoryID,
+			Date:        date,
+		}, nil
+	case "expense":
+		return accounting.Expense{
+			Description: row.Description,
+			Amount:      math.Abs(row.Amount),
+			AccountID:   accountID,
+			CategoryID:  row.CategoryID,
+			Date:        date,
+		}, nil
+	default:
+		return nil, errors.New("unsupported transaction type: " + row.Type)
+	}
 }

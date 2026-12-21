@@ -14,35 +14,40 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/glebarez/sqlite"
+	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/app/adapter"
 	"github.com/andresbott/etna/app/metainfo"
 	"github.com/andresbott/etna/app/router"
 	handlers "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/app/tasks"
 	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/backup"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/glebarez/sqlite"
-	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
-	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 )
 
-const dbFile = "carbon.db"
-const backupsDir = "backup"
-const attachmentsDir = "attachments"
+const (
+	dbFile         = "carbon.db"
+	backupsDir     = "backup"
+	attachmentsDir = "attachments"
+)
 
 func serverCmd() *cobra.Command {
-	var configFile = "./config.yaml"
+	configFile := "./config.yaml"
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "start a web server",
 		Long:  "start a web server demonstrating the different features of the library",
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			return runServer(configFile)
 		},
 	}
@@ -58,10 +63,7 @@ func runServer(configFile string) error {
 		return err
 	}
 	_ = cfg
-	l, err := defaultLogger(GetLogLevel(cfg.Env.LogLevel))
-	if err != nil {
-		return err
-	}
+	l := defaultLogger(GetLogLevel(cfg.Env.LogLevel))
 
 	l.Info("App startup",
 		slog.String("component", "startup"),
@@ -132,8 +134,8 @@ func runServer(configFile string) error {
 
 	// ——— Router (API, SPA, handlers) ———
 	var referenceClient importer.ReferenceClient
-	if len(cfg.MarketDataImporters.Massive.ApiKeys) > 0 {
-		refPool, err := importer.NewMassiveReferencePool(cfg.MarketDataImporters.Massive.ApiKeys)
+	if len(cfg.MarketDataImporters.Massive.APIKeys) > 0 {
+		refPool, err := importer.NewMassiveReferencePool(cfg.MarketDataImporters.Massive.APIKeys)
 		if err != nil {
 			return fmt.Errorf("reference importer pool (massive): %w", err)
 		}
@@ -170,7 +172,7 @@ func runServer(configFile string) error {
 	}
 	mainAppHandler, err := router.New(routerCfg)
 	if err != nil {
-		return fmt.Errorf("unable to create initialize main app handler:%v", err)
+		return fmt.Errorf("unable to create initialize main app handler:%w", err)
 	}
 
 	// ——— Run main server, observability server, and task runner concurrently ———
@@ -191,17 +193,7 @@ func runServer(configFile string) error {
 	g, gctx := errgroup.WithContext(rootCtx)
 	g.Go(func() error { return serveHTTP(gctx, mainSrv, l, "server") })
 	g.Go(func() error { return serveHTTP(gctx, obsSrv, l, "observability") })
-	g.Go(func() error {
-		taskRunner.Start()
-		scheduler.Start(gctx)
-		<-gctx.Done()
-		scheduler.Stop()
-		// Use a fresh context so Shutdown waits for running tasks to finish;
-		// gctx is already cancelled at this point.
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-		defer cancel()
-		return taskRunner.Shutdown(shutdownCtx)
-	})
+	g.Go(func() error { return runTasks(gctx, taskRunner, scheduler) })
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
@@ -219,7 +211,7 @@ func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, 
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("market data store: %w", err)
 	}
-	finStore, err := accounting.NewStore(db, marketStore, accounting.WithMainCurrency(cfg.Settings.MainCurrency))
+	finStore, err := accounting.NewStore(db, adapter.MarketData(marketStore), accounting.WithMainCurrency(cfg.Settings.MainCurrency))
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("accounting store: %w", err)
 	}
@@ -269,14 +261,18 @@ func decideFeatureSettings(rsu, instruments bool, facts dbFeatureFacts) (effRsu,
 		switch {
 		case facts.hasRestrictedStock:
 			effRsu = true
-			autoEnabled = append(autoEnabled, featureAutoEnable{"rsu",
+			autoEnabled = append(autoEnabled, featureAutoEnable{
+				"rsu",
 				"config discrepancy: Settings.Rsu is false but database contains restricted-stock accounts; enabling Rsu",
-				"db_has_restricted_stock_accounts"})
+				"db_has_restricted_stock_accounts",
+			})
 		case facts.hasVestForfeit:
 			effRsu = true
-			autoEnabled = append(autoEnabled, featureAutoEnable{"rsu",
+			autoEnabled = append(autoEnabled, featureAutoEnable{
+				"rsu",
 				"config discrepancy: Settings.Rsu is false but database contains vest/forfeit transactions; enabling Rsu",
-				"db_has_vest_forfeit_transactions"})
+				"db_has_vest_forfeit_transactions",
+			})
 		}
 	}
 
@@ -284,14 +280,18 @@ func decideFeatureSettings(rsu, instruments bool, facts dbFeatureFacts) (effRsu,
 		switch {
 		case effRsu:
 			effInstruments = true
-			autoEnabled = append(autoEnabled, featureAutoEnable{"investmentInstruments",
+			autoEnabled = append(autoEnabled, featureAutoEnable{
+				"investmentInstruments",
 				"config discrepancy: Settings.Rsu is true but Settings.InvestmentInstruments is false; enabling InvestmentInstruments (required by RSU)",
-				"rsu_requires_instruments"})
+				"rsu_requires_instruments",
+			})
 		case facts.hasInvestment:
 			effInstruments = true
-			autoEnabled = append(autoEnabled, featureAutoEnable{"investmentInstruments",
+			autoEnabled = append(autoEnabled, featureAutoEnable{
+				"investmentInstruments",
 				"config discrepancy: Settings.InvestmentInstruments is false but database contains investment or restricted-stock accounts; enabling InvestmentInstruments",
-				"db_has_investment_accounts"})
+				"db_has_investment_accounts",
+			})
 		}
 	}
 	return effRsu, effInstruments, autoEnabled
@@ -317,6 +317,8 @@ func reconcileFeatureSettings(cfg *AppCfg, finStore *accounting.Store, l *slog.L
 			facts.hasInvestment = true
 		case accounting.InvestmentAccountType:
 			facts.hasInvestment = true
+		default:
+			// no other account type turns a feature on
 		}
 	}
 
@@ -347,7 +349,7 @@ func reconcileFeatureSettings(cfg *AppCfg, finStore *accounting.Store, l *slog.L
 
 // serveHTTP binds the listener, serves until ctx is cancelled, then shuts down gracefully.
 func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, component string) error {
-	ln, err := net.Listen("tcp", srv.Addr)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", srv.Addr)
 	if err != nil {
 		return fmt.Errorf("%s listen: %w", component, err)
 	}
@@ -355,7 +357,8 @@ func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, component 
 	go func() { serveErr <- srv.Serve(ln) }()
 	l.Info(component+" server started", slog.String("component", component), slog.String("addr", srv.Addr))
 	<-ctx.Done()
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// WithoutCancel: ctx is already cancelled here, and Shutdown must still wait for the running requests.
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		l.Warn(component+" server shutdown error", slog.String("component", component), slog.String("error", err.Error()))
@@ -365,6 +368,18 @@ func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, component 
 		return err
 	}
 	return nil
+}
+
+// runTasks runs the task runner and the scheduler until ctx is cancelled, then waits for the running tasks to finish.
+func runTasks(ctx context.Context, runner *taskrunner.Runner, scheduler *taskrunner.Scheduler) error {
+	runner.Start()
+	scheduler.Start(ctx)
+	<-ctx.Done()
+	scheduler.Stop()
+	// WithoutCancel: ctx is already cancelled here, and Shutdown must still wait for the running tasks.
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
+	defer cancel()
+	return runner.Shutdown(shutdownCtx)
 }
 
 // initTaskRunnerAndScheduler creates the task runner, registers all tasks, and starts the scheduler.
@@ -400,18 +415,18 @@ func initTaskRunnerAndScheduler(
 	var marketDataClient importer.Client
 	var fxClient importer.FXClient
 	var fundamentalsClient importer.FundamentalsClient
-	if len(cfg.MarketDataImporters.Massive.ApiKeys) > 0 {
-		pool, err := importer.NewMassivePool(cfg.MarketDataImporters.Massive.ApiKeys)
+	if len(cfg.MarketDataImporters.Massive.APIKeys) > 0 {
+		pool, err := importer.NewMassivePool(cfg.MarketDataImporters.Massive.APIKeys)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("market data importer pool (massive): %w", err)
 		}
 		marketDataClient = pool
-		fxPool, err := importer.NewMassiveFXPool(cfg.MarketDataImporters.Massive.ApiKeys)
+		fxPool, err := importer.NewMassiveFXPool(cfg.MarketDataImporters.Massive.APIKeys)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("FX importer pool (massive): %w", err)
 		}
 		fxClient = fxPool
-		fundamentalsPool, err := importer.NewMassiveFundamentalsPool(cfg.MarketDataImporters.Massive.ApiKeys)
+		fundamentalsPool, err := importer.NewMassiveFundamentalsPool(cfg.MarketDataImporters.Massive.APIKeys)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("fundamentals importer pool (massive): %w", err)
 		}
@@ -419,7 +434,17 @@ func initTaskRunnerAndScheduler(
 	}
 
 	// Register tasks once; enqueue later via runner.AddRun(name) (scheduler and API).
-	runner.RegisterTask(tasks.NewBackupTaskFn(finStore, marketStore, csvImportStore, attachmentStore, toolsDataStore, scheduleStore, backupDest, l), tasks.BackupTaskName, 0)
+	backupStores := backup.Stores{
+		DB:                   db,
+		Accounting:           finStore,
+		MarketData:           marketStore,
+		AccountingMarketData: adapter.MarketData,
+		CSVImport:            csvImportStore,
+		Files:                attachmentStore,
+		ToolsData:            toolsDataStore,
+		Schedules:            scheduleStore,
+	}
+	runner.RegisterTask(tasks.NewBackupTaskFn(backupStores, backupDest, l), tasks.BackupTaskName, 0)
 	runner.RegisterTask(tasks.NewFinancialImportTaskFn(marketStore, marketDataClient), tasks.FinancialImportTaskName, 0)
 	runner.RegisterTask(tasks.NewFinancialBackfillTaskFn(marketStore, l, marketDataClient), tasks.FinancialBackfillTaskName, 0)
 	runner.RegisterTask(tasks.NewFXImportTaskFn(marketStore, cfg.Settings.MainCurrency, cfg.Settings.AllCurrencies(), fxClient), tasks.FXImportTaskName, 0)
@@ -489,39 +514,42 @@ func initDataDir(path string) error {
 	}
 
 	info, err := os.Stat(absPath)
-	if os.IsNotExist(err) {
+	switch {
+	case os.IsNotExist(err):
 		// Create the directory (and any missing parents)
-		if err := os.MkdirAll(absPath, 0750); err != nil {
+		if err := os.MkdirAll(absPath, 0o750); err != nil {
 			return fmt.Errorf("failed to create directory: %w", err)
 		}
-	} else if err != nil {
+	case err != nil:
 		return fmt.Errorf("failed to stat path: %w", err)
-	} else if !info.IsDir() {
+	case !info.IsDir():
 		return fmt.Errorf("path is not a directory: %s", absPath)
 	}
 
 	// create backup dir
 	backupInfo, err := os.Stat(filepath.Join(absPath, backupsDir))
-	if os.IsNotExist(err) {
+	switch {
+	case os.IsNotExist(err):
 		// Create the directory (and any missing parents)
-		if err := os.MkdirAll(filepath.Join(absPath, backupsDir), 0750); err != nil {
+		if err := os.MkdirAll(filepath.Join(absPath, backupsDir), 0o750); err != nil {
 			return fmt.Errorf("failed to create directory: %w", err)
 		}
-	} else if err != nil {
+	case err != nil:
 		return fmt.Errorf("failed to stat path: %w", err)
-	} else if !backupInfo.IsDir() {
+	case !backupInfo.IsDir():
 		return fmt.Errorf("backup path is not a directory: %s", absPath)
 	}
 
 	// create attachments dir
 	attachmentsDirInfo, err := os.Stat(filepath.Join(absPath, attachmentsDir))
-	if os.IsNotExist(err) {
-		if err := os.MkdirAll(filepath.Join(absPath, attachmentsDir), 0750); err != nil {
+	switch {
+	case os.IsNotExist(err):
+		if err := os.MkdirAll(filepath.Join(absPath, attachmentsDir), 0o750); err != nil {
 			return fmt.Errorf("failed to create directory: %w", err)
 		}
-	} else if err != nil {
+	case err != nil:
 		return fmt.Errorf("failed to stat path: %w", err)
-	} else if !attachmentsDirInfo.IsDir() {
+	case !attachmentsDirInfo.IsDir():
 		return fmt.Errorf("attachments path is not a directory: %s", absPath)
 	}
 

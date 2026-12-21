@@ -21,7 +21,7 @@ const farFuture = new Date(2099, 11, 31)
 
 const entriesCountQuery = useQuery({
     queryKey: ['entries-count'],
-    queryFn: () => getEntries({ startDate: farPast, endDate: farFuture, page: 1, limit: 1 }),
+    queryFn: () => getEntries({ startDate: farPast, endDate: farFuture, page: 1, limit: 1 })
 })
 
 const accountCount = computed(() => {
@@ -39,7 +39,7 @@ const transactionCount = computed(() => entriesCountQuery.data?.value?.total ?? 
 
 const statsQuery = useQuery({
     queryKey: ['app-stats'],
-    queryFn: getStats,
+    queryFn: getStats
 })
 
 const stats = computed(() => statsQuery.data?.value)
@@ -79,7 +79,12 @@ const attachmentsSizeDisplay = computed(() =>
             <div class="about-content">
                 <div class="about-row">
                     <span class="about-label">Powered by</span>
-                    <a :href="poweredByUrl" target="_blank" rel="noopener noreferrer" class="about-link">
+                    <a
+                        :href="poweredByUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="about-link"
+                    >
                         etna-finance
                         <i class="ti ti-external-link link-icon"></i>
                     </a>

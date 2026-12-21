@@ -6,6 +6,12 @@ import TreeSelect from 'primevue/treeselect'
 import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 import { useCategoryTree } from '@/composables/useCategoryTree'
+import type { TreeNode } from 'primevue/treenode'
+import type { Category } from '@/types/category'
+import type { TableTreeNode } from '@/utils/convertToTree'
+
+// The state TreeSelect keeps per node key when selectionMode is "checkbox"
+type CheckedKeys = Record<string, { checked: boolean; partialChecked: boolean }>
 
 const categoryIds = defineModel<number[]>('categoryIds', { default: () => [] })
 const types = defineModel<string[]>('types', { default: () => [] })
@@ -15,15 +21,16 @@ const expanded = defineModel<boolean>('expanded', { default: false })
 
 const props = defineProps<{ accountType?: string | null }>()
 
-const isInvestmentAccount = computed(() =>
-    props.accountType === 'investment' || props.accountType === 'restrictedstock'
+const isInvestmentAccount = computed(
+    () => props.accountType === 'investment' || props.accountType === 'restrictedstock'
 )
 
-const hasActiveFilters = computed(() =>
-    categoryIds.value.length > 0 ||
-    types.value.length > 0 ||
-    hasAttachment.value ||
-    search.value !== ''
+const hasActiveFilters = computed(
+    () =>
+        categoryIds.value.length > 0 ||
+        types.value.length > 0 ||
+        hasAttachment.value ||
+        search.value !== ''
 )
 
 defineExpose({ hasActiveFilters })
@@ -42,7 +49,7 @@ const investmentTypeOptions = [
     { label: 'Buy', value: 'stockbuy' },
     { label: 'Sell', value: 'stocksell' },
     { label: 'Grant', value: 'stockgrant' },
-    { label: 'Transfer', value: 'stocktransfer' },
+    { label: 'Transfer', value: 'stocktransfer' }
 ]
 
 const typeOptions = computed(() =>
@@ -52,11 +59,11 @@ const typeOptions = computed(() =>
 // Category tree
 const { IncomeTreeData, ExpenseTreeData } = useCategoryTree()
 
-const convertTree = (nodes: any[], parentPath = ''): any[] => {
+const convertTree = (nodes: TableTreeNode<Category>[], parentPath = ''): TreeNode[] => {
     if (!nodes || !Array.isArray(nodes)) return []
-    return nodes.map((node: any) => {
+    return nodes.map((node) => {
         const path = parentPath ? `${parentPath} / ${node.data.name}` : node.data.name
-        const converted: any = {
+        const converted: TreeNode = {
             key: String(node.data.id),
             label: node.data.name,
             icon: `ti ti-${node.data.icon || 'tag'}`,
@@ -70,20 +77,30 @@ const convertTree = (nodes: any[], parentPath = ''): any[] => {
 }
 
 const categoryTreeData = computed(() => {
-    const items: any[] = []
+    const items: TreeNode[] = []
     const expenseChildren = convertTree(ExpenseTreeData.value)
     const incomeChildren = convertTree(IncomeTreeData.value)
     if (expenseChildren.length) {
-        items.push({ key: 'expense-group', label: 'Expense', selectable: false, children: expenseChildren })
+        items.push({
+            key: 'expense-group',
+            label: 'Expense',
+            selectable: false,
+            children: expenseChildren
+        })
     }
     if (incomeChildren.length) {
-        items.push({ key: 'income-group', label: 'Income', selectable: false, children: incomeChildren })
+        items.push({
+            key: 'income-group',
+            label: 'Income',
+            selectable: false,
+            children: incomeChildren
+        })
     }
     items.push({ key: '0', label: 'Unclassified', icon: 'ti ti-help-circle' })
     return items
 })
 
-const collectAllKeys = (nodes: any[]): Record<string, boolean> => {
+const collectAllKeys = (nodes: TreeNode[]): Record<string, boolean> => {
     const keys: Record<string, boolean> = {}
     if (!nodes) return keys
     for (const node of nodes) {
@@ -97,17 +114,21 @@ const collectAllKeys = (nodes: any[]): Record<string, boolean> => {
 const expandedKeys = computed(() => collectAllKeys(categoryTreeData.value))
 
 // Convert between categoryIds (number[]) and TreeSelect selectionKeys
-const selectionKeys = ref<Record<string, any>>({})
+const selectionKeys = ref<CheckedKeys>({})
 
-watch(categoryIds, (ids) => {
-    const newKeys: Record<string, any> = {}
-    for (const id of ids) {
-        newKeys[String(id)] = { checked: true, partialChecked: false }
-    }
-    selectionKeys.value = newKeys
-}, { immediate: true })
+watch(
+    categoryIds,
+    (ids) => {
+        const newKeys: CheckedKeys = {}
+        for (const id of ids) {
+            newKeys[String(id)] = { checked: true, partialChecked: false }
+        }
+        selectionKeys.value = newKeys
+    },
+    { immediate: true }
+)
 
-function onCategorySelectionChange(val: Record<string, any> | null) {
+function onCategorySelectionChange(val: CheckedKeys | null) {
     selectionKeys.value = val || {}
     const ids: number[] = []
     if (val) {
@@ -125,9 +146,9 @@ const selectedCategoryLabel = computed(() => {
     if (count === 0) return ''
     if (count === 1) {
         // Find the name from tree
-        const findLabel = (nodes: any[]): string | null => {
+        const findLabel = (nodes: TreeNode[]): string | null => {
             for (const node of nodes) {
-                if (node.key === String(categoryIds.value[0])) return node.label
+                if (node.key === String(categoryIds.value[0])) return node.label ?? null
                 if (node.children) {
                     const found = findLabel(node.children)
                     if (found) return found
@@ -177,25 +198,25 @@ watch(expanded, (val) => {
             <MultiSelect
                 v-model="types"
                 :options="typeOptions"
-                optionLabel="label"
-                optionValue="value"
+                option-label="label"
+                option-value="value"
                 placeholder="Type"
                 class="filter-input"
-                :showToggleAll="false"
-                scrollHeight="20rem"
+                :show-toggle-all="false"
+                scroll-height="20rem"
             />
             <TreeSelect
                 v-if="!isInvestmentAccount"
-                :modelValue="selectionKeys"
-                @update:modelValue="onCategorySelectionChange"
+                :model-value="selectionKeys"
                 :options="categoryTreeData"
-                :expandedKeys="expandedKeys"
-                selectionMode="checkbox"
+                :expanded-keys="expandedKeys"
+                selection-mode="checkbox"
                 placeholder="Category"
                 class="filter-input-category"
-                scrollHeight="400px"
+                scroll-height="400px"
                 filter
-                filterPlaceholder="Search categories..."
+                filter-placeholder="Search categories..."
+                @update:model-value="onCategorySelectionChange"
             >
                 <template #value>
                     <span v-if="selectedCategoryLabel">{{ selectedCategoryLabel }}</span>
@@ -203,7 +224,7 @@ watch(expanded, (val) => {
                 </template>
             </TreeSelect>
             <div class="filter-checkbox">
-                <Checkbox v-model="hasAttachment" :binary="true" inputId="hasAttachment" />
+                <Checkbox v-model="hasAttachment" :binary="true" input-id="hasAttachment" />
                 <label for="hasAttachment">Has attachment</label>
             </div>
             <Button

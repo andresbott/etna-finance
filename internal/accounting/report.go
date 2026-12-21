@@ -15,8 +15,8 @@ type CategoryReport struct {
 	Expenses []CategoryReportItem
 }
 type CategoryReportItem struct {
-	Id          uint
-	ParentId    uint
+	ID          uint
+	ParentID    uint
 	Name        string
 	Description string
 	Icon        string
@@ -29,11 +29,11 @@ type CategoryReportValues struct {
 }
 
 // TODO there should be another report that converts transactions to the target currency, so that instead of
-// having one report per currency we only have one with the maine currency, this currently depends on having a way
-// to capture currency conversion values over time + calculating the conversion at the time of the transaciton no at the
+// having one report per currency we only have one with the main currency, this currently depends on having a way
+// to capture currency conversion values over time + calculating the conversion at the time of the transaction not at the
 // time of generating the report
 
-// ReportInOutByCategory generates a tree report of all incomes and expenses by grouped categories during the selected time frame
+// ReportInOutByCategory generates a tree report of all incomes and expenses by grouped categories during the selected time frame.
 func (store *Store) ReportInOutByCategory(ctx context.Context, startDate, endDate time.Time) (CategoryReport, error) {
 	report := CategoryReport{}
 	incomeReport, err := store.getCategoryReport(ctx, startDate, endDate, IncomeCategory)
@@ -50,7 +50,7 @@ func (store *Store) ReportInOutByCategory(ctx context.Context, startDate, endDat
 	return report, nil
 }
 
-// getCategoryReport generates a flat list of report entries, where every entry is one category + the associated report value
+// getCategoryReport generates a flat list of report entries, where every entry is one category + the associated report value.
 func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate time.Time, catType CategoryType) ([]CategoryReportItem, error) {
 	categories, err := store.getCategoryChildren(ctx, catType)
 	if err != nil {
@@ -63,18 +63,18 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 	if err != nil {
 		return nil, err
 	}
-	currencyAccounts := getAccountIdsCurrencyMap(accounts)
+	currencyAccounts := getAccountIDsCurrencyMap(accounts)
 
 	// iterate over all categories
 	i := 0
 	for _, item := range categories {
-		var values = map[currency.Unit]CategoryReportValues{}
-		for curr, accountIds := range currencyAccounts {
+		values := map[currency.Unit]CategoryReportValues{}
+		for curr, accountIDs := range currencyAccounts {
 			opts := sumEntriesOpts{
 				startDate:   startDate,
 				endDate:     endDate,
-				categoryIds: item.childrenIds,
-				accountIds:  accountIds,
+				categoryIDs: item.childrenIDs,
+				accountIDs:  accountIDs,
 				entryTypes:  entryTypes,
 			}
 			sum, err := store.sumEntries(ctx, opts)
@@ -91,8 +91,8 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 		}
 
 		reportItems[i] = CategoryReportItem{
-			Id:          item.Id,
-			ParentId:    item.ParentId,
+			ID:          item.ID,
+			ParentID:    item.ParentID,
 			Name:        item.Name,
 			Description: item.Description,
 			Icon:        item.Icon,
@@ -102,13 +102,13 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 	}
 
 	// find entries without category (assigned to category 0)
-	var values = map[currency.Unit]CategoryReportValues{}
-	for curr, accountIds := range currencyAccounts {
+	values := map[currency.Unit]CategoryReportValues{}
+	for curr, accountIDs := range currencyAccounts {
 		opts := sumEntriesOpts{
 			startDate:   startDate,
 			endDate:     endDate,
-			categoryIds: []uint{0},
-			accountIds:  accountIds,
+			categoryIDs: []uint{0},
+			accountIDs:  accountIDs,
 			entryTypes:  entryTypes,
 		}
 		sum, err := store.sumEntries(ctx, opts)
@@ -124,8 +124,8 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 	}
 
 	reportItems[i] = CategoryReportItem{
-		Id:          0,
-		ParentId:    0,
+		ID:          0,
+		ParentID:    0,
 		Name:        "unclassified",
 		Description: "entries without any category",
 		Values:      values,
@@ -135,7 +135,7 @@ func (store *Store) getCategoryReport(ctx context.Context, startDate, endDate ti
 }
 
 // mustCategory2EntryTypes is an internal function to convert category types into entry types
-// note that it will panic on wrong category type
+// note that it will panic on wrong category type.
 func mustCategory2EntryTypes(catType CategoryType) []entryType {
 	switch catType {
 	case IncomeCategory:
@@ -147,8 +147,8 @@ func mustCategory2EntryTypes(catType CategoryType) []entryType {
 	}
 }
 
-// getAccountIdsCurrencyMap takes a list of accounts and organizes them per currency
-func getAccountIdsCurrencyMap(in []Account) map[currency.Unit][]uint {
+// getAccountIDsCurrencyMap takes a list of accounts and organizes them per currency.
+func getAccountIDsCurrencyMap(in []Account) map[currency.Unit][]uint {
 	accountsByCurrency := make(map[currency.Unit][]uint)
 	for _, got := range in {
 		account := got
@@ -179,9 +179,8 @@ type AccountBalance struct {
 // Position entries (stockBuyEntry, stockSellEntry) are no longer in db_entries — they are tracked via db_trades.
 var balanceEntryTypes = []entryType{incomeEntry, expenseEntry, transferInEntry, transferOutEntry, stockCashOutEntry, stockCashInEntry, revaluationEntry}
 
-// AccountBalanceSingle get the balance of a single account on a given point in time
+// AccountBalanceSingle get the balance of a single account on a given point in time.
 func (store *Store) AccountBalanceSingle(ctx context.Context, accountID uint, endDate time.Time) (AccountBalance, error) {
-
 	// NOTE: it is intentional to call AccountBalance with modified props, this is done to align the behavior
 	// of a caller using the same props on AccountBalance instead of AccountBalanceSingle.
 	// in this sense, AccountBalanceSingle is just a convenience wrapper
@@ -201,9 +200,8 @@ func (store *Store) AccountBalanceSingle(ctx context.Context, accountID uint, en
 // value uses the FX rate at the step's end date. If no FX rate is available for a step, the unconverted value
 // is used and AccountBalance.HasUnconvertedAmounts is set to true.
 func (store *Store) AccountBalance(ctx context.Context, accountID uint, steps int, startDate, endDate time.Time) ([]AccountBalance, error) {
-
 	if endDate.Before(startDate) {
-		return nil, fmt.Errorf("end date must be after start date")
+		return nil, errors.New("end date must be after start date")
 	}
 	account, err := store.GetAccount(ctx, accountID)
 	if err != nil {
@@ -249,7 +247,7 @@ func (store *Store) computeStepDates(steps int, startDate, endDate time.Time) []
 		start := toDate(endDate).AddDate(0, 0, -1*(steps-1))
 		stepDuration := time.Hour * 24
 		dates := make([]time.Time, steps)
-		for i := 0; i < steps; i++ {
+		for i := range steps {
 			dateFrom := start.Add(time.Duration(i) * stepDuration)
 			dateTo := dateFrom.Add(stepDuration).Add(-time.Nanosecond)
 			if i == steps-1 {
@@ -273,13 +271,10 @@ func (store *Store) computeStepDates(steps int, startDate, endDate time.Time) []
 	if daysInRange <= 0 {
 		daysInRange = 1
 	}
-	stepCount := steps - 1
-	if stepCount > daysInRange {
-		stepCount = daysInRange
-	}
+	stepCount := min(steps-1, daysInRange)
 	stepDuration := endDate.Sub(advancedStart) / time.Duration(stepCount)
 
-	for i := 0; i < stepCount; i++ {
+	for i := range stepCount {
 		dateFrom := advancedStart.Add(time.Duration(i) * stepDuration)
 		dateTo := dateFrom.Add(stepDuration).Add(-time.Nanosecond)
 		if i == stepCount-1 {
@@ -295,10 +290,10 @@ func (store *Store) computeStepDates(steps int, startDate, endDate time.Time) []
 // so an amount in X converts to the main currency as amount / rate, and a conversion between two
 // non-main currencies goes through the main currency.
 // Returns the original amount and unconverted=false when there is nothing to convert: same currency,
-// or no market store or main currency configured. Returns the original amount and unconverted=true when
+// or no market data or main currency configured. Returns the original amount and unconverted=true when
 // a needed rate is missing or zero.
 func (store *Store) convertAmount(ctx context.Context, amount float64, from, to string, t time.Time) (float64, bool) {
-	if from == to || store.marketStore == nil || store.mainCurrency == "" {
+	if from == to || store.marketData == nil || store.mainCurrency == "" {
 		return amount, false
 	}
 	// The market store (timeseries) rejects non-UTC times. t may be in a non-UTC zone
@@ -326,11 +321,11 @@ func (store *Store) convertAmount(ctx context.Context, amount float64, from, to 
 
 // mainCurrencyRate returns the "main/secondary" FX rate at time t, or false when it is missing or zero.
 func (store *Store) mainCurrencyRate(ctx context.Context, secondary string, t time.Time) (float64, bool) {
-	rec, err := store.marketStore.RateAt(ctx, store.mainCurrency, secondary, t)
-	if err != nil || rec == nil || rec.Rate == 0 {
+	rate, found, err := store.marketData.RateAt(ctx, store.mainCurrency, secondary, t)
+	if err != nil || !found || rate == 0 {
 		return 0, false
 	}
-	return rec.Rate, true
+	return rate, true
 }
 
 // cashBalanceSteps calculates cash-flow-based balance for cash-like accounts at each step date.
@@ -353,7 +348,7 @@ func (store *Store) cashBalanceSteps(ctx context.Context, accountID uint, accoun
 		opts := sumEntriesOpts{
 			startDate:  dateFrom,
 			endDate:    dateTo,
-			accountIds: []uint{accountID},
+			accountIDs: []uint{accountID},
 			entryTypes: balanceEntryTypes,
 		}
 
@@ -386,89 +381,81 @@ func (store *Store) cashBalanceSteps(ctx context.Context, accountID uint, accoun
 // The returned AccountBalance has no Date set. HasUnconvertedAmounts is true if any position could
 // not be fully converted (missing price or FX rate).
 func (store *Store) investmentValueAtDate(ctx context.Context, accountID uint, accountCurrency string, date time.Time) (AccountBalance, error) {
-	if store.marketStore == nil {
+	if store.marketData == nil {
 		return AccountBalance{HasUnconvertedAmounts: true}, nil
 	}
+	positions, err := store.positionsAtDate(ctx, accountID, date)
+	if err != nil {
+		return AccountBalance{}, err
+	}
 
-	// Get all lots for this account opened on or before the date
+	var total AccountBalance
+	for instrumentID, quantity := range positions {
+		value := store.positionValue(ctx, instrumentID, quantity, accountCurrency, date)
+		total.NativeBalance += value.NativeBalance
+		total.MainCurrencyBalance += value.MainCurrencyBalance
+		total.HasUnconvertedAmounts = total.HasUnconvertedAmounts || value.HasUnconvertedAmounts
+	}
+	return total, nil
+}
+
+// positionsAtDate returns how many shares of each instrument an account held at a given date. It takes the lots opened
+// until then, and subtracts the disposals until then.
+func (store *Store) positionsAtDate(ctx context.Context, accountID uint, date time.Time) (map[uint]float64, error) {
 	beforeDate := endOfDay(date)
 	lots, err := store.ListLots(ctx, ListLotsOpts{
 		AccountID:  accountID,
 		BeforeDate: &beforeDate,
 	})
 	if err != nil {
-		return AccountBalance{}, fmt.Errorf("failed to list lots: %w", err)
+		return nil, fmt.Errorf("failed to list lots: %w", err)
 	}
 
-	// For each lot, calculate quantity held at the given date by subtracting disposals
-	// that happened on or before that date.
-	type instrumentPosition struct {
-		quantity float64
-	}
-	positions := make(map[uint]*instrumentPosition) // instrumentID -> position
-
+	positions := map[uint]float64{}
 	for _, lot := range lots {
 		// Skip lots that were fully closed before the target date
 		if lot.ClosedDate != nil && !lot.ClosedDate.After(date) {
 			continue
 		}
-
-		// Get disposals for this lot up to the target date
-		var disposedQty float64
 		var disposals []dbLotDisposal
 		if err := store.db.WithContext(ctx).
-			Where("lot_id = ? AND date <= ?", lot.Id, endOfDay(date)).
+			Where("lot_id = ? AND date <= ?", lot.ID, beforeDate).
 			Find(&disposals).Error; err != nil {
-			return AccountBalance{}, fmt.Errorf("failed to query disposals: %w", err)
+			return nil, fmt.Errorf("failed to query disposals: %w", err)
 		}
+		var disposedQty float64
 		for _, d := range disposals {
 			disposedQty += d.Quantity
 		}
-
-		qtyAtDate := lot.OriginalQty - disposedQty
-		if qtyAtDate <= 0 {
-			continue
+		if quantity := lot.OriginalQty - disposedQty; quantity > 0 {
+			positions[lot.InstrumentID] += quantity
 		}
+	}
+	return positions, nil
+}
 
-		pos, ok := positions[lot.InstrumentID]
-		if !ok {
-			pos = &instrumentPosition{}
-			positions[lot.InstrumentID] = pos
-		}
-		pos.quantity += qtyAtDate
+// positionValue returns the market value of shares at a given date, in the account currency and in the main currency.
+// Without a price, the value is 0 and HasUnconvertedAmounts is true.
+func (store *Store) positionValue(ctx context.Context, instrumentID uint, quantity float64, accountCurrency string, date time.Time) AccountBalance {
+	inst, err := store.marketData.GetInstrument(ctx, instrumentID)
+	if err != nil {
+		return AccountBalance{HasUnconvertedAmounts: true}
+	}
+	// .UTC() satisfies the UTC-only contract of the market data without shifting the instant
+	// (date may be in a non-UTC zone from the handler's default time.Now()).
+	price, found, err := store.marketData.PriceAt(ctx, inst.Symbol, endOfDay(date).UTC())
+	if err != nil || !found {
+		return AccountBalance{HasUnconvertedAmounts: true}
 	}
 
-	// Calculate market value for each instrument position
-	var total AccountBalance
-
-	for instrumentID, pos := range positions {
-		inst, err := store.marketStore.GetInstrument(ctx, instrumentID)
-		if err != nil {
-			total.HasUnconvertedAmounts = true
-			continue
-		}
-
-		// .UTC() satisfies the market store's UTC-only contract without shifting the instant
-		// (date may be in a non-UTC zone from the handler's default time.Now()).
-		priceRec, err := store.marketStore.PriceAt(ctx, inst.Symbol, endOfDay(date).UTC())
-		if err != nil || priceRec == nil {
-			total.HasUnconvertedAmounts = true
-			continue
-		}
-
-		value := pos.quantity * priceRec.Close
-		instCurrency := inst.Currency.String()
-
-		native, nativeUnconverted := store.convertAmount(ctx, value, instCurrency, accountCurrency, date)
-		converted, unconverted := store.convertAmount(ctx, value, instCurrency, store.mainCurrency, date)
-		if nativeUnconverted || unconverted {
-			total.HasUnconvertedAmounts = true
-		}
-		total.NativeBalance += native
-		total.MainCurrencyBalance += converted
+	value := quantity * price
+	native, nativeUnconverted := store.convertAmount(ctx, value, inst.Currency.String(), accountCurrency, date)
+	converted, unconverted := store.convertAmount(ctx, value, inst.Currency.String(), store.mainCurrency, date)
+	return AccountBalance{
+		NativeBalance:         native,
+		MainCurrencyBalance:   converted,
+		HasUnconvertedAmounts: nativeUnconverted || unconverted,
 	}
-
-	return total, nil
 }
 
 // isInvestmentType returns true for account types that hold positions valued at market price.
@@ -476,12 +463,12 @@ func isInvestmentType(t AccountType) bool {
 	return t == InvestmentAccountType || t == RestrictedStockAccountType
 }
 
-// endOfDay returns a time.Time on the last nanosecond of the day for the provided input time
+// endOfDay returns a time.Time on the last nanosecond of the day for the provided input time.
 func endOfDay(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, t.Location()).Add(-time.Nanosecond)
 }
 
-// toDate returns the first second of the day for the provided input time
+// toDate returns the first second of the day for the provided input time.
 func toDate(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
 }

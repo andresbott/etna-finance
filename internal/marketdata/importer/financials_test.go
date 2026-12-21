@@ -33,8 +33,8 @@ func TestEpsFromStockFinancial(t *testing.T) {
 		}
 		want := EPSPoint{
 			Symbol: "AAPL", FiscalPeriod: "Q1", FiscalYear: "2025",
-			Time:    time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC),
-			Basic:   6.42, Diluted: 6.38,
+			Time:  time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC),
+			Basic: 6.42, Diluted: 6.38,
 		}
 		if got != want {
 			t.Errorf("got %+v, want %+v", got, want)
@@ -114,7 +114,7 @@ func TestFundamentalsPool_spreadsLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewFundamentalsPool: %v", err)
 	}
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		_, _ = pool.FetchEPS(ctx, "AAPL")
 	}
 	if a.calls != 2 || b.calls != 2 {

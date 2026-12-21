@@ -14,13 +14,15 @@ export function defaultPortfolioParams(): PortfolioSimulatorParams {
         growthRatePct: 7,
         expenseRatioPct: 0,
         capitalGainTaxPct: 19,
-        taxModel: 'exit',
+        taxModel: 'exit'
     }
 }
 
 // Fills in what a stored case lacks. The page and the list of simulations both read stored cases
 // through it, so a case shows the same return in both, saved or not.
-export function normalizePortfolioParams(stored: Partial<PortfolioSimulatorParams>): PortfolioSimulatorParams {
+export function normalizePortfolioParams(
+    stored: Partial<PortfolioSimulatorParams>
+): PortfolioSimulatorParams {
     const d = defaultPortfolioParams()
     return {
         initialContribution: stored.initialContribution ?? d.initialContribution,
@@ -29,7 +31,7 @@ export function normalizePortfolioParams(stored: Partial<PortfolioSimulatorParam
         growthRatePct: stored.growthRatePct ?? d.growthRatePct,
         expenseRatioPct: stored.expenseRatioPct ?? d.expenseRatioPct,
         capitalGainTaxPct: stored.capitalGainTaxPct ?? d.capitalGainTaxPct,
-        taxModel: stored.taxModel ?? d.taxModel,
+        taxModel: stored.taxModel ?? d.taxModel
     }
 }
 
@@ -57,13 +59,20 @@ export function computePortfolioExpectedReturn(params: PortfolioSimulatorParams)
     const years = projection.years.length - 1
     const monthly = params.monthlyContribution ?? 0
     const flows: CashFlow[] = [{ t: 0, amount: -(params.initialContribution ?? 0) }]
-    for (let month = 1; month <= years * 12; month++) flows.push({ t: month / 12, amount: -monthly })
+    for (let month = 1; month <= years * 12; month++)
+        flows.push({ t: month / 12, amount: -monthly })
     flows.push({ t: years, amount: projection.finalValueAfterTax })
     return irrPct(flows)
 }
 
-export function computePortfolioProjection(params: PortfolioSimulatorParams, durationYears?: number): PortfolioProjection {
-    const duration = Math.min(Math.max(1, durationYears ?? params.durationYears ?? DEFAULT_DURATION_YEARS), MAX_DURATION_YEARS)
+export function computePortfolioProjection(
+    params: PortfolioSimulatorParams,
+    durationYears?: number
+): PortfolioProjection {
+    const duration = Math.min(
+        Math.max(1, durationYears ?? params.durationYears ?? DEFAULT_DURATION_YEARS),
+        MAX_DURATION_YEARS
+    )
     const initial = params.initialContribution ?? 0
     const monthly = params.monthlyContribution ?? 0
     const growthPct = params.growthRatePct ?? 0
@@ -87,8 +96,8 @@ export function computePortfolioProjection(params: PortfolioSimulatorParams, dur
                 totalInvested: zeros,
                 netWorth: zeros,
                 totalGains: zeros,
-                taxImpact: zeros,
-            },
+                taxImpact: zeros
+            }
         }
     }
 
@@ -112,7 +121,7 @@ export function computePortfolioProjection(params: PortfolioSimulatorParams, dur
         }
 
         if (taxModel === 'annual') {
-            const yearGain = balance - balanceStartOfYear - (monthly * 12)
+            const yearGain = balance - balanceStartOfYear - monthly * 12
             if (yearGain > 0) {
                 const tax = yearGain * taxRate
                 cumulativeTax += tax
@@ -146,8 +155,8 @@ export function computePortfolioProjection(params: PortfolioSimulatorParams, dur
 
     const netWorthSeries = balances
     const taxImpactSeries = cumulativeTaxes
-    const totalGainsSeries = yearLabels.map((_, i) =>
-        netWorthSeries[i] + cumulativeTaxes[i] - totalInvestedArr[i]
+    const totalGainsSeries = yearLabels.map(
+        (_, i) => netWorthSeries[i] + cumulativeTaxes[i] - totalInvestedArr[i]
     )
 
     return {
@@ -161,7 +170,7 @@ export function computePortfolioProjection(params: PortfolioSimulatorParams, dur
             totalInvested: totalInvestedArr,
             netWorth: netWorthSeries,
             totalGains: totalGainsSeries,
-            taxImpact: taxImpactSeries,
-        },
+            taxImpact: taxImpactSeries
+        }
     }
 }

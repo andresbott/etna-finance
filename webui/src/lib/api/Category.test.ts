@@ -290,9 +290,9 @@ describe('updateExpenseCategory', () => {
     it('propagates API errors', async () => {
         mockedClient.put.mockRejectedValue(new Error('Not Found'))
 
-        await expect(
-            updateExpenseCategory({ id: 999, payload: { name: 'X' } })
-        ).rejects.toThrow('Not Found')
+        await expect(updateExpenseCategory({ id: 999, payload: { name: 'X' } })).rejects.toThrow(
+            'Not Found'
+        )
     })
 })
 

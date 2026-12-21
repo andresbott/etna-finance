@@ -6,17 +6,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/csvimport"
-	"github.com/andresbott/etna/internal/filestore"
-	"github.com/andresbott/etna/internal/marketdata"
-	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/glebarez/sqlite"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/csvimport"
+	"github.com/andresbott/etna/internal/filestore"
+	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/toolsdata"
 )
 
 type testStores struct {
@@ -39,7 +40,7 @@ func setupImportTest(t *testing.T) testStores {
 	if err != nil {
 		t.Fatalf("unable to create marketdata store: %v", err)
 	}
-	store, err := accounting.NewStore(db, mdStore)
+	store, err := accounting.NewStore(db, testMarketData(mdStore))
 	if err != nil {
 		t.Fatalf("unable to connect to finance: %v", err)
 	}
@@ -56,10 +57,10 @@ func setupImportTest(t *testing.T) testStores {
 		t.Fatalf("unable to create filestore: %v", err)
 	}
 
-	sampleDataNoise(t, store, mdStore, csvStore, nil)
+	sampleDataNoise(t, store, mdStore, csvStore)
 
 	backupFile := "testdata/backup-v1.zip"
-	err = Import(t.Context(), store, mdStore, csvStore, fileStore, tdStore, nil, backupFile)
+	err = Import(t.Context(), Stores{DB: db, Accounting: store, MarketData: mdStore, AccountingMarketData: testMarketData, CSVImport: csvStore, Files: fileStore, ToolsData: tdStore}, backupFile, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -117,7 +118,8 @@ func assertImportedAccounts(t *testing.T, store *accounting.Store) {
 				{ID: 7, AccountProviderID: 2, Name: "rsu1", Description: "drsu1", Currency: currency.USD, Type: accounting.RestrictedStockAccountType},
 			},
 		},
-		{ID: 3, Name: "p2", Description: "d2",
+		{
+			ID: 3, Name: "p2", Description: "d2",
 			Accounts: []accounting.Account{
 				{ID: 5, AccountProviderID: 3, Name: "acc4", Description: "dacc4", Currency: currency.EUR, Type: accounting.CheckinAccountType},
 			},
@@ -159,7 +161,7 @@ func assertImportedCategories(t *testing.T, store *accounting.Store) {
 	}
 	if diff := cmp.Diff(wantExpenses, expenses,
 		cmpopts.EquateComparable(currency.Unit{}),
-		cmpopts.IgnoreFields(accounting.Category{}, "Id", "ParentId"),
+		cmpopts.IgnoreFields(accounting.Category{}, "ID", "ParentID"),
 	); diff != "" {
 		t.Errorf("unexpected result (-want +got):\n%s", diff)
 	}
@@ -185,13 +187,13 @@ func assertImportedTransactions(t *testing.T, store *accounting.Store) {
 	}
 	if diff := cmp.Diff(want, got,
 		cmpopts.EquateComparable(currency.Unit{}),
-		cmpopts.IgnoreFields(accounting.Income{}, "Id", "baseTx"),
-		cmpopts.IgnoreFields(accounting.Expense{}, "Id", "baseTx"),
-		cmpopts.IgnoreFields(accounting.Transfer{}, "Id", "baseTx"),
-		cmpopts.IgnoreFields(accounting.StockGrant{}, "Id", "baseTx"),
-		cmpopts.IgnoreFields(accounting.StockVest{}, "Id", "baseTx", "LotSelections"),
-		cmpopts.IgnoreFields(accounting.StockForfeit{}, "Id", "baseTx", "LotSelections"),
-		cmpopts.IgnoreFields(accounting.BalanceStatus{}, "Id", "baseTx"),
+		cmpopts.IgnoreFields(accounting.Income{}, "ID", "baseTx"),
+		cmpopts.IgnoreFields(accounting.Expense{}, "ID", "baseTx"),
+		cmpopts.IgnoreFields(accounting.Transfer{}, "ID", "baseTx"),
+		cmpopts.IgnoreFields(accounting.StockGrant{}, "ID", "baseTx"),
+		cmpopts.IgnoreFields(accounting.StockVest{}, "ID", "baseTx", "LotSelections"),
+		cmpopts.IgnoreFields(accounting.StockForfeit{}, "ID", "baseTx", "LotSelections"),
+		cmpopts.IgnoreFields(accounting.BalanceStatus{}, "ID", "baseTx"),
 	); diff != "" {
 		t.Errorf("unexpected result (-want +got):\n%s", diff)
 	}
@@ -277,13 +279,13 @@ func assertImportedCategoryRules(t *testing.T, csvStore *csvimport.Store) {
 }
 
 // sampleDataNoise is used to generate some entries in the store before running an import
-// this should generate noise before wiping data
-func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store) {
-
+// this should generate noise before wiping data.
+func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store) {
+	t.Helper()
 	// =========================================
 	// create accounts providers
 	// =========================================
-	accProviderId, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p1noise", Description: "d1noise"})
+	accProviderID, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p1noise", Description: "d1noise"})
 	if err != nil {
 		t.Fatalf("error creating provider 1: %v", err)
 	}
@@ -292,7 +294,7 @@ func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.
 	// create accounts
 	// =========================================
 	Accs := []accounting.Account{
-		{AccountProviderID: accProviderId, Name: "acc1noise", Description: "dacc1noise", Currency: currency.EUR, Type: accounting.CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc1noise", Description: "dacc1noise", Currency: currency.EUR, Type: accounting.CashAccountType},
 	}
 	for _, acc := range Accs {
 		_, err = store.CreateAccount(t.Context(), acc)
@@ -331,7 +333,6 @@ func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.
 		Name: "noise-profile", DateColumn: "d", DateFormat: "2006-01-02",
 		DescriptionColumn: "desc", AmountColumn: "amt", AmountMode: "single",
 	})
-
 }
 
 func assertImportedAttachments(t *testing.T, fileStore *filestore.Store) {

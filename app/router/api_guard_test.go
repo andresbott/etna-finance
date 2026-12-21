@@ -7,11 +7,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/gorilla/mux"
+
 	handlrs "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"github.com/gorilla/mux"
 )
 
 // refuseAll is a guard that lets no request through.
@@ -70,9 +71,7 @@ func routeRequests(t *testing.T, r *mux.Router) []routeRequest {
 
 func TestApiGuardCoversEveryRoute(t *testing.T) {
 	root := mux.NewRouter()
-	if err := guardedApp(refuseAll).attachApiV0(root.PathPrefix("/api/v0").Subrouter()); err != nil {
-		t.Fatal(err)
-	}
+	guardedApp(refuseAll).attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
 
 	routes := routeRequests(t, root)
 	// one route per group, so the test fails if the walk misses an optional group
@@ -100,7 +99,7 @@ func TestApiGuardCoversEveryRoute(t *testing.T) {
 	for _, req := range requests {
 		t.Run(req.method+" "+req.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			root.ServeHTTP(rec, httptest.NewRequest(req.method, req.path, nil))
+			root.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), req.method, req.path, nil))
 			if rec.Code != http.StatusUnauthorized {
 				t.Errorf("got status %d, want %d", rec.Code, http.StatusUnauthorized)
 			}

@@ -12,55 +12,57 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/glebarez/sqlite"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/app/adapter"
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 func TestCreateAccountProvider(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		payload    io.Reader
-		expecErr   string
+		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "successful request",
-			userId:     "user123",
+			userID:     "user123",
 			payload:    bytes.NewBuffer([]byte(`{ "name":"Savings", "currency":"USD", "type":"cash"}`)),
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "successful request with icon",
-			userId:     "user123",
+			userID:     "user123",
 			payload:    bytes.NewBuffer([]byte(`{ "name":"Savings", "icon":"bank-icon", "currency":"USD", "type":"cash"}`)),
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "empty payload",
-			userId:     "user123",
+			userID:     "user123",
 			payload:    nil,
-			expecErr:   "request had empty body",
+			expectErr:  "request had empty body",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "malformed payload",
-			userId:     "user123",
+			userID:     "user123",
 			payload:    bytes.NewBuffer([]byte(`{"name":"Savings"`)),
-			expecErr:   "unable to decode json: unexpected EOF",
+			expectErr:  "unable to decode json: unexpected EOF",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "error on missing information",
-			userId:     "user123",
+			userID:     "user123",
 			payload:    bytes.NewBuffer([]byte(`{"currency":"USD", "type":"cash"}`)),
-			expecErr:   "name cannot be empty",
+			expectErr:  "name cannot be empty",
 			expectCode: http.StatusBadRequest,
 		},
 	}
@@ -71,11 +73,11 @@ func TestCreateAccountProvider(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("POST", "/api/accountprovider", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/api/accountprovider", tc.payload)
 			handler := h.CreateAccountProvider()
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -84,8 +86,8 @@ func TestCreateAccountProvider(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {
@@ -151,7 +153,7 @@ func TestUpdateAccountProvider(t *testing.T) {
 			h, end := SampleHandler(t)
 			defer end()
 
-			req, _ := http.NewRequest("PATCH", "/api/providers/1", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/providers/1", tc.payload)
 			recorder := httptest.NewRecorder()
 			handler := h.UpdateAccountProvider(1)
 			handler.ServeHTTP(recorder, req)
@@ -211,7 +213,7 @@ func TestDeleteAccountProvider(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h, end := SampleHandler(t)
 			defer end()
-			req, _ := http.NewRequest("DELETE", "/api/accounts/"+strconv.FormatUint(uint64(tc.deleteID), 10), nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/accounts/"+strconv.FormatUint(uint64(tc.deleteID), 10), nil)
 			recorder := httptest.NewRecorder()
 
 			handler := h.DeleteAccountProvider(tc.deleteID)
@@ -244,20 +246,19 @@ func TestDeleteAccountProvider(t *testing.T) {
 }
 
 func TestListAccountProvider(t *testing.T) {
-
 	allProviders := []accountProviderPayload{
-		{Id: 1, Name: "provider1", Description: "provider1", Icon: "bank", Accounts: []accountPayload{
-			{Id: 1, Name: "acc1", Icon: "euro", Currency: "EUR", Type: "cash"},
-			{Id: 3, Name: "acc3", Icon: "", Currency: "EUR", Type: "cash"},
-			{Id: 4, Name: "acc4", Icon: "savings", Currency: "EUR", Type: "cash"},
-			{Id: 5, Name: "acc5", Icon: "chart", Currency: "EUR", Type: "cash"},
+		{ID: 1, Name: "provider1", Description: "provider1", Icon: "bank", Accounts: []accountPayload{
+			{ID: 1, Name: "acc1", Icon: "euro", Currency: "EUR", Type: "cash"},
+			{ID: 3, Name: "acc3", Icon: "", Currency: "EUR", Type: "cash"},
+			{ID: 4, Name: "acc4", Icon: "savings", Currency: "EUR", Type: "cash"},
+			{ID: 5, Name: "acc5", Icon: "chart", Currency: "EUR", Type: "cash"},
 		}},
-		{Id: 2, Name: "provider2", Description: "provider2", Icon: "wallet", Accounts: []accountPayload{
-			{Id: 2, Name: "acc2", Icon: "dollar", Currency: "USD", Type: "cash"},
+		{ID: 2, Name: "provider2", Description: "provider2", Icon: "wallet", Accounts: []accountPayload{
+			{ID: 2, Name: "acc2", Icon: "dollar", Currency: "USD", Type: "cash"},
 		}},
-		{Id: 3, Name: "provider3", Description: "provider3", Icon: "", Accounts: []accountPayload{}},
-		{Id: 4, Name: "provider4_tenant2", Description: "provider4t2", Icon: "credit", Accounts: []accountPayload{
-			{Id: 6, Name: "acc1tenant2", Icon: "foreign", Currency: "EUR", Type: "cash"},
+		{ID: 3, Name: "provider3", Description: "provider3", Icon: "", Accounts: []accountPayload{}},
+		{ID: 4, Name: "provider4_tenant2", Description: "provider4t2", Icon: "credit", Accounts: []accountPayload{
+			{ID: 6, Name: "acc1tenant2", Icon: "foreign", Currency: "EUR", Type: "cash"},
 		}},
 	}
 
@@ -282,7 +283,7 @@ func TestListAccountProvider(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("GET", "/api/accounts", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/accounts", nil)
 			handler := h.ListAccountProviders()
 			handler.ServeHTTP(recorder, req)
 
@@ -309,7 +310,7 @@ func TestListAccountProvider(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				if diff := cmp.Diff(got, tc.want, cmpopts.IgnoreFields(accountPayload{}, "Id")); diff != "" {
+				if diff := cmp.Diff(got, tc.want, cmpopts.IgnoreFields(accountPayload{}, "ID")); diff != "" {
 					t.Errorf("unexpected result (-want +got):\n%s", diff)
 				}
 			}
@@ -372,7 +373,7 @@ func TestCreateAccount(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("POST", "/api/accounts", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/api/accounts", tc.payload)
 			handler := h.CreateAccount()
 			handler.ServeHTTP(recorder, req)
 
@@ -398,7 +399,7 @@ func TestCreateAccount(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if acc.Id == 0 {
+				if acc.ID == 0 {
 					t.Error("returned account id is empty")
 				}
 			}
@@ -411,7 +412,7 @@ func TestUpdateAccount(t *testing.T) {
 		name       string
 		user       string
 		payload    io.Reader
-		expecErr   string
+		expectErr  string
 		expectCode int
 	}{
 		{
@@ -441,14 +442,14 @@ func TestUpdateAccount(t *testing.T) {
 		{
 			name:       "empty payload",
 			user:       tenant1,
-			expecErr:   "request had empty body",
+			expectErr:  "request had empty body",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "malformed payload",
 			user:       tenant1,
 			payload:    bytes.NewBuffer([]byte(`{"name":"Savings","cur`)),
-			expecErr:   "unable to decode json: unexpected EOF",
+			expectErr:  "unable to decode json: unexpected EOF",
 			expectCode: http.StatusBadRequest,
 		},
 	}
@@ -459,18 +460,18 @@ func TestUpdateAccount(t *testing.T) {
 			defer end()
 
 			// Create a new account to get an id
-			accountId, err := h.Store.CreateAccount(t.Context(),
+			accountID, err := h.Store.CreateAccount(t.Context(),
 				accounting.Account{Name: "Initial", Currency: currency.USD, AccountProviderID: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			req, _ := http.NewRequest("PATCH", "/api/accounts/"+strconv.FormatUint(uint64(accountId), 10), tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/accounts/"+strconv.FormatUint(uint64(accountID), 10), tc.payload)
 			recorder := httptest.NewRecorder()
-			handler := h.UpdateAccount(accountId)
+			handler := h.UpdateAccount(accountID)
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -479,8 +480,8 @@ func TestUpdateAccount(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {
@@ -496,7 +497,7 @@ func TestUpdateAccountProvider_MovesAccount(t *testing.T) {
 	defer end()
 
 	// Create an account under provider 1
-	accountId, err := h.Store.CreateAccount(t.Context(),
+	accountID, err := h.Store.CreateAccount(t.Context(),
 		accounting.Account{Name: "Movable", Currency: currency.USD, AccountProviderID: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -504,9 +505,9 @@ func TestUpdateAccountProvider_MovesAccount(t *testing.T) {
 
 	// Update via handler to move to provider 2
 	payload := bytes.NewBuffer([]byte(`{"providerId":2}`))
-	req, _ := http.NewRequest("PATCH", "/api/accounts/"+strconv.FormatUint(uint64(accountId), 10), payload)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/accounts/"+strconv.FormatUint(uint64(accountID), 10), payload)
 	recorder := httptest.NewRecorder()
-	handler := h.UpdateAccount(accountId)
+	handler := h.UpdateAccount(accountID)
 	handler.ServeHTTP(recorder, req)
 
 	if status := recorder.Code; status != http.StatusOK {
@@ -514,7 +515,7 @@ func TestUpdateAccountProvider_MovesAccount(t *testing.T) {
 	}
 
 	// Verify the account is now under provider 2
-	got, err := h.Store.GetAccount(t.Context(), accountId)
+	got, err := h.Store.GetAccount(t.Context(), accountID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -558,7 +559,7 @@ func TestDeleteAccount(t *testing.T) {
 			h, end := SampleHandler(t)
 			defer end()
 
-			req, _ := http.NewRequest("DELETE", "/api/accounts/"+strconv.FormatUint(uint64(tc.deleteID), 10), nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/accounts/"+strconv.FormatUint(uint64(tc.deleteID), 10), nil)
 			recorder := httptest.NewRecorder()
 
 			handler := h.DeleteAccount(tc.deleteID)
@@ -596,14 +597,13 @@ func getTime(timeStr string) time.Time {
 	// Parse the string based on the provided layout
 	parsedTime, err := time.Parse("2006-01-02 15:04:05", timeStr)
 	if err != nil {
-		panic(fmt.Errorf("unable to parse time: %v", err))
-
+		panic(fmt.Errorf("unable to parse time: %w", err))
 	}
 	return parsedTime
 }
 
 func SampleHandler(t *testing.T) (*Handler, func()) {
-
+	t.Helper()
 	db, err := gorm.Open(sqlite.Open(inMemorySqlite), &gorm.Config{
 		Logger: logger.Discard,
 	})
@@ -615,7 +615,7 @@ func SampleHandler(t *testing.T) (*Handler, func()) {
 	if err != nil {
 		t.Fatalf("unable to create marketdata store: %v", err)
 	}
-	store, err := accounting.NewStore(db, mktStore)
+	store, err := accounting.NewStore(db, adapter.MarketData(mktStore))
 	if err != nil {
 		t.Fatalf("unable to connect to finance: %v", err)
 	}
@@ -688,6 +688,7 @@ var sampleEntries = []accounting.Transaction{
 var sampleAccounts2 = []accounting.Account{
 	{ID: 6, Name: "acc1tenant2", Icon: "foreign", Currency: currency.EUR, Type: accounting.CashAccountType, AccountProviderID: 4},
 }
+
 var sampleEntries2 = []accounting.Transaction{
 	accounting.Expense{Description: "t2e13", Amount: 10, AccountID: 6, Date: getTime("2025-01-13 00:00:00")},
 	accounting.Expense{Description: "t2e14", Amount: 10, AccountID: 6, Date: getTime("2025-01-14 00:00:00")},
@@ -703,6 +704,7 @@ const (
 )
 
 func sampleData(t *testing.T, store *accounting.Store) {
+	t.Helper()
 	ctx := t.Context()
 
 	// =========================================
@@ -755,7 +757,7 @@ func sampleData(t *testing.T, store *accounting.Store) {
 			t.Fatalf("error creating account 1: %v", err)
 		}
 	}
-	for i := 0; i < len(sampleAccounts2); i++ {
+	for i := range sampleAccounts2 {
 		acc2 := sampleAccounts2[i]
 		acc2.AccountProviderID = provider4
 		_, err := store.CreateAccount(ctx, acc2)
@@ -799,5 +801,4 @@ func sampleData(t *testing.T, store *accounting.Store) {
 			t.Fatal(err)
 		}
 	}
-
 }

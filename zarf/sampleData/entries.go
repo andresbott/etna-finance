@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Entry represents a transaction entry (income, expense, or transfer)
+// Entry represents a transaction entry (income, expense, or transfer).
 type Entry struct {
 	ID          uint      `json:"id,omitempty"`
 	Description string    `json:"description"`
@@ -16,8 +16,8 @@ type Entry struct {
 
 	// used for income / expense
 	Amount     float64 `json:"Amount"`
-	AccountId  uint    `json:"accountId"`
-	CategoryId uint    `json:"categoryId"`
+	AccountID  uint    `json:"accountId"`
+	CategoryID uint    `json:"categoryId"`
 
 	// used for transfers
 	TargetAmount    float64 `json:"targetAmount"`
@@ -44,12 +44,12 @@ type stockEntryPayload struct {
 	StockAmount         float64 `json:"StockAmount,omitempty"`
 	InvestmentAccountID uint    `json:"investmentAccountId,omitempty"`
 	CashAccountID       uint    `json:"cashAccountId,omitempty"`
-	AccountId           uint    `json:"accountId,omitempty"`
+	AccountID           uint    `json:"accountId,omitempty"`
 	OriginAccountID     uint    `json:"originAccountId,omitempty"`
 	TargetAccountID     uint    `json:"targetAccountId,omitempty"`
 }
 
-// EntryDefinition represents an entry definition with string references
+// EntryDefinition represents an entry definition with string references.
 type EntryDefinition struct {
 	Description  string  `json:"description"`
 	DaysDelta    int     `json:"daysDelta"`        // Days to add/subtract from current time
@@ -68,9 +68,9 @@ type EntryDefinition struct {
 	TargetAccount  string  `json:"targetAccount,omitempty"`
 }
 
-// createEntry sends a POST request to create an entry
+// createEntry sends a POST request to create an entry.
 func createEntry(baseURL string, entry Entry) (uint, error) {
-	url := fmt.Sprintf("%s/api/v0/fin/entries", baseURL)
+	url := baseURL + "/api/v0/fin/entries"
 
 	var entryResp Entry
 	err := postJSON(url, entry, &entryResp)
@@ -80,12 +80,12 @@ func createEntry(baseURL string, entry Entry) (uint, error) {
 	return entryResp.ID, nil
 }
 
-// deltaTime creates a time by adding days to the current time
+// deltaTime creates a time by adding days to the current time.
 func deltaTime(daysDelta int) time.Time {
 	return time.Now().AddDate(0, 0, daysDelta)
 }
 
-// findCategoryID searches for a category by name in the given category map and returns the category id
+// findCategoryID searches for a category by name in the given category map and returns the category id.
 func findCategoryID(categoryName string, categoryMap map[string]uint) (uint, error) {
 	if id, exists := categoryMap[categoryName]; exists {
 		return id, nil
@@ -93,7 +93,7 @@ func findCategoryID(categoryName string, categoryMap map[string]uint) (uint, err
 	return 0, fmt.Errorf("category '%s' not found", categoryName)
 }
 
-// convertEntryDefinitionToEntry converts an EntryDefinition to an Entry, resolving string references to IDs
+// convertEntryDefinitionToEntry converts an EntryDefinition to an Entry, resolving string references to IDs.
 func convertEntryDefinitionToEntry(def EntryDefinition, expenseCategoryMap, incomeCategoryMap map[string]uint) (Entry, error) {
 	entry := Entry{
 		Description: def.Description,
@@ -105,42 +105,42 @@ func convertEntryDefinitionToEntry(def EntryDefinition, expenseCategoryMap, inco
 	case "income":
 		accountID, err := findAccountID(def.ProviderName, def.AccountName)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find account for income entry: %v", err)
+			return Entry{}, fmt.Errorf("failed to find account for income entry: %w", err)
 		}
 
 		categoryID, err := findCategoryID(def.CategoryName, incomeCategoryMap)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find income category: %v", err)
+			return Entry{}, fmt.Errorf("failed to find income category: %w", err)
 		}
 
 		entry.Amount = def.Amount
-		entry.AccountId = accountID
-		entry.CategoryId = categoryID
+		entry.AccountID = accountID
+		entry.CategoryID = categoryID
 
 	case "expense":
 		accountID, err := findAccountID(def.ProviderName, def.AccountName)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find account for expense entry: %v", err)
+			return Entry{}, fmt.Errorf("failed to find account for expense entry: %w", err)
 		}
 
 		categoryID, err := findCategoryID(def.CategoryName, expenseCategoryMap)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find expense category: %v", err)
+			return Entry{}, fmt.Errorf("failed to find expense category: %w", err)
 		}
 
 		entry.Amount = def.Amount
-		entry.AccountId = accountID
-		entry.CategoryId = categoryID
+		entry.AccountID = accountID
+		entry.CategoryID = categoryID
 
 	case "transfer":
 		originAccountID, err := findAccountID(def.OriginProvider, def.OriginAccount)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find origin account for transfer: %v", err)
+			return Entry{}, fmt.Errorf("failed to find origin account for transfer: %w", err)
 		}
 
 		targetAccountID, err := findAccountID(def.TargetProvider, def.TargetAccount)
 		if err != nil {
-			return Entry{}, fmt.Errorf("failed to find target account for transfer: %v", err)
+			return Entry{}, fmt.Errorf("failed to find target account for transfer: %w", err)
 		}
 
 		entry.OriginAmount = def.OriginAmount
@@ -190,7 +190,7 @@ func convertStockEntryDefinitionToPayload(def StockEntryDefinition) (stockEntryP
 		if err != nil {
 			return stockEntryPayload{}, fmt.Errorf("account: %w", err)
 		}
-		payload.AccountId = accID
+		payload.AccountID = accID
 	case "stocktransfer":
 		originID, err := findAccountID(def.OriginProvider, def.OriginAccount)
 		if err != nil {
@@ -210,16 +210,16 @@ func convertStockEntryDefinitionToPayload(def StockEntryDefinition) (stockEntryP
 }
 
 type stockEntryCreateResponse struct {
-	Id uint `json:"id"`
+	ID uint `json:"id"`
 }
 
 // createStockEntry POSTs a stock transaction to the entries API and returns the created id.
 func createStockEntry(baseURL string, payload stockEntryPayload) (uint, error) {
-	url := fmt.Sprintf("%s/api/v0/fin/entries", baseURL)
+	url := baseURL + "/api/v0/fin/entries"
 	var resp stockEntryCreateResponse
 	err := postJSON(url, payload, &resp)
 	if err != nil {
 		return 0, err
 	}
-	return resp.Id, nil
+	return resp.ID, nil
 }

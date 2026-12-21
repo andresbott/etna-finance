@@ -1,3 +1,4 @@
+// Package metainfo holds the version data that the build writes into the binary.
 package metainfo
 
 import "time"
@@ -8,6 +9,8 @@ func init() {
 	}
 }
 
-var Version = "dev-build"
-var BuildTime = ""
-var ShaVer = "undefined"
+var (
+	Version   = "dev-build"
+	BuildTime = ""
+	ShaVer    = "undefined"
+)

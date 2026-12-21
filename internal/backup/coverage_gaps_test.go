@@ -5,9 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"golang.org/x/text/currency"
+
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/toolsdata"
-	"golang.org/x/text/currency"
 )
 
 // TestInstrumentNotesRoundTrip verifies the instrument Notes field survives export -> import.
@@ -21,12 +22,12 @@ func TestInstrumentNotesRoundTrip(t *testing.T) {
 	}
 
 	target := filepath.Join(t.TempDir(), "notes.zip")
-	if err := export(t.Context(), src.accounting, src.marketdata, src.csvimport, src.filestore, src.toolsdata, src.schedules, target); err != nil {
+	if err := export(t.Context(), src.stores(), target); err != nil {
 		t.Fatalf("export failed: %v", err)
 	}
 
 	dst := newScheduleTestStores(t, "file:notesDest?mode=memory&cache=shared")
-	if err := Import(t.Context(), dst.accounting, dst.marketdata, dst.csvimport, dst.filestore, dst.toolsdata, dst.schedules, target); err != nil {
+	if err := Import(t.Context(), dst.stores(), target, nil); err != nil {
 		t.Fatalf("import failed: %v", err)
 	}
 
@@ -63,12 +64,12 @@ func TestCaseStudyAttachmentRoundTrip(t *testing.T) {
 	}
 
 	target := filepath.Join(t.TempDir(), "csatt.zip")
-	if err := export(t.Context(), src.accounting, src.marketdata, src.csvimport, src.filestore, src.toolsdata, src.schedules, target); err != nil {
+	if err := export(t.Context(), src.stores(), target); err != nil {
 		t.Fatalf("export failed: %v", err)
 	}
 
 	dst := newScheduleTestStores(t, "file:csAttDest?mode=memory&cache=shared")
-	if err := Import(t.Context(), dst.accounting, dst.marketdata, dst.csvimport, dst.filestore, dst.toolsdata, dst.schedules, target); err != nil {
+	if err := Import(t.Context(), dst.stores(), target, nil); err != nil {
 		t.Fatalf("import failed: %v", err)
 	}
 

@@ -2,6 +2,7 @@ package marketdata
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"time"
 
@@ -51,14 +52,16 @@ func dbToInstrument(in dbInstrument) Instrument {
 	}
 }
 
-var ErrInstrumentNotFound = errors.New("instrument not found")
-var ErrInstrumentSymbolDuplicate = errors.New("instrument symbol already exists")
-var ErrNoChanges = errors.New("no changes applied")
+var (
+	ErrInstrumentNotFound        = errors.New("instrument not found")
+	ErrInstrumentSymbolDuplicate = errors.New("instrument symbol already exists")
+	ErrNoChanges                 = errors.New("no changes applied")
+)
 
-// ErrValidation is a validation error that can be matched with errors.As.
-type ErrValidation string
+// ValidationError is a validation error that can be matched with errors.As.
+type ValidationError string
 
-func (e ErrValidation) Error() string { return string(e) }
+func (e ValidationError) Error() string { return string(e) }
 
 // InstrumentUpdatePayload holds optional fields for updating an instrument.
 type InstrumentUpdatePayload struct {
@@ -72,10 +75,19 @@ type InstrumentUpdatePayload struct {
 
 func (s *Store) CreateInstrument(ctx context.Context, item Instrument) (uint, error) {
 	if item.Symbol == "" {
-		return 0, ErrValidation("symbol cannot be empty")
+		return 0, ValidationError("symbol cannot be empty")
 	}
 	if item.Currency == (currency.Unit{}) {
-		return 0, ErrValidation("currency cannot be empty")
+		return 0, ValidationError("currency cannot be empty")
+	}
+	return s.RestoreInstrument(ctx, item)
+}
+
+// RestoreInstrument stores an instrument of a backup as it was. It can have no currency ("XXX"), as an update
+// allows that.
+func (s *Store) RestoreInstrument(ctx context.Context, item Instrument) (uint, error) {
+	if item.Symbol == "" {
+		return 0, ValidationError("symbol cannot be empty")
 	}
 	// Check including soft-deleted rows: duplicate symbol would violate UNIQUE
 	var existing dbInstrument
@@ -107,6 +119,22 @@ func (s *Store) CreateInstrument(ctx context.Context, item Instrument) (uint, er
 	// Define the series now (price always; EPS for stocks) so ingest paths never need to
 	// auto-register on the write path.
 	if err := s.defineInstrumentSeries(ctx, payload.Symbol, payload.Type); err != nil {
+		return 0, err
+	}
+	return payload.ID, nil
+}
+
+// CreateDeletedInstrument stores an instrument that is deleted from the start, and returns its ID. A restore needs
+// it for the transactions of a deleted instrument, because a backup does not contain the instrument itself. The
+// symbol is random, so a new instrument never revives the row and takes over its transactions.
+func (s *Store) CreateDeletedInstrument(ctx context.Context) (uint, error) {
+	payload := dbInstrument{
+		Symbol:    "deleted-" + rand.Text(),
+		Name:      "deleted instrument",
+		Currency:  currency.Unit{}.String(),
+		DeletedAt: gorm.DeletedAt{Time: time.Now(), Valid: true},
+	}
+	if err := s.db.WithContext(ctx).Create(&payload).Error; err != nil {
 		return 0, err
 	}
 	return payload.ID, nil
@@ -163,7 +191,7 @@ func (s *Store) ListInstruments(ctx context.Context) ([]Instrument, error) {
 // symbol is immutable after creation; an unchanged symbol in the payload is a harmless no-op.
 func (s *Store) checkSymbolImmutable(ctx context.Context, id uint, symbol string) error {
 	if symbol == "" {
-		return ErrValidation("symbol cannot be empty")
+		return ValidationError("symbol cannot be empty")
 	}
 	var current dbInstrument
 	if err := s.db.WithContext(ctx).Select("symbol").Where("id = ?", id).First(&current).Error; err != nil {
@@ -173,7 +201,7 @@ func (s *Store) checkSymbolImmutable(ctx context.Context, id uint, symbol string
 		return err
 	}
 	if symbol != current.Symbol {
-		return ErrValidation("symbol cannot be changed")
+		return ValidationError("symbol cannot be changed")
 	}
 	return nil
 }
@@ -193,7 +221,7 @@ func (s *Store) UpdateInstrument(ctx context.Context, id uint, item InstrumentUp
 	}
 	if item.Currency != nil {
 		if *item.Currency == "" {
-			return ErrValidation("currency cannot be empty")
+			return ValidationError("currency cannot be empty")
 		}
 		updateStruct.Currency = *item.Currency
 		selectedFields = append(selectedFields, "Currency")

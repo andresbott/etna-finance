@@ -38,9 +38,13 @@ type dbAccountProvider struct {
 
 func (store *Store) CreateAccountProvider(ctx context.Context, item AccountProvider) (uint, error) {
 	if item.Name == "" {
-		return 0, ErrValidation("name cannot be empty")
+		return 0, ValidationError("name cannot be empty")
 	}
+	return store.RestoreAccountProvider(ctx, item)
+}
 
+// RestoreAccountProvider stores a provider of a backup as it was. The name can be empty, as an update allows that.
+func (store *Store) RestoreAccountProvider(ctx context.Context, item AccountProvider) (uint, error) {
 	payload := dbAccountProvider{
 		Name:        item.Name,
 		Description: item.Description,
@@ -54,16 +58,14 @@ func (store *Store) CreateAccountProvider(ctx context.Context, item AccountProvi
 	return payload.ID, nil
 }
 
-func (store *Store) GetAccountProvider(ctx context.Context, Id uint) (AccountProvider, error) {
-
+func (store *Store) GetAccountProvider(ctx context.Context, id uint) (AccountProvider, error) {
 	var payload dbAccountProvider
-	d := store.db.WithContext(ctx).Where("id = ?", Id).First(&payload)
+	d := store.db.WithContext(ctx).Where("id = ?", id).First(&payload)
 	if d.Error != nil {
 		if errors.Is(d.Error, gorm.ErrRecordNotFound) {
 			return AccountProvider{}, ErrAccountProviderNotFound
-		} else {
-			return AccountProvider{}, d.Error
 		}
+		return AccountProvider{}, d.Error
 	}
 	return dbToAccountProvider(payload), nil
 }
@@ -74,7 +76,7 @@ type AccountProviderUpdatePayload struct {
 	Icon        *string
 }
 
-func (store *Store) UpdateAccountProvider(item AccountProviderUpdatePayload, Id uint) error {
+func (store *Store) UpdateAccountProvider(item AccountProviderUpdatePayload, id uint) error {
 	updateStruct := dbAccountProvider{}
 	var selectedFields []string
 
@@ -96,7 +98,7 @@ func (store *Store) UpdateAccountProvider(item AccountProviderUpdatePayload, Id 
 
 	// Perform the update
 	q := store.db.Model(&dbAccountProvider{}).
-		Where("id = ?", Id).
+		Where("id = ?", id).
 		Select(selectedFields).
 		Updates(updateStruct)
 
@@ -109,12 +111,10 @@ func (store *Store) UpdateAccountProvider(item AccountProviderUpdatePayload, Id 
 	}
 
 	return nil
-
 }
 
 func (store *Store) ListAccountsProvider(ctx context.Context, fetchAccounts bool) ([]AccountProvider, error) {
-
-	// NOTE I don't forsee the need of pagination for private usage
+	// NOTE I don't foresee the need of pagination for private usage
 	db := store.db.WithContext(ctx)
 	db = db.Order("db_account_providers.id ASC")
 
@@ -138,11 +138,9 @@ func (store *Store) ListAccountsProvider(ctx context.Context, fetchAccounts bool
 	}
 
 	return items, nil
-
 }
 
 func (store *Store) DeleteAccountProvider(ctx context.Context, id uint) error {
-
 	// using a manual constraint check instead of sql since we can't ensure that constraints are available on sqlite
 	var count int64
 	err := store.db.WithContext(ctx).Model(&dbAccount{}).
@@ -167,7 +165,7 @@ func (store *Store) DeleteAccountProvider(ctx context.Context, id uint) error {
 	return nil
 }
 
-// dbToAccount is used internally to transform the db struct to public facing struct
+// dbToAccount is used internally to transform the db struct to public facing struct.
 func dbToAccountProvider(in dbAccountProvider) AccountProvider {
 	accounts := make([]Account, len(in.Accounts))
 	for i, item := range in.Accounts {
@@ -182,16 +180,20 @@ func dbToAccountProvider(in dbAccountProvider) AccountProvider {
 	}
 }
 
-var ErrAccountProviderNotFound = errors.New("account provider not found")
-var ErrAccountConstraintViolation = errors.New("account constraint violation")
-var ErrNoChanges = errors.New("no changes were performed")
+var (
+	ErrAccountProviderNotFound    = errors.New("account provider not found")
+	ErrAccountConstraintViolation = errors.New("account constraint violation")
+	ErrNoChanges                  = errors.New("no changes were performed")
+)
 
 // =======================================================================================
 // Account
 // =======================================================================================
 
-var ErrAccountNotFound = errors.New("account not found")
-var ErrAccountContainsEntries = errors.New("account still contains referenced transactions")
+var (
+	ErrAccountNotFound        = errors.New("account not found")
+	ErrAccountContainsEntries = errors.New("account still contains referenced transactions")
+)
 
 type AccountType int
 
@@ -253,7 +255,7 @@ type Account struct {
 	Favorite          bool
 }
 
-// dbAccount is the DB internal representation of an Account
+// dbAccount is the DB internal representation of an Account.
 type dbAccount struct {
 	ID              uint `gorm:"primarykey"`
 	ProviderID      uint `gorm:"index"`
@@ -293,19 +295,24 @@ func dbToAccount(in dbAccount) Account {
 
 func (store *Store) CreateAccount(ctx context.Context, item Account) (uint, error) {
 	if item.Name == "" {
-		return 0, ErrValidation("name cannot be empty")
+		return 0, ValidationError("name cannot be empty")
 	}
 	if item.Type.RequiresCurrency() && item.Currency == (currency.Unit{}) {
-		return 0, ErrValidation("currency cannot be empty")
+		return 0, ValidationError("currency cannot be empty")
 	}
 	if item.AccountProviderID == 0 {
-		return 0, ErrValidation("account provider id cannot be empty")
+		return 0, ValidationError("account provider id cannot be empty")
 	}
 	_, err := store.GetAccountProvider(ctx, item.AccountProviderID)
 	if err != nil && errors.Is(err, ErrAccountProviderNotFound) {
-		return 0, ErrValidation("account provider id not found")
+		return 0, ValidationError("account provider id not found")
 	}
+	return store.RestoreAccount(ctx, item)
+}
 
+// RestoreAccount stores an account of a backup as it was. The name can be empty and the provider can be unknown
+// (0), as an update allows both.
+func (store *Store) RestoreAccount(ctx context.Context, item Account) (uint, error) {
 	currencyStr := ""
 	if item.Type.RequiresCurrency() {
 		currencyStr = item.Currency.String()
@@ -329,15 +336,27 @@ func (store *Store) CreateAccount(ctx context.Context, item Account) (uint, erro
 	return payload.ID, nil
 }
 
-func (store *Store) GetAccount(ctx context.Context, Id uint) (Account, error) {
+// CreateDeletedAccount stores an account that is deleted from the start, and returns its ID. A restore needs it
+// for the transactions of a deleted account, because a backup does not contain the account itself.
+func (store *Store) CreateDeletedAccount(ctx context.Context) (uint, error) {
+	payload := dbAccount{
+		Name:      "deleted account",
+		DeletedAt: gorm.DeletedAt{Time: time.Now(), Valid: true},
+	}
+	if err := store.db.WithContext(ctx).Create(&payload).Error; err != nil {
+		return 0, err
+	}
+	return payload.ID, nil
+}
+
+func (store *Store) GetAccount(ctx context.Context, id uint) (Account, error) {
 	var payload dbAccount
-	d := store.db.WithContext(ctx).Where("id = ?", Id).First(&payload)
+	d := store.db.WithContext(ctx).Where("id = ?", id).First(&payload)
 	if d.Error != nil {
 		if errors.Is(d.Error, gorm.ErrRecordNotFound) {
 			return Account{}, ErrAccountNotFound
-		} else {
-			return Account{}, d.Error
 		}
+		return Account{}, d.Error
 	}
 	return dbToAccount(payload), nil
 }
@@ -354,11 +373,11 @@ type AccountUpdatePayload struct {
 	Favorite        *bool
 }
 
-func (store *Store) UpdateAccount(ctx context.Context, item AccountUpdatePayload, Id uint) error {
+func (store *Store) UpdateAccount(ctx context.Context, item AccountUpdatePayload, id uint) error {
 	// Resolve target account type for currency rules: use payload type if set, else current account type
 	targetType := item.Type
 	if targetType == UnknownAccountType && item.Currency != nil {
-		current, err := store.GetAccount(ctx, Id)
+		current, err := store.GetAccount(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -424,7 +443,7 @@ func (store *Store) UpdateAccount(ctx context.Context, item AccountUpdatePayload
 	// Perform the update
 	q := store.db.Model(&dbAccount{}).
 		WithContext(ctx).
-		Where("id = ?", Id).
+		Where("id = ?", id).
 		Select(selectedFields).
 		Updates(updateStruct)
 
@@ -439,13 +458,13 @@ func (store *Store) UpdateAccount(ctx context.Context, item AccountUpdatePayload
 	return nil
 }
 
-func (store *Store) DeleteAccount(ctx context.Context, Id uint) error {
+func (store *Store) DeleteAccount(ctx context.Context, id uint) error {
 	db := store.db.WithContext(ctx)
 
 	// Check if any entries reference this account
 	var count int64
 	if err := db.Model(&dbEntry{}).
-		Where("account_id = ?", Id).
+		Where("account_id = ?", id).
 		Count(&count).Error; err != nil {
 		return fmt.Errorf("failed to check account entries: %w", err)
 	}
@@ -453,7 +472,7 @@ func (store *Store) DeleteAccount(ctx context.Context, Id uint) error {
 		return fmt.Errorf("unable to delete account: %w", ErrAccountContainsEntries)
 	}
 
-	d := store.db.Where("id = ?", Id).Delete(&dbAccount{})
+	d := store.db.Where("id = ?", id).Delete(&dbAccount{})
 	if d.Error != nil {
 		return d.Error
 	}
@@ -464,9 +483,8 @@ func (store *Store) DeleteAccount(ctx context.Context, Id uint) error {
 }
 
 func (store *Store) ListAccounts(ctx context.Context) ([]Account, error) {
-
 	db := store.db.WithContext(ctx)
-	// NOTE I don't forsee the need of pagination for private usage
+	// NOTE I don't foresee the need of pagination for private usage
 	db = db.Order("id ASC")
 
 	var results []dbAccount
@@ -497,7 +515,7 @@ func (store *Store) ListAccountsByCurrency(ctx context.Context) (map[currency.Un
 }
 
 // ListAccountsMap is a wrapper function around ListAccounts that returns a map [uint]Account where the
-// key is the account id
+// key is the account id.
 func (store *Store) ListAccountsMap(ctx context.Context) (map[uint]Account, error) {
 	accounts, err := store.ListAccounts(ctx)
 	if err != nil {

@@ -12,10 +12,26 @@ const caseId = computed(() => Number(route.params.id))
 </script>
 
 <template>
-  <!-- Keyed by case: Save As opens the new case, which loads like any other -->
-  <PortfolioSimulatorView v-if="toolType === 'portfolio-simulator'" :key="caseId" :caseId="caseId" />
-  <RealEstateSimulatorView v-else-if="toolType === 'real-estate-simulator'" :key="caseId" :caseId="caseId" />
-  <BuyVsRentSimulatorView v-else-if="toolType === 'buy-vs-rent-simulator'" :key="caseId" :caseId="caseId" />
-  <BondsSimulatorView v-else-if="toolType === 'bonds-simulator'" :key="caseId" :caseId="caseId" />
-  <div v-else>Unknown simulation type: {{ toolType }}</div>
+    <!-- Keyed by case: Save As opens the new case, which loads like any other -->
+    <PortfolioSimulatorView
+        v-if="toolType === 'portfolio-simulator'"
+        :key="caseId"
+        :case-id="caseId"
+    />
+    <RealEstateSimulatorView
+        v-else-if="toolType === 'real-estate-simulator'"
+        :key="caseId"
+        :case-id="caseId"
+    />
+    <BuyVsRentSimulatorView
+        v-else-if="toolType === 'buy-vs-rent-simulator'"
+        :key="caseId"
+        :case-id="caseId"
+    />
+    <BondsSimulatorView
+        v-else-if="toolType === 'bonds-simulator'"
+        :key="caseId"
+        :case-id="caseId"
+    />
+    <div v-else>Unknown simulation type: {{ toolType }}</div>
 </template>

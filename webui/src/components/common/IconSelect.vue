@@ -25,7 +25,7 @@ const currentIconName = computed(() => props.modelValue)
 const filteredIcons = computed(() => {
     if (!searchQuery.value) return TABLER_ICONS
     const query = searchQuery.value.toLowerCase()
-    return TABLER_ICONS.filter(icon => icon.toLowerCase().includes(query))
+    return TABLER_ICONS.filter((icon) => icon.toLowerCase().includes(query))
 })
 
 const toggleDropdown = (event) => {
@@ -64,14 +64,18 @@ const selectIcon = (icon) => {
         >
             <i :class="['ti', `ti-${modelValue}`]" class="text-xl text-primary flex-shrink-0"></i>
             <span class="flex-1 capitalize">{{ currentIconName }}</span>
-            <i class="ti ti-chevron-down text-xs opacity-60 flex-shrink-0" :class="{ 'rotate-180': isOpen }" style="transition: transform 0.2s"></i>
+            <i
+                class="ti ti-chevron-down text-xs opacity-60 flex-shrink-0"
+                :class="{ 'rotate-180': isOpen }"
+                style="transition: transform 0.2s"
+            ></i>
         </button>
 
         <Popover
             ref="popoverRef"
+            class="icon-select-popover"
             @show="onPopoverShow"
             @hide="onPopoverHide"
-            class="icon-select-popover"
         >
             <div class="icon-picker-content" :style="{ width: popoverWidth }">
                 <div class="p-3 pb-4">
@@ -93,14 +97,17 @@ const selectIcon = (icon) => {
                         type="button"
                         class="icon-item"
                         :class="{ 'icon-item--selected': modelValue === icon }"
-                        @click="selectIcon(icon)"
                         :title="icon"
+                        @click="selectIcon(icon)"
                     >
                         <i :class="['ti', `ti-${icon}`]" class="text-2xl"></i>
                     </button>
                 </div>
 
-                <div v-if="filteredIcons.length === 0" class="flex flex-column align-items-center justify-content-center p-4 text-color-secondary">
+                <div
+                    v-if="filteredIcons.length === 0"
+                    class="flex flex-column align-items-center justify-content-center p-4 text-color-secondary"
+                >
                     <i class="ti ti-search text-4xl mb-3 opacity-50"></i>
                     <p class="m-0">No icons found for "{{ searchQuery }}"</p>
                 </div>

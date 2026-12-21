@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 )
@@ -19,11 +20,11 @@ type ReferencePool struct {
 // client is required.
 func NewReferencePool(clients ...ReferenceClient) (*ReferencePool, error) {
 	if len(clients) == 0 {
-		return nil, fmt.Errorf("at least one reference client is required")
+		return nil, errors.New("at least one reference client is required")
 	}
 	for _, c := range clients {
 		if c == nil {
-			return nil, fmt.Errorf("reference client cannot be nil")
+			return nil, errors.New("reference client cannot be nil")
 		}
 	}
 	return &ReferencePool{clients: clients}, nil
@@ -32,7 +33,7 @@ func NewReferencePool(clients ...ReferenceClient) (*ReferencePool, error) {
 // NewMassiveReferencePool builds a ReferencePool of MassiveClients from the given API keys.
 func NewMassiveReferencePool(apiKeys []string) (*ReferencePool, error) {
 	if len(apiKeys) == 0 {
-		return nil, fmt.Errorf("at least one API key is required")
+		return nil, errors.New("at least one API key is required")
 	}
 	clients := make([]ReferenceClient, len(apiKeys))
 	for i, key := range apiKeys {
@@ -54,7 +55,7 @@ func (p *ReferencePool) GetTickerDetails(ctx context.Context, symbol string) (Ti
 	p.mu.Unlock()
 
 	var lastErr error
-	for i := 0; i < n; i++ {
+	for i := range n {
 		idx := (startAt + i) % n
 		client := p.clients[idx]
 		details, err := client.GetTickerDetails(ctx, symbol)

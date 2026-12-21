@@ -11,8 +11,12 @@ import { useInstruments } from '@/composables/useInstruments'
 import { getApiErrorMessage } from '@/utils/apiError'
 import IconSelect from '@/components/common/IconSelect.vue'
 
-const { createInstrumentProvider, updateInstrumentProvider, isCreatingProvider, isUpdatingProvider } =
-    useInstruments()
+const {
+    createInstrumentProvider,
+    updateInstrumentProvider,
+    isCreatingProvider,
+    isUpdatingProvider
+} = useInstruments()
 const backendError = ref('')
 
 const props = defineProps({
@@ -25,7 +29,12 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:visible'])
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
 const selectedIcon = ref(props.icon)
 
@@ -93,19 +102,21 @@ const onFormSubmit = async (e) => {
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="isEdit ? 'Edit Instrument Provider' : 'Add New Instrument Provider'"
         class="entry-dialog"
+        @update:visible="$emit('update:visible', $event)"
     >
-        <Message v-if="backendError" severity="error" :closable="false" class="mb-2 mx-3 mt-2">{{ backendError }}</Message>
+        <Message v-if="backendError" severity="error" :closable="false" class="mb-2 mx-3 mt-2">{{
+            backendError
+        }}</Message>
         <Form
             v-slot="$form"
             :resolver="resolver"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="true"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="true"
             @submit="onFormSubmit"
         >
             <div v-focustrap class="flex flex-column gap-3">

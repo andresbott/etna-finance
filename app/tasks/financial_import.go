@@ -2,14 +2,15 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
+
+	"github.com/go-bumbu/tempo"
 
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
-	"github.com/go-bumbu/tempo"
 )
 
 const FinancialImportTaskName = "financial-import"
@@ -54,19 +55,20 @@ var FinancialImportTaskDef = TaskDef{
 	Description: "Run market data maintenance (retention and aggregation).",
 }
 
-// NewFinancialImportTaskFn returns a task function that runs market data maintenance
-// (retention cleanup and bucket aggregation). When client is non-nil, it first backfills
-// BackfillDays of data for every configured instrument using the importer pool, then runs maintenance.
+// NewFinancialImportTaskFn returns a task function that backfills BackfillDays of data for every
+// configured instrument using the importer pool, then runs market data maintenance
+// (retention cleanup and bucket aggregation).
+// When client is nil, the task returns an error and runs no maintenance.
 // It does not log to the default slog logger; use tempo (e.g. task logs) for observability. Exception: debugger/backfill jobs may pass a logger.
 func NewFinancialImportTaskFn(store *marketdata.Store, client importer.Client) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if store == nil {
-			return fmt.Errorf("market data store is required")
+			return errors.New("market data store is required")
 		}
 		tempo.Info(ctx, "starting financial import")
 
 		if client == nil {
-			return fmt.Errorf("no market data importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
+			return errors.New("no market data importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
 		}
 		if err := backfillInstrumentPrices(ctx, store, client); err != nil {
 			return err
@@ -89,59 +91,70 @@ func backfillInstrumentPrices(ctx context.Context, store *marketdata.Store, clie
 	tempo.Info(ctx, fmt.Sprintf("financial import: backfill range %s to %s, %d instruments", start.Format(dateFmt), end.Format(dateFmt), len(instruments)))
 	deadline := time.Now().Add(MaxTaskDuration)
 	for _, inst := range instruments {
-		existing, err := store.PriceHistory(ctx, inst.Symbol, start, end)
-		if err != nil {
-			tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — price history failed: %v", inst.Symbol, err))
-			continue
+		if err := importPrices(ctx, store, client, inst.Symbol, start, end, deadline); err != nil {
+			return err
 		}
-		existingTimes := daySetFromRecords(existing, func(r marketdata.PriceRecord) time.Time { return r.Time })
-		tradingDays := tradingDaysInRange(start, end)
-		if tradingDays == 0 {
-			tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — no trading days in range", inst.Symbol))
-			continue
-		}
-		if len(existingTimes) >= tradingDays {
-			tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — already have full range (%d trading days)", inst.Symbol, tradingDays))
-			continue
-		}
-		// Skip if we already have data through the last trading day (e.g. ran on weekend; have Fri data).
-		lastTrading := lastTradingDayInRange(start, end)
-		var maxExisting time.Time
-		for day := range existingTimes {
-			if day.After(maxExisting) {
-				maxExisting = day
-			}
-		}
-		if !lastTrading.IsZero() && !maxExisting.IsZero() && (maxExisting.Equal(lastTrading) || maxExisting.After(lastTrading)) {
-			tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — already have data through %s (last trading day)", inst.Symbol, lastTrading.Format(dateFmt)))
-			continue
-		}
-		points, fetchErr := FetchWith429Retry(ctx, deadline, "financial import: "+inst.Symbol, func() ([]importer.PricePoint, error) {
-			return client.FetchDailyPrices(ctx, inst.Symbol, start, end)
-		})
-		if fetchErr != nil {
-			if strings.Contains(fetchErr.Error(), "401") {
-				return fmt.Errorf("invalid API key for %s: %w", inst.Symbol, fetchErr)
-			}
-			if strings.Contains(fetchErr.Error(), "429") {
-				return fmt.Errorf("429 rate limit for %s: %w", inst.Symbol, fetchErr)
-			}
-			tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — fetch failed: %v", inst.Symbol, fetchErr))
-			continue
-		}
-		newPoints := pricePointsNewDays(points, existingTimes)
-		if len(newPoints) == 0 {
-			tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — no new points (fetched %d, all already stored)", inst.Symbol, len(points)))
-			continue
-		}
-		if err := store.IngestPricesBulk(ctx, inst.Symbol, newPoints); err != nil {
-			tempo.Error(ctx, fmt.Sprintf("financial import: ingest %s: %v", inst.Symbol, err))
-			return fmt.Errorf("ingest %s: %w", inst.Symbol, err)
-		}
-		first, last := newPoints[0].Time.Format(dateFmt), newPoints[len(newPoints)-1].Time.Format(dateFmt)
-		tempo.Info(ctx, fmt.Sprintf("financial import: imported %s — %d points (%s to %s)", inst.Symbol, len(newPoints), first, last))
 	}
 	return nil
+}
+
+// importPrices fetches and stores the missing days of one instrument. It returns an error only to stop the task.
+func importPrices(ctx context.Context, store *marketdata.Store, client importer.Client, symbol string, start, end, deadline time.Time) error {
+	existing, err := store.PriceHistory(ctx, symbol, start, end)
+	if err != nil {
+		tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — price history failed: %v", symbol, err))
+		return nil
+	}
+	existingTimes := daySetFromRecords(existing, func(r marketdata.PriceRecord) time.Time { return r.Time })
+	tradingDays := tradingDaysInRange(start, end)
+	if tradingDays == 0 {
+		tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — no trading days in range", symbol))
+		return nil
+	}
+	if len(existingTimes) >= tradingDays {
+		tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — already have full range (%d trading days)", symbol, tradingDays))
+		return nil
+	}
+	// Skip if we already have data through the last trading day (e.g. ran on weekend; have Fri data).
+	lastTrading := lastTradingDayInRange(start, end)
+	maxExisting := latestDay(existingTimes)
+	if !lastTrading.IsZero() && !maxExisting.IsZero() && (maxExisting.Equal(lastTrading) || maxExisting.After(lastTrading)) {
+		tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — already have data through %s (last trading day)", symbol, lastTrading.Format(dateFmt)))
+		return nil
+	}
+	points, fetchErr := FetchWith429Retry(ctx, deadline, "financial import: "+symbol, func() ([]importer.PricePoint, error) {
+		return client.FetchDailyPrices(ctx, symbol, start, end)
+	})
+	if fetchErr != nil {
+		if err := fatalFetchError(symbol, fetchErr); err != nil {
+			return err
+		}
+		tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — fetch failed: %v", symbol, fetchErr))
+		return nil
+	}
+	newPoints := pricePointsNewDays(points, existingTimes)
+	if len(newPoints) == 0 {
+		tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — no new points (fetched %d, all already stored)", symbol, len(points)))
+		return nil
+	}
+	if err := store.IngestPricesBulk(ctx, symbol, newPoints); err != nil {
+		tempo.Error(ctx, fmt.Sprintf("financial import: ingest %s: %v", symbol, err))
+		return fmt.Errorf("ingest %s: %w", symbol, err)
+	}
+	first, last := newPoints[0].Time.Format(dateFmt), newPoints[len(newPoints)-1].Time.Format(dateFmt)
+	tempo.Info(ctx, fmt.Sprintf("financial import: imported %s — %d points (%s to %s)", symbol, len(newPoints), first, last))
+	return nil
+}
+
+// latestDay returns the latest day of a set, or the zero time for an empty one.
+func latestDay(days map[time.Time]struct{}) time.Time {
+	var latest time.Time
+	for day := range days {
+		if day.After(latest) {
+			latest = day
+		}
+	}
+	return latest
 }
 
 // runMaintenance runs store.Maintenance and logs; used by financial import and financial backfill tasks.

@@ -10,17 +10,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andresbott/etna/internal/accounting"
 	"github.com/glebarez/sqlite"
 	"github.com/google/go-cmp/cmp"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/internal/accounting"
 )
 
 func TestCreateCategory(t *testing.T) {
 	tcs := []struct {
 		name         string
-		userId       string
+		userID       string
 		categoryType string
 		payload      io.Reader
 		expectErr    string
@@ -29,21 +30,21 @@ func TestCreateCategory(t *testing.T) {
 	}{
 		{
 			name:         "successful income category request",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: IncomeCategoryType,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Salary"}`)),
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "successful expense category request",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Food"}`)),
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "successful income category request with icon",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: IncomeCategoryType,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Bonus","icon":"bonus-icon"}`)),
 			expectCode:   http.StatusOK,
@@ -51,7 +52,7 @@ func TestCreateCategory(t *testing.T) {
 		},
 		{
 			name:         "successful expense category request with icon",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Entertainment","icon":"entertainment-icon"}`)),
 			expectCode:   http.StatusOK,
@@ -59,14 +60,14 @@ func TestCreateCategory(t *testing.T) {
 		},
 		{
 			name:         "assert create child category",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Groceries", "parentId": 3}`)),
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "empty payload",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			payload:      nil,
 			expectErr:    "request had empty body",
@@ -74,7 +75,7 @@ func TestCreateCategory(t *testing.T) {
 		},
 		{
 			name:         "invalid category type",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: "invalid",
 			payload:      bytes.NewBuffer([]byte(`{"name":"Food"}`)),
 			expectErr:    "invalid category type: invalid",
@@ -82,7 +83,7 @@ func TestCreateCategory(t *testing.T) {
 		},
 		{
 			name:         "malformed payload",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Food`)),
 			expectErr:    "unable to decode json: unexpected EOF",
@@ -96,7 +97,7 @@ func TestCreateCategory(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("POST", "/api/category", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "/api/category", tc.payload)
 			handler := h.createCategory(tc.categoryType)
 			handler.ServeHTTP(recorder, req)
 
@@ -124,7 +125,7 @@ func TestCreateCategory(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if cat.Id == 0 {
+				if cat.ID == 0 {
 					t.Error("returned category id is empty")
 				}
 				if tc.expectIcon != "" && cat.Icon != tc.expectIcon {
@@ -138,48 +139,48 @@ func TestCreateCategory(t *testing.T) {
 func TestUpdateCategory(t *testing.T) {
 	tcs := []struct {
 		name         string
-		userId       string
+		userID       string
 		categoryType string
-		categoryId   uint
+		categoryID   uint
 		payload      io.Reader
 		expectErr    string
 		expectCode   int
 	}{
 		{
 			name:         "successful income category update",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: IncomeCategoryType,
-			categoryId:   1,
+			categoryID:   1,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Updated Income"}`)),
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "successful expense category update",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
-			categoryId:   3,
+			categoryID:   3,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Updated Expenses"}`)),
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "successful income category update with icon",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: IncomeCategoryType,
-			categoryId:   1,
+			categoryID:   1,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Salary","icon":"salary-updated-icon"}`)),
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "successful expense category update with icon",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
-			categoryId:   3,
+			categoryID:   3,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Food","icon":"food-updated-icon"}`)),
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "empty payload",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			payload:      nil,
 			expectErr:    "request had empty body",
@@ -187,7 +188,7 @@ func TestUpdateCategory(t *testing.T) {
 		},
 		{
 			name:         "invalid category type",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: "invalid",
 			payload:      bytes.NewBuffer([]byte(`{"name":"Food"}`)),
 			expectErr:    "invalid category type: invalid",
@@ -195,7 +196,7 @@ func TestUpdateCategory(t *testing.T) {
 		},
 		{
 			name:         "malformed payload",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			payload:      bytes.NewBuffer([]byte(`{"name":"Food`)),
 			expectErr:    "unable to decode json: unexpected EOF",
@@ -208,9 +209,9 @@ func TestUpdateCategory(t *testing.T) {
 			h, end := SampleCategoryHandler(t)
 			defer end()
 
-			req, _ := http.NewRequest("PATCH", "/api/category/"+strconv.FormatUint(uint64(tc.categoryId), 10), tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/category/"+strconv.FormatUint(uint64(tc.categoryID), 10), tc.payload)
 			recorder := httptest.NewRecorder()
-			handler := h.updateCategory(tc.categoryId, tc.categoryType)
+			handler := h.updateCategory(tc.categoryID, tc.categoryType)
 			handler.ServeHTTP(recorder, req)
 
 			if tc.expectErr != "" {
@@ -238,7 +239,7 @@ func TestUpdateCategory(t *testing.T) {
 func TestMoveCategory(t *testing.T) {
 	tcs := []struct {
 		name         string
-		userId       string
+		userID       string
 		categoryType string
 		payload      io.Reader
 		expectErr    string
@@ -246,21 +247,21 @@ func TestMoveCategory(t *testing.T) {
 	}{
 		{
 			name:         "successful income category move",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: IncomeCategoryType,
 			payload:      bytes.NewBuffer([]byte(`{"targetParentId": 2}`)),
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "successful expense category move",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			payload:      bytes.NewBuffer([]byte(`{"targetParentId": 2}`)),
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "empty payload",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			payload:      nil,
 			expectErr:    "request had empty body",
@@ -268,7 +269,7 @@ func TestMoveCategory(t *testing.T) {
 		},
 		{
 			name:         "invalid category type",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: "invalid",
 			payload:      bytes.NewBuffer([]byte(`{"targetParentId": 2}`)),
 			expectErr:    "invalid category type: invalid",
@@ -276,7 +277,7 @@ func TestMoveCategory(t *testing.T) {
 		},
 		{
 			name:         "malformed payload",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			payload:      bytes.NewBuffer([]byte(`{"targetParentId": 2`)),
 			expectErr:    "unable to decode json: unexpected EOF",
@@ -290,11 +291,11 @@ func TestMoveCategory(t *testing.T) {
 			defer end()
 
 			// Use a pre-existing category or create one
-			var categoryId uint = 1
+			var categoryID uint = 1
 
-			req, _ := http.NewRequest("PATCH", "/api/category/"+strconv.FormatUint(uint64(categoryId), 10)+"/move", tc.payload)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/category/"+strconv.FormatUint(uint64(categoryID), 10)+"/move", tc.payload)
 			recorder := httptest.NewRecorder()
-			handler := h.moveCategory(categoryId, tc.categoryType)
+			handler := h.moveCategory(categoryID, tc.categoryType)
 			handler.ServeHTTP(recorder, req)
 
 			if tc.expectErr != "" {
@@ -321,26 +322,26 @@ func TestMoveCategory(t *testing.T) {
 func TestDeleteRecurseCategory(t *testing.T) {
 	tcs := []struct {
 		name         string
-		userId       string
+		userID       string
 		categoryType string
 		expectErr    string
 		expectCode   int
 	}{
 		{
 			name:         "successful income category delete",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: IncomeCategoryType,
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "successful expense category delete",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "invalid category type",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: "invalid",
 			expectErr:    "invalid category type: invalid",
 			expectCode:   http.StatusBadRequest,
@@ -352,11 +353,11 @@ func TestDeleteRecurseCategory(t *testing.T) {
 			h, end := SampleCategoryHandler(t)
 			defer end()
 
-			var categoryId uint = 1
+			var categoryID uint = 1
 
-			req, _ := http.NewRequest("DELETE", "/api/category/"+strconv.FormatUint(uint64(categoryId), 10), nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/category/"+strconv.FormatUint(uint64(categoryID), 10), nil)
 			recorder := httptest.NewRecorder()
-			handler := h.deleteRecurseCategory(categoryId, tc.categoryType)
+			handler := h.deleteRecurseCategory(categoryID, tc.categoryType)
 			handler.ServeHTTP(recorder, req)
 
 			if tc.expectErr != "" {
@@ -383,40 +384,40 @@ func TestDeleteRecurseCategory(t *testing.T) {
 func TestListCategory(t *testing.T) {
 	tcs := []struct {
 		name         string
-		userId       string
+		userID       string
 		categoryType string
-		parentId     uint
+		parentID     uint
 		expectErr    string
 		expectCode   int
 		expectBody   string
 	}{
 		{
 			name:         "list top level expenses categories",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
-			parentId:     0,
+			parentID:     0,
 			expectCode:   http.StatusOK,
 			expectBody:   `{"items":[{"id":3,"name":"Food","description":"","icon":"food-icon"},{"id":4,"name":"Transportation","description":"","icon":"transport-icon"},{"id":5,"parentId":3,"name":"Groceries","description":"","icon":"groceries-icon"}]}`,
 		},
 		{
 			name:         "list child level expenses categories",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
-			parentId:     3,
+			parentID:     3,
 			expectCode:   http.StatusOK,
 			expectBody:   `{"items":[{"id":5,"parentId":3,"name":"Groceries","description":"","icon":"groceries-icon"}]}`,
 		},
 		{
 			name:         "list top level income categories",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: IncomeCategoryType,
-			parentId:     0,
+			parentID:     0,
 			expectCode:   http.StatusOK,
 			expectBody:   `{"items":[{"id":1,"name":"Salary","description":"","icon":"salary-icon"},{"id":2,"name":"Investments","description":"","icon":"investments-icon"}]}`,
 		},
 		{
 			name:         "error on wrong category type",
-			userId:       tenant1,
+			userID:       tenant1,
 			categoryType: "banana",
 			expectCode:   http.StatusBadRequest,
 			expectBody:   "banana",
@@ -429,9 +430,9 @@ func TestListCategory(t *testing.T) {
 			h, end := SampleCategoryHandler(t)
 			defer end()
 
-			req, _ := http.NewRequest("GET", "/api/category/", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/category/", nil)
 			recorder := httptest.NewRecorder()
-			handler := h.listCategory(tc.parentId, tc.categoryType)
+			handler := h.listCategory(tc.parentID, tc.categoryType)
 			handler.ServeHTTP(recorder, req)
 
 			respBody, err := io.ReadAll(recorder.Body)
@@ -459,8 +460,38 @@ func TestListCategory(t *testing.T) {
 	}
 }
 
-// Sample category handler for testing
+// The answer has every field of a category, and an empty list when there is none of the type.
+func TestListCategoryFields(t *testing.T) {
+	for name, categoryType := range map[string]accounting.CategoryType{
+		IncomeCategoryType:  accounting.IncomeCategory,
+		ExpenseCategoryType: accounting.ExpenseCategory,
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler, _ := newTestHandler(t)
+			h := CategoryHandler{Store: handler.Store}
+			list := map[string]http.Handler{IncomeCategoryType: h.ListIncome(0), ExpenseCategoryType: h.ListExpense(0)}
+			request := func() *http.Request { return httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil) }
+
+			for other := range list {
+				checkAnswer(t, list[other], request(), http.StatusOK, `{"items":[]}`)
+			}
+			if _, err := h.Store.CreateCategory(t.Context(), accounting.CategoryData{Name: "n", Description: "d", Icon: "i", Type: categoryType}, 0); err != nil {
+				t.Fatal(err)
+			}
+			for other := range list {
+				want := `{"items":[]}`
+				if other == name {
+					want = `{"items":[{"id":1,"name":"n","description":"d","icon":"i"}]}`
+				}
+				checkAnswer(t, list[other], request(), http.StatusOK, want)
+			}
+		})
+	}
+}
+
+// Sample category handler for testing.
 func SampleCategoryHandler(t *testing.T) (*CategoryHandler, func()) {
+	t.Helper()
 	db, err := gorm.Open(sqlite.Open(inMemorySqlite), &gorm.Config{
 		Logger: logger.Discard,
 	})
@@ -493,9 +524,9 @@ func SampleCategoryHandler(t *testing.T) (*CategoryHandler, func()) {
 	return &ch, closeFn
 }
 
-// addTask helper functions to create test categories
+// addTask helper functions to create test categories.
 func createTestCategories(t *testing.T, store *accounting.Store) {
-
+	t.Helper()
 	// Create some income categories with icons
 	incomeCategory1 := accounting.CategoryData{Name: "Salary", Icon: "salary-icon", Type: accounting.IncomeCategory}
 	_, err := store.CreateCategory(t.Context(), incomeCategory1, 0)

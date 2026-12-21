@@ -1,6 +1,7 @@
 package accounting
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -85,13 +86,13 @@ func TestGetAccountProvider(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			tcs := []struct {
 				name    string
-				checkId uint
+				checkID uint
 				want    AccountProvider
 				wantErr string
 			}{
 				{
 					name:    "get existing account provider",
-					checkId: 1,
+					checkID: 1,
 					want:    sampleAccountProviders[0],
 				},
 			}
@@ -107,7 +108,7 @@ func TestGetAccountProvider(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					ctx := t.Context()
 
-					got, err := store.GetAccountProvider(ctx, tc.checkId)
+					got, err := store.GetAccountProvider(ctx, tc.checkID)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)
@@ -444,14 +445,14 @@ func TestGetAccount(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			tcs := []struct {
 				name        string
-				checkId     uint
+				checkID     uint
 				checkTenant string
 				want        Account
 				wantErr     string
 			}{
 				{
 					name:        "get existing account",
-					checkId:     1,
+					checkID:     1,
 					checkTenant: tenant1,
 					want:        sampleAccounts[0],
 				},
@@ -467,10 +468,9 @@ func TestGetAccount(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					ctx := t.Context()
 
-					got, err := store.GetAccount(ctx, tc.checkId)
+					got, err := store.GetAccount(ctx, tc.checkID)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)
@@ -525,7 +525,7 @@ func TestDeleteAccount(t *testing.T) {
 				},
 			}
 
-			dbCon := db.ConnDbName("TestGetAccount")
+			dbCon := db.ConnDbName("TestDeleteAccount")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -684,7 +684,7 @@ func TestUpdateAccount(t *testing.T) {
 func TestListAccounts(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-			allAccounts := append(sampleAccounts, sampleAccounts2...)
+			allAccounts := slices.Concat(sampleAccounts, sampleAccounts2)
 			tcs := []struct {
 				name string
 
@@ -709,7 +709,6 @@ func TestListAccounts(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					ctx := t.Context()
 					got, err := store.ListAccounts(ctx)
 
@@ -799,7 +798,7 @@ func TestListAccountsMap(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 
-			allAccounts := append(sampleAccounts, sampleAccounts2...)
+			allAccounts := slices.Concat(sampleAccounts, sampleAccounts2)
 			if len(got) != len(allAccounts) {
 				t.Fatalf("expected %d accounts in map, got %d", len(allAccounts), len(got))
 			}
@@ -863,6 +862,7 @@ var sampleAccounts2 = []Account{
 }
 
 func accountSampleData(t *testing.T, store *Store) {
+	t.Helper()
 	ctx := t.Context()
 	// =========================================
 	// create accounts providers
@@ -915,7 +915,7 @@ func accountSampleData(t *testing.T, store *Store) {
 			t.Fatalf("error creating account 1: %v", err)
 		}
 	}
-	for i := 0; i < len(sampleAccounts2); i++ {
+	for i := range sampleAccounts2 {
 		acc2 := sampleAccounts2[i]
 		acc2.AccountProviderID = provider4
 		_, err := store.CreateAccount(ctx, acc2)

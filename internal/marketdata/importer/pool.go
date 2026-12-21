@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -21,11 +22,11 @@ type Pool struct {
 // At least one client is required.
 func NewPool(clients ...Client) (*Pool, error) {
 	if len(clients) == 0 {
-		return nil, fmt.Errorf("at least one client is required")
+		return nil, errors.New("at least one client is required")
 	}
 	for _, c := range clients {
 		if c == nil {
-			return nil, fmt.Errorf("client cannot be nil")
+			return nil, errors.New("client cannot be nil")
 		}
 	}
 	return &Pool{clients: clients}, nil
@@ -35,7 +36,7 @@ func NewPool(clients ...Client) (*Pool, error) {
 // This is a convenience for the common case of rotating over multiple Massive keys.
 func NewMassivePool(apiKeys []string) (*Pool, error) {
 	if len(apiKeys) == 0 {
-		return nil, fmt.Errorf("at least one API key is required")
+		return nil, errors.New("at least one API key is required")
 	}
 	clients := make([]Client, len(apiKeys))
 	for i, key := range apiKeys {
@@ -57,7 +58,7 @@ func (p *Pool) FetchDailyPrices(ctx context.Context, symbol string, start, end t
 	p.mu.Unlock()
 
 	var lastErr error
-	for i := 0; i < n; i++ {
+	for i := range n {
 		idx := (startAt + i) % n
 		client := p.clients[idx]
 		points, err := client.FetchDailyPrices(ctx, symbol, start, end)
@@ -85,11 +86,11 @@ type FXPool struct {
 // NewFXPool returns an FXClient that rotates to the next client after every call.
 func NewFXPool(clients ...FXClient) (*FXPool, error) {
 	if len(clients) == 0 {
-		return nil, fmt.Errorf("at least one FX client is required")
+		return nil, errors.New("at least one FX client is required")
 	}
 	for _, c := range clients {
 		if c == nil {
-			return nil, fmt.Errorf("FX client cannot be nil")
+			return nil, errors.New("FX client cannot be nil")
 		}
 	}
 	return &FXPool{clients: clients}, nil
@@ -98,7 +99,7 @@ func NewFXPool(clients ...FXClient) (*FXPool, error) {
 // NewMassiveFXPool builds an FXPool of MassiveClients from the given API keys.
 func NewMassiveFXPool(apiKeys []string) (*FXPool, error) {
 	if len(apiKeys) == 0 {
-		return nil, fmt.Errorf("at least one API key is required")
+		return nil, errors.New("at least one API key is required")
 	}
 	clients := make([]FXClient, len(apiKeys))
 	for i, key := range apiKeys {
@@ -118,7 +119,7 @@ func (p *FXPool) FetchDailyRates(ctx context.Context, main, secondary string, st
 	p.mu.Unlock()
 
 	var lastErr error
-	for i := 0; i < n; i++ {
+	for i := range n {
 		idx := (startAt + i) % n
 		client := p.clients[idx]
 		points, err := client.FetchDailyRates(ctx, main, secondary, start, end)

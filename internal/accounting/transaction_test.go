@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/go-bumbu/testdbs"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -18,13 +17,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// newAccountingStoreWithMarketData creates an accounting store with a marketdata store for tests that need instruments.
-func newAccountingStoreWithMarketData(t *testing.T, db *gorm.DB) (*Store, *marketdata.Store) {
+// newAccountingStoreWithMarketData creates an accounting store with market data in memory, for tests that need instruments.
+func newAccountingStoreWithMarketData(t *testing.T, db *gorm.DB) (*Store, *fakeMarket) {
 	t.Helper()
-	mktStore, err := marketdata.NewStore(db)
-	if err != nil {
-		t.Fatal(err)
-	}
+	mktStore := newFakeMarket()
 	store, err := NewStore(db, mktStore)
 	if err != nil {
 		t.Fatal(err)
@@ -175,8 +171,7 @@ func TestStore_CreateTransaction(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
-			dbCon := db.ConnDbName("storeCreateEntry")
+			dbCon := db.ConnDbName("TestStore_CreateTransaction")
 			store, _ := newAccountingStoreWithMarketData(t, dbCon)
 
 			categorySampleData(t, store, sampleCategories)
@@ -184,7 +179,6 @@ func TestStore_CreateTransaction(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					id, err := store.CreateTransaction(t.Context(), tc.input)
 					if tc.wantErr != "" {
 						if err == nil {
@@ -223,14 +217,14 @@ func TestStore_GetTransaction(t *testing.T) {
 			tcs := []struct {
 				name        string
 				checkTenant string
-				checkId     uint
+				checkID     uint
 				want        Transaction
 				wantErr     string
 			}{
 				{
 					name:        "get existing baseTx",
 					checkTenant: tenant1,
-					checkId:     2,
+					checkID:     2,
 					want:        sampleTransactions[2],
 				},
 				{
@@ -248,8 +242,7 @@ func TestStore_GetTransaction(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
-					got, err := store.GetTransaction(t.Context(), tc.checkId)
+					got, err := store.GetTransaction(t.Context(), tc.checkID)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)
@@ -307,7 +300,6 @@ func TestStore_DeleteTransaction(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					err := store.DeleteTransaction(t.Context(), tc.deleteID)
 					if tc.wantErr != "" {
 						if err == nil {
@@ -346,7 +338,7 @@ func TestStore_UpdateIncome(t *testing.T) {
 		name         string
 		updateTenant string
 		updateInput  IncomeUpdate
-		txId         uint
+		txID         uint
 		want         Transaction
 		wantErr      string
 	}{
@@ -469,15 +461,14 @@ func TestStore_UpdateIncome(t *testing.T) {
 			name:         "non-existing transaction",
 			updateTenant: tenant1,
 			updateInput:  IncomeUpdate{Description: ptr("changed")},
-			txId:         9999,
+			txID:         9999,
 			wantErr:      "error updating transaction: transaction not found",
 		},
 	}
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
-			dbCon := db.ConnDbName("TestUpdateEntry")
+			dbCon := db.ConnDbName("TestStore_UpdateIncome")
 			store, _ := newAccountingStoreWithMarketData(t, dbCon)
 
 			categorySampleData(t, store, sampleCategories)
@@ -485,15 +476,14 @@ func TestStore_UpdateIncome(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					in := Income{Description: "description", Amount: 10, AccountID: 1, CategoryID: 1, Date: getDate("2025-01-02")}
 					id, err := store.CreateTransaction(t.Context(), in)
 					if err != nil {
 						t.Fatalf("failed to create baseTx: %v", err)
 					}
 
-					if tc.txId != 0 { // only overwrite if the test case sets the value
-						id = tc.txId
+					if tc.txID != 0 { // only overwrite if the test case sets the value
+						id = tc.txID
 					}
 
 					err = store.UpdateIncome(t.Context(), tc.updateInput, id)
@@ -523,12 +513,13 @@ func TestStore_UpdateIncome(t *testing.T) {
 		})
 	}
 }
+
 func TestStore_UpdateExpense(t *testing.T) {
 	tcs := []struct {
 		name         string
 		updateTenant string
 		updateInput  ExpenseUpdate
-		txId         uint
+		txID         uint
 		want         Transaction
 		wantErr      string
 	}{
@@ -651,15 +642,14 @@ func TestStore_UpdateExpense(t *testing.T) {
 			name:         "non-existing transaction",
 			updateTenant: tenant1,
 			updateInput:  ExpenseUpdate{Description: ptr("changed")},
-			txId:         9999,
+			txID:         9999,
 			wantErr:      "error updating transaction: transaction not found",
 		},
 	}
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
-			dbCon := db.ConnDbName("TestUpdateEntry")
+			dbCon := db.ConnDbName("TestStore_UpdateExpense")
 			store, _ := newAccountingStoreWithMarketData(t, dbCon)
 
 			categorySampleData(t, store, sampleCategories)
@@ -667,16 +657,17 @@ func TestStore_UpdateExpense(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
-					in := Expense{Description: "description", Amount: 10, AccountID: 1, CategoryID: 2,
-						Date: getDate("2025-01-02")}
+					in := Expense{
+						Description: "description", Amount: 10, AccountID: 1, CategoryID: 2,
+						Date: getDate("2025-01-02"),
+					}
 					id, err := store.CreateTransaction(t.Context(), in)
 					if err != nil {
 						t.Fatalf("failed to create baseTx: %v", err)
 					}
 
-					if tc.txId != 0 { // only overwrite if the test case sets the value
-						id = tc.txId
+					if tc.txID != 0 { // only overwrite if the test case sets the value
+						id = tc.txID
 					}
 
 					err = store.UpdateExpense(t.Context(), tc.updateInput, id)
@@ -739,7 +730,7 @@ func TestStore_UpdateTransfer(t *testing.T) {
 		name         string
 		updateTenant string
 		updateInput  TransferUpdate
-		txId         uint
+		txID         uint
 		want         Transfer
 		wantErr      string
 	}{
@@ -903,7 +894,7 @@ func TestStore_UpdateTransfer(t *testing.T) {
 			name:         "non-existing transaction",
 			updateTenant: tenant1,
 			updateInput:  TransferUpdate{Description: ptr("changed")},
-			txId:         9999,
+			txID:         9999,
 			wantErr:      "error updating transaction: transaction not found",
 		},
 	}
@@ -931,8 +922,8 @@ func TestStore_UpdateTransfer(t *testing.T) {
 						t.Fatalf("failed to create baseTx: %v", err)
 					}
 
-					if tc.txId != 0 { // only overwrite if the test case sets the value
-						id = tc.txId
+					if tc.txID != 0 { // only overwrite if the test case sets the value
+						id = tc.txID
 					}
 
 					err = store.UpdateTransfer(t.Context(), tc.updateInput, id)
@@ -945,21 +936,19 @@ func TestStore_UpdateTransfer(t *testing.T) {
 							t.Errorf("expected error %s but got %s", tc.wantErr, err.Error())
 						}
 						return
-					} else {
-						if err != nil {
-							t.Fatalf("unexpected error: %v", err)
-						}
-
-						got, err := store.GetTransaction(t.Context(), id)
-						if err != nil {
-							t.Fatalf("expected baseTx but got error: %v", err)
-						}
-
-						if diff := cmp.Diff(got, tc.want, ignoreUnexportedTxFields...); diff != "" {
-							t.Errorf("unexpected result (-want +got):\n%s", diff)
-						}
+					}
+					if err != nil {
+						t.Fatalf("unexpected error: %v", err)
 					}
 
+					got, err := store.GetTransaction(t.Context(), id)
+					if err != nil {
+						t.Fatalf("expected baseTx but got error: %v", err)
+					}
+
+					if diff := cmp.Diff(got, tc.want, ignoreUnexportedTxFields...); diff != "" {
+						t.Errorf("unexpected result (-want +got):\n%s", diff)
+					}
 				})
 			}
 		})
@@ -1102,7 +1091,7 @@ func TestStore_ListTransactions(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2025-01-04"),
-				AccountId: []int{2, 3},
+				AccountID: []int{2, 3},
 				Types:     []TxType{IncomeTransaction, ExpenseTransaction},
 			},
 			want: []Transaction{
@@ -1117,7 +1106,7 @@ func TestStore_ListTransactions(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2025-01-04"),
-				AccountId: []int{2},
+				AccountID: []int{2},
 				Types:     []TxType{TransferTransaction},
 			},
 			want: []Transaction{
@@ -1132,7 +1121,7 @@ func TestStore_ListTransactions(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2025-01-04"),
-				AccountId: []int{2},
+				AccountID: []int{2},
 			},
 			want: []Transaction{
 				listTransactionsSampleData[3],
@@ -1148,7 +1137,7 @@ func TestStore_ListTransactions(t *testing.T) {
 			opts: ListOpts{
 				StartDate:   getDate("2021-01-01"),
 				EndDate:     getDate("2021-12-31"),
-				CategoryIds: []uint{1},
+				CategoryIDs: []uint{1},
 			},
 			want: []Transaction{
 				listTransactionsSampleData[32], listTransactionsSampleData[30],
@@ -1160,7 +1149,7 @@ func TestStore_ListTransactions(t *testing.T) {
 			opts: ListOpts{
 				StartDate:   getDate("2021-01-01"),
 				EndDate:     getDate("2021-12-31"),
-				CategoryIds: []uint{1, 2},
+				CategoryIDs: []uint{1, 2},
 			},
 			want: []Transaction{
 				listTransactionsSampleData[32], listTransactionsSampleData[31], listTransactionsSampleData[30],
@@ -1180,7 +1169,6 @@ func TestStore_ListTransactions(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					got, _, err := store.ListTransactions(t.Context(), tc.opts)
 
 					if tc.wantErr != "" {
@@ -1191,15 +1179,13 @@ func TestStore_ListTransactions(t *testing.T) {
 							t.Errorf("expected error %s but got %s", tc.wantErr, err.Error())
 						}
 						return
-					} else {
-						if err != nil {
-							t.Fatalf("unexpected error: %v", err)
-						}
-						if diff := cmp.Diff(got, tc.want, ignoreUnexportedAndIds...); diff != "" {
-							t.Errorf("unexpected result (-got +want):\n%s", diff)
-						}
 					}
-
+					if err != nil {
+						t.Fatalf("unexpected error: %v", err)
+					}
+					if diff := cmp.Diff(got, tc.want, ignoreUnexportedAndIDs...); diff != "" {
+						t.Errorf("unexpected result (-got +want):\n%s", diff)
+					}
 				})
 			}
 		})
@@ -1241,8 +1227,8 @@ func TestStore_ListTransactions_HasAttachment(t *testing.T) {
 			if len(got) != 1 {
 				t.Fatalf("expected 1 result, got %d", len(got))
 			}
-			if got[0].(Income).Description != "with attachment" {
-				t.Errorf("expected 'with attachment', got %q", got[0].(Income).Description)
+			if income := txAs[Income](t, got[0]); income.Description != "with attachment" {
+				t.Errorf("expected 'with attachment', got %q", income.Description)
 			}
 		})
 	}
@@ -1319,7 +1305,7 @@ func TestStore_PriorPageBalance(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2022-12-31"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     2, Page: 1,
 			},
 			accountID: 1,
@@ -1330,7 +1316,7 @@ func TestStore_PriorPageBalance(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2022-12-31"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     2, Page: 2,
 			},
 			accountID: 1,
@@ -1341,7 +1327,7 @@ func TestStore_PriorPageBalance(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2022-12-31"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     2, Page: 4,
 			},
 			accountID: 1,
@@ -1352,7 +1338,7 @@ func TestStore_PriorPageBalance(t *testing.T) {
 			opts: ListOpts{
 				StartDate: getDate("2022-01-01"),
 				EndDate:   getDate("2022-12-31"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     100, Page: 1,
 			},
 			accountID: 1,
@@ -1393,19 +1379,20 @@ var ignoreUnexportedTxFields = []cmp.Option{
 	cmpopts.IgnoreUnexported(StockGrant{}),
 	cmpopts.IgnoreUnexported(StockTransfer{}),
 	cmpopts.IgnoreUnexported(BalanceStatus{}),
-	cmpopts.IgnoreFields(BalanceStatus{}, "Id"),
+	cmpopts.IgnoreFields(BalanceStatus{}, "ID"),
 }
-var ignoreUnexportedAndIds = []cmp.Option{
+
+var ignoreUnexportedAndIDs = []cmp.Option{
 	cmpopts.IgnoreUnexported(Income{}),
 	cmpopts.IgnoreUnexported(Expense{}),
 	cmpopts.IgnoreUnexported(Transfer{}),
-	cmpopts.IgnoreFields(Income{}, "Id"),
-	cmpopts.IgnoreFields(Expense{}, "Id"),
-	cmpopts.IgnoreFields(Transfer{}, "Id"),
+	cmpopts.IgnoreFields(Income{}, "ID"),
+	cmpopts.IgnoreFields(Expense{}, "ID"),
+	cmpopts.IgnoreFields(Transfer{}, "ID"),
 }
 
 // setupStockBuySellTest creates provider, investment account, cash account and instrument for stock buy/sell tests.
-func setupStockBuySellTest(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store) (investmentAccountID, cashAccountID, instrumentID uint) {
+func setupStockBuySellTest(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) (investmentAccountID, cashAccountID, instrumentID uint) {
 	t.Helper()
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker"})
 	if err != nil {
@@ -1429,14 +1416,7 @@ func setupStockBuySellTest(t *testing.T, ctx context.Context, store *Store, mktS
 	if err != nil {
 		t.Fatal(err)
 	}
-	instrumentID, err = mktStore.CreateInstrument(ctx, marketdata.Instrument{
-		Symbol:   "AAPL",
-		Name:     "Apple Inc.",
-		Currency: currency.USD,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	instrumentID = mktStore.addInstrument("AAPL", currency.USD)
 	return investmentAccountID, cashAccountID, instrumentID
 }
 
@@ -1487,7 +1467,7 @@ func TestStore_CreateStockBuy_CreateStockSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeCreateStock"))
-			investmentAccountID, cashAccountID, instrumentID := setupStockBuySellTest(t, ctx, store, mktStore)
+			investmentAccountID, cashAccountID, instrumentID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			buy := StockBuy{
 				Description:         "Buy AAPL",
@@ -1556,7 +1536,7 @@ func TestStore_CreateStockSell_costAverage(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeCostAvg"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy := StockBuy{
 				Description:         "Buy 10 @ 1500",
 				Date:                getDate("2025-02-01"),
@@ -1587,7 +1567,7 @@ func TestStore_CreateStockSell_costAverage(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 600 {
 				t.Errorf("costBasis got %v want 600 (4/10 * 1500)", s.CostBasis)
 			}
@@ -1603,7 +1583,7 @@ func TestStore_CreateStockSell_realizedLoss(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeLoss"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy := StockBuy{
 				Description:         "Buy 10 @ 1000",
 				Date:                getDate("2025-02-01"),
@@ -1634,7 +1614,7 @@ func TestStore_CreateStockSell_realizedLoss(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 500 {
 				t.Errorf("costBasis got %v want 500", s.CostBasis)
 			}
@@ -1650,7 +1630,7 @@ func TestStore_CreateStockSell_fullCloseReopen(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeFullClose"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy1 := StockBuy{
 				Description:         "Buy 10",
 				Date:                getDate("2025-02-01"),
@@ -1706,7 +1686,7 @@ func TestStore_CreateStockSell_fullCloseReopen(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 80 {
 				t.Errorf("costBasis got %v want 80 (2/5 * 200), full close should reset cost basis", s.CostBasis)
 			}
@@ -1719,7 +1699,7 @@ func TestStore_CreateStockSell_insufficientQuantity(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeInsufficient"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy := StockBuy{
 				Description:         "Buy 3",
 				Date:                getDate("2025-02-01"),
@@ -1758,7 +1738,7 @@ func TestStore_CreateStockSell_breakEven(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeBreakEven"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy := StockBuy{
 				Description:         "Buy 10 @ 1000",
 				Date:                getDate("2025-02-01"),
@@ -1789,7 +1769,7 @@ func TestStore_CreateStockSell_breakEven(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 500 {
 				t.Errorf("costBasis got %v want 500", s.CostBasis)
 			}
@@ -1812,7 +1792,7 @@ func TestStore_CreateStockSell_withFees(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeFees"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buy := StockBuy{
 				Description:         "Buy 10 @ 1000",
 				Date:                getDate("2025-02-01"),
@@ -1844,7 +1824,7 @@ func TestStore_CreateStockSell_withFees(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetTransaction: %v", err)
 			}
-			s := got.(StockSell)
+			s := txAs[StockSell](t, got)
 			if s.CostBasis != 500 {
 				t.Errorf("costBasis got %v want 500", s.CostBasis)
 			}
@@ -1869,7 +1849,7 @@ func TestStore_UpdateStockBuy(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateStockBuy"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			buy := StockBuy{
 				Description:         "Buy AAPL",
@@ -1908,8 +1888,11 @@ func TestStore_UpdateStockBuy(t *testing.T) {
 			if err != nil {
 				t.Fatalf("UpdateStockBuy quantity: %v", err)
 			}
-			got, _ = store.GetTransaction(ctx, buyID)
-			gotBuy = got.(StockBuy)
+			got, err = store.GetTransaction(ctx, buyID)
+			if err != nil {
+				t.Fatalf("GetTransaction: %v", err)
+			}
+			gotBuy = txAs[StockBuy](t, got)
 			if gotBuy.Quantity != 20 {
 				t.Errorf("expected quantity 20, got %v", gotBuy.Quantity)
 			}
@@ -1940,7 +1923,7 @@ func TestStore_UpdateStockSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateStockSell"))
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 
 			// First create a buy to have lots available for selling
 			_, err := store.CreateStockBuy(ctx, StockBuy{
@@ -2027,7 +2010,7 @@ func TestStore_UpdateStockGrant(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateStockGrant"))
-			grantAccountID, _, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			grantAccountID, _, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			grant := StockGrant{
 				Description:  "RSU grant",
@@ -2063,8 +2046,11 @@ func TestStore_UpdateStockGrant(t *testing.T) {
 			if err != nil {
 				t.Fatalf("UpdateStockGrant quantity: %v", err)
 			}
-			got, _ = store.GetTransaction(ctx, grantID)
-			gotGrant = got.(StockGrant)
+			got, err = store.GetTransaction(ctx, grantID)
+			if err != nil {
+				t.Fatalf("GetTransaction: %v", err)
+			}
+			gotGrant = txAs[StockGrant](t, got)
 			if gotGrant.Quantity != 200 {
 				t.Errorf("expected quantity 200, got %v", gotGrant.Quantity)
 			}
@@ -2103,10 +2089,7 @@ func TestStore_UpdateStockTransfer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instrumentID := mktStore.addInstrument("RSU", currency.USD)
 
 			// First create a grant so there are lots to transfer
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -2218,7 +2201,7 @@ func TestStore_UpdateTransaction(t *testing.T) {
 			}
 
 			// Test stock buy via UpdateTransaction dispatcher
-			invID, cashID, instID := setupStockBuySellTest(t, ctx, store, mktStore)
+			invID, cashID, instID := setupStockBuySellTest(ctx, t, store, mktStore)
 			buyID, err := store.CreateStockBuy(ctx, StockBuy{
 				Description:         "Buy shares",
 				Date:                getDate("2025-02-01"),
@@ -2251,7 +2234,7 @@ func TestStore_UpdateTransaction(t *testing.T) {
 	}
 }
 
-func setupStockGrantTransferTest(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store) (grantAccountID, investmentAccountID, instrumentID uint) {
+func setupStockGrantTransferTest(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) (grantAccountID, investmentAccountID, instrumentID uint) {
 	t.Helper()
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker"})
 	if err != nil {
@@ -2275,14 +2258,7 @@ func setupStockGrantTransferTest(t *testing.T, ctx context.Context, store *Store
 	if err != nil {
 		t.Fatal(err)
 	}
-	instrumentID, err = mktStore.CreateInstrument(ctx, marketdata.Instrument{
-		Symbol:   "RSU",
-		Name:     "Company RSU",
-		Currency: currency.USD,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	instrumentID = mktStore.addInstrument("RSU", currency.USD)
 	return grantAccountID, investmentAccountID, instrumentID
 }
 
@@ -2330,10 +2306,7 @@ func TestStore_CreateStockGrant_CreateStockTransfer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instrumentID := mktStore.addInstrument("RSU", currency.USD)
 
 			grant := StockGrant{
 				Description:  "RSU grant",
@@ -2400,7 +2373,7 @@ func TestStore_CreateStockBuy_validationErrors(t *testing.T) {
 			store, mktStore := newAccountingStoreWithMarketData(t, dbCon)
 			providerID, _ := store.CreateAccountProvider(ctx, AccountProvider{Name: "p"})
 			accountID, _ := store.CreateAccount(ctx, Account{AccountProviderID: providerID, Name: "inv", Currency: currency.USD, Type: InvestmentAccountType})
-			instrumentID, _ := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "X", Name: "X", Currency: currency.USD})
+			instrumentID := mktStore.addInstrument("X", currency.USD)
 
 			cashAccountID, _ := store.CreateAccount(ctx, Account{AccountProviderID: providerID, Name: "cash", Currency: currency.USD, Type: CashAccountType})
 
@@ -2431,25 +2404,35 @@ func TestStore_CreateStockBuy_validationErrors(t *testing.T) {
 }
 
 var sampleTransactions = map[int]Transaction{
-	1: Income{Description: "First Income", Amount: 1.1, AccountID: 1, CategoryID: 1,
-		Date: getDate("2025-01-01")},
-	2: Expense{Description: "First expense", Amount: 2.2, AccountID: 1, CategoryID: 2,
-		Date: getDate("2025-01-02")},
-	3: Transfer{Description: "First transfer", OriginAmount: 3.3, OriginAccountID: 1,
-		TargetAmount: 4.4, TargetAccountID: 2, Date: getDate("2025-01-03")},
-	4: Income{Description: "income without category", Amount: 1.1, AccountID: 1, CategoryID: 0,
-		Date: getDate("2025-01-04")},
-	5: Expense{Description: "expense without category", Amount: 1.1, AccountID: 1, CategoryID: 0,
-		Date: getDate("2025-01-05")},
+	1: Income{
+		Description: "First Income", Amount: 1.1, AccountID: 1, CategoryID: 1,
+		Date: getDate("2025-01-01"),
+	},
+	2: Expense{
+		Description: "First expense", Amount: 2.2, AccountID: 1, CategoryID: 2,
+		Date: getDate("2025-01-02"),
+	},
+	3: Transfer{
+		Description: "First transfer", OriginAmount: 3.3, OriginAccountID: 1,
+		TargetAmount: 4.4, TargetAccountID: 2, Date: getDate("2025-01-03"),
+	},
+	4: Income{
+		Description: "income without category", Amount: 1.1, AccountID: 1, CategoryID: 0,
+		Date: getDate("2025-01-04"),
+	},
+	5: Expense{
+		Description: "expense without category", Amount: 1.1, AccountID: 1, CategoryID: 0,
+		Date: getDate("2025-01-05"),
+	},
 }
 
 func transactionSampleData(t *testing.T, store *Store, data map[int]Transaction) {
-
+	t.Helper()
 	// =========================================
 	// create accounts providers
 	// =========================================
 
-	accProviderId, err := store.CreateAccountProvider(t.Context(), AccountProvider{Name: "p1"})
+	accProviderID, err := store.CreateAccountProvider(t.Context(), AccountProvider{Name: "p1"})
 	if err != nil {
 		t.Fatalf("error creating provider 1: %v", err)
 	}
@@ -2457,11 +2440,11 @@ func transactionSampleData(t *testing.T, store *Store, data map[int]Transaction)
 	// create accounts
 	// =========================================
 	Accs := []Account{
-		{AccountProviderID: accProviderId, Name: "acc1", Currency: currency.EUR, Type: CashAccountType},
-		{AccountProviderID: accProviderId, Name: "acc2", Currency: currency.USD, Type: CashAccountType},
-		{AccountProviderID: accProviderId, Name: "acc3", Currency: currency.CHF, Type: CashAccountType},
-		{AccountProviderID: accProviderId, Name: "acc4", Currency: currency.CHF, Type: CashAccountType},
-		{AccountProviderID: accProviderId, Name: "acc5", Currency: currency.EUR, Type: InvestmentAccountType},
+		{AccountProviderID: accProviderID, Name: "acc1", Currency: currency.EUR, Type: CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc2", Currency: currency.USD, Type: CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc3", Currency: currency.CHF, Type: CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc4", Currency: currency.CHF, Type: CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc5", Currency: currency.EUR, Type: InvestmentAccountType},
 	}
 	for _, acc := range Accs {
 		_, err = store.CreateAccount(t.Context(), acc)
@@ -2480,7 +2463,7 @@ func transactionSampleData(t *testing.T, store *Store, data map[int]Transaction)
 	}
 	sort.Ints(dataKeys)
 
-	var dataAr = make([]Transaction, len(data))
+	dataAr := make([]Transaction, len(data))
 	for i, k := range dataKeys {
 		dataAr[i] = data[k]
 	}
@@ -2527,8 +2510,8 @@ func TestStore_BalanceStatus_RoundTrip(t *testing.T) {
 				t.Fatalf("expected BalanceStatus, got %T", got)
 			}
 
-			if bs.Id != id {
-				t.Errorf("expected Id=%d, got %d", id, bs.Id)
+			if bs.ID != id {
+				t.Errorf("expected Id=%d, got %d", id, bs.ID)
 			}
 			if bs.Description != input.Description {
 				t.Errorf("expected Description=%q, got %q", input.Description, bs.Description)
@@ -2691,7 +2674,7 @@ func TestStore_PriorPageBalance_ExcludesBalanceStatus(t *testing.T) {
 			opts := ListOpts{
 				StartDate: getDate("2025-01-01"),
 				EndDate:   getDate("2025-12-31"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     2,
 				Page:      1,
 			}
@@ -2736,7 +2719,7 @@ func TestStore_ListTransactions_CombinedFilters(t *testing.T) {
 			got, _, err := store.ListTransactions(t.Context(), ListOpts{
 				StartDate:   getDate("2025-08-01"),
 				EndDate:     getDate("2025-08-31"),
-				CategoryIds: []uint{1},
+				CategoryIDs: []uint{1},
 				Search:      "grocery",
 			})
 			if err != nil {
@@ -2772,7 +2755,7 @@ func TestStore_PriorPageBalance_IgnoresNewFilters(t *testing.T) {
 			baseOpts := ListOpts{
 				StartDate: getDate("2025-09-01"),
 				EndDate:   getDate("2025-09-30"),
-				AccountId: []int{1},
+				AccountID: []int{1},
 				Limit:     1, Page: 1,
 			}
 			basePrior, err := store.PriorPageBalance(t.Context(), baseOpts, 1)
@@ -2781,11 +2764,11 @@ func TestStore_PriorPageBalance_IgnoresNewFilters(t *testing.T) {
 			}
 
 			filteredOpts := ListOpts{
-				StartDate:     getDate("2025-09-01"),
-				EndDate:       getDate("2025-09-30"),
-				AccountId:     []int{1},
-				Limit:         1, Page: 1,
-				CategoryIds:   []uint{999},
+				StartDate: getDate("2025-09-01"),
+				EndDate:   getDate("2025-09-30"),
+				AccountID: []int{1},
+				Limit:     1, Page: 1,
+				CategoryIDs:   []uint{999},
 				HasAttachment: &hasAttachment,
 				Search:        "nonexistent",
 			}
@@ -2828,12 +2811,7 @@ func TestStore_BalanceConsistentAcrossDateRanges(t *testing.T) {
 			if err != nil {
 				t.Fatalf("create CHF cash account: %v", err)
 			}
-			instID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
-				Symbol: "TST", Name: "Test Stock", Currency: currency.CHF,
-			})
-			if err != nil {
-				t.Fatalf("create instrument: %v", err)
-			}
+			instID := mktStore.addInstrument("TST", currency.CHF)
 			investmentAccID := uint(5) // acc5, investment CHF
 
 			// --- Build a transaction history on chfCashID ---
@@ -2918,7 +2896,7 @@ func TestStore_BalanceConsistentAcrossDateRanges(t *testing.T) {
 					remainder, err := store.sumBalanceEntries(ctx, sumEntriesOpts{
 						startDate:  nextDay,
 						endDate:    endDate,
-						accountIds: []uint{chfCashID},
+						accountIDs: []uint{chfCashID},
 						entryTypes: balanceEntryTypes,
 					})
 					if err != nil {
@@ -2938,9 +2916,7 @@ func TestStore_BalanceConsistentAcrossDateRanges(t *testing.T) {
 }
 
 // setupCreateStockVest creates a grant and vest, returning the vest ID and category ID for verification.
-func setupCreateStockVest(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, investmentID, instrumentID uint,
-) (vestID uint, categoryID uint) {
+func setupCreateStockVest(ctx context.Context, t *testing.T, store *Store, unvestedID, investmentID, instrumentID uint) (vestID uint, categoryID uint) {
 	t.Helper()
 	_, err := store.CreateStockGrant(ctx, StockGrant{
 		Description:     "RSU Grant 100 shares",
@@ -2961,7 +2937,7 @@ func setupCreateStockVest(t *testing.T, ctx context.Context, store *Store,
 	if len(lots) != 1 {
 		t.Fatalf("expected 1 lot in unvested account, got %d", len(lots))
 	}
-	lotID := lots[0].Id
+	lotID := lots[0].ID
 
 	categoryID, err = store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
 	if err != nil {
@@ -2987,9 +2963,7 @@ func setupCreateStockVest(t *testing.T, ctx context.Context, store *Store,
 	return vestID, categoryID
 }
 
-func verifyStockVestGetTransaction(t *testing.T, ctx context.Context, store *Store,
-	vestID, unvestedID, investmentID, instrumentID, categoryID uint,
-) {
+func verifyStockVestGetTransaction(ctx context.Context, t *testing.T, store *Store, vestID, unvestedID, investmentID, instrumentID, categoryID uint) {
 	t.Helper()
 	got, err := store.GetTransaction(ctx, vestID)
 	if err != nil {
@@ -3019,9 +2993,7 @@ func verifyStockVestGetTransaction(t *testing.T, ctx context.Context, store *Sto
 	}
 }
 
-func verifyStockVestLots(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, investmentID, instrumentID uint,
-) {
+func verifyStockVestLots(ctx context.Context, t *testing.T, store *Store, unvestedID, investmentID, instrumentID uint) {
 	t.Helper()
 	targetLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: investmentID, InstrumentID: instrumentID})
 	if err != nil {
@@ -3050,9 +3022,7 @@ func verifyStockVestLots(t *testing.T, ctx context.Context, store *Store,
 	}
 }
 
-func verifyStockVestListTransactions(t *testing.T, ctx context.Context, store *Store,
-	vestID, unvestedID, investmentID, instrumentID, categoryID uint,
-) {
+func verifyStockVestListTransactions(ctx context.Context, t *testing.T, store *Store, vestID, unvestedID, investmentID, instrumentID, categoryID uint) {
 	t.Helper()
 	list, count, err := store.ListTransactions(ctx, ListOpts{
 		StartDate: getDate("2025-06-01"),
@@ -3073,8 +3043,8 @@ func verifyStockVestListTransactions(t *testing.T, ctx context.Context, store *S
 	if !ok {
 		t.Fatalf("expected StockVest from ListTransactions, got %T", list[0])
 	}
-	if listedVest.Id != vestID {
-		t.Errorf("ListTransactions Id: got %d, want %d", listedVest.Id, vestID)
+	if listedVest.ID != vestID {
+		t.Errorf("ListTransactions Id: got %d, want %d", listedVest.ID, vestID)
 	}
 	if listedVest.Description != "Vest 60 shares" {
 		t.Errorf("ListTransactions Description: got %q, want %q", listedVest.Description, "Vest 60 shares")
@@ -3101,18 +3071,18 @@ func TestStore_CreateStockVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeCreateStockVest"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
-			vestID, categoryID := setupCreateStockVest(t, ctx, store, unvestedID, investmentID, instrumentID)
+			vestID, categoryID := setupCreateStockVest(ctx, t, store, unvestedID, investmentID, instrumentID)
 
 			t.Run("verify GetTransaction", func(t *testing.T) {
-				verifyStockVestGetTransaction(t, ctx, store, vestID, unvestedID, investmentID, instrumentID, categoryID)
+				verifyStockVestGetTransaction(ctx, t, store, vestID, unvestedID, investmentID, instrumentID, categoryID)
 			})
 			t.Run("verify lots", func(t *testing.T) {
-				verifyStockVestLots(t, ctx, store, unvestedID, investmentID, instrumentID)
+				verifyStockVestLots(ctx, t, store, unvestedID, investmentID, instrumentID)
 			})
 			t.Run("verify ListTransactions", func(t *testing.T) {
-				verifyStockVestListTransactions(t, ctx, store, vestID, unvestedID, investmentID, instrumentID, categoryID)
+				verifyStockVestListTransactions(ctx, t, store, vestID, unvestedID, investmentID, instrumentID, categoryID)
 			})
 		})
 	}
@@ -3123,7 +3093,7 @@ func TestStore_UpdateStockVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateStockVest"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// 1. Create a grant (100 shares, FMV $50)
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3146,7 +3116,7 @@ func TestStore_UpdateStockVest(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot in unvested account, got %d", len(lots))
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// 3. Create income category
 			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
@@ -3210,11 +3180,9 @@ func TestStore_UpdateStockVest(t *testing.T) {
 }
 
 // setupVestAndDelete creates a grant, vests, verifies the vest, then deletes the vest.
-func setupVestAndDelete(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, investmentID, instrumentID uint,
-) {
+func setupVestAndDelete(ctx context.Context, t *testing.T, store *Store, unvestedID, investmentID, instrumentID uint) {
 	t.Helper()
-	vestID, _ := setupCreateStockVest(t, ctx, store, unvestedID, investmentID, instrumentID)
+	vestID, _ := setupCreateStockVest(ctx, t, store, unvestedID, investmentID, instrumentID)
 
 	srcLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
 	if err != nil {
@@ -3233,9 +3201,7 @@ func setupVestAndDelete(t *testing.T, ctx context.Context, store *Store,
 	}
 }
 
-func verifyDeleteVestSourceLots(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, instrumentID uint,
-) {
+func verifyDeleteVestSourceLots(ctx context.Context, t *testing.T, store *Store, unvestedID, instrumentID uint) {
 	t.Helper()
 	srcLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
 	if err != nil {
@@ -3255,9 +3221,7 @@ func verifyDeleteVestSourceLots(t *testing.T, ctx context.Context, store *Store,
 	}
 }
 
-func verifyDeleteVestPositions(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, investmentID, instrumentID uint,
-) {
+func verifyDeleteVestPositions(ctx context.Context, t *testing.T, store *Store, unvestedID, investmentID, instrumentID uint) {
 	t.Helper()
 	srcPos, err := store.GetPosition(ctx, unvestedID, instrumentID)
 	if err != nil {
@@ -3282,12 +3246,12 @@ func TestDeleteStockVest_RestoresSourceLots(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeDeleteVestRestore"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
-			setupVestAndDelete(t, ctx, store, unvestedID, investmentID, instrumentID)
+			setupVestAndDelete(ctx, t, store, unvestedID, investmentID, instrumentID)
 
 			t.Run("verify source lots restored", func(t *testing.T) {
-				verifyDeleteVestSourceLots(t, ctx, store, unvestedID, instrumentID)
+				verifyDeleteVestSourceLots(ctx, t, store, unvestedID, instrumentID)
 			})
 			t.Run("verify target lots removed", func(t *testing.T) {
 				targetLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: investmentID, InstrumentID: instrumentID})
@@ -3299,7 +3263,7 @@ func TestDeleteStockVest_RestoresSourceLots(t *testing.T) {
 				}
 			})
 			t.Run("verify positions", func(t *testing.T) {
-				verifyDeleteVestPositions(t, ctx, store, unvestedID, investmentID, instrumentID)
+				verifyDeleteVestPositions(ctx, t, store, unvestedID, investmentID, instrumentID)
 			})
 		})
 	}
@@ -3310,7 +3274,7 @@ func TestUpdateStockVest_BlockedWhenSharesSold(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateVestBlocked"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// We also need a cash account for the sell
 			providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Cash Broker"})
@@ -3348,7 +3312,7 @@ func TestUpdateStockVest_BlockedWhenSharesSold(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot in unvested account, got %d", len(lots))
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// 3. Create income category
 			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
@@ -3396,9 +3360,9 @@ func TestUpdateStockVest_BlockedWhenSharesSold(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected error when updating vest with sold shares, got nil")
 			}
-			var validationErr ErrValidation
+			var validationErr ValidationError
 			if !errors.As(err, &validationErr) {
-				t.Fatalf("expected ErrValidation, got %T: %v", err, err)
+				t.Fatalf("expected ValidationError, got %T: %v", err, err)
 			}
 			if !strings.Contains(string(validationErr), "some vested shares have been sold") {
 				t.Errorf("unexpected error message: %q", validationErr)
@@ -3439,7 +3403,7 @@ func TestUpdateStockVest_RejectsInvalidMerge(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("vestUpdateInvalid"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// Create a grant (100 shares, FMV $50) in the unvested account.
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3462,7 +3426,7 @@ func TestUpdateStockVest_RejectsInvalidMerge(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot, got %d", len(lots))
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Create an income category.
 			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
@@ -3493,9 +3457,9 @@ func TestUpdateStockVest_RejectsInvalidMerge(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected validation error for VestingPrice=0, got nil")
 			}
-			var validationErr ErrValidation
+			var validationErr ValidationError
 			if !errors.As(err, &validationErr) {
-				t.Fatalf("expected ErrValidation for VestingPrice=0, got %T: %v", err, err)
+				t.Fatalf("expected ValidationError for VestingPrice=0, got %T: %v", err, err)
 			}
 			if !strings.Contains(string(validationErr), "vesting price") {
 				t.Errorf("unexpected error message for VestingPrice=0: %q", validationErr)
@@ -3509,7 +3473,7 @@ func TestUpdateStockVest_RejectsInvalidMerge(t *testing.T) {
 				t.Fatal("expected validation error for same source/target, got nil")
 			}
 			if !errors.As(err, &validationErr) {
-				t.Fatalf("expected ErrValidation for same source/target, got %T: %v", err, err)
+				t.Fatalf("expected ValidationError for same source/target, got %T: %v", err, err)
 			}
 			if !strings.Contains(string(validationErr), "source and target must be different") {
 				t.Errorf("unexpected error message for same source/target: %q", validationErr)
@@ -3523,7 +3487,7 @@ func TestCreateStockVest_RejectsZeroQuantity(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("vestZeroQty"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// Create a grant (100 shares, FMV $50) in the unvested account.
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3546,7 +3510,7 @@ func TestCreateStockVest_RejectsZeroQuantity(t *testing.T) {
 			if len(lots) != 1 {
 				t.Fatalf("expected 1 lot, got %d", len(lots))
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Create an income category.
 			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
@@ -3568,9 +3532,9 @@ func TestCreateStockVest_RejectsZeroQuantity(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected validation error for zero quantity, got nil")
 			}
-			var validationErr ErrValidation
+			var validationErr ValidationError
 			if !errors.As(err, &validationErr) {
-				t.Fatalf("expected ErrValidation for zero quantity, got %T: %v", err, err)
+				t.Fatalf("expected ValidationError for zero quantity, got %T: %v", err, err)
 			}
 			if !strings.Contains(string(validationErr), "total vesting quantity must be greater than 0") {
 				t.Errorf("unexpected error message: %q", validationErr)
@@ -3585,11 +3549,11 @@ func TestCreateStockVest_RejectsZeroQuantity(t *testing.T) {
 
 // rsuTestSetup is a helper that creates unvested + investment + cash accounts,
 // an instrument, and an income category. It returns all IDs needed for RSU tests.
-func rsuTestSetup(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store) (
+func rsuTestSetup(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) (
 	unvestedID, investmentID, cashID, instrumentID, categoryID uint,
 ) {
 	t.Helper()
-	unvestedID, investmentID, instrumentID = setupStockGrantTransferTest(t, ctx, store, mktStore)
+	unvestedID, investmentID, instrumentID = setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 	// Create a cash account for sells
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Cash Provider"})
@@ -3631,7 +3595,7 @@ func TestRSU_Scenario1_DeleteGrantAfterVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario1"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100 shares at FMV $50
 			grantID, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3651,7 +3615,7 @@ func TestRSU_Scenario1_DeleteGrantAfterVest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60 shares at $75
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -3701,7 +3665,7 @@ func TestRSU_Scenario2_UpdateGrantAfterVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario2"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100 shares
 			grantID, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3720,7 +3684,7 @@ func TestRSU_Scenario2_UpdateGrantAfterVest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60 shares
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -3770,7 +3734,7 @@ func TestRSU_Scenario3_DeleteVestThenGrant(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario3"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			grantID, err := store.CreateStockGrant(ctx, StockGrant{
 				Description:     "RSU Grant 100",
@@ -3788,7 +3752,7 @@ func TestRSU_Scenario3_DeleteVestThenGrant(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			vestID, err := store.CreateStockVest(ctx, StockVest{
 				Description:     "Vest 100",
@@ -3862,7 +3826,7 @@ func TestRSU_Scenario4_DeleteGrantAfterVestAndSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario4"))
-			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100 shares
 			grantID, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3881,7 +3845,7 @@ func TestRSU_Scenario4_DeleteGrantAfterVestAndSell(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60 shares
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -3947,7 +3911,7 @@ func TestRSU_DeleteVestWithOrphanedDisposal(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuOrphanDisposal"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100
 			if _, err := store.CreateStockGrant(ctx, StockGrant{
@@ -3975,7 +3939,7 @@ func TestRSU_DeleteVestWithOrphanedDisposal(t *testing.T) {
 				InstrumentID:    instrumentID,
 				VestingPrice:    75.0,
 				CategoryID:      categoryID,
-				LotSelections:   []LotSelection{{LotID: srcLots[0].Id, Quantity: 60}},
+				LotSelections:   []LotSelection{{LotID: srcLots[0].ID, Quantity: 60}},
 			})
 			if err != nil {
 				t.Fatalf("CreateStockVest: %v", err)
@@ -3988,7 +3952,7 @@ func TestRSU_DeleteVestWithOrphanedDisposal(t *testing.T) {
 				t.Fatalf("ListLots(target): %v (n=%d)", err, len(tgtLots))
 			}
 			if err := store.db.WithContext(ctx).Create(&dbLotDisposal{
-				LotID:       tgtLots[0].Id,
+				LotID:       tgtLots[0].ID,
 				SellTradeID: 99999, // does not reference any existing trade
 				Quantity:    10,
 				Proceeds:    1000,
@@ -4031,7 +3995,7 @@ func TestRSU_DeleteVestWithDustDisposal(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuDustDisposal"))
-			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			if _, err := store.CreateStockGrant(ctx, StockGrant{
 				Description: "RSU Grant 100", Date: getDate("2025-01-01"),
@@ -4049,7 +4013,7 @@ func TestRSU_DeleteVestWithDustDisposal(t *testing.T) {
 				Description: "Vest A 30", Date: getDate("2025-06-01"),
 				SourceAccountID: unvestedID, TargetAccountID: investmentID, InstrumentID: instrumentID,
 				VestingPrice: 75.0, CategoryID: categoryID,
-				LotSelections: []LotSelection{{LotID: srcLots[0].Id, Quantity: 30}},
+				LotSelections: []LotSelection{{LotID: srcLots[0].ID, Quantity: 30}},
 			})
 			if err != nil {
 				t.Fatalf("CreateStockVest A: %v", err)
@@ -4058,22 +4022,22 @@ func TestRSU_DeleteVestWithDustDisposal(t *testing.T) {
 			if err != nil || len(lotsAfterA) != 1 {
 				t.Fatalf("ListLots after vest A: %v (n=%d)", err, len(lotsAfterA))
 			}
-			lotA := lotsAfterA[0].Id
+			lotA := lotsAfterA[0].ID
 
 			// Vest B → a separate lot, the one an actual sell will consume.
 			if _, err := store.CreateStockVest(ctx, StockVest{
 				Description: "Vest B 30", Date: getDate("2025-06-15"),
 				SourceAccountID: unvestedID, TargetAccountID: investmentID, InstrumentID: instrumentID,
 				VestingPrice: 80.0, CategoryID: categoryID,
-				LotSelections: []LotSelection{{LotID: srcLots[0].Id, Quantity: 30}},
+				LotSelections: []LotSelection{{LotID: srcLots[0].ID, Quantity: 30}},
 			}); err != nil {
 				t.Fatalf("CreateStockVest B: %v", err)
 			}
 			var lotB uint
 			lotsAfterB, _ := store.ListLots(ctx, ListLotsOpts{AccountID: investmentID, InstrumentID: instrumentID})
 			for _, l := range lotsAfterB {
-				if l.Id != lotA {
-					lotB = l.Id
+				if l.ID != lotA {
+					lotB = l.ID
 				}
 			}
 
@@ -4096,7 +4060,7 @@ func TestRSU_DeleteVestWithDustDisposal(t *testing.T) {
 			// kind of residual FIFO allocation that currently blocks vest deletion.
 			if err := store.db.WithContext(ctx).Create(&dbLotDisposal{
 				LotID:       lotA,
-				SellTradeID: sellTrade.Id,
+				SellTradeID: sellTrade.ID,
 				Quantity:    7.105427357601002e-15,
 				Date:        getDate("2025-07-01"),
 			}).Error; err != nil {
@@ -4119,7 +4083,7 @@ func TestRSU_Scenario5_DeleteSellThenVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario5"))
-			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4138,7 +4102,7 @@ func TestRSU_Scenario5_DeleteSellThenVest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -4224,7 +4188,7 @@ func TestRSU_Scenario7_MultiGrantVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario7"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant A: 50 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4261,8 +4225,8 @@ func TestRSU_Scenario7_MultiGrantVest(t *testing.T) {
 				t.Fatalf("expected 2 lots, got %d", len(lots))
 			}
 			// lots are ordered by open_date ASC
-			lotAID := lots[0].Id
-			lotBID := lots[1].Id
+			lotAID := lots[0].ID
+			lotBID := lots[1].ID
 
 			// Vest 70 shares from both grants: 50 from A, 20 from B
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -4304,7 +4268,7 @@ func TestRSU_Scenario7_MultiGrantVest(t *testing.T) {
 			// All target lots should have CostPerShare = 75
 			for _, l := range tgtLots {
 				if l.CostPerShare != 75.0 {
-					t.Errorf("target lot %d CostPerShare: got %v, want 75", l.Id, l.CostPerShare)
+					t.Errorf("target lot %d CostPerShare: got %v, want 75", l.ID, l.CostPerShare)
 				}
 			}
 
@@ -4334,7 +4298,7 @@ func TestRSU_Scenario8_DeleteVestFromMultiGrant(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario8"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant A: 50 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4366,8 +4330,8 @@ func TestRSU_Scenario8_DeleteVestFromMultiGrant(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotAID := lots[0].Id
-			lotBID := lots[1].Id
+			lotAID := lots[0].ID
+			lotBID := lots[1].ID
 
 			// Vest 70 from both
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -4439,7 +4403,7 @@ func TestRSU_Scenario10_DeleteVestAfterSell(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario10"))
-			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4458,7 +4422,7 @@ func TestRSU_Scenario10_DeleteVestAfterSell(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -4522,7 +4486,7 @@ func TestRSU_Scenario11_UpdateVestPrice(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario11"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4541,7 +4505,7 @@ func TestRSU_Scenario11_UpdateVestPrice(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60 at $75 => income = 60 * 75 = $4500
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -4610,7 +4574,7 @@ func TestRSU_Scenario12_DeleteVestCleansIncomeEntry(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario12"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			_, err := store.CreateStockGrant(ctx, StockGrant{
 				Description:     "RSU Grant 100",
@@ -4628,7 +4592,7 @@ func TestRSU_Scenario12_DeleteVestCleansIncomeEntry(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			vestID, err := store.CreateStockVest(ctx, StockVest{
 				Description:     "Vest 60",
@@ -4674,7 +4638,7 @@ func TestRSU_Scenario13_TwoVestsFromSameGrant(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuScenario13"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -4693,7 +4657,7 @@ func TestRSU_Scenario13_TwoVestsFromSameGrant(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 30 shares at $70
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -4799,10 +4763,7 @@ func TestRSU2_DeleteStockTransferRestoresSourceLots(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instrumentID := mktStore.addInstrument("RSU", currency.USD)
 
 			// Grant 100 shares into investment A
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -4888,10 +4849,7 @@ func TestRSU2_UpdateStockTransferRestoresSourceLots(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instrumentID := mktStore.addInstrument("RSU", currency.USD)
 
 			// Grant 100 into investment A
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -4946,7 +4904,7 @@ func TestRSU2_VestCategoryMustBeIncome(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2VestCategory"))
-			unvestedID, investmentID, _, instrumentID, _ := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, _ := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create an expense category
 			expenseCatID, err := store.CreateCategory(ctx, CategoryData{Name: "Expense Cat", Type: ExpenseCategory}, 0)
@@ -4968,7 +4926,7 @@ func TestRSU2_VestCategoryMustBeIncome(t *testing.T) {
 			}
 
 			lots, _ := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Try to vest with expense category - should fail
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -4999,7 +4957,7 @@ func TestRSU2_DeleteVestBlockedWhenSharesTransferred(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2VestTransferGuard"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create a second investment account
 			providerID, _ := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker2"})
@@ -5027,7 +4985,7 @@ func TestRSU2_DeleteVestBlockedWhenSharesTransferred(t *testing.T) {
 			}
 
 			lots, _ := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 50 to investment
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -5100,10 +5058,7 @@ func TestRSU2_DeleteTransferBlockedWhenSharesSold(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{Symbol: "RSU", Name: "Company RSU", Currency: currency.USD})
-			if err != nil {
-				t.Fatal(err)
-			}
+			instrumentID := mktStore.addInstrument("RSU", currency.USD)
 
 			// Grant 100 into investment A
 			_, err = store.CreateStockGrant(ctx, StockGrant{
@@ -5161,20 +5116,13 @@ func TestRSU2_VestLotInstrumentMismatch(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2LotInstrument"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create a second instrument
-			instrumentID2, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
-				Symbol:   "OTHER",
-				Name:     "Other Stock",
-				Currency: currency.USD,
-			})
-			if err != nil {
-				t.Fatalf("CreateInstrument: %v", err)
-			}
+			instrumentID2 := mktStore.addInstrument("OTHER", currency.USD)
 
 			// Grant 100 of instrument 1
-			_, err = store.CreateStockGrant(ctx, StockGrant{
+			_, err := store.CreateStockGrant(ctx, StockGrant{
 				Description:     "Grant Inst1",
 				Date:            getDate("2025-01-01"),
 				AccountID:       unvestedID,
@@ -5187,7 +5135,7 @@ func TestRSU2_VestLotInstrumentMismatch(t *testing.T) {
 			}
 
 			lots, _ := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
-			lotIDInst1 := lots[0].Id
+			lotIDInst1 := lots[0].ID
 
 			// Try to vest using instrument 2 but selecting lots from instrument 1
 			_, err = store.CreateStockVest(ctx, StockVest{
@@ -5218,7 +5166,7 @@ func TestRSU2_TwoVestsDeleteFirstRestoresCorrectly(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2TwoVestsDelete"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Grant 100
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -5234,7 +5182,7 @@ func TestRSU2_TwoVestsDeleteFirstRestoresCorrectly(t *testing.T) {
 			}
 
 			lots, _ := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest A: 30 shares
 			vestA, err := store.CreateStockVest(ctx, StockVest{
@@ -5299,7 +5247,7 @@ func TestRSU2_GrantTransferVestDelete(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2GrantTransferVest"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create a second investment account for the transfer target.
 			providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker2"})
@@ -5334,7 +5282,7 @@ func TestRSU2_GrantTransferVestDelete(t *testing.T) {
 			if len(lots) == 0 || sumLotQuantity(t, lots) != 100 {
 				t.Fatalf("expected 100 unvested shares, got %v", sumLotQuantity(t, lots))
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			_, err = store.CreateStockVest(ctx, StockVest{
 				Description:     "Vest 50",
@@ -5394,7 +5342,7 @@ func TestRSU2_UpdateVestCategoryValidation(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsu2UpdateVestCat"))
-			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, _, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Create an expense category
 			expenseCatID, err := store.CreateCategory(ctx, CategoryData{Name: "Expense Cat", Type: ExpenseCategory}, 0)
@@ -5416,7 +5364,7 @@ func TestRSU2_UpdateVestCategoryValidation(t *testing.T) {
 			}
 
 			lots, _ := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Create vest with valid income category
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -5452,7 +5400,7 @@ func TestRSU_PositionConsistency(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("rsuPositionConsistency"))
-			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(t, ctx, store, mktStore)
+			unvestedID, investmentID, cashID, instrumentID, categoryID := rsuTestSetup(ctx, t, store, mktStore)
 
 			// Helper to check position matches lots
 			checkConsistency := func(label string) {
@@ -5501,7 +5449,7 @@ func TestRSU_PositionConsistency(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// Vest 60
 			vestID, err := store.CreateStockVest(ctx, StockVest{
@@ -5554,9 +5502,7 @@ func TestRSU_PositionConsistency(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // setupCreateStockForfeit creates a grant and forfeits 40 shares, returning the forfeit ID and lot ID.
-func setupCreateStockForfeit(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, instrumentID uint,
-) (forfeitID uint, lotID uint) {
+func setupCreateStockForfeit(ctx context.Context, t *testing.T, store *Store, unvestedID, instrumentID uint) (forfeitID uint, lotID uint) {
 	t.Helper()
 	_, err := store.CreateStockGrant(ctx, StockGrant{
 		Description:     "RSU Grant 100 shares",
@@ -5577,7 +5523,7 @@ func setupCreateStockForfeit(t *testing.T, ctx context.Context, store *Store,
 	if len(lots) != 1 {
 		t.Fatalf("expected 1 lot in unvested account, got %d", len(lots))
 	}
-	lotID = lots[0].Id
+	lotID = lots[0].ID
 
 	forfeitID, err = store.CreateStockForfeit(ctx, StockForfeit{
 		Description:   "Forfeit 40 shares",
@@ -5595,9 +5541,7 @@ func setupCreateStockForfeit(t *testing.T, ctx context.Context, store *Store,
 	return forfeitID, lotID
 }
 
-func verifyStockForfeitGetTransaction(t *testing.T, ctx context.Context, store *Store,
-	forfeitID, unvestedID, instrumentID, lotID uint,
-) {
+func verifyStockForfeitGetTransaction(ctx context.Context, t *testing.T, store *Store, forfeitID, unvestedID, instrumentID, lotID uint) {
 	t.Helper()
 	got, err := store.GetTransaction(ctx, forfeitID)
 	if err != nil {
@@ -5627,9 +5571,7 @@ func verifyStockForfeitGetTransaction(t *testing.T, ctx context.Context, store *
 	}
 }
 
-func verifyStockForfeitLotsAndPosition(t *testing.T, ctx context.Context, store *Store,
-	unvestedID, instrumentID uint,
-) {
+func verifyStockForfeitLotsAndPosition(ctx context.Context, t *testing.T, store *Store, unvestedID, instrumentID uint) {
 	t.Helper()
 	sourceLots, err := store.ListLots(ctx, ListLotsOpts{AccountID: unvestedID, InstrumentID: instrumentID})
 	if err != nil {
@@ -5651,9 +5593,7 @@ func verifyStockForfeitLotsAndPosition(t *testing.T, ctx context.Context, store 
 	}
 }
 
-func verifyStockForfeitListTransactions(t *testing.T, ctx context.Context, store *Store,
-	forfeitID, unvestedID, instrumentID uint,
-) {
+func verifyStockForfeitListTransactions(ctx context.Context, t *testing.T, store *Store, forfeitID, unvestedID, instrumentID uint) {
 	t.Helper()
 	list, count, err := store.ListTransactions(ctx, ListOpts{
 		StartDate: getDate("2025-06-01"),
@@ -5674,8 +5614,8 @@ func verifyStockForfeitListTransactions(t *testing.T, ctx context.Context, store
 	if !ok {
 		t.Fatalf("expected StockForfeit from ListTransactions, got %T", list[0])
 	}
-	if listedForfeit.Id != forfeitID {
-		t.Errorf("ListTransactions Id: got %d, want %d", listedForfeit.Id, forfeitID)
+	if listedForfeit.ID != forfeitID {
+		t.Errorf("ListTransactions Id: got %d, want %d", listedForfeit.ID, forfeitID)
 	}
 	if listedForfeit.AccountID != unvestedID {
 		t.Errorf("ListTransactions AccountID: got %d, want %d", listedForfeit.AccountID, unvestedID)
@@ -5693,18 +5633,18 @@ func TestStore_CreateStockForfeit(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeCreateStockForfeit"))
-			unvestedID, _, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, _, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
-			forfeitID, lotID := setupCreateStockForfeit(t, ctx, store, unvestedID, instrumentID)
+			forfeitID, lotID := setupCreateStockForfeit(ctx, t, store, unvestedID, instrumentID)
 
 			t.Run("verify GetTransaction", func(t *testing.T) {
-				verifyStockForfeitGetTransaction(t, ctx, store, forfeitID, unvestedID, instrumentID, lotID)
+				verifyStockForfeitGetTransaction(ctx, t, store, forfeitID, unvestedID, instrumentID, lotID)
 			})
 			t.Run("verify lots and position", func(t *testing.T) {
-				verifyStockForfeitLotsAndPosition(t, ctx, store, unvestedID, instrumentID)
+				verifyStockForfeitLotsAndPosition(ctx, t, store, unvestedID, instrumentID)
 			})
 			t.Run("verify ListTransactions", func(t *testing.T) {
-				verifyStockForfeitListTransactions(t, ctx, store, forfeitID, unvestedID, instrumentID)
+				verifyStockForfeitListTransactions(ctx, t, store, forfeitID, unvestedID, instrumentID)
 			})
 		})
 	}
@@ -5715,7 +5655,7 @@ func TestStore_CreateStockForfeit_PartialVest(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeForfeitPartialVest"))
-			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, investmentID, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// 1. Grant 100 shares at FMV $50
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -5735,7 +5675,7 @@ func TestStore_CreateStockForfeit_PartialVest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// 3. Create income category
 			categoryID, err := store.CreateCategory(ctx, CategoryData{Name: "RSU Income", Type: IncomeCategory}, 0)
@@ -5814,7 +5754,7 @@ func TestDeleteStockForfeit_RestoresLots(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeDeleteStockForfeit"))
-			unvestedID, _, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, _, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// 1. Grant 100 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -5834,7 +5774,7 @@ func TestDeleteStockForfeit_RestoresLots(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// 3. Forfeit 40 shares
 			forfeitID, err := store.CreateStockForfeit(ctx, StockForfeit{
@@ -5897,7 +5837,7 @@ func TestStore_UpdateStockForfeit(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			store, mktStore := newAccountingStoreWithMarketData(t, db.ConnDbName("storeUpdateStockForfeit"))
-			unvestedID, _, instrumentID := setupStockGrantTransferTest(t, ctx, store, mktStore)
+			unvestedID, _, instrumentID := setupStockGrantTransferTest(ctx, t, store, mktStore)
 
 			// 1. Grant 100 shares
 			_, err := store.CreateStockGrant(ctx, StockGrant{
@@ -5917,7 +5857,7 @@ func TestStore_UpdateStockForfeit(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListLots: %v", err)
 			}
-			lotID := lots[0].Id
+			lotID := lots[0].ID
 
 			// 3. Forfeit 40 shares
 			forfeitID, err := store.CreateStockForfeit(ctx, StockForfeit{
@@ -5990,6 +5930,738 @@ func TestStore_UpdateStockForfeit(t *testing.T) {
 			}
 			if totalQty != 70 {
 				t.Errorf("lots total quantity after update: got %v, want 70", totalQty)
+			}
+		})
+	}
+}
+
+// updateCase is one update of a stock transaction, or one that the store refuses.
+type updateCase[T Transaction] struct {
+	name    string
+	input   TransactionUpdate
+	change  func(tx *T) // what the update changes in the stored transaction
+	wantErr string      // the text of a refused update
+	wantIs  error       // the cause, for an error that is not a ValidationError
+}
+
+// checkUpdates runs every update on a new copy of tx. A field that was not sent, and every field of a refused update, stays.
+func checkUpdates[T Transaction](t *testing.T, f restoreFixture, tx T, tcs []updateCase[T]) {
+	t.Helper()
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			id := f.add(t, tx)
+			want := f.get(t, id)
+			if tc.change != nil {
+				stored := txAs[T](t, want)
+				tc.change(&stored)
+				want = stored
+			}
+			err := f.store.UpdateTransaction(t.Context(), tc.input, id)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				checkRefused(t, err, tc.wantErr, tc.wantIs)
+			}
+			if diff := cmp.Diff(want, f.get(t, id), ignoreUnexportedTxFields...); diff != "" {
+				t.Errorf("unexpected transaction (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// checkRefused checks the text of an error, and that it is a ValidationError or has the given cause: the handlers choose
+// the status code by it.
+func checkRefused(t *testing.T, err error, want string, cause error) {
+	t.Helper()
+	if err == nil || err.Error() != want {
+		t.Fatalf("got error %v, want %q", err, want)
+	}
+	var invalid ValidationError
+	if got := errors.As(err, &invalid); got != (cause == nil) {
+		t.Errorf("got a ValidationError: %v, want %v", got, cause == nil)
+	}
+	if cause != nil && !errors.Is(err, cause) {
+		t.Errorf("got error %v, want the cause %v", err, cause)
+	}
+}
+
+func (f restoreFixture) get(t *testing.T, id uint) Transaction {
+	t.Helper()
+	tx, err := f.store.GetTransaction(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tx
+}
+
+func (f restoreFixture) savings(t *testing.T) uint {
+	t.Helper()
+	id, err := f.store.CreateAccount(t.Context(), Account{AccountProviderID: 1, Name: "savings", Currency: currency.USD, Type: SavingsAccountType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// badField is a field of an update with a value that the store refuses.
+type badField[U TransactionUpdate] struct {
+	set     func(u *U)
+	wantErr string
+}
+
+// checkOrderOfChecks sends every bad field together with all the later ones: the error is always the one of the first field.
+func checkOrderOfChecks[U TransactionUpdate](t *testing.T, f restoreFixture, tx Transaction, fields []badField[U]) {
+	t.Helper()
+	id := f.add(t, tx)
+	for i, first := range fields {
+		var input U
+		for _, field := range fields[i:] {
+			field.set(&input)
+		}
+		checkRefused(t, f.store.UpdateTransaction(t.Context(), input, id), first.wantErr, nil)
+	}
+}
+
+var errMarketDown = errors.New("market data is down")
+
+// brokenMarket is market data that cannot read one instrument.
+type brokenMarket struct {
+	MarketData
+	broken uint
+}
+
+func (m brokenMarket) GetInstrument(ctx context.Context, id uint) (Instrument, error) {
+	if id == m.broken {
+		return Instrument{}, errMarketDown
+	}
+	return m.MarketData.GetInstrument(ctx, id)
+}
+
+// breakInstrument returns the ID of an instrument that the store cannot read.
+func (f restoreFixture) breakInstrument() uint {
+	id := f.market.addInstrument("DOWN", currency.USD)
+	f.store.marketData = brokenMarket{MarketData: f.market, broken: id}
+	return id
+}
+
+func TestStore_UpdateStockBuy_fields(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "updateStockBuyFields")
+			savings, other, broken := f.savings(t), f.market.addInstrument("BBB", currency.USD), f.breakInstrument()
+			buy := f.buy(f.inv, 10, 100)
+			buy.Notes = "note"
+			later := f.day.AddDate(0, 0, 3)
+
+			checkUpdates(t, f, buy, []updateCase[StockBuy]{
+				{name: "nothing", input: StockBuyUpdate{}},
+				{name: "description", input: StockBuyUpdate{Description: ptr("new")}, change: func(tx *StockBuy) { tx.Description = "new" }},
+				{name: "notes", input: StockBuyUpdate{Notes: ptr("new")}, change: func(tx *StockBuy) { tx.Notes = "new" }},
+				{name: "empty notes", input: StockBuyUpdate{Notes: ptr("")}, change: func(tx *StockBuy) { tx.Notes = "" }},
+				{name: "date", input: StockBuyUpdate{Date: &later}, change: func(tx *StockBuy) { tx.Date = later }},
+				{name: "investment account", input: StockBuyUpdate{InvestmentAccountID: &f.rsu}, change: func(tx *StockBuy) { tx.InvestmentAccountID = f.rsu }},
+				{name: "instrument", input: StockBuyUpdate{InstrumentID: &other}, change: func(tx *StockBuy) { tx.InstrumentID = other }},
+				{name: "cash account", input: StockBuyUpdate{CashAccountID: &savings}, change: func(tx *StockBuy) { tx.CashAccountID = savings }},
+				{name: "quantity", input: StockBuyUpdate{Quantity: ptr(0.0001)}, change: func(tx *StockBuy) { tx.Quantity = 0.0001 }},
+				{name: "total amount", input: StockBuyUpdate{TotalAmount: ptr(120.5)}, change: func(tx *StockBuy) { tx.TotalAmount = 120.5 }},
+				{name: "stock amount", input: StockBuyUpdate{StockAmount: ptr(99.5)}, change: func(tx *StockBuy) { tx.StockAmount = 99.5 }},
+
+				{name: "unknown investment account", input: StockBuyUpdate{InvestmentAccountID: ptr(uint(999))}, wantErr: "error updating stock buy: account not found", wantIs: ErrAccountNotFound},
+				{name: "investment account of a wrong type", input: StockBuyUpdate{InvestmentAccountID: &f.cash}, wantErr: "investment account must be Investment or RestrictedStock"},
+				{name: "deleted instrument", input: StockBuyUpdate{InstrumentID: &f.deletedInstrument}, wantErr: "instrument not found"},
+				{name: "no market data", input: StockBuyUpdate{InstrumentID: &broken}, wantErr: "error updating stock buy: market data is down", wantIs: errMarketDown},
+				{name: "unknown cash account", input: StockBuyUpdate{CashAccountID: ptr(uint(999))}, wantErr: "error updating stock buy: account not found", wantIs: ErrAccountNotFound},
+				{name: "cash account of a wrong type", input: StockBuyUpdate{CashAccountID: &f.pension}, wantErr: "cash account must be Cash, Checkin, Savings or Lent"},
+				{name: "negative quantity", input: StockBuyUpdate{Quantity: ptr(-1.0)}, wantErr: "quantity must be positive"},
+				{name: "negative total amount", input: StockBuyUpdate{TotalAmount: ptr(-1.0)}, wantErr: "total amount must be positive"},
+				{name: "negative stock amount", input: StockBuyUpdate{StockAmount: ptr(-1.0)}, wantErr: "stock amount must be positive"},
+			})
+			checkOrderOfChecks(t, f, buy, []badField[StockBuyUpdate]{
+				{func(u *StockBuyUpdate) { u.Description = ptr("") }, "description cannot be empty"},
+				{func(u *StockBuyUpdate) { u.Date = &time.Time{} }, "date cannot be zero"},
+				{func(u *StockBuyUpdate) { u.InvestmentAccountID = ptr(uint(0)) }, "investment account is required"},
+				{func(u *StockBuyUpdate) { u.InstrumentID = ptr(uint(0)) }, "instrument is required"},
+				{func(u *StockBuyUpdate) { u.CashAccountID = ptr(uint(0)) }, "cash account is required"},
+				{func(u *StockBuyUpdate) { u.Quantity = ptr(0.0) }, "quantity must be positive"},
+				{func(u *StockBuyUpdate) { u.TotalAmount = ptr(0.0) }, "total amount must be positive"},
+				{func(u *StockBuyUpdate) { u.StockAmount = ptr(0.0) }, "stock amount must be positive"},
+			})
+		})
+	}
+}
+
+func TestStore_UpdateStockSell_fields(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "updateStockSellFields")
+			savings, other, broken := f.savings(t), f.market.addInstrument("BBB", currency.USD), f.breakInstrument()
+			// lots 1 and 2 at 10, lot 3 of the other instrument at 20, and lot 4 in the other account at 5
+			f.add(t, f.buy(f.inv, 1000, 10000))
+			f.add(t, f.buy(f.inv, 1000, 10000))
+			otherBuy := f.buy(f.inv, 10, 200)
+			otherBuy.InstrumentID = other
+			f.add(t, otherBuy)
+			f.add(t, f.grant(f.rsu))
+			sell := f.sell(2, 50, 1)
+			sell.Notes = "note"
+			later := f.day.AddDate(0, 0, 3)
+
+			checkUpdates(t, f, sell, []updateCase[StockSell]{
+				{name: "nothing", input: StockSellUpdate{}},
+				{name: "description", input: StockSellUpdate{Description: ptr("new")}, change: func(tx *StockSell) { tx.Description = "new" }},
+				{name: "notes", input: StockSellUpdate{Notes: ptr("new")}, change: func(tx *StockSell) { tx.Notes = "new" }},
+				{name: "empty notes", input: StockSellUpdate{Notes: ptr("")}, change: func(tx *StockSell) { tx.Notes = "" }},
+				{name: "date", input: StockSellUpdate{Date: &later}, change: func(tx *StockSell) { tx.Date = later }},
+				{name: "investment account", input: StockSellUpdate{InvestmentAccountID: &f.rsu}, change: func(tx *StockSell) {
+					tx.InvestmentAccountID, tx.CostBasis, tx.RealizedGainLoss = f.rsu, 10, 39
+					tx.LotSelections = []LotSelection{{LotID: 4, Quantity: 2}}
+				}},
+				{name: "cash account", input: StockSellUpdate{CashAccountID: &savings}, change: func(tx *StockSell) { tx.CashAccountID = savings }},
+				{name: "instrument", input: StockSellUpdate{InstrumentID: &other}, change: func(tx *StockSell) {
+					tx.InstrumentID, tx.CostBasis, tx.RealizedGainLoss = other, 40, 9
+					tx.LotSelections = []LotSelection{{LotID: 3, Quantity: 2}}
+				}},
+				// the price per share stays, also when it does not fit the new quantity or amount
+				{name: "quantity", input: StockSellUpdate{Quantity: ptr(3.0)}, change: func(tx *StockSell) {
+					tx.Quantity, tx.CostBasis, tx.RealizedGainLoss = 3, 30, 19
+					tx.LotSelections = []LotSelection{{LotID: 1, Quantity: 3}}
+				}},
+				{name: "price per share", input: StockSellUpdate{PricePerShare: ptr(26.0)}, change: func(tx *StockSell) { tx.PricePerShare = 26 }},
+				{name: "price per share of 0", input: StockSellUpdate{PricePerShare: ptr(0.0), TotalAmount: ptr(60.0)}, change: func(tx *StockSell) {
+					tx.PricePerShare, tx.TotalAmount, tx.RealizedGainLoss = 30, 60, 39
+				}},
+				{name: "total amount", input: StockSellUpdate{TotalAmount: ptr(60.0)}, change: func(tx *StockSell) { tx.TotalAmount, tx.RealizedGainLoss = 60, 39 }},
+				{name: "fees", input: StockSellUpdate{Fees: ptr(2.5)}, change: func(tx *StockSell) { tx.Fees, tx.RealizedGainLoss = 2.5, 27.5 }},
+				{name: "no fees", input: StockSellUpdate{Fees: ptr(0.0)}, change: func(tx *StockSell) { tx.Fees, tx.RealizedGainLoss = 0, 30 }},
+				{name: "lot selections", input: StockSellUpdate{LotSelections: []LotSelection{{LotID: 2, Quantity: 2}}}, change: func(tx *StockSell) {
+					tx.LotSelections = []LotSelection{{LotID: 2, Quantity: 2}}
+				}},
+
+				{name: "unknown investment account", input: StockSellUpdate{InvestmentAccountID: ptr(uint(999))}, wantErr: "error updating stock sell: account not found", wantIs: ErrAccountNotFound},
+				{name: "investment account of a wrong type", input: StockSellUpdate{InvestmentAccountID: &f.cash}, wantErr: "investment account must be Investment or RestrictedStock"},
+				{name: "unknown cash account", input: StockSellUpdate{CashAccountID: ptr(uint(999))}, wantErr: "error updating stock sell: account not found", wantIs: ErrAccountNotFound},
+				{name: "cash account of a wrong type", input: StockSellUpdate{CashAccountID: &f.pension}, wantErr: "cash account must be Cash, Checkin, Savings or Lent"},
+				{name: "deleted instrument", input: StockSellUpdate{InstrumentID: &f.deletedInstrument}, wantErr: "instrument not found"},
+				{name: "no market data", input: StockSellUpdate{InstrumentID: &broken}, wantErr: "error updating stock sell: market data is down", wantIs: errMarketDown},
+				{name: "negative quantity", input: StockSellUpdate{Quantity: ptr(-1.0)}, wantErr: "quantity must be positive"},
+				{name: "negative total amount", input: StockSellUpdate{TotalAmount: ptr(-1.0)}, wantErr: "total amount must be positive"},
+				{name: "other total of the lots", input: StockSellUpdate{LotSelections: []LotSelection{{LotID: 2, Quantity: 2.0002}}}, wantErr: "manual lot allocation total (2.0002) does not equal sell quantity (2.0000)"},
+			})
+			checkOrderOfChecks(t, f, sell, []badField[StockSellUpdate]{
+				{func(u *StockSellUpdate) { u.Description = ptr("") }, "description cannot be empty"},
+				{func(u *StockSellUpdate) { u.Date = &time.Time{} }, "date cannot be zero"},
+				{func(u *StockSellUpdate) { u.InvestmentAccountID = ptr(uint(0)) }, "investment account is required"},
+				{func(u *StockSellUpdate) { u.CashAccountID = ptr(uint(0)) }, "cash account is required"},
+				{func(u *StockSellUpdate) { u.InstrumentID = ptr(uint(0)) }, "instrument is required"},
+				{func(u *StockSellUpdate) { u.Quantity = ptr(0.0) }, "quantity must be positive"},
+				{func(u *StockSellUpdate) { u.TotalAmount = ptr(0.0) }, "total amount must be positive"},
+				{func(u *StockSellUpdate) { u.Fees = ptr(-0.01) }, "fees cannot be negative"},
+			})
+		})
+	}
+}
+
+func TestStore_UpdateStockGrant_fields(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "updateStockGrantFields")
+			other, broken := f.market.addInstrument("BBB", currency.USD), f.breakInstrument()
+			grant := f.grant(f.rsu)
+			grant.Notes = "note"
+			later := f.day.AddDate(0, 0, 3)
+
+			checkUpdates(t, f, grant, []updateCase[StockGrant]{
+				{name: "nothing", input: StockGrantUpdate{}},
+				{name: "description", input: StockGrantUpdate{Description: ptr("new")}, change: func(tx *StockGrant) { tx.Description = "new" }},
+				{name: "notes", input: StockGrantUpdate{Notes: ptr("new")}, change: func(tx *StockGrant) { tx.Notes = "new" }},
+				{name: "empty notes", input: StockGrantUpdate{Notes: ptr("")}, change: func(tx *StockGrant) { tx.Notes = "" }},
+				{name: "date", input: StockGrantUpdate{Date: &later}, change: func(tx *StockGrant) { tx.Date = later }},
+				{name: "account", input: StockGrantUpdate{AccountID: &f.inv}, change: func(tx *StockGrant) { tx.AccountID = f.inv }},
+				{name: "instrument", input: StockGrantUpdate{InstrumentID: &other}, change: func(tx *StockGrant) { tx.InstrumentID = other }},
+				{name: "quantity", input: StockGrantUpdate{Quantity: ptr(0.25)}, change: func(tx *StockGrant) { tx.Quantity = 0.25 }},
+				{name: "fair market value", input: StockGrantUpdate{FairMarketValue: ptr(7.5)}, change: func(tx *StockGrant) { tx.FairMarketValue = 7.5 }},
+				{name: "fair market value of 0", input: StockGrantUpdate{FairMarketValue: ptr(0.0)}, change: func(tx *StockGrant) { tx.FairMarketValue = 0 }},
+
+				{name: "unknown account", input: StockGrantUpdate{AccountID: ptr(uint(999))}, wantErr: "error updating stock grant: account not found", wantIs: ErrAccountNotFound},
+				{name: "account of a wrong type", input: StockGrantUpdate{AccountID: &f.cash}, wantErr: "account must be Investment or RestrictedStock"},
+				{name: "deleted instrument", input: StockGrantUpdate{InstrumentID: &f.deletedInstrument}, wantErr: "instrument not found"},
+				{name: "no market data", input: StockGrantUpdate{InstrumentID: &broken}, wantErr: "error updating stock grant: market data is down", wantIs: errMarketDown},
+				{name: "negative quantity", input: StockGrantUpdate{Quantity: ptr(-1.0)}, wantErr: "quantity must be positive"},
+			})
+			checkOrderOfChecks(t, f, grant, []badField[StockGrantUpdate]{
+				{func(u *StockGrantUpdate) { u.Description = ptr("") }, "description cannot be empty"},
+				{func(u *StockGrantUpdate) { u.Date = &time.Time{} }, "date cannot be zero"},
+				{func(u *StockGrantUpdate) { u.AccountID = ptr(uint(0)) }, "account is required"},
+				{func(u *StockGrantUpdate) { u.InstrumentID = ptr(uint(0)) }, "instrument is required"},
+				{func(u *StockGrantUpdate) { u.Quantity = ptr(0.0) }, "quantity must be positive"},
+				{func(u *StockGrantUpdate) { u.FairMarketValue = ptr(-0.01) }, "fair market value cannot be negative"},
+			})
+		})
+	}
+}
+
+func TestStore_UpdateStockTransfer_fields(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "updateStockTransferFields")
+			other, broken := f.market.addInstrument("BBB", currency.USD), f.breakInstrument()
+			secondInv, err := f.store.CreateAccount(t.Context(), Account{AccountProviderID: 1, Name: "more stocks", Currency: currency.USD, Type: InvestmentAccountType})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, account := range []uint{f.inv, secondInv} {
+				f.add(t, f.buy(account, 1000, 10000))
+			}
+			otherBuy := f.buy(f.inv, 10, 200)
+			otherBuy.InstrumentID = other
+			f.add(t, otherBuy)
+			move := f.move(f.inv, f.rsu, 2)
+			move.Notes = "note"
+			later := f.day.AddDate(0, 0, 3)
+
+			checkUpdates(t, f, move, []updateCase[StockTransfer]{
+				{name: "nothing", input: StockTransferUpdate{}},
+				{name: "description", input: StockTransferUpdate{Description: ptr("new")}, change: func(tx *StockTransfer) { tx.Description = "new" }},
+				{name: "notes", input: StockTransferUpdate{Notes: ptr("new")}, change: func(tx *StockTransfer) { tx.Notes = "new" }},
+				{name: "empty notes", input: StockTransferUpdate{Notes: ptr("")}, change: func(tx *StockTransfer) { tx.Notes = "" }},
+				{name: "date", input: StockTransferUpdate{Date: &later}, change: func(tx *StockTransfer) { tx.Date = later }},
+				{name: "source account", input: StockTransferUpdate{SourceAccountID: &secondInv}, change: func(tx *StockTransfer) { tx.SourceAccountID = secondInv }},
+				{name: "target account", input: StockTransferUpdate{TargetAccountID: &secondInv}, change: func(tx *StockTransfer) { tx.TargetAccountID = secondInv }},
+				{name: "instrument", input: StockTransferUpdate{InstrumentID: &other}, change: func(tx *StockTransfer) { tx.InstrumentID = other }},
+				{name: "quantity", input: StockTransferUpdate{Quantity: ptr(0.1)}, change: func(tx *StockTransfer) { tx.Quantity = 0.1 }},
+
+				{name: "unknown source account", input: StockTransferUpdate{SourceAccountID: ptr(uint(999))}, wantErr: "error updating stock transfer: account not found", wantIs: ErrAccountNotFound},
+				{name: "source account of a wrong type", input: StockTransferUpdate{SourceAccountID: &f.cash}, wantErr: "source account must be Investment or RestrictedStock"},
+				{name: "unknown target account", input: StockTransferUpdate{TargetAccountID: ptr(uint(999))}, wantErr: "error updating stock transfer: account not found", wantIs: ErrAccountNotFound},
+				{name: "target account of a wrong type", input: StockTransferUpdate{TargetAccountID: &f.cash}, wantErr: "target account must be Investment or RestrictedStock"},
+				{name: "deleted instrument", input: StockTransferUpdate{InstrumentID: &f.deletedInstrument}, wantErr: "instrument not found"},
+				{name: "no market data", input: StockTransferUpdate{InstrumentID: &broken}, wantErr: "error updating stock transfer: market data is down", wantIs: errMarketDown},
+				{name: "negative quantity", input: StockTransferUpdate{Quantity: ptr(-1.0)}, wantErr: "quantity must be positive"},
+			})
+			checkOrderOfChecks(t, f, move, []badField[StockTransferUpdate]{
+				{func(u *StockTransferUpdate) { u.Description = ptr("") }, "description cannot be empty"},
+				{func(u *StockTransferUpdate) { u.Date = &time.Time{} }, "date cannot be zero"},
+				{func(u *StockTransferUpdate) { u.SourceAccountID = ptr(uint(0)) }, "source account is required"},
+				{func(u *StockTransferUpdate) { u.TargetAccountID = ptr(uint(0)) }, "target account is required"},
+				{func(u *StockTransferUpdate) { u.InstrumentID = ptr(uint(0)) }, "instrument is required"},
+				{func(u *StockTransferUpdate) { u.Quantity = ptr(0.0) }, "quantity must be positive"},
+			})
+		})
+	}
+}
+
+// entryOf is an entry without its IDs and dates.
+type entryOf struct {
+	AccountID uint
+	Amount    float64
+	Type      entryType
+}
+
+// entriesOf returns the stored entries of a transaction in the order in which the store wrote them.
+func (f restoreFixture) entriesOf(t *testing.T, id uint) []entryOf {
+	t.Helper()
+	var stored []dbEntry
+	if err := f.store.db.WithContext(t.Context()).Where("transaction_id = ?", id).Order("id").Find(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	entries := make([]entryOf, len(stored))
+	for i, e := range stored {
+		entries[i] = entryOf{e.AccountID, e.Amount, e.EntryType}
+	}
+	return entries
+}
+
+// A gain or loss of one cent is an entry too. The cash entry has the amount after the fees, and all fees are in cents.
+func TestStockSellEntries(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "stockSellEntries")
+			f.add(t, f.buy(f.inv, 100, 1000))
+			granted := f.grant(f.rsu)
+			granted.FairMarketValue = 0
+			f.add(t, granted)
+
+			tcs := []struct {
+				name string
+				sell StockSell
+				want []entryOf
+			}{
+				{"a gain of one cent", f.sell(1, 10.01, 0), []entryOf{{f.cash, 10.01, stockCashInEntry}, {f.cash, 0.01, incomeEntry}, {f.inv, -10, stockSellEntry}}},
+				{"no gain", f.sell(1, 10, 0), []entryOf{{f.cash, 10, stockCashInEntry}, {f.inv, -10, stockSellEntry}}},
+				{"a loss of one cent", f.sell(1, 9.99, 0), []entryOf{{f.cash, 9.99, stockCashInEntry}, {f.cash, -0.01, expenseEntry}, {f.inv, -10, stockSellEntry}}},
+				{"a gain of less than a cent", f.sell(1, 10.004, 0), []entryOf{{f.cash, 10.004, stockCashInEntry}, {f.inv, -10, stockSellEntry}}},
+				{"fees and a gain", f.sell(0.25, 4, 0.5), []entryOf{{f.cash, 3.5, stockCashInEntry}, {f.cash, 1, incomeEntry}, {f.cash, -0.5, expenseEntry}, {f.inv, -2.5, stockSellEntry}}},
+				{"fees of one cent take the gain", f.sell(1, 10.01, 0.01), []entryOf{{f.cash, 10, stockCashInEntry}, {f.cash, -0.01, expenseEntry}, {f.inv, -10, stockSellEntry}}},
+				{"fees of three decimals", f.sell(1, 12.5, 1.254), []entryOf{{f.cash, 11.25, stockCashInEntry}, {f.cash, 1.25, incomeEntry}, {f.cash, -1.25, expenseEntry}, {f.inv, -10, stockSellEntry}}},
+				{"fees of less than a cent", f.sell(1, 12.5, 0.004), []entryOf{{f.cash, 12.5, stockCashInEntry}, {f.cash, 2.5, incomeEntry}, {f.inv, -10, stockSellEntry}}},
+			}
+			for _, tc := range tcs {
+				t.Run(tc.name, func(t *testing.T) {
+					created := f.add(t, tc.sell)
+					if diff := cmp.Diff(tc.want, f.entriesOf(t, created), cmpopts.EquateApprox(0, 1e-9)); diff != "" {
+						t.Errorf("unexpected entries of the new sell (-want +got):\n%s", diff)
+					}
+					updated := f.add(t, f.sell(2, 70, 3))
+					update := StockSellUpdate{Quantity: &tc.sell.Quantity, TotalAmount: &tc.sell.TotalAmount, Fees: &tc.sell.Fees}
+					if err := f.store.UpdateTransaction(t.Context(), update, updated); err != nil {
+						t.Fatal(err)
+					}
+					if diff := cmp.Diff(tc.want, f.entriesOf(t, updated), cmpopts.EquateApprox(0, 1e-9)); diff != "" {
+						t.Errorf("unexpected entries of the updated sell (-want +got):\n%s", diff)
+					}
+				})
+			}
+
+			// Shares without a cost have no entry for the cost. A new sell takes them from an investment account only.
+			id := f.add(t, f.sell(2, 30, 0))
+			if err := f.store.UpdateTransaction(t.Context(), StockSellUpdate{InvestmentAccountID: &f.rsu}, id); err != nil {
+				t.Fatal(err)
+			}
+			want := []entryOf{{f.cash, 30, stockCashInEntry}, {f.cash, 30, incomeEntry}}
+			if diff := cmp.Diff(want, f.entriesOf(t, id)); diff != "" {
+				t.Errorf("unexpected entries of shares without a cost (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// lotOf is a lot without its IDs and dates.
+type lotOf struct {
+	AccountID                         uint
+	Quantity, CostPerShare, CostBasis float64
+	Status                            LotStatus
+}
+
+// shares holds all lots, and the quantity of every position that has shares.
+type shares struct {
+	Lots      []lotOf
+	Positions map[uint]float64 // by account
+}
+
+func (f restoreFixture) shares(t *testing.T) shares {
+	t.Helper()
+	lots, err := f.store.ListLots(t.Context(), ListLotsOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	positions, err := f.store.ListAllPositions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := shares{Positions: map[uint]float64{}}
+	for _, l := range lots {
+		got.Lots = append(got.Lots, lotOf{l.AccountID, l.Quantity, l.CostPerShare, l.CostBasis, l.Status})
+	}
+	for _, p := range positions {
+		got.Positions[p.AccountID] += p.Quantity
+	}
+	return got
+}
+
+// newLotsFixture adds three lots of 10 shares: at 5 and at 6 in the rsu account, and at 7 in a second one. Their IDs are
+// 1 to 3.
+func newLotsFixture(t *testing.T, db testdbs.TargetDb, name string) (f restoreFixture, rsu2 uint) {
+	t.Helper()
+	f = newRestoreFixture(t, db, name)
+	rsu2, err := f.store.CreateAccount(t.Context(), Account{AccountProviderID: 1, Name: "more rsu", Currency: currency.USD, Type: RestrictedStockAccountType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, account := range []uint{f.rsu, f.rsu, rsu2} {
+		grant := f.grant(account)
+		grant.Date, grant.FairMarketValue = f.day.AddDate(0, 0, i), float64(5+i)
+		f.add(t, grant)
+	}
+	return f, rsu2
+}
+
+func (f restoreFixture) vest(lots ...LotSelection) StockVest {
+	return StockVest{
+		Description: "vest", Date: f.day.AddDate(0, 1, 0), SourceAccountID: f.rsu, TargetAccountID: f.inv,
+		InstrumentID: f.instrument, VestingPrice: 20, CategoryID: f.category, LotSelections: lots,
+	}
+}
+
+func (f restoreFixture) forfeit(lots ...LotSelection) StockForfeit {
+	return StockForfeit{Description: "forfeit", Date: f.day.AddDate(0, 1, 0), AccountID: f.rsu, InstrumentID: f.instrument, LotSelections: lots}
+}
+
+func TestStore_UpdateStockVest_lots(t *testing.T) {
+	tcs := []struct {
+		name       string
+		lots       []LotSelection
+		input      func(f restoreFixture, rsu2 uint) StockVestUpdate
+		want       func(f restoreFixture, rsu2 uint) shares
+		wantChosen []LotSelection
+		wantIncome float64
+	}{
+		{
+			name:  "without lot selections, the selected lots stay",
+			lots:  []LotSelection{{LotID: 2, Quantity: 4}},
+			input: func(restoreFixture, uint) StockVestUpdate { return StockVestUpdate{VestingPrice: ptr(30.0)} },
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 10, 5, 50, LotOpen}, {f.rsu, 6, 6, 36, LotPartial}, {rsu2, 10, 7, 70, LotOpen}, {f.inv, 4, 30, 120, LotOpen}},
+					map[uint]float64{f.rsu: 16, rsu2: 10, f.inv: 4},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 2, Quantity: 4}},
+			wantIncome: 120,
+		},
+		{
+			name:  "with an empty list of lots, the same quantity from the oldest lots",
+			lots:  []LotSelection{{LotID: 2, Quantity: 10}, {LotID: 1, Quantity: 2.5}},
+			input: func(restoreFixture, uint) StockVestUpdate { return StockVestUpdate{LotSelections: []LotSelection{}} },
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 0, 5, 0, LotClosed}, {f.rsu, 7.5, 6, 45, LotPartial}, {rsu2, 10, 7, 70, LotOpen}, {f.inv, 10, 20, 200, LotOpen}, {f.inv, 2.5, 20, 50, LotOpen}},
+					map[uint]float64{f.rsu: 7.5, rsu2: 10, f.inv: 12.5},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 1, Quantity: 10}, {LotID: 2, Quantity: 2.5}},
+			wantIncome: 250,
+		},
+		{
+			name: "to another source account, the old lots get their shares back",
+			lots: []LotSelection{{LotID: 1, Quantity: 10}, {LotID: 2, Quantity: 4}},
+			input: func(_ restoreFixture, rsu2 uint) StockVestUpdate {
+				return StockVestUpdate{SourceAccountID: &rsu2, LotSelections: []LotSelection{{LotID: 3, Quantity: 0.1}}}
+			},
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 10, 5, 50, LotOpen}, {f.rsu, 10, 6, 60, LotOpen}, {rsu2, 9.9, 7, 69.3, LotPartial}, {f.inv, 0.1, 20, 2, LotOpen}},
+					map[uint]float64{f.rsu: 20, rsu2: 9.9, f.inv: 0.1},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 3, Quantity: 0.1}},
+			wantIncome: 2,
+		},
+		{
+			name: "to another source account with an empty list of lots",
+			lots: []LotSelection{{LotID: 2, Quantity: 4}},
+			input: func(_ restoreFixture, rsu2 uint) StockVestUpdate {
+				return StockVestUpdate{SourceAccountID: &rsu2, LotSelections: []LotSelection{}}
+			},
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 10, 5, 50, LotOpen}, {f.rsu, 10, 6, 60, LotOpen}, {rsu2, 6, 7, 42, LotPartial}, {f.inv, 4, 20, 80, LotOpen}},
+					map[uint]float64{f.rsu: 20, rsu2: 6, f.inv: 4},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 3, Quantity: 4}},
+			wantIncome: 80,
+		},
+	}
+	for _, db := range testdbs.DBs() {
+		for i, tc := range tcs {
+			t.Run(db.DbType()+"/"+tc.name, func(t *testing.T) {
+				f, rsu2 := newLotsFixture(t, db, fmt.Sprint("updateStockVestLots", i))
+				id := f.add(t, f.vest(tc.lots...))
+				if err := f.store.UpdateTransaction(t.Context(), tc.input(f, rsu2), id); err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff(tc.want(f, rsu2), f.shares(t)); diff != "" {
+					t.Errorf("unexpected shares (-want +got):\n%s", diff)
+				}
+				if diff := cmp.Diff(tc.wantChosen, txAs[StockVest](t, f.get(t, id)).LotSelections); diff != "" {
+					t.Errorf("unexpected lot selections (-want +got):\n%s", diff)
+				}
+				if diff := cmp.Diff([]entryOf{{f.inv, tc.wantIncome, stockVestIncomeEntry}}, f.entriesOf(t, id)); diff != "" {
+					t.Errorf("unexpected entries (-want +got):\n%s", diff)
+				}
+			})
+		}
+
+		t.Run(db.DbType()+"/to another target account", func(t *testing.T) {
+			f, rsu2 := newLotsFixture(t, db, "updateStockVestTarget")
+			inv2, err := f.store.CreateAccount(t.Context(), Account{AccountProviderID: 1, Name: "more stocks", Currency: currency.USD, Type: InvestmentAccountType})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := f.add(t, f.vest(LotSelection{LotID: 1, Quantity: 4}))
+			if err := f.store.UpdateTransaction(t.Context(), StockVestUpdate{TargetAccountID: &inv2}, id); err != nil {
+				t.Fatal(err)
+			}
+			want := map[uint]float64{f.rsu: 16, rsu2: 10, inv2: 4}
+			if diff := cmp.Diff(want, f.shares(t).Positions); diff != "" {
+				t.Errorf("unexpected positions (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestStore_UpdateStockForfeit_lots(t *testing.T) {
+	tcs := []struct {
+		name       string
+		lots       []LotSelection
+		input      func(f restoreFixture, rsu2 uint) StockForfeitUpdate
+		want       func(f restoreFixture, rsu2 uint) shares
+		wantChosen []LotSelection
+	}{
+		{
+			name:  "without lot selections, the selected lots stay",
+			lots:  []LotSelection{{LotID: 2, Quantity: 4}},
+			input: func(restoreFixture, uint) StockForfeitUpdate { return StockForfeitUpdate{Notes: ptr("new")} },
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 10, 5, 50, LotOpen}, {f.rsu, 6, 6, 36, LotPartial}, {rsu2, 10, 7, 70, LotOpen}},
+					map[uint]float64{f.rsu: 16, rsu2: 10},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 2, Quantity: 4}},
+		},
+		{
+			name: "with an empty list of lots, the same quantity from the oldest lots",
+			lots: []LotSelection{{LotID: 2, Quantity: 10}, {LotID: 1, Quantity: 2.5}},
+			input: func(restoreFixture, uint) StockForfeitUpdate {
+				return StockForfeitUpdate{LotSelections: []LotSelection{}}
+			},
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 0, 5, 0, LotClosed}, {f.rsu, 7.5, 6, 45, LotPartial}, {rsu2, 10, 7, 70, LotOpen}},
+					map[uint]float64{f.rsu: 7.5, rsu2: 10},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 1, Quantity: 10}, {LotID: 2, Quantity: 2.5}},
+		},
+		{
+			name: "in another account, the old lots get their shares back",
+			lots: []LotSelection{{LotID: 1, Quantity: 10}, {LotID: 2, Quantity: 4}},
+			input: func(_ restoreFixture, rsu2 uint) StockForfeitUpdate {
+				return StockForfeitUpdate{AccountID: &rsu2, LotSelections: []LotSelection{{LotID: 3, Quantity: 0.1}}}
+			},
+			want: func(f restoreFixture, rsu2 uint) shares {
+				return shares{
+					[]lotOf{{f.rsu, 10, 5, 50, LotOpen}, {f.rsu, 10, 6, 60, LotOpen}, {rsu2, 9.9, 7, 69.3, LotPartial}},
+					map[uint]float64{f.rsu: 20, rsu2: 9.9},
+				}
+			},
+			wantChosen: []LotSelection{{LotID: 3, Quantity: 0.1}},
+		},
+	}
+	for _, db := range testdbs.DBs() {
+		for i, tc := range tcs {
+			t.Run(db.DbType()+"/"+tc.name, func(t *testing.T) {
+				f, rsu2 := newLotsFixture(t, db, fmt.Sprint("updateStockForfeitLots", i))
+				id := f.add(t, f.forfeit(tc.lots...))
+				if err := f.store.UpdateTransaction(t.Context(), tc.input(f, rsu2), id); err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff(tc.want(f, rsu2), f.shares(t)); diff != "" {
+					t.Errorf("unexpected shares (-want +got):\n%s", diff)
+				}
+				if diff := cmp.Diff(tc.wantChosen, txAs[StockForfeit](t, f.get(t, id)).LotSelections); diff != "" {
+					t.Errorf("unexpected lot selections (-want +got):\n%s", diff)
+				}
+			})
+		}
+	}
+}
+
+// tables holds every row that a transaction can write.
+type tables struct {
+	Transactions []dbTransaction
+	Entries      []dbEntry
+	Trades       []dbTrade
+	Lots         []dbLot
+	Disposals    []dbLotDisposal
+	Positions    []dbPosition
+}
+
+func (f restoreFixture) tables(t *testing.T) tables {
+	t.Helper()
+	var got tables
+	for _, rows := range []any{&got.Transactions, &got.Entries, &got.Trades, &got.Lots, &got.Disposals, &got.Positions} {
+		if err := f.store.db.WithContext(t.Context()).Order("id").Find(rows).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	return got
+}
+
+// Every change of a transaction writes several rows. When one of the writes fails, none of them may stay.
+func TestChangesRollBack(t *testing.T) {
+	errWrite := errors.New("cannot write")
+	tcs := []struct {
+		name   string
+		tx     func(f restoreFixture) Transaction
+		change func(f restoreFixture, rsu2 uint) TransactionUpdate // nil deletes the transaction
+		writes int                                                 // at least this many writes
+	}{
+		{"update of an income", func(f restoreFixture) Transaction {
+			return Income{Description: "income", Amount: 1, AccountID: f.cash, CategoryID: f.category, Date: f.day}
+		}, func(restoreFixture, uint) TransactionUpdate { return IncomeUpdate{Notes: ptr("new"), Amount: ptr(2.0)} }, 2},
+		{"update of a transfer", func(f restoreFixture) Transaction {
+			return Transfer{Description: "transfer", OriginAccountID: f.cash, TargetAccountID: f.pension, OriginAmount: 1, TargetAmount: 1, Date: f.day}
+		}, func(restoreFixture, uint) TransactionUpdate {
+			return TransferUpdate{Notes: ptr("new"), OriginAmount: ptr(2.0), TargetAmount: ptr(2.0)}
+		}, 3},
+		{"update of a sell", func(f restoreFixture) Transaction { return f.sell(2, 50, 1) }, func(restoreFixture, uint) TransactionUpdate { return StockSellUpdate{Quantity: ptr(3.0)} }, 10},
+		{"update of a stock transfer", func(f restoreFixture) Transaction { return f.move(f.inv, f.rsu, 2) }, func(_ restoreFixture, rsu2 uint) TransactionUpdate {
+			return StockTransferUpdate{TargetAccountID: &rsu2}
+		}, 10},
+		{"update of a vest", func(f restoreFixture) Transaction { return f.vest(LotSelection{LotID: 1, Quantity: 4}) }, func(restoreFixture, uint) TransactionUpdate {
+			return StockVestUpdate{LotSelections: []LotSelection{{LotID: 2, Quantity: 3}}}
+		}, 10},
+		{"update of a forfeit", func(f restoreFixture) Transaction { return f.forfeit(LotSelection{LotID: 1, Quantity: 4}) }, func(restoreFixture, uint) TransactionUpdate {
+			return StockForfeitUpdate{LotSelections: []LotSelection{{LotID: 2, Quantity: 3}}}
+		}, 10},
+		{"delete of a sell", func(f restoreFixture) Transaction { return f.sell(2, 50, 1) }, nil, 6},
+		{"delete of a vest", func(f restoreFixture) Transaction { return f.vest(LotSelection{LotID: 1, Quantity: 4}) }, nil, 10},
+	}
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f, rsu2 := newLotsFixture(t, db, "changesRollBack")
+			f.add(t, f.buy(f.inv, 100, 1000))
+
+			var count, failAt int
+			fail := func(tx *gorm.DB) {
+				if count++; count == failAt {
+					_ = tx.AddError(errWrite)
+				}
+			}
+			callback := f.store.db.Callback()
+			if err := errors.Join(
+				callback.Create().Before("gorm:create").Register("fail", fail),
+				callback.Update().Before("gorm:update").Register("fail", fail),
+				callback.Delete().Before("gorm:delete").Register("fail", fail),
+			); err != nil {
+				t.Fatal(err)
+			}
+
+			for _, tc := range tcs {
+				t.Run(tc.name, func(t *testing.T) {
+					failAt = 0
+					id := f.add(t, tc.tx(f))
+					run := func() error { return f.store.DeleteTransaction(t.Context(), id) }
+					if tc.change != nil {
+						run = func() error { return f.store.UpdateTransaction(t.Context(), tc.change(f, rsu2), id) }
+					}
+					before := f.tables(t)
+					writes := 0
+					for {
+						count, failAt = 0, writes+1
+						err := run()
+						if count < failAt {
+							if err != nil {
+								t.Fatalf("got error %v without a failed write", err)
+							}
+							break
+						}
+						if !errors.Is(err, errWrite) {
+							t.Errorf("write %d failed, but the error is %v", failAt, err)
+						}
+						if diff := cmp.Diff(before, f.tables(t)); diff != "" {
+							t.Fatalf("write %d failed, but the tables changed (-before +after):\n%s", failAt, diff)
+						}
+						writes++
+					}
+					if writes < tc.writes {
+						t.Errorf("got %d writes, want at least %d", writes, tc.writes)
+					}
+				})
 			}
 		})
 	}

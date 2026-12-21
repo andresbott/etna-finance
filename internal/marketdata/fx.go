@@ -48,7 +48,7 @@ type RatePoint struct {
 // RegisterPair creates or updates a time series for the given currency pair (main/secondary).
 func (s *Store) RegisterPair(ctx context.Context, main, secondary string) error {
 	if main == "" || secondary == "" {
-		return fmt.Errorf("main and secondary currency cannot be empty")
+		return errors.New("main and secondary currency cannot be empty")
 	}
 	if err := s.store.DefineSeries(ctx, fxSeries(main, secondary)); err != nil {
 		return fmt.Errorf("failed to define series for %s/%s: %w", main, secondary, err)
@@ -97,7 +97,7 @@ func (s *Store) ListFXPairs(ctx context.Context) ([]string, error) {
 // already exist (created via RegisterPair); this does not auto-register it.
 func (s *Store) IngestRate(ctx context.Context, main, secondary string, t time.Time, rate float64) error {
 	if main == "" || secondary == "" {
-		return fmt.Errorf("main and secondary currency cannot be empty")
+		return errors.New("main and secondary currency cannot be empty")
 	}
 	return s.store.Write(ctx, fxSeriesName(main, secondary), timeseries.Point{Time: t.UTC(), Values: map[string]float64{fxField: rate}})
 }
@@ -106,7 +106,7 @@ func (s *Store) IngestRate(ctx context.Context, main, secondary string, t time.T
 // series must already exist (created via RegisterPair); this does not auto-register it.
 func (s *Store) IngestRatesBulk(ctx context.Context, main, secondary string, points []RatePoint) error {
 	if main == "" || secondary == "" {
-		return fmt.Errorf("main and secondary currency cannot be empty")
+		return errors.New("main and secondary currency cannot be empty")
 	}
 	if len(points) == 0 {
 		return nil
@@ -122,7 +122,7 @@ func (s *Store) IngestRatesBulk(ctx context.Context, main, secondary string, poi
 // Zero time values mean unbounded. Returns nil slice when series does not exist or has no data.
 func (s *Store) RateHistory(ctx context.Context, main, secondary string, start, end time.Time) ([]RateRecord, error) {
 	if main == "" || secondary == "" {
-		return nil, fmt.Errorf("main and secondary currency cannot be empty")
+		return nil, errors.New("main and secondary currency cannot be empty")
 	}
 	samples, err := s.store.FieldRange(ctx, fxSeriesName(main, secondary), fxField, start, end)
 	if err != nil {
@@ -138,40 +138,43 @@ func (s *Store) RateHistory(ctx context.Context, main, secondary string, start, 
 	return out, nil
 }
 
-// RateAt returns the most recent rate record for the pair at or before time t. Returns nil if no data.
-func (s *Store) RateAt(ctx context.Context, main, secondary string, t time.Time) (*RateRecord, error) {
+// RateAt returns the most recent rate record for the pair at or before time t. The bool is false,
+// without an error, when there is no data: the record is then a zero rate, so check it before
+// using the record.
+func (s *Store) RateAt(ctx context.Context, main, secondary string, t time.Time) (RateRecord, bool, error) {
 	if main == "" || secondary == "" {
-		return nil, fmt.Errorf("main and secondary currency cannot be empty")
+		return RateRecord{}, false, errors.New("main and secondary currency cannot be empty")
 	}
-	v, ok, err := s.store.FieldAt(ctx, fxSeriesName(main, secondary), fxField, t)
+	v, found, err := s.store.FieldAt(ctx, fxSeriesName(main, secondary), fxField, t)
 	if err != nil {
 		if errors.Is(err, timeseries.ErrSeriesNotFound) || errors.Is(err, timeseries.ErrFieldNotFound) {
-			return nil, nil
+			return RateRecord{}, false, nil
 		}
-		return nil, fmt.Errorf("failed to get rate for %s/%s at %s: %w", main, secondary, t.Format(time.DateOnly), err)
+		return RateRecord{}, false, fmt.Errorf("failed to get rate for %s/%s at %s: %w", main, secondary, t.Format(time.DateOnly), err)
 	}
-	if !ok {
-		return nil, nil
+	if !found {
+		return RateRecord{}, false, nil
 	}
-	return &RateRecord{Main: main, Secondary: secondary, Time: t, Rate: v}, nil
+	return RateRecord{Main: main, Secondary: secondary, Time: t, Rate: v}, true, nil
 }
 
-// LatestRate returns the most recent rate record for the pair. Returns nil if no data.
-func (s *Store) LatestRate(ctx context.Context, main, secondary string) (*RateRecord, error) {
+// LatestRate returns the most recent rate record for the pair. The bool is false, without an
+// error, when there is no data: the record is then a zero rate, so check it before using the record.
+func (s *Store) LatestRate(ctx context.Context, main, secondary string) (RateRecord, bool, error) {
 	if main == "" || secondary == "" {
-		return nil, fmt.Errorf("main and secondary currency cannot be empty")
+		return RateRecord{}, false, errors.New("main and secondary currency cannot be empty")
 	}
 	last, found, err := s.store.LatestField(ctx, fxSeriesName(main, secondary), fxField)
 	if err != nil {
 		if errors.Is(err, timeseries.ErrSeriesNotFound) || errors.Is(err, timeseries.ErrFieldNotFound) {
-			return nil, nil
+			return RateRecord{}, false, nil
 		}
-		return nil, fmt.Errorf("failed to get latest rate for %s/%s: %w", main, secondary, err)
+		return RateRecord{}, false, fmt.Errorf("failed to get latest rate for %s/%s: %w", main, secondary, err)
 	}
 	if !found {
-		return nil, nil
+		return RateRecord{}, false, nil
 	}
-	return &RateRecord{Main: main, Secondary: secondary, Time: last.Time, Rate: last.Value}, nil
+	return RateRecord{Main: main, Secondary: secondary, Time: last.Time, Rate: last.Value}, true, nil
 }
 
 // EditRate overwrites the rate for the pair at p.Time. The date is the record's identity and
@@ -180,7 +183,7 @@ func (s *Store) LatestRate(ctx context.Context, main, secondary string) (*RateRe
 // EditPrice.
 func (s *Store) EditRate(ctx context.Context, main, secondary string, oldTime time.Time, p RatePoint) error {
 	if main == "" || secondary == "" {
-		return fmt.Errorf("main and secondary currency cannot be empty")
+		return errors.New("main and secondary currency cannot be empty")
 	}
 	if !oldTime.IsZero() && !oldTime.Equal(p.Time) {
 		return fmt.Errorf("cannot edit rate for %s/%s: %w", main, secondary, ErrDateImmutable)
@@ -191,7 +194,7 @@ func (s *Store) EditRate(ctx context.Context, main, secondary string, oldTime ti
 // DeleteRateAt removes the rate record for the pair at exactly t. Mirrors DeletePriceAt.
 func (s *Store) DeleteRateAt(ctx context.Context, main, secondary string, t time.Time) error {
 	if main == "" || secondary == "" {
-		return fmt.Errorf("main and secondary currency cannot be empty")
+		return errors.New("main and secondary currency cannot be empty")
 	}
 	deleted, err := s.store.Delete(ctx, fxSeriesName(main, secondary), t)
 	if err != nil {

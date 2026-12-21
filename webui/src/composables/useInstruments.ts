@@ -26,10 +26,8 @@ export function useInstruments() {
     })
 
     const updateInstrumentMutation = useMutation({
-        mutationFn: ({
-            id,
-            payload
-        }: { id: number; payload: UpdateInstrumentDTO }) => updateInstrument(id, payload),
+        mutationFn: ({ id, payload }: { id: number; payload: UpdateInstrumentDTO }) =>
+            updateInstrument(id, payload),
         onSuccess: doInvalidateAndRefetch
     })
 

@@ -62,24 +62,15 @@ export async function getLatestPrice(symbol: string): Promise<PriceRecord | null
     })
 }
 
-export async function createPrice(
-    symbol: string,
-    payload: CreatePriceDTO
-): Promise<void> {
-    await apiClient.post(
-        `${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/prices`,
-        payload
-    )
+export async function createPrice(symbol: string, payload: CreatePriceDTO): Promise<void> {
+    await apiClient.post(`${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/prices`, payload)
 }
 
 export async function createPricesBulk(
     symbol: string,
     payload: { points: CreatePriceDTO[] }
 ): Promise<void> {
-    await apiClient.post(
-        `${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/prices/bulk`,
-        payload
-    )
+    await apiClient.post(`${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/prices/bulk`, payload)
 }
 
 export async function updatePrice(
@@ -94,7 +85,9 @@ export async function updatePrice(
 }
 
 export async function deletePrice(symbol: string, date: string): Promise<void> {
-    await apiClient.delete(`${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/prices/${encodeURIComponent(date)}`)
+    await apiClient.delete(
+        `${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/prices/${encodeURIComponent(date)}`
+    )
 }
 
 export async function getEpsHistory(
@@ -112,10 +105,7 @@ export async function getEpsHistory(
 }
 
 export async function createEps(symbol: string, payload: CreateEpsDTO): Promise<void> {
-    await apiClient.post(
-        `${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/eps`,
-        payload
-    )
+    await apiClient.post(`${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/eps`, payload)
 }
 
 export async function updateEps(
@@ -130,5 +120,7 @@ export async function updateEps(
 }
 
 export async function deleteEps(symbol: string, date: string): Promise<void> {
-    await apiClient.delete(`${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/eps/${encodeURIComponent(date)}`)
+    await apiClient.delete(
+        `${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/eps/${encodeURIComponent(date)}`
+    )
 }

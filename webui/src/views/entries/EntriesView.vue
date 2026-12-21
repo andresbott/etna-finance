@@ -21,23 +21,25 @@ const FINANCIAL_ENTRY_TYPES = ['transfer', 'stockbuy', 'stocksell', 'stockgrant'
 
 /* --- Reactive State (synced with URL query params) --- */
 const today = new Date()
-const { startDate, endDate, page, limit, categoryIds, types, hasAttachment, search } = useRouteState({
-    startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 35),
-    endDate: new Date(),
-    limit: props.financialOnly ? 500 : 25
-})
+const { startDate, endDate, page, limit, categoryIds, types, hasAttachment, search } =
+    useRouteState({
+        startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 35),
+        endDate: new Date(),
+        limit: props.financialOnly ? 500 : 25
+    })
 const first = computed(() => (page.value - 1) * limit.value)
 
-const { entries, totalRecords, isLoading, isFetching, deleteEntry, isDeleting, refetch } = useEntries({
-    startDate,
-    endDate,
-    page,
-    limit,
-    categoryIds,
-    types,
-    hasAttachment,
-    search
-})
+const { entries, totalRecords, isLoading, isFetching, deleteEntry, isDeleting, refetch } =
+    useEntries({
+        startDate,
+        endDate,
+        page,
+        limit,
+        categoryIds,
+        types,
+        hasAttachment,
+        search
+    })
 
 const filteredEntries = computed(() => {
     const list = entries.value ?? []
@@ -56,7 +58,7 @@ const displayedEntries = computed(() => {
 const paginationRows = computed(() => limit.value)
 const paginationFirst = computed(() => first.value)
 const paginationTotal = computed(() =>
-    props.financialOnly ? filteredEntries.value.length : (totalRecords.value || 0)
+    props.financialOnly ? filteredEntries.value.length : totalRecords.value || 0
 )
 
 /* --- Pagination Handler --- */
@@ -80,17 +82,26 @@ watch(
 )
 
 const {
-    selectedEntry, isEditMode, isDuplicateMode, dialogs,
-    deleteDialogVisible, entryToDelete, deleteError,
-    openEditEntryDialog, openDuplicateEntryDialog, openDeleteDialog, handleDeleteEntry,
-    openTransformToTransfer, transformDeleteId
+    selectedEntry,
+    isEditMode,
+    isDuplicateMode,
+    dialogs,
+    deleteDialogVisible,
+    entryToDelete,
+    deleteError,
+    openEditEntryDialog,
+    openDuplicateEntryDialog,
+    openDeleteDialog,
+    handleDeleteEntry,
+    openTransformToTransfer,
+    transformDeleteId
 } = useEntryDialogs(deleteEntry)
 
 const filtersExpanded = ref(
     categoryIds.value.length > 0 ||
-    types.value.length > 0 ||
-    hasAttachment.value ||
-    search.value !== ''
+        types.value.length > 0 ||
+        hasAttachment.value ||
+        search.value !== ''
 )
 </script>
 
@@ -100,17 +111,17 @@ const filtersExpanded = ref(
             <div class="toolbar">
                 <div class="date-filters">
                     <DateRangePicker
-                        v-model:startDate="startDate"
-                        v-model:endDate="endDate"
+                        v-model:start-date="startDate"
+                        v-model:end-date="endDate"
                         @change="refetch"
                     />
                     <Button
+                        v-tooltip.bottom="'Filters'"
                         :icon="filtersExpanded ? 'ti ti-filter-off' : 'ti ti-filter'"
                         :severity="filtersExpanded ? 'primary' : 'secondary'"
                         :outlined="!filtersExpanded"
                         class="toolbar-btn"
                         @click="filtersExpanded = !filtersExpanded"
-                        v-tooltip.bottom="'Filters'"
                     />
                 </div>
                 <div class="add-entry-menu">
@@ -120,9 +131,9 @@ const filtersExpanded = ref(
 
             <div class="filter-bar">
                 <EntryFilters
-                    v-model:categoryIds="categoryIds"
+                    v-model:category-ids="categoryIds"
                     v-model:types="types"
-                    v-model:hasAttachment="hasAttachment"
+                    v-model:has-attachment="hasAttachment"
                     v-model:search="search"
                     v-model:expanded="filtersExpanded"
                 />
@@ -131,9 +142,9 @@ const filtersExpanded = ref(
             <div class="entries-view">
                 <EntriesTable
                     :entries="displayedEntries"
-                    :isLoading="isLoading || isFetching"
-                    :isDeleting="isDeleting"
-                    :totalRecords="paginationTotal"
+                    :is-loading="isLoading || isFetching"
+                    :is-deleting="isDeleting"
+                    :total-records="paginationTotal"
                     :rows="paginationRows"
                     :first="paginationFirst"
                     :financial-columns="financialOnly"

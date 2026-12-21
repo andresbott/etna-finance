@@ -1,6 +1,7 @@
 package csvimport
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"strings"
@@ -304,6 +305,93 @@ func TestParseAmount(t *testing.T) {
 		{name: "whitespace only", input: "   ", wantErr: true},
 		{name: "large european", input: "1.234.567,89", want: 1234567.89},
 		{name: "large us", input: "1,234,567.89", want: 1234567.89},
+
+		// Formats that existing files and profiles rely on.
+		{name: "one decimal", input: "1.5", want: 1.5},
+		{name: "three decimals are rounded", input: "45.125", want: 45.13},
+		{name: "one dot is always the decimal point", input: "1.234", want: 1.23},
+		{name: "one comma before three digits is the thousands separator", input: "1,234", want: 1234},
+		{name: "comma thousands only", input: "1,234,567", want: 1234567},
+		{name: "indian grouping", input: "12,34,567.89", want: 1234567.89},
+		{name: "exponent", input: "1e3", want: 1000},
+		{name: "no leading digit", input: ".50", want: 0.5},
+		{name: "trailing dot", input: "5.", want: 5},
+		{name: "dash for no cents", input: "5.-", want: 5},
+		{name: "dash for no cents, comma", input: "100,-", want: 100},
+		{name: "double dash for no cents", input: "100,--", want: 100},
+		{name: "dash for no cents, with thousands", input: "1.234,-", want: 1234},
+		{name: "dash for no cents, negative", input: "-5.-", want: -5},
+		{name: "currency code", input: "100.00 CHF", want: 100},
+		{name: "currency symbol", input: "100.00 €", want: 100},
+		{name: "currency symbol without a space", input: "100.00€", want: 100},
+		{name: "currency after a no-break space", input: "100.00\u00a0€", want: 100},
+		{name: "dash for no cents and currency", input: "5.- CHF", want: 5},
+		{name: "currency code in small letters", input: "100 chf", want: 100},
+		{name: "currency code with a capital", input: "100 Chf", want: 100},
+		{name: "currency code missing in x/text, VES", input: "100 VES", want: 100},
+		{name: "currency code missing in x/text, VED", input: "100 VED", want: 100},
+		{name: "currency code missing in x/text, SLE", input: "100 SLE", want: 100},
+		{name: "currency code missing in x/text, MRU", input: "100 MRU", want: 100},
+		{name: "currency code missing in x/text, XCG", input: "100 XCG", want: 100},
+		{name: "currency code missing in x/text, ZWG", input: "100 zwg", want: 100},
+		{name: "local unit fr", input: "100 Fr.", want: 100},
+		{name: "local unit fr after a dash for no cents", input: "5.-Fr.", want: 5},
+		{name: "local unit sfr", input: "100 SFr.", want: 100},
+		{name: "local unit kr", input: "100,00 kr", want: 100},
+		{name: "local unit zł", input: "100 zł", want: 100},
+		{name: "local unit zł in capitals", input: "100 ZŁ", want: 100},
+		{name: "local unit kč", input: "100 Kč", want: 100},
+		{name: "local unit ft", input: "1.234,- Ft", want: 1234},
+		{name: "local unit lei", input: "100 lei", want: 100},
+		{name: "local unit лв", input: "100 лв.", want: 100},
+		{name: "local unit euro", input: "-45,60 Euro", want: -45.60},
+		{name: "local unit without a space", input: "100kr", want: 100},
+		{name: "space after the sign", input: "- 45.60", want: -45.60},
+		{name: "plus sign", input: "+45.60", want: 45.60},
+		{name: "largest amount", input: "9999999999999.99", want: 9999999999999.99},
+
+		// Formats that were read as a wrong amount.
+		{name: "comma and one decimal", input: "1,5", want: 1.5},
+		{name: "comma decimals and currency", input: "100,00 EUR", want: 100},
+		{name: "trailing minus", input: "45.60-", want: -45.60},
+		{name: "trailing minus and currency", input: "1.234,56- EUR", want: -1234.56},
+
+		// Anything else is an error, never a guess.
+		{name: "letters after the number", input: "12abc", wantErr: true},
+		{name: "iso date", input: "2024-01-31", wantErr: true},
+		{name: "date with dots", input: "31.01.2024", wantErr: true},
+		{name: "day and month", input: "31 JAN", wantErr: true},
+		{name: "dot thousands only", input: "1.234.567", wantErr: true},
+		{name: "apostrophe thousands", input: "1'234.56", wantErr: true},
+		{name: "space thousands", input: "1 234,56", wantErr: true},
+		{name: "infinity", input: "Inf", wantErr: true},
+		{name: "negative infinity", input: "-Inf", wantErr: true},
+		{name: "not a number", input: "NaN", wantErr: true},
+		{name: "overflow of float64", input: "1e400", wantErr: true},
+		{name: "overflow when rounding", input: "1e308", wantErr: true},
+		{name: "too large to keep the cents", input: "10000000000000", wantErr: true},
+		{name: "too large only after rounding", input: "9999999999999.999", wantErr: true},
+		{name: "comma and leading zero", input: "0,125", wantErr: true},
+		{name: "comma and long first group", input: "1234,567", wantErr: true},
+		{name: "comma and four decimals", input: "1,2345", wantErr: true},
+		{name: "broken thousands groups", input: "1,23.45", wantErr: true},
+		{name: "two signs", input: "-45.60-", wantErr: true},
+		{name: "two leading signs", input: "--45.60", wantErr: true},
+		{name: "double trailing minus", input: "45.60--", wantErr: true},
+		{name: "debit marker", input: "45.60 DR", wantErr: true},
+		{name: "credit marker", input: "45.60 CR", wantErr: true},
+		{name: "debit marker in small letters", input: "45.60 dr", wantErr: true},
+		{name: "unknown currency code", input: "45.60 DEB", wantErr: true},
+		{name: "cents", input: "50 ¢", wantErr: true},
+		{name: "full-width cents", input: "50 ￠", wantErr: true},
+		{name: "rappen", input: "50 Rp.", wantErr: true},
+		{name: "pence", input: "100 GBp", wantErr: true},
+		{name: "currency code with a dot", input: "100 CHF.", wantErr: true},
+		{name: "two units", input: "100 CHF Fr.", wantErr: true},
+		{name: "unit before the number", input: "CHF 100", wantErr: true},
+		{name: "hexadecimal", input: "0x10", wantErr: true},
+		{name: "separators only", input: ".,", wantErr: true},
+		{name: "sign only", input: "-", wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -322,6 +410,53 @@ func TestParseAmount(t *testing.T) {
 				t.Errorf("expected %f, got %f", tt.want, got)
 			}
 		})
+	}
+}
+
+// An amount that cannot be read marks its own row, and the result still encodes to JSON.
+func TestParse_UnreadableAmountIsARowError(t *testing.T) {
+	for _, amount := range []string{"12abc", "1.234.567", "1'234.56", "1 234.56", "Inf", "NaN", "1e308"} {
+		t.Run(amount, func(t *testing.T) {
+			csv := "Date,Description,Amount\n01/03/2026,Bad," + amount + "\n01/03/2026,Good,5.00\n"
+			rows, err := Parse(strings.NewReader(csv), defaultProfile(), nil, nil)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(rows) != 2 {
+				t.Fatalf("expected 2 rows, got %d", len(rows))
+			}
+			if rows[0].Error == "" || rows[0].Amount != 0 {
+				t.Errorf("expected a row error and no amount, got error %q and amount %f", rows[0].Error, rows[0].Amount)
+			}
+			if rows[1].Error != "" || rows[1].Amount != 5 {
+				t.Errorf("good row: got error %q and amount %f", rows[1].Error, rows[1].Amount)
+			}
+
+			preview, err := ParsePreviewWithAutoDetect([]byte(csv), defaultProfile())
+			if err != nil {
+				t.Fatalf("unexpected preview error: %v", err)
+			}
+			if _, err := json.Marshal(preview); err != nil {
+				t.Errorf("the preview does not encode to JSON: %v", err)
+			}
+			if preview.Rows[0].Error == "" {
+				t.Error("expected a row error in the preview")
+			}
+		})
+	}
+}
+
+// A restored backup can hold a profile with a negative skip count.
+func TestParse_NegativeSkipRows(t *testing.T) {
+	csv := "Date,Description,Amount\n01/03/2026,Test,50.00\n"
+	profile := defaultProfile()
+	profile.SkipRows = -1
+
+	if _, err := Parse(strings.NewReader(csv), profile, nil, nil); err == nil {
+		t.Error("Parse: expected an error")
+	}
+	if _, err := ParsePreviewWithAutoDetect([]byte(csv), profile); err == nil {
+		t.Error("ParsePreviewWithAutoDetect: expected an error")
 	}
 }
 
@@ -352,7 +487,7 @@ func TestParsePreview_ReturnsHeadersAndRows(t *testing.T) {
 func TestParsePreview_CapsAt10Rows(t *testing.T) {
 	var sb strings.Builder
 	sb.WriteString("Date,Description,Amount\n")
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		fmt.Fprintf(&sb, "01/03/2026,Item %d,%.2f\n", i, float64(i+1))
 	}
 	profile := defaultProfile()
@@ -1131,6 +1266,172 @@ func TestDetectColumns_BankExportContent(t *testing.T) {
 	}
 }
 
+// A second date column is no amount, and no description even when its text is the longest.
+func TestDetectColumns_SecondDateColumn(t *testing.T) {
+	tests := []struct {
+		name  string
+		dates [2]string
+	}{
+		{name: "iso", dates: [2]string{"2024-01-31", "2024-02-01"}},
+		{name: "dots", dates: [2]string{"31.01.2024", "01.02.2024"}},
+		{name: "slashes", dates: [2]string{"31/01/2024", "01/02/2024"}},
+		{name: "date and time", dates: [2]string{"2024-01-31 13:58:16", "2024-02-01 08:00:00"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			headers := []string{"Booked", "Value date", "Text", "Total"}
+			dataRows := [][]string{
+				{tt.dates[0], tt.dates[0], "Salary", "1500.00"},
+				{tt.dates[1], tt.dates[1], "Coffee", "-3.50"},
+			}
+			cols := DetectColumns(headers, dataRows)
+			want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text", AmountMode: "single", AmountColumn: "Total"}
+			if cols == nil || *cols != want {
+				t.Errorf("got %+v, want %+v", cols, want)
+			}
+		})
+	}
+}
+
+// A column of codes is no description, even when its text is the longest and it cannot be read as an amount.
+func TestDetectColumns_CodesAreNoDescription(t *testing.T) {
+	tests := []struct {
+		name  string
+		codes [2]string
+	}{
+		{name: "time", codes: [2]string{"13:58:16", "08:00:00"}},
+		{name: "time with am and pm", codes: [2]string{"01:58:16 PM", "08:00:00 AM"}},
+		{name: "account number", codes: [2]string{"12-345678-9", "98-765432-1"}},
+		{name: "iban", codes: [2]string{"CH93 0076 2011 6238 5295 7", "DE89370400440532013000"}},
+		{name: "iban with a bank code in letters", codes: [2]string{"GB29 NWBK 6016 1331 9268 19", "NL91ABNA0417164300"}},
+		{name: "masked card", codes: [2]string{"4123 45XX XXXX 1234", "xxxxxxxxxxxx1234"}},
+		{name: "date with a short year", codes: [2]string{"01.03.26", "02.03.26"}},
+		{name: "date without a year", codes: [2]string{"01.03.", "02.03."}},
+		{name: "date with a short month name", codes: [2]string{"31 JAN", "1 Feb 26"}},
+		{name: "date with a long month name", codes: [2]string{"31. März 2026", "1 February 26"}},
+		{name: "long reference", codes: [2]string{"20260301000012345", "20260302000067890"}},
+		{name: "reference with letters", codes: [2]string{"REF-12345678", "TRX-87654321"}},
+		{name: "reference after a space", codes: [2]string{"REF 12345678", "TRX 87654321"}},
+		{name: "date with the month name first", codes: [2]string{"Jan 31, 2026", "Feb 1, 2026"}},
+		{name: "date with the month name first and a short year", codes: [2]string{"Mar 01 26", "Mar 02 26"}},
+		{name: "punctuation", codes: [2]string{"----------", "**********"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			headers := []string{"Booked", "Code", "Text", "Total"}
+			dataRows := [][]string{
+				{"2026-03-01", tt.codes[0], "Coffee", "-3.50"},
+				{"2026-03-02", tt.codes[1], "Salary", "1500.00"},
+			}
+			cols := DetectColumns(headers, dataRows)
+			want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text", AmountMode: "single", AmountColumn: "Total"}
+			if cols == nil || *cols != want {
+				t.Errorf("got %+v, want %+v", cols, want)
+			}
+		})
+	}
+}
+
+// An amount column that cannot be read is no description. The user picks the amount column then.
+func TestDetectColumns_UnreadableAmountIsNoDescription(t *testing.T) {
+	for _, amounts := range [][2]string{
+		{"-5'000.00", "12'345.60"},
+		{"1 234 567,89", "12 345,60"},
+		{"CHF 5.00", "EUR 5'000.00"},
+		{"US$ 5'000.00", "US$ 1'234.00"},
+		{"5'000.00 euro", "1'234.00 Euro"},
+		{"5'000.00 Fr.", "1'234.00 CHF"},
+		{"45.60 DR", "8.00 CR"},
+	} {
+		t.Run(amounts[0], func(t *testing.T) {
+			headers := []string{"Booked", "Text", "Total"}
+			dataRows := [][]string{
+				{"2026-03-01", "Rent", amounts[0]},
+				{"2026-03-02", "Cafe", amounts[1]},
+			}
+			cols := DetectColumns(headers, dataRows)
+			want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text"}
+			if cols == nil || *cols != want {
+				t.Errorf("got %+v, want %+v", cols, want)
+			}
+		})
+	}
+}
+
+// Digits in a description do not make it a code.
+func TestDetectColumns_DescriptionWithDigits(t *testing.T) {
+	for _, texts := range [][2]string{
+		{"Migros 1234 Basel", "Coop 4321 Bern"},
+		{"1234 Migros Basel", "4321 Coop Bern"},
+		{"TWINT +41791234567", "Visa 4123 4567 8901 2345"},
+		{"Top-up by *9509", "PAYPAL *4029357733"},
+		{"Café 24", "7-Eleven Zürich 1234"},
+		{"Мигрос 12345678", "Кафе 12345678"},
+	} {
+		t.Run(texts[0], func(t *testing.T) {
+			headers := []string{"Booked", "Code", "Text", "Total"}
+			dataRows := [][]string{
+				{"2026-03-01", "20260301000012345000000000", texts[0], "-3.50"},
+				{"2026-03-02", "20260302000067890000000000", texts[1], "1500.00"},
+			}
+			cols := DetectColumns(headers, dataRows)
+			want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text", AmountMode: "single", AmountColumn: "Total"}
+			if cols == nil || *cols != want {
+				t.Errorf("got %+v, want %+v", cols, want)
+			}
+		})
+	}
+}
+
+// A currency column is no description, also when no other column is one.
+func TestDetectColumns_CurrencyIsNoDescription(t *testing.T) {
+	headers := []string{"Booked", "Currency", "Total"}
+	dataRows := [][]string{
+		{"2026-03-01", "CHF", "-3.50"},
+		{"2026-03-02", "EUR", "1500.00"},
+	}
+	cols := DetectColumns(headers, dataRows)
+	want := DetectedColumns{DateColumn: "Booked", AmountMode: "single", AmountColumn: "Total"}
+	if cols == nil || *cols != want {
+		t.Errorf("got %+v, want %+v", cols, want)
+	}
+}
+
+// A short name with a short number is a description, also beside a column of currencies or of booking types.
+func TestDetectColumns_ShortNameWithNumber(t *testing.T) {
+	others := []struct {
+		name   string
+		values [2]string
+	}{
+		{name: "currency", values: [2]string{"CHF", "CHF"}},
+		{name: "booking type", values: [2]string{"Debit", "Credit"}},
+		{name: "empty", values: [2]string{"", ""}},
+	}
+	for _, texts := range [][]string{
+		{"SBB 1234", "H&M 0045", "BP 4521", "Migros"},
+		{"CHK 1021", "CHK 1022"},
+		{"ATM 004512", "ATM 004513"},
+		{"CHK #1021", "CHK #1022"},
+		{"BP 4521 ZH", "BP 4522 ZH"},
+		{"超市 1234", "超市 1235"},
+	} {
+		for _, other := range others {
+			t.Run(texts[0]+" beside "+other.name, func(t *testing.T) {
+				headers := []string{"Booked", "Other", "Text", "Total"}
+				var dataRows [][]string
+				for i, text := range texts {
+					dataRows = append(dataRows, []string{"2026-03-01", other.values[i%2], text, "-3.50"})
+				}
+				cols := DetectColumns(headers, dataRows)
+				want := DetectedColumns{DateColumn: "Booked", DescriptionColumn: "Text", AmountMode: "single", AmountColumn: "Total"}
+				if cols == nil || *cols != want {
+					t.Errorf("got %+v, want %+v", cols, want)
+				}
+			})
+		}
+	}
+}
+
 func TestParsePreviewWithAutoDetect_DetectsColumns(t *testing.T) {
 	data := []byte("Date,Description,Amount\n01/03/2026,Salary from employer,1500.00\n02/03/2026,Grocery store,-45.30\n")
 	profile := ImportProfile{} // empty — triggers full auto-detect
@@ -1272,11 +1573,191 @@ Deposit,Current,2018-12-15 13:58:49,2018-12-15 13:59:33,Top-up by *9509,10.00,0.
 	if result.DetectedColumns.DateColumn != "Started Date" && result.DetectedColumns.DateColumn != "Completed Date" {
 		t.Errorf("expected a date column detected, got %q", result.DetectedColumns.DateColumn)
 	}
+	if result.DetectedColumns.DescriptionColumn != "Description" {
+		t.Errorf("expected DescriptionColumn=Description, got %q", result.DetectedColumns.DescriptionColumn)
+	}
+	if result.DetectedColumns.AmountColumn != "Amount" {
+		t.Errorf("expected AmountColumn=Amount, got %q", result.DetectedColumns.AmountColumn)
+	}
 	if result.DetectedDateFormat != "2006-01-02 15:04:05" {
 		t.Errorf("expected DetectedDateFormat='2006-01-02 15:04:05', got %q", result.DetectedDateFormat)
 	}
 	// Should have preview rows parsed
 	if len(result.Rows) == 0 {
 		t.Error("expected preview rows, got 0")
+	}
+}
+
+func TestDetectCSVSettings_Ties(t *testing.T) {
+	tcs := []struct {
+		name     string
+		file     string
+		wantSep  string
+		wantSkip int
+	}{
+		{name: "two separators with the same score, the first wins", file: "a;b,c\n1;2,3\n", wantSep: ",", wantSkip: 0},
+		{name: "a better score wins over the order", file: "a;b,c\n1;2\n", wantSep: ";", wantSkip: 0},
+		{name: "two column counts as often, the higher one wins", file: "a,b\n1,2,3\n", wantSep: ",", wantSkip: 1},
+		{name: "rows with one column do not count", file: "a\nb\nc\n1,2\n", wantSep: ",", wantSkip: 3},
+		{name: "only rows with one column", file: "a\nb\n", wantSep: ",", wantSkip: 0},
+		{name: "empty", file: "", wantSep: ",", wantSkip: 0},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			if sep, skip := DetectCSVSettings([]byte(tc.file)); sep != tc.wantSep || skip != tc.wantSkip {
+				t.Errorf("got separator %q and %d rows to skip, want %q and %d", sep, skip, tc.wantSep, tc.wantSkip)
+			}
+		})
+	}
+}
+
+func TestDetectColumns_SplitLimits(t *testing.T) {
+	split := DetectedColumns{DateColumn: "Date", AmountMode: "split", CreditColumn: "A", DebitColumn: "B"}
+	swapped := DetectedColumns{DateColumn: "Date", AmountMode: "split", CreditColumn: "B", DebitColumn: "A"}
+	tcs := []struct {
+		name string
+		rows [][2]string // the values of the columns A and B
+		want DetectedColumns
+	}{
+		{name: "one value in exactly 80% of the rows", rows: [][2]string{{"1", ""}, {"", "2"}, {"3", ""}, {"", "4"}, {"5", "5"}}, want: split},
+		{
+			name: "one value in 75% of the rows", rows: [][2]string{{"1", ""}, {"", "2"}, {"3", ""}, {"5", "5"}},
+			want: DetectedColumns{DateColumn: "Date", AmountMode: "single", AmountColumn: "A"},
+		},
+		{name: "rows without a value do not count", rows: [][2]string{{"1", ""}, {"", "2"}, {"", ""}, {"3", ""}, {"", "4"}, {"", " "}, {"5", "5"}}, want: split},
+		{name: "one column is empty in only one of 6 rows", rows: [][2]string{{"1", ""}, {"2", ""}, {"3", ""}, {"4", ""}, {"5", ""}, {"", "6"}}, want: split},
+		{name: "the first column is negative", rows: [][2]string{{"-1", ""}, {"", "2"}}, want: swapped},
+		{name: "the second column is negative", rows: [][2]string{{"1", ""}, {"", "-2"}}, want: split},
+		{name: "both columns are negative", rows: [][2]string{{"-1", ""}, {"", "-2"}}, want: split},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			var rows [][]string
+			for _, r := range tc.rows {
+				rows = append(rows, []string{"2026-03-01", r[0], r[1]})
+			}
+			got := DetectColumns([]string{"Date", "A", "B"}, rows)
+			if got == nil || *got != tc.want {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Every case has two formats that match as many samples, so the first sample with a number above 12 decides.
+func TestDetectDateFormat_DayAbove12(t *testing.T) {
+	tcs := []struct {
+		name    string
+		samples []string
+		want    string
+	}{
+		{name: "day first", samples: []string{"13/05/2026", "05/13/2026"}, want: "02/01/2006"},
+		{name: "day second", samples: []string{"05/13/2026", "13/05/2026"}, want: "01/02/2006"},
+		{name: "day third", samples: []string{"2026-03-13", "05/13/2026"}, want: "2006-01-02"},
+		{name: "12 can be a month", samples: []string{"12/05/2026", "05/13/2026", "13/05/2026"}, want: "01/02/2006"},
+		{name: "values without three numbers are skipped", samples: []string{"", "13", "13/05", "05/13/2026", "13/05/2026"}, want: "01/02/2006"},
+		{name: "a year in the place of the day", samples: []string{"2026-03-13", "13.03.2026"}, want: "02.01.2006"},
+		{name: "no number above 12", samples: []string{"01/02/2026", "03/04/2026"}, want: "02/01/2006"},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := DetectDateFormat(tc.samples); got != tc.want {
+				t.Errorf("got format %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Parse and ParsePreview read the rows the same way. Only Parse adds the category and the duplicate, and it counts the
+// skipped rows and the header in the row number.
+func TestParse_RowValues(t *testing.T) {
+	single := defaultProfile()
+	single.SkipRows = 1
+	split := single
+	split.AmountMode, split.AmountColumn, split.CreditColumn, split.DebitColumn = "split", "", "Credit", "Debit"
+
+	badDate := `invalid date "2026-03-01": parsing time "2026-03-01" as "02/01/2006": cannot parse "26-03-01" as "/"`
+	tcs := []struct {
+		name    string
+		profile ImportProfile
+		header  string
+		row     string
+		want    ParsedRow // of Parse, without the row number
+	}{
+		{name: "single", profile: single, header: "Date,Amount,Description", row: " 01/03/2026 ,-5, shop ", want: ParsedRow{Date: "2026-03-01", Description: "shop", Amount: -5, Type: "expense", CategoryID: 7}},
+		{name: "duplicate", profile: single, header: "Date,Amount,Description", row: "01/03/2026,0,x", want: ParsedRow{Date: "2026-03-01", Description: "x", Type: "income", IsDuplicate: true}},
+		{name: "no description cell", profile: single, header: "Date,Amount,Description", row: "01/03/2026,5", want: ParsedRow{Error: "row has fewer columns than expected"}},
+		{name: "no date cell", profile: single, header: "Description,Amount,Date", row: "shop,5", want: ParsedRow{Error: "row has fewer columns than expected"}},
+		{name: "empty date", profile: single, header: "Date,Amount,Description", row: " ,5,shop", want: ParsedRow{Error: "empty date"}},
+		{name: "bad date", profile: single, header: "Date,Amount,Description", row: "2026-03-01,5,shop", want: ParsedRow{Error: badDate}},
+		{name: "no amount cell", profile: single, header: "Date,Description,Amount", row: "01/03/2026,shop", want: ParsedRow{Date: "2026-03-01", Description: "shop", Error: `amount column "Amount" not accessible`}},
+		{name: "bad amount", profile: single, header: "Date,Amount,Description", row: "01/03/2026,x1,shop", want: ParsedRow{Date: "2026-03-01", Description: "shop", Error: `invalid amount "x1": unsupported number format`}},
+		{name: "credit", profile: split, header: "Date,Description,Credit,Debit", row: "01/03/2026,shop,5,", want: ParsedRow{Date: "2026-03-01", Description: "shop", Amount: 5, Type: "income", CategoryID: 7}},
+		{name: "negative credit", profile: split, header: "Date,Description,Credit,Debit", row: "01/03/2026,shop,-5", want: ParsedRow{Date: "2026-03-01", Description: "shop", Amount: 5, Type: "income", CategoryID: 7}},
+		{name: "debit", profile: split, header: "Date,Description,Credit,Debit", row: "01/03/2026,shop, ,5", want: ParsedRow{Date: "2026-03-01", Description: "shop", Amount: -5, Type: "expense", CategoryID: 7}},
+		{name: "negative debit", profile: split, header: "Date,Description,Credit,Debit", row: "01/03/2026,shop,,-5", want: ParsedRow{Date: "2026-03-01", Description: "shop", Amount: -5, Type: "expense", CategoryID: 7}},
+		{name: "credit and debit", profile: split, header: "Date,Description,Credit,Debit", row: "01/03/2026,shop,5,5", want: ParsedRow{Date: "2026-03-01", Description: "shop", Error: "both credit and debit have values"}},
+		{name: "no credit and no debit cell", profile: split, header: "Date,Description,Credit,Debit", row: "01/03/2026,shop", want: ParsedRow{Date: "2026-03-01", Description: "shop", Error: "no amount found"}},
+		{name: "bad credit", profile: split, header: "Date,Description,Credit,Debit", row: "01/03/2026,shop,x1,", want: ParsedRow{Date: "2026-03-01", Description: "shop", Error: `invalid credit amount "x1": unsupported number format`}},
+		{name: "bad debit", profile: split, header: "Date,Description,Credit,Debit", row: "01/03/2026,shop,,x1", want: ParsedRow{Date: "2026-03-01", Description: "shop", Error: `invalid debit amount "x1": unsupported number format`}},
+	}
+	groups := []CategoryRuleGroup{{CategoryID: 7, Patterns: []CategoryRulePattern{{Pattern: "shop"}}}}
+	existing := []ExistingTx{{Date: "2026-03-01", Amount: 0}}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			file := "title\n" + tc.header + "\n" + tc.row + "\n"
+			rows, err := Parse(strings.NewReader(file), tc.profile, groups, existing)
+			want := tc.want
+			want.RowNumber = 3
+			if err != nil || len(rows) != 1 || rows[0] != want {
+				t.Errorf("Parse: got %+v (error %v), want %+v", rows, err, want)
+			}
+
+			preview, err := ParsePreview(strings.NewReader(file), tc.profile)
+			want.RowNumber, want.CategoryID, want.IsDuplicate = 1, 0, false
+			if err != nil || len(preview.Rows) != 1 || preview.Rows[0] != want {
+				t.Errorf("ParsePreview: got %+v (error %v), want %+v", preview.Rows, err, want)
+			}
+		})
+	}
+}
+
+func TestParse_MissingColumns(t *testing.T) {
+	single := defaultProfile()
+	split := single
+	split.AmountMode, split.AmountColumn, split.CreditColumn, split.DebitColumn = "split", "", "Credit", "Debit"
+	tcs := []struct {
+		name    string
+		profile ImportProfile
+		header  string
+		want    string // the first missing column
+	}{
+		{name: "all", profile: single, header: "x,y", want: "Date"},
+		{name: "description and amount", profile: single, header: "Date,y", want: "Description"},
+		{name: "amount", profile: single, header: "Date,Description,Credit,Debit", want: "Amount"},
+		{name: "credit and debit", profile: split, header: "Date,Description,Amount", want: "Credit"},
+		{name: "debit", profile: split, header: "Date,Description,Credit", want: "Debit"},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			want := fmt.Sprintf("required column %q not found in headers", tc.want)
+			if rows, err := Parse(strings.NewReader(tc.header+"\n"), tc.profile, nil, nil); err == nil || err.Error() != want || rows != nil {
+				t.Errorf("Parse: got %v, error %v, want error %q", rows, err, want)
+			}
+			if preview, err := ParsePreview(strings.NewReader(tc.header+"\n"), tc.profile); err == nil || err.Error() != want || preview.Headers != nil {
+				t.Errorf("ParsePreview: got %+v, error %v, want error %q", preview, err, want)
+			}
+		})
+	}
+}
+
+// The web UI gets an empty list of rows, not null.
+func TestParse_HeaderOnly(t *testing.T) {
+	const file = "Date,Description,Amount\n"
+	if rows, err := Parse(strings.NewReader(file), defaultProfile(), nil, nil); err != nil || rows == nil || len(rows) != 0 {
+		t.Errorf("Parse: got %#v, error %v, want an empty list", rows, err)
+	}
+	if preview, err := ParsePreview(strings.NewReader(file), defaultProfile()); err != nil || preview.Rows == nil || len(preview.Rows) != 0 {
+		t.Errorf("ParsePreview: got %#v, error %v, want an empty list", preview.Rows, err)
 	}
 }

@@ -1,14 +1,17 @@
+// Package tasks defines the background tasks of etna, such as the backup and the import of market data.
 package tasks
 
 import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
+
+	"github.com/go-bumbu/tempo"
 
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
-	"github.com/go-bumbu/tempo"
 )
 
 // TaskDef describes an available task for the API (list and trigger).
@@ -161,6 +164,29 @@ func FetchWith429Retry[T any](ctx context.Context, deadline time.Time, logLabel 
 	}
 }
 
+// fatalFetchError returns an error that stops a price or rate task: the API key is wrong, or the rate limit stays until the
+// deadline. It returns nil for any other error, which only skips the symbol or pair.
+func fatalFetchError(label string, err error) error {
+	if strings.Contains(err.Error(), "401") {
+		return fmt.Errorf("invalid API key for %s: %w", label, err)
+	}
+	if strings.Contains(err.Error(), "429") {
+		return fmt.Errorf("429 rate limit for %s: %w", label, err)
+	}
+	return nil
+}
+
+// fxPairs returns the currencies that form a pair with the main currency.
+func fxPairs(mainCurrency string, currencies []string) []string {
+	var out []string
+	for _, c := range currencies {
+		if c != mainCurrency {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // taskLogInfo writes the message to both tempo (task log) and optionally slog when l is non-nil.
 func taskLogInfo(ctx context.Context, l *slog.Logger, taskName, msg string, slogAttrs ...slog.Attr) {
 	tempo.Info(ctx, msg)
@@ -169,7 +195,7 @@ func taskLogInfo(ctx context.Context, l *slog.Logger, taskName, msg string, slog
 			slog.String("component", "tasks"),
 			slog.String("task", taskName),
 		}, slogAttrs...)
-		l.LogAttrs(context.Background(), slog.LevelInfo, msg, attrs...)
+		l.LogAttrs(ctx, slog.LevelInfo, msg, attrs...)
 	}
 }
 
@@ -180,7 +206,7 @@ func taskLogWarn(ctx context.Context, l *slog.Logger, taskName, msg string, slog
 			slog.String("component", "tasks"),
 			slog.String("task", taskName),
 		}, slogAttrs...)
-		l.LogAttrs(context.Background(), slog.LevelWarn, msg, attrs...)
+		l.LogAttrs(ctx, slog.LevelWarn, msg, attrs...)
 	}
 }
 
@@ -191,6 +217,6 @@ func taskLogError(ctx context.Context, l *slog.Logger, taskName, msg string, slo
 			slog.String("component", "tasks"),
 			slog.String("task", taskName),
 		}, slogAttrs...)
-		l.LogAttrs(context.Background(), slog.LevelError, msg, attrs...)
+		l.LogAttrs(ctx, slog.LevelError, msg, attrs...)
 	}
 }

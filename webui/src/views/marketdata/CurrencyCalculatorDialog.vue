@@ -25,7 +25,9 @@ const dialogVisible = computed({
 const amount = ref(100)
 const sliderAmount = computed({
     get: () => Math.min(Math.max(amount.value, 1), 1000),
-    set: (v: number) => { amount.value = v }
+    set: (v: number) => {
+        amount.value = v
+    }
 })
 const fromCurrency = ref('')
 const toCurrency = ref('')
@@ -42,7 +44,8 @@ watch(dialogVisible, (v) => {
     if (v && currencies.value.length >= 2) {
         if (!fromCurrency.value) fromCurrency.value = props.mainCurrency || currencies.value[0]
         if (!toCurrency.value) {
-            toCurrency.value = currencies.value.find((c) => c !== fromCurrency.value) ?? currencies.value[1]
+            toCurrency.value =
+                currencies.value.find((c) => c !== fromCurrency.value) ?? currencies.value[1]
         }
     }
 })
@@ -81,12 +84,7 @@ const convertedAmount = computed(() => {
 </script>
 
 <template>
-    <Dialog
-        v-model:visible="dialogVisible"
-        header="Currency Calculator"
-        modal
-        class="entry-dialog"
-    >
+    <Dialog v-model:visible="dialogVisible" header="Currency Calculator" modal class="entry-dialog">
         <div class="flex flex-column gap-3 py-2">
             <div class="flex align-items-end gap-2">
                 <div class="field flex-1">
@@ -104,8 +102,8 @@ const convertedAmount = computed(() => {
                     text
                     rounded
                     severity="secondary"
-                    @click="swapCurrencies"
                     class="mb-1"
+                    @click="swapCurrencies"
                 />
                 <div class="field flex-1">
                     <label for="calc-to">To</label>
@@ -125,8 +123,8 @@ const convertedAmount = computed(() => {
                     id="calc-amount"
                     v-model="amount"
                     :min="0"
-                    :minFractionDigits="0"
-                    :maxFractionDigits="2"
+                    :min-fraction-digits="0"
+                    :max-fraction-digits="2"
                     class="w-full"
                 />
             </div>
@@ -134,12 +132,17 @@ const convertedAmount = computed(() => {
             <Slider v-model="sliderAmount" :min="1" :max="1000" class="w-full" />
 
             <div v-if="lookupResult && lookupResult.found" class="result-box">
-                <span class="result-amount">{{ convertedAmount!.toFixed(2) }} {{ toCurrency }}</span>
+                <span class="result-amount"
+                    >{{ convertedAmount!.toFixed(2) }} {{ toCurrency }}</span
+                >
                 <span class="result-rate text-color-secondary">
                     1 {{ fromCurrency }} = {{ lookupResult.rate.toFixed(4) }} {{ toCurrency }}
                 </span>
             </div>
-            <div v-else-if="lookupResult && !lookupResult.found" class="result-box text-color-secondary">
+            <div
+                v-else-if="lookupResult && !lookupResult.found"
+                class="result-box text-color-secondary"
+            >
                 This pair is not tracked
             </div>
         </div>

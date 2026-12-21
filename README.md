@@ -100,6 +100,6 @@ Without `DEV_USER`, the page shows the notice for a user who is not signed in.
 ### Install sample content
 While the backend is up and running (localhost:8085), run:
 ```
-go run zarf/sampleData/*.go
+go run ./zarf/sampleData
 ```
 This installs sample content. It works only with the auth method `none` (default). To fill a setup with `proxy`, install the content with `none` first, and then switch the method.

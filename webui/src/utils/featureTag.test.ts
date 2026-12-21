@@ -18,7 +18,10 @@ describe('featureState', () => {
 
 describe('featureTag', () => {
     it('maps auto-enabled to an amber "Auto-enabled" tag', () => {
-        expect(featureTag(true, 'rsu', ['rsu'])).toEqual({ value: 'Auto-enabled', severity: 'warn' })
+        expect(featureTag(true, 'rsu', ['rsu'])).toEqual({
+            value: 'Auto-enabled',
+            severity: 'warn'
+        })
     })
 
     it('maps a configured-on feature to a green "Enabled" tag', () => {

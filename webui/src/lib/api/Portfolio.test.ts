@@ -8,11 +8,11 @@ import {
     type Position,
     type Lot,
     type Trade,
-    type PositionDetail,
+    type PositionDetail
 } from './Portfolio'
 
 vi.mock('./client', () => ({
-    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }
 }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -23,7 +23,7 @@ const mockPosition: Position = {
     instrumentId: 100,
     quantity: 50,
     costBasis: 5000,
-    avgCost: 100,
+    avgCost: 100
 }
 
 const mockLot: Lot = {
@@ -36,7 +36,7 @@ const mockLot: Lot = {
     originalQty: 25,
     costPerShare: 100,
     costBasis: 2500,
-    status: 1,
+    status: 1
 }
 
 const mockTrade: Trade = {
@@ -49,13 +49,13 @@ const mockTrade: Trade = {
     pricePerShare: 100,
     totalAmount: 2500,
     currency: 'USD',
-    date: '2025-01-15',
+    date: '2025-01-15'
 }
 
 describe('getPositions', () => {
     it('calls GET /fin/portfolio/positions without params and returns items', async () => {
-        const items = [mockPosition];
-        (apiClient.get as Mock).mockResolvedValue({ data: { items } })
+        const items = [mockPosition]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items } })
 
         const result = await getPositions()
 
@@ -65,7 +65,7 @@ describe('getPositions', () => {
     })
 
     it('passes accountId as query param when provided', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [mockPosition] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [mockPosition] } })
 
         await getPositions(10)
 
@@ -73,7 +73,7 @@ describe('getPositions', () => {
     })
 
     it('returns empty array when items is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: {} })
 
         const result = await getPositions()
 
@@ -81,7 +81,7 @@ describe('getPositions', () => {
     })
 
     it('returns empty array when items is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: null } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: null } })
 
         const result = await getPositions()
 
@@ -91,8 +91,8 @@ describe('getPositions', () => {
 
 describe('getPositionDetail', () => {
     it('calls GET /fin/portfolio/positions/:accountId/:instrumentId and returns data', async () => {
-        const detail: PositionDetail = { position: mockPosition, lots: [mockLot] };
-        (apiClient.get as Mock).mockResolvedValue({ data: detail })
+        const detail: PositionDetail = { position: mockPosition, lots: [mockLot] }
+        ;(apiClient.get as Mock).mockResolvedValue({ data: detail })
 
         const result = await getPositionDetail(10, 100)
 
@@ -102,8 +102,8 @@ describe('getPositionDetail', () => {
     })
 
     it('returns detail with empty lots array', async () => {
-        const detail: PositionDetail = { position: mockPosition, lots: [] };
-        (apiClient.get as Mock).mockResolvedValue({ data: detail })
+        const detail: PositionDetail = { position: mockPosition, lots: [] }
+        ;(apiClient.get as Mock).mockResolvedValue({ data: detail })
 
         const result = await getPositionDetail(10, 100)
 
@@ -113,8 +113,8 @@ describe('getPositionDetail', () => {
 
 describe('getLots', () => {
     it('calls GET /fin/portfolio/lots without params and returns items', async () => {
-        const items = [mockLot];
-        (apiClient.get as Mock).mockResolvedValue({ data: { items } })
+        const items = [mockLot]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items } })
 
         const result = await getLots()
 
@@ -124,7 +124,7 @@ describe('getLots', () => {
     })
 
     it('passes accountId as query param when provided', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getLots(10)
 
@@ -132,15 +132,17 @@ describe('getLots', () => {
     })
 
     it('passes both accountId and instrumentId as query params', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getLots(10, 100)
 
-        expect(apiClient.get).toHaveBeenCalledWith('/fin/portfolio/lots?accountId=10&instrumentId=100')
+        expect(apiClient.get).toHaveBeenCalledWith(
+            '/fin/portfolio/lots?accountId=10&instrumentId=100'
+        )
     })
 
     it('passes only instrumentId when accountId is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getLots(undefined, 100)
 
@@ -148,7 +150,7 @@ describe('getLots', () => {
     })
 
     it('returns empty array when items is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: {} })
 
         const result = await getLots()
 
@@ -156,7 +158,7 @@ describe('getLots', () => {
     })
 
     it('returns empty array when items is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: null } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: null } })
 
         const result = await getLots()
 
@@ -166,8 +168,8 @@ describe('getLots', () => {
 
 describe('getTrades', () => {
     it('calls GET /fin/portfolio/trades without params and returns items', async () => {
-        const items = [mockTrade];
-        (apiClient.get as Mock).mockResolvedValue({ data: { items } })
+        const items = [mockTrade]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items } })
 
         const result = await getTrades()
 
@@ -177,7 +179,7 @@ describe('getTrades', () => {
     })
 
     it('passes accountId as query param when provided', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getTrades(10)
 
@@ -185,15 +187,17 @@ describe('getTrades', () => {
     })
 
     it('passes both accountId and instrumentId as query params', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getTrades(10, 100)
 
-        expect(apiClient.get).toHaveBeenCalledWith('/fin/portfolio/trades?accountId=10&instrumentId=100')
+        expect(apiClient.get).toHaveBeenCalledWith(
+            '/fin/portfolio/trades?accountId=10&instrumentId=100'
+        )
     })
 
     it('passes only instrumentId when accountId is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: [] } })
 
         await getTrades(undefined, 100)
 
@@ -201,7 +205,7 @@ describe('getTrades', () => {
     })
 
     it('returns empty array when items is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: {} })
 
         const result = await getTrades()
 
@@ -209,7 +213,7 @@ describe('getTrades', () => {
     })
 
     it('returns empty array when items is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { items: null } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { items: null } })
 
         const result = await getTrades()
 

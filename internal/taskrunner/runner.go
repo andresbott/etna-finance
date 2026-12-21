@@ -1,3 +1,4 @@
+// Package taskrunner runs background tasks and stores their runs, logs and schedules.
 package taskrunner
 
 import (

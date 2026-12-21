@@ -110,8 +110,14 @@ export function useEntries(options: UseEntriesOptions = {}) {
         }
     })
 
-    const { createEntry: createEntryFn, updateEntry: updateEntryFn, deleteEntry: deleteEntryFn,
-            isCreating, isUpdating, isDeleting } = useEntryMutations()
+    const {
+        createEntry: createEntryFn,
+        updateEntry: updateEntryFn,
+        deleteEntry: deleteEntryFn,
+        isCreating,
+        isUpdating,
+        isDeleting
+    } = useEntryMutations()
 
     // Computed values for easy access to pagination data
     const entries = computed(() => entriesQuery.data.value?.items ?? [])
@@ -139,6 +145,8 @@ export function useEntries(options: UseEntriesOptions = {}) {
         deleteEntry: deleteEntryFn,
 
         // Mutation states
-        isCreating, isUpdating, isDeleting
+        isCreating,
+        isUpdating,
+        isDeleting
     }
 }

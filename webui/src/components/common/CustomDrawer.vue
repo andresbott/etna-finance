@@ -22,8 +22,8 @@
                 >
                     <span>{{ header }}</span>
                     <button
-                        @click="close"
                         class="ti ti-x text-gray-600 hover:text-gray-800"
+                        @click="close"
                     ></button>
                 </header>
 

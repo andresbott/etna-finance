@@ -63,7 +63,12 @@ const props = defineProps({
 
 const emit = defineEmits(['update:visible'])
 const formKey = ref(0)
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
 const formValues = ref({
     instrumentId: props.instrumentId,
@@ -76,7 +81,16 @@ const formValues = ref({
 })
 
 watch(
-    () => [props.visible, props.instrumentId, props.description, props.quantity, props.pricePerShare, props.date, props.investmentAccountId, props.cashAccountId],
+    () => [
+        props.visible,
+        props.instrumentId,
+        props.description,
+        props.quantity,
+        props.pricePerShare,
+        props.date,
+        props.investmentAccountId,
+        props.cashAccountId
+    ],
     () => {
         if (props.visible) {
             formValues.value = {
@@ -158,22 +172,24 @@ const handleSubmit = async (e) => {
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="dialogTitle"
         class="entry-dialog entry-dialog--wide"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="formKey"
             v-slot="$form"
             :resolver="resolver"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="false"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="false"
             @submit="handleSubmit"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div v-focustrap class="flex flex-column gap-3">
                 <!-- Top section: description and date (same as transfer) -->
                 <div class="flex flex-column gap-3">
@@ -192,12 +208,12 @@ const handleSubmit = async (e) => {
                         <label for="date" class="form-label">Date</label>
                         <DatePicker
                             id="date"
-                            name="date"
                             v-model="formValues.date"
-                            :showIcon="true"
-                            iconDisplay="input"
-                            :dateFormat="pickerDateFormat"
-                            :showButtonBar="true"
+                            name="date"
+                            :show-icon="true"
+                            icon-display="input"
+                            :date-format="pickerDateFormat"
+                            :show-button-bar="true"
                         />
                         <Message v-if="$form.date?.invalid" severity="error" size="small">
                             {{ $form.date?.error?.message }}
@@ -219,41 +235,59 @@ const handleSubmit = async (e) => {
                                     v-model="formValues.CashAccountId"
                                     name="CashAccountId"
                                     placeholder="Select cash account"
-                                    :accountTypes="['cash', 'checkin', 'bank', 'savings', 'lent']"
+                                    :account-types="['cash', 'checkin', 'bank', 'savings', 'lent']"
                                 />
-                                <Message v-if="$form.CashAccountId?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.CashAccountId?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.CashAccountId?.error?.message }}
                                 </Message>
                             </div>
                             <div>
                                 <label class="form-label">Amount</label>
-                                <p class="amount-display mt-1 mb-0">{{ totalAmountDisplay || '—' }}</p>
+                                <p class="amount-display mt-1 mb-0">
+                                    {{ totalAmountDisplay || '—' }}
+                                </p>
                             </div>
                         </template>
                         <template v-else>
                             <div>
-                                <label for="InvestmentAccountId" class="form-label">Investment account</label>
+                                <label for="InvestmentAccountId" class="form-label"
+                                    >Investment account</label
+                                >
                                 <AccountSelector
                                     v-model="formValues.InvestmentAccountId"
                                     name="InvestmentAccountId"
                                     placeholder="Select investment account"
-                                    :accountTypes="['investment']"
+                                    :account-types="['investment']"
                                 />
-                                <Message v-if="$form.InvestmentAccountId?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.InvestmentAccountId?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.InvestmentAccountId?.error?.message }}
                                 </Message>
                             </div>
                             <div>
-                                <label for="instrumentId" class="form-label">Investment instrument</label>
+                                <label for="instrumentId" class="form-label"
+                                    >Investment instrument</label
+                                >
                                 <Select
                                     id="instrumentId"
                                     name="instrumentId"
                                     :options="instrumentOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     placeholder="Select instrument"
                                 />
-                                <Message v-if="$form.instrumentId?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.instrumentId?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.instrumentId?.error?.message }}
                                 </Message>
                             </div>
@@ -263,29 +297,41 @@ const handleSubmit = async (e) => {
                                     id="quantity"
                                     v-model="formValues.quantity"
                                     name="quantity"
-                                    :minFractionDigits="0"
-                                    :maxFractionDigits="4"
+                                    :min-fraction-digits="0"
+                                    :max-fraction-digits="4"
                                 />
-                                <Message v-if="$form.quantity?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.quantity?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.quantity?.error?.message }}
                                 </Message>
                             </div>
                             <div>
-                                <label for="pricePerShare" class="form-label">Price per share</label>
+                                <label for="pricePerShare" class="form-label"
+                                    >Price per share</label
+                                >
                                 <InputNumber
                                     id="pricePerShare"
                                     v-model="formValues.pricePerShare"
                                     name="pricePerShare"
-                                    :minFractionDigits="2"
-                                    :maxFractionDigits="4"
+                                    :min-fraction-digits="2"
+                                    :max-fraction-digits="4"
                                 />
-                                <Message v-if="$form.pricePerShare?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.pricePerShare?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.pricePerShare?.error?.message }}
                                 </Message>
                             </div>
                             <div>
                                 <span class="form-label">Total</span>
-                                <p class="amount-display mt-1 mb-0">{{ totalAmountDisplay || '—' }}</p>
+                                <p class="amount-display mt-1 mb-0">
+                                    {{ totalAmountDisplay || '—' }}
+                                </p>
                             </div>
                         </template>
                     </div>
@@ -299,28 +345,40 @@ const handleSubmit = async (e) => {
                         <h3 class="m-0 text-lg font-medium">To</h3>
                         <template v-if="operationType === 'buy'">
                             <div>
-                                <label for="InvestmentAccountId" class="form-label">Investment account</label>
+                                <label for="InvestmentAccountId" class="form-label"
+                                    >Investment account</label
+                                >
                                 <AccountSelector
                                     v-model="formValues.InvestmentAccountId"
                                     name="InvestmentAccountId"
                                     placeholder="Select investment account"
-                                    :accountTypes="['investment']"
+                                    :account-types="['investment']"
                                 />
-                                <Message v-if="$form.InvestmentAccountId?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.InvestmentAccountId?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.InvestmentAccountId?.error?.message }}
                                 </Message>
                             </div>
                             <div>
-                                <label for="instrumentId" class="form-label">Investment instrument</label>
+                                <label for="instrumentId" class="form-label"
+                                    >Investment instrument</label
+                                >
                                 <Select
                                     id="instrumentId"
                                     name="instrumentId"
                                     :options="instrumentOptions"
-                                    optionLabel="label"
-                                    optionValue="value"
+                                    option-label="label"
+                                    option-value="value"
                                     placeholder="Select instrument"
                                 />
-                                <Message v-if="$form.instrumentId?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.instrumentId?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.instrumentId?.error?.message }}
                                 </Message>
                             </div>
@@ -330,29 +388,41 @@ const handleSubmit = async (e) => {
                                     id="quantity"
                                     v-model="formValues.quantity"
                                     name="quantity"
-                                    :minFractionDigits="0"
-                                    :maxFractionDigits="4"
+                                    :min-fraction-digits="0"
+                                    :max-fraction-digits="4"
                                 />
-                                <Message v-if="$form.quantity?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.quantity?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.quantity?.error?.message }}
                                 </Message>
                             </div>
                             <div>
-                                <label for="pricePerShare" class="form-label">Price per share</label>
+                                <label for="pricePerShare" class="form-label"
+                                    >Price per share</label
+                                >
                                 <InputNumber
                                     id="pricePerShare"
                                     v-model="formValues.pricePerShare"
                                     name="pricePerShare"
-                                    :minFractionDigits="2"
-                                    :maxFractionDigits="4"
+                                    :min-fraction-digits="2"
+                                    :max-fraction-digits="4"
                                 />
-                                <Message v-if="$form.pricePerShare?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.pricePerShare?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.pricePerShare?.error?.message }}
                                 </Message>
                             </div>
                             <div>
                                 <span class="form-label">Total</span>
-                                <p class="amount-display mt-1 mb-0">{{ totalAmountDisplay || '—' }}</p>
+                                <p class="amount-display mt-1 mb-0">
+                                    {{ totalAmountDisplay || '—' }}
+                                </p>
                             </div>
                         </template>
                         <template v-else>
@@ -362,27 +432,28 @@ const handleSubmit = async (e) => {
                                     v-model="formValues.CashAccountId"
                                     name="CashAccountId"
                                     placeholder="Select cash account"
-                                    :accountTypes="['cash', 'checkin', 'bank', 'savings', 'lent']"
+                                    :account-types="['cash', 'checkin', 'bank', 'savings', 'lent']"
                                 />
-                                <Message v-if="$form.CashAccountId?.invalid" severity="error" size="small">
+                                <Message
+                                    v-if="$form.CashAccountId?.invalid"
+                                    severity="error"
+                                    size="small"
+                                >
                                     {{ $form.CashAccountId?.error?.message }}
                                 </Message>
                             </div>
                             <div>
                                 <label class="form-label">Amount</label>
-                                <p class="amount-display mt-1 mb-0">{{ totalAmountDisplay || '—' }}</p>
+                                <p class="amount-display mt-1 mb-0">
+                                    {{ totalAmountDisplay || '—' }}
+                                </p>
                             </div>
                         </template>
                     </div>
                 </div>
 
                 <div class="flex justify-content-end gap-3 pt-3">
-                    <Button
-                        type="submit"
-                        label="Save"
-                        icon="ti ti-check"
-                        :loading="isSaving"
-                    />
+                    <Button type="submit" label="Save" icon="ti ti-check" :loading="isSaving" />
                     <Button
                         type="button"
                         label="Cancel"

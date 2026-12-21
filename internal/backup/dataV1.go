@@ -40,12 +40,14 @@ type accountV1 struct {
 	Favorite          bool   `json:"favorite,omitempty"`
 }
 
-const incomeCategoriesFile = "income_categories.json"
-const expenseCategoriesFile = "expense_categories.json"
+const (
+	incomeCategoriesFile  = "income_categories.json"
+	expenseCategoriesFile = "expense_categories.json"
+)
 
 type categoryV1 struct {
 	ID          uint   `json:"id"`
-	ParentId    uint   `json:"ParentId"`
+	ParentID    uint   `json:"ParentId"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Icon        string `json:"icon"`
@@ -53,20 +55,22 @@ type categoryV1 struct {
 
 const transactionsFile = "transactions.json"
 
-const txTypeIncome = "income"
-const txTypeExpense = "expense"
-const txTypeTransfer = "transfer"
-const txTypeStockBuy = "stockbuy"
-const txTypeStockSell = "stocksell"
-const txTypeStockGrant = "stockgrant"
-const txTypeStockTransfer = "stocktransfer"
-const txTypeStockVest = "stockvest"
-const txTypeStockForfeit = "stockforfeit"
-const txTypeBalanceStatus = "balancestatus"
-const txTypeRevaluation = "revaluation"
+const (
+	txTypeIncome        = "income"
+	txTypeExpense       = "expense"
+	txTypeTransfer      = "transfer"
+	txTypeStockBuy      = "stockbuy"
+	txTypeStockSell     = "stocksell"
+	txTypeStockGrant    = "stockgrant"
+	txTypeStockTransfer = "stocktransfer"
+	txTypeStockVest     = "stockvest"
+	txTypeStockForfeit  = "stockforfeit"
+	txTypeBalanceStatus = "balancestatus"
+	txTypeRevaluation   = "revaluation"
+)
 
 type TransactionV1 struct {
-	Id          uint   `json:"id"`
+	ID          uint   `json:"id"`
 	Description string `json:"description"`
 	Notes       string `json:"notes,omitempty"`
 	// for income/expense
@@ -104,15 +108,28 @@ type TransactionV1 struct {
 
 	AttachmentID *uint `json:"attachmentId,omitempty"`
 
+	// How a stock transaction got its shares, see accounting.ShareSource. Backups of older versions lack both.
+	StockOrder uint        `json:"stockOrder,omitempty"`
+	Lots       []usedLotV1 `json:"lots,omitempty"`
+
 	Date time.Time `json:"date"`
 	Type string    `json:"type"`
 }
 
-const instrumentsFile = "instruments.json"
-const priceHistoryFile = "price_history.json"
-const fxRatesFile = "fx_rates.json"
-const importProfilesFile = "import_profiles.json"
-const categoryRulesFile = "category_rules.json"
+// usedLotV1 is a part of a lot that a transaction took its shares from.
+type usedLotV1 struct {
+	OpenDate     time.Time `json:"openDate"`
+	CostPerShare float64   `json:"costPerShare"`
+	Quantity     float64   `json:"quantity"`
+}
+
+const (
+	instrumentsFile    = "instruments.json"
+	priceHistoryFile   = "price_history.json"
+	fxRatesFile        = "fx_rates.json"
+	importProfilesFile = "import_profiles.json"
+	categoryRulesFile  = "category_rules.json"
+)
 
 type instrumentV1 struct {
 	ID                   uint   `json:"id"`
@@ -199,8 +216,10 @@ type scheduleV1 struct {
 	Enabled        bool   `json:"enabled"`
 }
 
-const attachmentsFile = "attachments.json"
-const attachmentsDir = "attachments/"
+const (
+	attachmentsFile = "attachments.json"
+	attachmentsDir  = "attachments/"
+)
 
 type attachmentV1 struct {
 	ID           uint   `json:"id"`

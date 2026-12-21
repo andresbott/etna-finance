@@ -13,7 +13,7 @@ import {
     type TaskWithSchedule,
     type ExecutionInfo,
     type UpsertTaskBody,
-    type PatchTaskBody,
+    type PatchTaskBody
 } from './Tasks'
 
 vi.mock('./client', () => ({
@@ -22,8 +22,8 @@ vi.mock('./client', () => ({
         post: vi.fn(),
         put: vi.fn(),
         patch: vi.fn(),
-        delete: vi.fn(),
-    },
+        delete: vi.fn()
+    }
 }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -38,15 +38,15 @@ const mockTask: TaskWithSchedule = {
         cron_expression: '0 0 * * *',
         enabled: true,
         created_at: '2025-01-01T00:00:00Z',
-        updated_at: '2025-01-01T00:00:00Z',
-    },
+        updated_at: '2025-01-01T00:00:00Z'
+    }
 }
 
 const mockTaskNoSchedule: TaskWithSchedule = {
     id: 'task-2',
     name: 'manual-job',
     description: 'Runs manually',
-    schedule: null,
+    schedule: null
 }
 
 const mockExecution: ExecutionInfo = {
@@ -55,7 +55,7 @@ const mockExecution: ExecutionInfo = {
     status: 'completed',
     queued_at: '2025-06-01T10:00:00Z',
     started_at: '2025-06-01T10:00:01Z',
-    ended_at: '2025-06-01T10:05:00Z',
+    ended_at: '2025-06-01T10:05:00Z'
 }
 
 // ---------------------------------------------------------------------------
@@ -64,8 +64,8 @@ const mockExecution: ExecutionInfo = {
 
 describe('listTasks', () => {
     it('calls GET /tasks and returns tasks array', async () => {
-        const tasks = [mockTask, mockTaskNoSchedule];
-        (apiClient.get as Mock).mockResolvedValue({ data: { tasks } })
+        const tasks = [mockTask, mockTaskNoSchedule]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { tasks } })
 
         const result = await listTasks()
 
@@ -75,7 +75,7 @@ describe('listTasks', () => {
     })
 
     it('returns empty array when tasks is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: {} })
 
         const result = await listTasks()
 
@@ -83,7 +83,7 @@ describe('listTasks', () => {
     })
 
     it('returns empty array when tasks is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { tasks: null } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { tasks: null } })
 
         const result = await listTasks()
 
@@ -97,7 +97,7 @@ describe('listTasks', () => {
 
 describe('getTask', () => {
     it('calls GET /tasks/:name and returns the task', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: mockTask })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: mockTask })
 
         const result = await getTask('daily-sync')
 
@@ -107,13 +107,11 @@ describe('getTask', () => {
     })
 
     it('URL-encodes the task name', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: mockTask })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: mockTask })
 
         await getTask('my task/special&chars')
 
-        expect(apiClient.get).toHaveBeenCalledWith(
-            '/tasks/my%20task%2Fspecial%26chars'
-        )
+        expect(apiClient.get).toHaveBeenCalledWith('/tasks/my%20task%2Fspecial%26chars')
     })
 })
 
@@ -123,8 +121,8 @@ describe('getTask', () => {
 
 describe('listExecutions', () => {
     it('calls GET /tasks/executions and returns executions array', async () => {
-        const executions = [mockExecution];
-        (apiClient.get as Mock).mockResolvedValue({ data: { executions } })
+        const executions = [mockExecution]
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { executions } })
 
         const result = await listExecutions()
 
@@ -134,7 +132,7 @@ describe('listExecutions', () => {
     })
 
     it('returns empty array when executions is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: {} })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: {} })
 
         const result = await listExecutions()
 
@@ -142,7 +140,7 @@ describe('listExecutions', () => {
     })
 
     it('returns empty array when executions is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: { executions: null } })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: { executions: null } })
 
         const result = await listExecutions()
 
@@ -156,8 +154,8 @@ describe('listExecutions', () => {
 
 describe('triggerTask', () => {
     it('calls POST /tasks/:name/trigger and returns the execution_id', async () => {
-        (apiClient.post as Mock).mockResolvedValue({
-            data: { execution_id: 'exec-new-123' },
+        ;(apiClient.post as Mock).mockResolvedValue({
+            data: { execution_id: 'exec-new-123' }
         })
 
         const result = await triggerTask('daily-sync')
@@ -168,15 +166,13 @@ describe('triggerTask', () => {
     })
 
     it('URL-encodes the task name', async () => {
-        (apiClient.post as Mock).mockResolvedValue({
-            data: { execution_id: 'exec-x' },
+        ;(apiClient.post as Mock).mockResolvedValue({
+            data: { execution_id: 'exec-x' }
         })
 
         await triggerTask('spaces in name')
 
-        expect(apiClient.post).toHaveBeenCalledWith(
-            '/tasks/spaces%20in%20name/trigger'
-        )
+        expect(apiClient.post).toHaveBeenCalledWith('/tasks/spaces%20in%20name/trigger')
     })
 })
 
@@ -186,18 +182,16 @@ describe('triggerTask', () => {
 
 describe('cancelExecution', () => {
     it('calls POST /tasks/executions/:id/cancel', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await cancelExecution('exec-abc')
 
-        expect(apiClient.post).toHaveBeenCalledWith(
-            '/tasks/executions/exec-abc/cancel'
-        )
+        expect(apiClient.post).toHaveBeenCalledWith('/tasks/executions/exec-abc/cancel')
         expect(apiClient.post).toHaveBeenCalledTimes(1)
     })
 
     it('returns void', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         const result = await cancelExecution('exec-abc')
 
@@ -205,13 +199,11 @@ describe('cancelExecution', () => {
     })
 
     it('URL-encodes the execution id', async () => {
-        (apiClient.post as Mock).mockResolvedValue({})
+        ;(apiClient.post as Mock).mockResolvedValue({})
 
         await cancelExecution('id/with special')
 
-        expect(apiClient.post).toHaveBeenCalledWith(
-            '/tasks/executions/id%2Fwith%20special/cancel'
-        )
+        expect(apiClient.post).toHaveBeenCalledWith('/tasks/executions/id%2Fwith%20special/cancel')
     })
 })
 
@@ -221,21 +213,20 @@ describe('cancelExecution', () => {
 
 describe('getExecutionLog', () => {
     it('calls GET /tasks/executions/:id/logs with responseType text', async () => {
-        const logText = 'line1\nline2\nline3';
-        (apiClient.get as Mock).mockResolvedValue({ data: logText })
+        const logText = 'line1\nline2\nline3'
+        ;(apiClient.get as Mock).mockResolvedValue({ data: logText })
 
         const result = await getExecutionLog('exec-abc')
 
-        expect(apiClient.get).toHaveBeenCalledWith(
-            '/tasks/executions/exec-abc/logs',
-            { responseType: 'text' }
-        )
+        expect(apiClient.get).toHaveBeenCalledWith('/tasks/executions/exec-abc/logs', {
+            responseType: 'text'
+        })
         expect(apiClient.get).toHaveBeenCalledTimes(1)
         expect(result).toBe(logText)
     })
 
     it('returns empty string when data is undefined', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: undefined })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: undefined })
 
         const result = await getExecutionLog('exec-abc')
 
@@ -243,7 +234,7 @@ describe('getExecutionLog', () => {
     })
 
     it('returns empty string when data is null', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: null })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: null })
 
         const result = await getExecutionLog('exec-abc')
 
@@ -251,14 +242,13 @@ describe('getExecutionLog', () => {
     })
 
     it('URL-encodes the execution id', async () => {
-        (apiClient.get as Mock).mockResolvedValue({ data: '' })
+        ;(apiClient.get as Mock).mockResolvedValue({ data: '' })
 
         await getExecutionLog('id/special')
 
-        expect(apiClient.get).toHaveBeenCalledWith(
-            '/tasks/executions/id%2Fspecial/logs',
-            { responseType: 'text' }
-        )
+        expect(apiClient.get).toHaveBeenCalledWith('/tasks/executions/id%2Fspecial/logs', {
+            responseType: 'text'
+        })
     })
 })
 
@@ -268,8 +258,8 @@ describe('getExecutionLog', () => {
 
 describe('upsertTask', () => {
     it('calls PUT /tasks/:name with body and returns the task', async () => {
-        const body: UpsertTaskBody = { cron_expression: '0 6 * * *', enabled: true };
-        (apiClient.put as Mock).mockResolvedValue({ data: mockTask })
+        const body: UpsertTaskBody = { cron_expression: '0 6 * * *', enabled: true }
+        ;(apiClient.put as Mock).mockResolvedValue({ data: mockTask })
 
         const result = await upsertTask('daily-sync', body)
 
@@ -279,25 +269,22 @@ describe('upsertTask', () => {
     })
 
     it('URL-encodes the task name', async () => {
-        const body: UpsertTaskBody = { cron_expression: '0 0 * * *' };
-        (apiClient.put as Mock).mockResolvedValue({ data: mockTask })
+        const body: UpsertTaskBody = { cron_expression: '0 0 * * *' }
+        ;(apiClient.put as Mock).mockResolvedValue({ data: mockTask })
 
         await upsertTask('my task/name', body)
 
-        expect(apiClient.put).toHaveBeenCalledWith(
-            '/tasks/my%20task%2Fname',
-            body
-        )
+        expect(apiClient.put).toHaveBeenCalledWith('/tasks/my%20task%2Fname', body)
     })
 
     it('sends body without enabled when omitted', async () => {
-        const body: UpsertTaskBody = { cron_expression: '*/5 * * * *' };
-        (apiClient.put as Mock).mockResolvedValue({ data: mockTask })
+        const body: UpsertTaskBody = { cron_expression: '*/5 * * * *' }
+        ;(apiClient.put as Mock).mockResolvedValue({ data: mockTask })
 
         await upsertTask('daily-sync', body)
 
         expect(apiClient.put).toHaveBeenCalledWith('/tasks/daily-sync', {
-            cron_expression: '*/5 * * * *',
+            cron_expression: '*/5 * * * *'
         })
     })
 })
@@ -308,8 +295,8 @@ describe('upsertTask', () => {
 
 describe('patchTask', () => {
     it('calls PATCH /tasks/:name with body and returns the task', async () => {
-        const body: PatchTaskBody = { enabled: false };
-        (apiClient.patch as Mock).mockResolvedValue({ data: mockTask })
+        const body: PatchTaskBody = { enabled: false }
+        ;(apiClient.patch as Mock).mockResolvedValue({ data: mockTask })
 
         const result = await patchTask('daily-sync', body)
 
@@ -319,25 +306,22 @@ describe('patchTask', () => {
     })
 
     it('URL-encodes the task name', async () => {
-        const body: PatchTaskBody = { enabled: true };
-        (apiClient.patch as Mock).mockResolvedValue({ data: mockTask })
+        const body: PatchTaskBody = { enabled: true }
+        ;(apiClient.patch as Mock).mockResolvedValue({ data: mockTask })
 
         await patchTask('name with spaces', body)
 
-        expect(apiClient.patch).toHaveBeenCalledWith(
-            '/tasks/name%20with%20spaces',
-            body
-        )
+        expect(apiClient.patch).toHaveBeenCalledWith('/tasks/name%20with%20spaces', body)
     })
 
     it('can send only cron_expression', async () => {
-        const body: PatchTaskBody = { cron_expression: '0 12 * * *' };
-        (apiClient.patch as Mock).mockResolvedValue({ data: mockTask })
+        const body: PatchTaskBody = { cron_expression: '0 12 * * *' }
+        ;(apiClient.patch as Mock).mockResolvedValue({ data: mockTask })
 
         await patchTask('daily-sync', body)
 
         expect(apiClient.patch).toHaveBeenCalledWith('/tasks/daily-sync', {
-            cron_expression: '0 12 * * *',
+            cron_expression: '0 12 * * *'
         })
     })
 })
@@ -348,7 +332,7 @@ describe('patchTask', () => {
 
 describe('deleteTaskSchedule', () => {
     it('calls DELETE /tasks/:name', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         await deleteTaskSchedule('daily-sync')
 
@@ -357,7 +341,7 @@ describe('deleteTaskSchedule', () => {
     })
 
     it('returns void', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         const result = await deleteTaskSchedule('daily-sync')
 
@@ -365,12 +349,10 @@ describe('deleteTaskSchedule', () => {
     })
 
     it('URL-encodes the task name', async () => {
-        (apiClient.delete as Mock).mockResolvedValue({})
+        ;(apiClient.delete as Mock).mockResolvedValue({})
 
         await deleteTaskSchedule('task/with spaces')
 
-        expect(apiClient.delete).toHaveBeenCalledWith(
-            '/tasks/task%2Fwith%20spaces'
-        )
+        expect(apiClient.delete).toHaveBeenCalledWith('/tasks/task%2Fwith%20spaces')
     })
 })

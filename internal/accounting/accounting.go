@@ -1,10 +1,11 @@
+// Package accounting stores accounts, categories and transactions, and calculates balances, share lots and reports.
 package accounting
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	closuretree "github.com/go-bumbu/closure-tree"
 	"gorm.io/gorm"
 )
@@ -12,7 +13,7 @@ import (
 type Store struct {
 	db           *gorm.DB
 	categoryTree *closuretree.Tree
-	marketStore  *marketdata.Store
+	marketData   MarketData // nil: no market data
 	mainCurrency string
 }
 
@@ -26,14 +27,14 @@ func WithMainCurrency(c string) Option {
 	}
 }
 
-func NewStore(db *gorm.DB, marketStore *marketdata.Store, opts ...Option) (*Store, error) {
+func NewStore(db *gorm.DB, marketData MarketData, opts ...Option) (*Store, error) {
 	if db == nil {
-		return nil, fmt.Errorf("db cannot be nil")
+		return nil, errors.New("db cannot be nil")
 	}
 
 	b := Store{
-		db:          db,
-		marketStore: marketStore,
+		db:         db,
+		marketData: marketData,
 	}
 	for _, opt := range opts {
 		opt(&b)
@@ -82,22 +83,38 @@ func NewStore(db *gorm.DB, marketStore *marketdata.Store, opts ...Option) (*Stor
 	return &b, nil
 }
 
-// GetInstrument returns instrument info by id from the marketdata store.
-// Returns marketdata.ErrInstrumentNotFound if no marketdata store is set or the instrument is missing.
-func (s *Store) GetInstrument(ctx context.Context, id uint) (marketdata.Instrument, error) {
-	if s.marketStore == nil {
-		return marketdata.Instrument{}, marketdata.ErrInstrumentNotFound
+// WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
+// Pass the market data bound to the same tx: the store reads instruments and prices through it.
+//
+// It reads the schema first. In SQLite, a transaction that starts with a read cannot write after
+// another connection has committed, so write in tx before this call when the transaction writes.
+func (store *Store) WithTx(tx *gorm.DB, marketData MarketData) (*Store, error) {
+	categoryTree, err := closuretree.New(tx, dbCategory{})
+	if err != nil {
+		return nil, fmt.Errorf("failed to bind category tree: %w", err)
 	}
-	return s.marketStore.GetInstrument(ctx, id)
+	bound := *store
+	bound.db = tx
+	bound.categoryTree = categoryTree
+	bound.marketData = marketData
+	return &bound, nil
 }
 
-func NewValidationErr(in string) ErrValidation {
-	return ErrValidation(in)
+// GetInstrument returns an instrument by id, or ErrInstrumentNotFound if it is missing or if the store has no market data.
+func (store *Store) GetInstrument(ctx context.Context, id uint) (Instrument, error) {
+	if store.marketData == nil {
+		return Instrument{}, ErrInstrumentNotFound
+	}
+	return store.marketData.GetInstrument(ctx, id)
 }
 
-type ErrValidation string
+func NewValidationErr(in string) ValidationError {
+	return ValidationError(in)
+}
 
-func (v ErrValidation) Error() string {
+type ValidationError string
+
+func (v ValidationError) Error() string {
 	return string(v)
 }
 

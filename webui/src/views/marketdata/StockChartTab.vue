@@ -22,8 +22,15 @@ import { useEpsHistory } from '@/composables/useMarketData'
 import { computeTtmPe } from '@/utils/ttmPe'
 
 use([
-    CanvasRenderer, CandlestickChart, LineChart, BarChart,
-    GridComponent, TooltipComponent, DataZoomComponent, MarkLineComponent, LegendComponent
+    CanvasRenderer,
+    CandlestickChart,
+    LineChart,
+    BarChart,
+    GridComponent,
+    TooltipComponent,
+    DataZoomComponent,
+    MarkLineComponent,
+    LegendComponent
 ])
 
 const props = defineProps<{
@@ -54,7 +61,12 @@ function maxWarmupPeriod(p: IndicatorParams): number {
 const warmupCalendarDays = computed(() => maxWarmupPeriod(indicatorParams.value) * 2)
 
 const symbolRef = computed(() => props.symbol)
-const { data: fullOhlcv, visibleStartDate, isLoading, isError } = useTsdbPrices(symbolRef, selectedRange, warmupCalendarDays)
+const {
+    data: fullOhlcv,
+    visibleStartDate,
+    isLoading,
+    isError
+} = useTsdbPrices(symbolRef, selectedRange, warmupCalendarDays)
 
 // Compute indicators on full dataset (including warmup prefix)
 const fullCloses = computed(() => fullOhlcv.value.closes)
@@ -64,7 +76,7 @@ const indicatorData = useIndicators(fullCloses, indicatorParams)
 const trimIndex = computed(() => {
     const vsd = visibleStartDate.value
     if (!vsd) return 0
-    const idx = fullOhlcv.value.dates.findIndex(d => d >= vsd)
+    const idx = fullOhlcv.value.dates.findIndex((d) => d >= vsd)
     return idx < 0 ? 0 : idx
 })
 
@@ -152,11 +164,21 @@ onUnmounted(() => {
 })
 
 // Measure whenever the chart wrapper appears (data loaded)
-watch(() => ohlcv.value.dates.length, (len) => {
-    if (len > 0) requestAnimationFrame(measure)
-})
+watch(
+    () => ohlcv.value.dates.length,
+    (len) => {
+        if (len > 0) requestAnimationFrame(measure)
+    }
+)
 
-const { chartOption } = useCandlestickChart(ohlcv, indicators, indicatorParams, chartHeight, peRatio, peEnabled)
+const { chartOption } = useCandlestickChart(
+    ohlcv,
+    indicators,
+    indicatorParams,
+    chartHeight,
+    peRatio,
+    peEnabled
+)
 </script>
 
 <template>
@@ -176,11 +198,7 @@ const { chartOption } = useCandlestickChart(ohlcv, indicators, indicatorParams, 
         </div>
 
         <div v-else class="chart-wrapper">
-            <VChart
-                :option="chartOption"
-                autoresize
-                class="candlestick-chart"
-            />
+            <VChart :option="chartOption" autoresize class="candlestick-chart" />
         </div>
     </div>
 </template>

@@ -3,7 +3,6 @@ package csvimport
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/andresbott/etna/internal/csvimport"
@@ -27,13 +26,17 @@ type profilePayload struct {
 	DebitColumn       string `json:"debitColumn"`
 }
 
-var validationErr = csvimport.ErrValidation("")
+// isValidationError tells if the store refused the input of the client.
+func isValidationError(err error) bool {
+	var target csvimport.ValidationError
+	return errors.As(err, &target)
+}
 
 func (h *ProfileHandler) ListProfiles() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		profiles, err := h.Store.ListProfiles(r.Context())
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to list profiles: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to list profiles: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -74,7 +77,7 @@ func (h *ProfileHandler) CreateProfile() http.Handler {
 
 		var payload profilePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -93,11 +96,11 @@ func (h *ProfileHandler) CreateProfile() http.Handler {
 
 		id, err := h.Store.CreateProfile(r.Context(), profile)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to create profile: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to create profile: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -122,7 +125,7 @@ func (h *ProfileHandler) UpdateProfile(id uint) http.Handler {
 
 		var payload profilePayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, fmt.Sprintf("unable to decode json: %s", err.Error()), http.StatusBadRequest)
+			http.Error(w, "unable to decode json: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -141,7 +144,7 @@ func (h *ProfileHandler) UpdateProfile(id uint) http.Handler {
 
 		err := h.Store.UpdateProfile(r.Context(), id, profile)
 		if err != nil {
-			if errors.As(err, &validationErr) {
+			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -149,7 +152,7 @@ func (h *ProfileHandler) UpdateProfile(id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to update profile: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to update profile: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -164,7 +167,7 @@ func (h *ProfileHandler) DeleteProfile(id uint) http.Handler {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
-			http.Error(w, fmt.Sprintf("unable to delete profile: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to delete profile: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)

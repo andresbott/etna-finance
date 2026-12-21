@@ -15,10 +15,18 @@ describe('lookupInstrument', () => {
     it('returns the details on 200', async () => {
         mockGet.mockResolvedValue({
             status: 200,
-            data: { name: 'Apple Inc.', currency: 'USD', type: 'Stock', exchange: 'NASDAQ', notes: 'n' }
+            data: {
+                name: 'Apple Inc.',
+                currency: 'USD',
+                type: 'Stock',
+                exchange: 'NASDAQ',
+                notes: 'n'
+            }
         })
         const res = await lookupInstrument('AAPL')
-        expect(mockGet).toHaveBeenCalledWith('/fin/instrument/lookup', { params: { symbol: 'AAPL' } })
+        expect(mockGet).toHaveBeenCalledWith('/fin/instrument/lookup', {
+            params: { symbol: 'AAPL' }
+        })
         expect(res?.name).toBe('Apple Inc.')
     })
 

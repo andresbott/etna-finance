@@ -32,32 +32,45 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:visible'])
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
-const currencies = computed(() => settingsStore.currencies.length > 0 ? settingsStore.currencies : ['CHF'])
+const currencies = computed(() =>
+    settingsStore.currencies.length > 0 ? settingsStore.currencies : ['CHF']
+)
 
 const allAccountTypeOptions = [
     { value: ACCOUNT_TYPES.CASH, label: ACCOUNT_TYPE_LABELS[ACCOUNT_TYPES.CASH] },
     { value: ACCOUNT_TYPES.CHECKING, label: ACCOUNT_TYPE_LABELS[ACCOUNT_TYPES.CHECKING] },
     { value: ACCOUNT_TYPES.SAVINGS, label: ACCOUNT_TYPE_LABELS[ACCOUNT_TYPES.SAVINGS] },
     { value: ACCOUNT_TYPES.INVESTMENT, label: ACCOUNT_TYPE_LABELS[ACCOUNT_TYPES.INVESTMENT] },
-    { value: ACCOUNT_TYPES.RESTRICTED_STOCK, label: ACCOUNT_TYPE_LABELS[ACCOUNT_TYPES.RESTRICTED_STOCK] },
+    {
+        value: ACCOUNT_TYPES.RESTRICTED_STOCK,
+        label: ACCOUNT_TYPE_LABELS[ACCOUNT_TYPES.RESTRICTED_STOCK]
+    },
     { value: ACCOUNT_TYPES.LENT, label: ACCOUNT_TYPE_LABELS[ACCOUNT_TYPES.LENT] },
     { value: ACCOUNT_TYPES.PENSION, label: ACCOUNT_TYPE_LABELS[ACCOUNT_TYPES.PENSION] },
-    { value: ACCOUNT_TYPES.PREPAID_EXPENSE, label: ACCOUNT_TYPE_LABELS[ACCOUNT_TYPES.PREPAID_EXPENSE] },
+    {
+        value: ACCOUNT_TYPES.PREPAID_EXPENSE,
+        label: ACCOUNT_TYPE_LABELS[ACCOUNT_TYPES.PREPAID_EXPENSE]
+    }
 ]
 
 const instrumentAccountTypes = [ACCOUNT_TYPES.INVESTMENT, ACCOUNT_TYPES.RESTRICTED_STOCK]
 
 const accountTypeOptions = computed(() => {
     if (settingsStore.instruments) return allAccountTypeOptions
-    return allAccountTypeOptions.filter(opt => !instrumentAccountTypes.includes(opt.value))
+    return allAccountTypeOptions.filter((opt) => !instrumentAccountTypes.includes(opt.value))
 })
 
 // Provider selection (edit mode only)
 const selectedProviderId = ref(props.providerId)
 const providerOptions = computed(() =>
-    (accounts.value ?? []).map(p => ({ label: p.name, value: p.id }))
+    (accounts.value ?? []).map((p) => ({ label: p.name, value: p.id }))
 )
 
 // Separate ref for icon since it's not managed by the Form
@@ -141,19 +154,25 @@ const onFormSubmit = async (e) => {
     <div>
         <Dialog
             :visible="visible"
-            @update:visible="$emit('update:visible', $event)"
             :draggable="false"
             modal
             :header="isEdit ? 'Edit Account' : 'Add New Account'"
             class="entry-dialog"
+            @update:visible="$emit('update:visible', $event)"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2 mx-3 mt-2">{{ backendError }}</Message>
+            <Message
+                v-if="backendError"
+                severity="error"
+                :closable="false"
+                class="mb-2 mx-3 mt-2"
+                >{{ backendError }}</Message
+            >
             <Form
                 v-slot="$form"
                 :resolver="resolver"
-                :initialValues="formValues"
-                :validateOnValueUpdate="false"
-                :validateOnBlur="true"
+                :initial-values="formValues"
+                :validate-on-value-update="false"
+                :validate-on-blur="true"
                 @submit="onFormSubmit"
             >
                 <div v-focustrap class="flex flex-column gap-3">
@@ -173,8 +192,8 @@ const onFormSubmit = async (e) => {
                         <Select
                             v-model="selectedProviderId"
                             :options="providerOptions"
-                            optionLabel="label"
-                            optionValue="value"
+                            option-label="label"
+                            option-value="value"
                             placeholder="Select Provider"
                         />
                     </div>
@@ -183,18 +202,24 @@ const onFormSubmit = async (e) => {
                         <Select
                             v-model="formValues.type"
                             :options="accountTypeOptions"
-                            optionLabel="label"
-                            optionValue="value"
+                            option-label="label"
+                            option-value="value"
                             name="type"
                             placeholder="Select Account Type"
-                            scrollHeight="22rem"
+                            scroll-height="22rem"
                         >
                             <template #value="{ value, placeholder }">
-                                <span v-if="value != null && value !== ''">{{ getAccountTypeLabel(value) }}</span>
-                                <span v-else class="text-color-secondary">{{ placeholder || 'Select Account Type' }}</span>
+                                <span v-if="value != null && value !== ''">{{
+                                    getAccountTypeLabel(value)
+                                }}</span>
+                                <span v-else class="text-color-secondary">{{
+                                    placeholder || 'Select Account Type'
+                                }}</span>
                             </template>
                             <template #option="slotProps">
-                                {{ slotProps.option?.label ?? getAccountTypeLabel(slotProps.option) }}
+                                {{
+                                    slotProps.option?.label ?? getAccountTypeLabel(slotProps.option)
+                                }}
                             </template>
                         </Select>
                         <Message v-if="$form.type?.invalid" severity="error" size="small">{{
@@ -207,7 +232,7 @@ const onFormSubmit = async (e) => {
                             :options="currencies"
                             name="currency"
                             placeholder="Select Currency"
-                            scrollHeight="22rem"
+                            scroll-height="22rem"
                         />
                         <Message v-if="$form.currency?.invalid" severity="error" size="small">{{
                             $form.currency.error?.message
@@ -215,7 +240,11 @@ const onFormSubmit = async (e) => {
                     </div>
                     <div>
                         <label class="form-label">Notes</label>
-                        <Textarea v-model="notesValue" rows="3" placeholder="Optional notes about this account" />
+                        <Textarea
+                            v-model="notesValue"
+                            rows="3"
+                            placeholder="Optional notes about this account"
+                        />
                     </div>
 
                     <div class="flex justify-content-end gap-3">

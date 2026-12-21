@@ -19,7 +19,7 @@ const onLogoClick = () => {
 </script>
 
 <template>
-    <HL class="topbar" :centerContent="true" :verticalCenterContent="false">
+    <HL class="topbar" :center-content="true" :vertical-center-content="false">
         <template #left>
             <div class="sidebar-head" :class="{ collapsed: uiStore.sidebarCollapsed }">
                 <router-link
@@ -52,12 +52,10 @@ const onLogoClick = () => {
 
         <template #right>
             <div class="pr-4 flex items-center">
-                <ProfileMenu :userName="user.subject" />
+                <ProfileMenu :user-name="user.subject" />
             </div>
         </template>
     </HL>
-
-
 </template>
 
 <style scoped lang="scss">
@@ -70,7 +68,7 @@ const onLogoClick = () => {
     padding: 5px 0;
     /* Paints the bar on to the right on a page wider than the window, so the sidebar
        backdrop does not show beside it after a sideways scroll. Adds no scroll width. */
-    border-image: conic-gradient(var(--c-primary-600) 0 0) fill 0 / / 0 300vw 0 0;
+    border-image: conic-gradient(var(--c-primary-600) 0 0) fill 0 / /0 300vw 0 0;
 }
 
 /* The block above the sidebar, always as wide as the sidebar (variables in App.vue).

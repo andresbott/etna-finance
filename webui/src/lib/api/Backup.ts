@@ -25,7 +25,7 @@ export const downloadBackupFile = async (id: string, filename: string): Promise<
     const response = await apiClient.get(`/backup/${id}`, {
         responseType: 'blob'
     })
-    
+
     // Create a blob URL and trigger download
     const blob = new Blob([response.data])
     const url = window.URL.createObjectURL(blob)

@@ -25,24 +25,35 @@ const (
 	emptyTenant = "tenantEmpty"
 )
 
-// returns a pointer to a specific type
+// returns a pointer to a specific type.
 func ptr[T any](v T) *T {
 	return &v
 }
+
+// txAs returns tx as a T and stops the test when it has another type.
+func txAs[T Transaction](t *testing.T, tx Transaction) T {
+	t.Helper()
+	got, ok := tx.(T)
+	if !ok {
+		t.Fatalf("got a transaction of type %T, want %T", tx, got)
+	}
+	return got
+}
+
 func getDate(timeStr string) time.Time {
 	// Parse the string based on the provided layout
 	parsedTime, err := time.Parse("2006-01-02", timeStr)
 	if err != nil {
-		panic(fmt.Errorf("unable to parse time: %v", err))
+		panic(fmt.Errorf("unable to parse time: %w", err))
 	}
 	return parsedTime
 }
+
 func getDateTime(timeStr string) time.Time {
 	// Parse the string based on the provided layout
 	parsedTime, err := time.Parse("2006-01-02 15:04:05", timeStr)
 	if err != nil {
-		panic(fmt.Errorf("unable to parse time: %v", err))
-
+		panic(fmt.Errorf("unable to parse time: %w", err))
 	}
 	return parsedTime
 }
@@ -50,7 +61,6 @@ func getDateTime(timeStr string) time.Time {
 func TestWipeData(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbConn := db.ConnDbName("TestWipeData")
 			store, err := NewStore(dbConn, nil)
 			if err != nil {
@@ -99,7 +109,6 @@ func TestWipeData(t *testing.T) {
 			if transactions != nil {
 				t.Errorf("expected no transactions, found %d transactions", len(transactions))
 			}
-
 		})
 	}
 }

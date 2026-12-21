@@ -21,7 +21,7 @@ describe('useEntryDialogs', () => {
             date: new Date(2026, 2, 22),
             description: 'Credit card payment',
             notes: 'Monthly bill',
-            amount: 150.50,
+            amount: 150.5,
             accountId: 7,
             entryType: 'expense'
         }
@@ -69,7 +69,7 @@ describe('useEntryDialogs', () => {
             await result.openTransformToTransfer(expenseData)
             const entry = result.selectedEntry.value!
             expect(entry.originAccountId).toBe(7)
-            expect(entry.originAmount).toBe(150.50)
+            expect(entry.originAmount).toBe(150.5)
             expect(entry.targetAccountId).toBeNull()
             expect(entry.targetAmount).toBe(0)
         })
@@ -107,7 +107,12 @@ describe('useEntryDialogs', () => {
 
         it('fetches full entry for stockvest edits', async () => {
             const { getEntry } = await import('@/lib/api/Entry')
-            const mockEntry = { id: '1', type: 'stockvest', vestingPrice: 75, lotAllocations: [{ lotId: 1, quantity: 50 }] }
+            const mockEntry = {
+                id: '1',
+                type: 'stockvest',
+                vestingPrice: 75,
+                lotAllocations: [{ lotId: 1, quantity: 50 }]
+            }
             vi.mocked(getEntry).mockResolvedValue(mockEntry)
 
             await result.openEditEntryDialog({ id: '1', type: 'stockvest' })
@@ -117,7 +122,11 @@ describe('useEntryDialogs', () => {
 
         it('fetches full entry for stockforfeit edits', async () => {
             const { getEntry } = await import('@/lib/api/Entry')
-            const mockEntry = { id: '2', type: 'stockforfeit', lotAllocations: [{ lotId: 3, quantity: 40 }] }
+            const mockEntry = {
+                id: '2',
+                type: 'stockforfeit',
+                lotAllocations: [{ lotId: 3, quantity: 40 }]
+            }
             vi.mocked(getEntry).mockResolvedValue(mockEntry)
 
             await result.openEditEntryDialog({ id: '2', type: 'stockforfeit' })
@@ -146,13 +155,16 @@ describe('useEntryDialogs', () => {
                 stockvest: 'vestStock',
                 stockforfeit: 'forfeitStock',
                 balancestatus: 'balanceStatus',
-                revaluation: 'revaluation',
+                revaluation: 'revaluation'
             }
             for (const [type, dialogKey] of Object.entries(typeToDialog)) {
                 // Reset all dialogs
                 for (const d of Object.values(result.dialogs)) d.value = false
                 await result.openEditEntryDialog({ id: '1', type })
-                expect((result.dialogs as Record<string, { value: boolean }>)[dialogKey].value, `${type} should open ${dialogKey}`).toBe(true)
+                expect(
+                    (result.dialogs as Record<string, { value: boolean }>)[dialogKey].value,
+                    `${type} should open ${dialogKey}`
+                ).toBe(true)
             }
         })
     })
@@ -183,14 +195,22 @@ describe('useEntryDialogs', () => {
         })
 
         it('shows error and keeps dialog open on failure', async () => {
-            const error = { response: { data: { error: 'cannot modify transfer: some transferred shares have been used by downstream transactions' } } }
+            const error = {
+                response: {
+                    data: {
+                        error: 'cannot modify transfer: some transferred shares have been used by downstream transactions'
+                    }
+                }
+            }
             deleteEntryFn.mockRejectedValueOnce(error)
 
             result.openDeleteDialog({ id: '1', description: 'test' })
             await result.handleDeleteEntry()
 
             expect(result.deleteDialogVisible.value).toBe(true)
-            expect(result.deleteError.value).toBe('cannot modify transfer: some transferred shares have been used by downstream transactions')
+            expect(result.deleteError.value).toBe(
+                'cannot modify transfer: some transferred shares have been used by downstream transactions'
+            )
         })
 
         it('clears error when opening a new delete dialog', async () => {

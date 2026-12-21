@@ -62,7 +62,7 @@ const router = createRouter({
                 { path: '', name: 'categories', redirect: { name: 'settings-categories' } },
                 { path: 'expense', redirect: { name: 'settings-categories' } },
                 { path: 'income', redirect: { name: 'settings-categories' } },
-                { path: 'rules', redirect: { name: 'settings-category-rules' } },
+                { path: 'rules', redirect: { name: 'settings-category-rules' } }
             ]
         },
         {
@@ -112,7 +112,9 @@ const router = createRouter({
         },
         {
             path: '/market-data/currency-exchange/:currency',
-            redirect: (to) => ({ path: `/market-data/currency-exchange/${to.params.currency}/overview` })
+            redirect: (to) => ({
+                path: `/market-data/currency-exchange/${to.params.currency}/overview`
+            })
         },
         {
             path: '/market-data/currency-exchange/:currency/:tab',
@@ -166,14 +168,46 @@ const router = createRouter({
             component: () => import('@/views/docs/DocsView.vue'),
             children: [
                 { path: '', name: 'docs', redirect: { name: 'docs-overview' } },
-                { path: 'overview', name: 'docs-overview', component: () => import('@/views/docs/DocsOverviewView.vue') },
-                { path: 'getting-started/configuration', name: 'docs-configuration', component: () => import('@/views/docs/getting-started/ConfigurationView.vue') },
-                { path: 'guides/handling-rsus', name: 'docs-handling-rsus', component: () => import('@/views/docs/guides/HandlingRsusView.vue') },
-                { path: 'guides/handling-espp', name: 'docs-handling-espp', component: () => import('@/views/docs/guides/HandlingEsppView.vue') },
-                { path: 'concepts/accounts', name: 'docs-concepts-accounts', component: () => import('@/views/docs/concepts/AccountsView.vue') },
-                { path: 'concepts/categories', name: 'docs-concepts-categories', component: () => import('@/views/docs/concepts/CategoriesView.vue') },
-                { path: 'concepts/category-rules', name: 'docs-concepts-category-rules', component: () => import('@/views/docs/concepts/CategoryRulesView.vue') },
-                { path: 'concepts/csv-import-profiles', name: 'docs-concepts-csv-import-profiles', component: () => import('@/views/docs/concepts/CsvImportProfilesView.vue') },
+                {
+                    path: 'overview',
+                    name: 'docs-overview',
+                    component: () => import('@/views/docs/DocsOverviewView.vue')
+                },
+                {
+                    path: 'getting-started/configuration',
+                    name: 'docs-configuration',
+                    component: () => import('@/views/docs/getting-started/ConfigurationView.vue')
+                },
+                {
+                    path: 'guides/handling-rsus',
+                    name: 'docs-handling-rsus',
+                    component: () => import('@/views/docs/guides/HandlingRsusView.vue')
+                },
+                {
+                    path: 'guides/handling-espp',
+                    name: 'docs-handling-espp',
+                    component: () => import('@/views/docs/guides/HandlingEsppView.vue')
+                },
+                {
+                    path: 'concepts/accounts',
+                    name: 'docs-concepts-accounts',
+                    component: () => import('@/views/docs/concepts/AccountsView.vue')
+                },
+                {
+                    path: 'concepts/categories',
+                    name: 'docs-concepts-categories',
+                    component: () => import('@/views/docs/concepts/CategoriesView.vue')
+                },
+                {
+                    path: 'concepts/category-rules',
+                    name: 'docs-concepts-category-rules',
+                    component: () => import('@/views/docs/concepts/CategoryRulesView.vue')
+                },
+                {
+                    path: 'concepts/csv-import-profiles',
+                    name: 'docs-concepts-csv-import-profiles',
+                    component: () => import('@/views/docs/concepts/CsvImportProfilesView.vue')
+                }
             ]
         },
         {
@@ -181,12 +215,36 @@ const router = createRouter({
             component: () => import('@/views/settings/SettingsView.vue'),
             children: [
                 { path: '', name: 'settings', redirect: { name: 'settings-configuration' } },
-                { path: 'configuration', name: 'settings-configuration', component: () => import('@/views/settings/ConfigurationView.vue') },
-                { path: 'categories', name: 'settings-categories', component: () => import('@/views/settings/SettingsCategoriesView.vue') },
-                { path: 'category-rules', name: 'settings-category-rules', component: () => import('@/views/categories/CategoryRulesView.vue') },
-                { path: 'backup-restore', name: 'settings-backup-restore', component: () => import('@/views/backup/BackupRestoreView.vue') },
-                { path: 'tasks', name: 'settings-tasks', component: () => import('@/views/tasks/TasksView.vue') },
-                { path: 'about', name: 'settings-about', component: () => import('@/views/settings/AboutView.vue') },
+                {
+                    path: 'configuration',
+                    name: 'settings-configuration',
+                    component: () => import('@/views/settings/ConfigurationView.vue')
+                },
+                {
+                    path: 'categories',
+                    name: 'settings-categories',
+                    component: () => import('@/views/settings/SettingsCategoriesView.vue')
+                },
+                {
+                    path: 'category-rules',
+                    name: 'settings-category-rules',
+                    component: () => import('@/views/categories/CategoryRulesView.vue')
+                },
+                {
+                    path: 'backup-restore',
+                    name: 'settings-backup-restore',
+                    component: () => import('@/views/backup/BackupRestoreView.vue')
+                },
+                {
+                    path: 'tasks',
+                    name: 'settings-tasks',
+                    component: () => import('@/views/tasks/TasksView.vue')
+                },
+                {
+                    path: 'about',
+                    name: 'settings-about',
+                    component: () => import('@/views/settings/AboutView.vue')
+                }
             ]
         },
         {

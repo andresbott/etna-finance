@@ -24,7 +24,17 @@ export interface GetEntriesOptions {
  * Fetches entries from the API with date range filtering, optional account filtering, and pagination
  */
 export const getEntries = async (options: GetEntriesOptions): Promise<PaginatedEntriesResponse> => {
-    const { startDate, endDate, accountIds = [], page = 1, limit = 25, categoryIds = [], hasAttachment, types = [], search } = options
+    const {
+        startDate,
+        endDate,
+        accountIds = [],
+        page = 1,
+        limit = 25,
+        categoryIds = [],
+        hasAttachment,
+        types = [],
+        search
+    } = options
 
     const params = new URLSearchParams({
         startDate: formatDate(startDate),
@@ -52,7 +62,7 @@ export const getEntries = async (options: GetEntriesOptions): Promise<PaginatedE
     }
 
     const { data } = await apiClient.get(`/fin/entries?${params}`)
-    
+
     return {
         items: data.items || [],
         total: data.total ?? 0,
@@ -133,9 +143,7 @@ export interface CreateStockGrantPayload {
 /**
  * Creates a stock grant transaction
  */
-export const createStockGrant = async (
-    payload: CreateStockGrantPayload
-): Promise<unknown> => {
+export const createStockGrant = async (payload: CreateStockGrantPayload): Promise<unknown> => {
     const { data } = await apiClient.post('/fin/entries', payload)
     return data
 }
@@ -149,7 +157,7 @@ export interface CreateStockTransferPayload {
     date: string
     instrumentId: number
     quantity: number
-    originAccountId: number  // source (investment or restricted stock)
+    originAccountId: number // source (investment or restricted stock)
     targetAccountId: number // target (investment or restricted stock)
 }
 
@@ -179,9 +187,7 @@ export interface CreateStockForfeitPayload {
 /**
  * Creates a stock forfeit transaction
  */
-export const createStockForfeit = async (
-    payload: CreateStockForfeitPayload
-): Promise<unknown> => {
+export const createStockForfeit = async (payload: CreateStockForfeitPayload): Promise<unknown> => {
     const { data } = await apiClient.post('/fin/entries', payload)
     return data
 }
@@ -205,9 +211,7 @@ export interface CreateStockVestPayload {
 /**
  * Creates a stock vest transaction
  */
-export const createStockVest = async (
-    payload: CreateStockVestPayload
-): Promise<unknown> => {
+export const createStockVest = async (payload: CreateStockVestPayload): Promise<unknown> => {
     const { data } = await apiClient.post('/fin/entries', payload)
     return data
 }

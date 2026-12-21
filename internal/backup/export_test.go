@@ -11,21 +11,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/csvimport"
-	"github.com/andresbott/etna/internal/filestore"
-	"github.com/andresbott/etna/internal/marketdata"
-	"github.com/andresbott/etna/internal/toolsdata"
 	"github.com/glebarez/sqlite"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"golang.org/x/text/currency"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/csvimport"
+	"github.com/andresbott/etna/internal/filestore"
+	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/toolsdata"
 )
 
 func TestExport(t *testing.T) {
-
 	db, err := gorm.Open(sqlite.Open("file:exportDb?mode=memory&cache=shared"), &gorm.Config{
 		Logger: logger.Discard,
 	})
@@ -36,7 +36,7 @@ func TestExport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unable to create marketdata store: %v", err)
 	}
-	store, err := accounting.NewStore(db, mdStore)
+	store, err := accounting.NewStore(db, testMarketData(mdStore))
 	if err != nil {
 		t.Fatalf("unable to connect to finance: %v", err)
 	}
@@ -55,16 +55,17 @@ func TestExport(t *testing.T) {
 	sampleData(t, store, mdStore, csvStore, fileStore, tdStore)
 
 	// set tx list size to 2 to force pagination
+	defer func(limit int) { entriesLimit = limit }(entriesLimit)
 	entriesLimit = 2
 
 	tmpdir := t.TempDir()
 	target := filepath.Join(tmpdir, "backup.zip")
-	err = export(t.Context(), store, mdStore, csvStore, fileStore, tdStore, nil, target)
+	err = export(t.Context(), Stores{DB: db, Accounting: store, MarketData: mdStore, AccountingMarketData: testMarketData, CSVImport: csvStore, Files: fileStore, ToolsData: tdStore}, target)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// copyFile(target) // left here as we use it to update sample data
+	// To update the sample data, copy the target file with copyFile here.
 
 	// read back data written into the zip
 	got, err := readFromZip(target)
@@ -89,22 +90,22 @@ func TestExport(t *testing.T) {
 			{ID: 6, AccountProviderID: 1, Name: "rsu1", Description: "drsu1", Currency: "USD", Type: "RestrictedStock"},
 		},
 		IncomeCategories: []categoryV1{
-			{ID: 1, ParentId: 0, Name: "in1", Description: "din1", Icon: "income-icon"},
-			{ID: 2, ParentId: 1, Name: "in2", Description: "din2"},
-			{ID: 4, ParentId: 0, Name: "in3", Description: "din3"},
+			{ID: 1, ParentID: 0, Name: "in1", Description: "din1", Icon: "income-icon"},
+			{ID: 2, ParentID: 1, Name: "in2", Description: "din2"},
+			{ID: 4, ParentID: 0, Name: "in3", Description: "din3"},
 		},
 		ExpenseCategories: []categoryV1{
-			{ID: 3, ParentId: 0, Name: "ex1", Description: "dex1", Icon: "expense-icon"},
+			{ID: 3, ParentID: 0, Name: "ex1", Description: "dex1", Icon: "expense-icon"},
 		},
 		Transactions: []TransactionV1{
-			{Id: 1, Description: "i1", Amount: 12.5, AccountID: 1, CategoryID: 1, Date: getDate("2022-01-20"), Type: txTypeIncome, AttachmentID: uintPtr(1)},
-			{Id: 2, Description: "e1", Amount: 22.6, AccountID: 1, CategoryID: 3, Date: getDate("2022-01-19"), Type: txTypeExpense},
-			{Id: 3, Description: "tr1", OriginAmount: 36.6, OriginAccountID: 1, TargetAmount: 1.5, TargetAccountID: 2, Date: getDate("2022-01-18"), Type: txTypeTransfer},
-			{Id: 4, Description: "i1", Amount: 10.5, AccountID: 4, CategoryID: 0, Date: getDate("2022-01-17"), Type: txTypeIncome},
-			{Id: 7, Description: "forfeit1", AccountID: 6, InstrumentID: 1, Quantity: 10, Date: getDate("2022-01-12"), Type: txTypeStockForfeit},
-			{Id: 6, Description: "vest1", SourceAccountID: 6, TargetAccountID: 5, InstrumentID: 1, Quantity: 60, VestingPrice: 180.0, CategoryID: 1, Date: getDate("2022-01-11"), Type: txTypeStockVest},
-			{Id: 5, Description: "grant1", AccountID: 6, InstrumentID: 1, Quantity: 100, FairMarketValue: 150.0, Date: getDate("2022-01-10"), Type: txTypeStockGrant},
-			{Id: 8, Description: "bs1", Amount: 500.0, AccountID: 1, Date: getDate("2022-01-09"), Type: txTypeBalanceStatus},
+			{ID: 1, Description: "i1", Amount: 12.5, AccountID: 1, CategoryID: 1, Date: getDate("2022-01-20"), Type: txTypeIncome, AttachmentID: uintPtr(1)},
+			{ID: 2, Description: "e1", Amount: 22.6, AccountID: 1, CategoryID: 3, Date: getDate("2022-01-19"), Type: txTypeExpense},
+			{ID: 3, Description: "tr1", OriginAmount: 36.6, OriginAccountID: 1, TargetAmount: 1.5, TargetAccountID: 2, Date: getDate("2022-01-18"), Type: txTypeTransfer},
+			{ID: 4, Description: "i1", Amount: 10.5, AccountID: 4, CategoryID: 0, Date: getDate("2022-01-17"), Type: txTypeIncome},
+			{ID: 7, Description: "forfeit1", AccountID: 6, InstrumentID: 1, Quantity: 10, Date: getDate("2022-01-12"), Type: txTypeStockForfeit, StockOrder: 4, Lots: []usedLotV1{{OpenDate: getDate("2022-01-10"), CostPerShare: 150, Quantity: 10}}},
+			{ID: 6, Description: "vest1", SourceAccountID: 6, TargetAccountID: 5, InstrumentID: 1, Quantity: 60, VestingPrice: 180.0, CategoryID: 1, Date: getDate("2022-01-11"), Type: txTypeStockVest, StockOrder: 3, Lots: []usedLotV1{{OpenDate: getDate("2022-01-10"), CostPerShare: 150, Quantity: 60}}},
+			{ID: 5, Description: "grant1", AccountID: 6, InstrumentID: 1, Quantity: 100, FairMarketValue: 150.0, Date: getDate("2022-01-10"), Type: txTypeStockGrant, StockOrder: 1},
+			{ID: 8, Description: "bs1", Amount: 500.0, AccountID: 1, Date: getDate("2022-01-09"), Type: txTypeBalanceStatus},
 		},
 		Instruments: []instrumentV1{
 			{ID: 1, Symbol: "AAPL", Name: "Apple Inc", Currency: "USD"},
@@ -147,7 +148,6 @@ func TestExport(t *testing.T) {
 	); diff != "" {
 		t.Errorf("unexpected result (-want +got):\n%s", diff)
 	}
-
 }
 
 // copyFile copies the generated backup file into the test folder;
@@ -262,16 +262,16 @@ func readFromZip(zipPath string) (backupPayload, error) {
 }
 
 func sampleData(t *testing.T, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store, fileStore *filestore.Store, tdStore *toolsdata.Store) {
-
+	t.Helper()
 	// =========================================
 	// create accounts providers
 	// =========================================
 
-	accProviderId, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p1", Description: "d1", Icon: "bank"})
+	accProviderID, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p1", Description: "d1", Icon: "bank"})
 	if err != nil {
 		t.Fatalf("error creating provider 1: %v", err)
 	}
-	accProviderId2, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p2", Description: "d2"})
+	accProviderID2, err := store.CreateAccountProvider(t.Context(), accounting.AccountProvider{Name: "p2", Description: "d2"})
 	if err != nil {
 		t.Fatalf("error creating provider 1: %v", err)
 	}
@@ -279,9 +279,9 @@ func sampleData(t *testing.T, store *accounting.Store, mdStore *marketdata.Store
 	// create accounts
 	// =========================================
 	Accs := []accounting.Account{
-		{AccountProviderID: accProviderId, Name: "acc1", Description: "dacc1", Icon: "wallet", Currency: currency.EUR, Type: accounting.CashAccountType},
-		{AccountProviderID: accProviderId, Name: "acc2", Description: "dacc2", Currency: currency.USD, Type: accounting.CheckinAccountType},
-		{AccountProviderID: accProviderId, Name: "acc3", Description: "dacc3", Currency: currency.CHF, Type: accounting.SavingsAccountType},
+		{AccountProviderID: accProviderID, Name: "acc1", Description: "dacc1", Icon: "wallet", Currency: currency.EUR, Type: accounting.CashAccountType},
+		{AccountProviderID: accProviderID, Name: "acc2", Description: "dacc2", Currency: currency.USD, Type: accounting.CheckinAccountType},
+		{AccountProviderID: accProviderID, Name: "acc3", Description: "dacc3", Currency: currency.CHF, Type: accounting.SavingsAccountType},
 	}
 	for _, acc := range Accs {
 		_, err = store.CreateAccount(t.Context(), acc)
@@ -290,19 +290,19 @@ func sampleData(t *testing.T, store *accounting.Store, mdStore *marketdata.Store
 		}
 	}
 
-	acc := accounting.Account{AccountProviderID: accProviderId2, Name: "acc4", Description: "dacc4", Currency: currency.EUR, Type: accounting.CheckinAccountType}
+	acc := accounting.Account{AccountProviderID: accProviderID2, Name: "acc4", Description: "dacc4", Currency: currency.EUR, Type: accounting.CheckinAccountType}
 	_, err = store.CreateAccount(t.Context(), acc)
 	if err != nil {
 		t.Fatalf("error creating account 1: %v", err)
 	}
 
 	// investment and restricted stock accounts for vest/forfeit tests
-	investAcc := accounting.Account{AccountProviderID: accProviderId, Name: "invest1", Description: "dinvest1", Currency: currency.USD, Type: accounting.InvestmentAccountType}
+	investAcc := accounting.Account{AccountProviderID: accProviderID, Name: "invest1", Description: "dinvest1", Currency: currency.USD, Type: accounting.InvestmentAccountType}
 	investAccID, err := store.CreateAccount(t.Context(), investAcc)
 	if err != nil {
 		t.Fatalf("error creating investment account: %v", err)
 	}
-	rsAcc := accounting.Account{AccountProviderID: accProviderId, Name: "rsu1", Description: "drsu1", Currency: currency.USD, Type: accounting.RestrictedStockAccountType}
+	rsAcc := accounting.Account{AccountProviderID: accProviderID, Name: "rsu1", Description: "drsu1", Currency: currency.USD, Type: accounting.RestrictedStockAccountType}
 	rsAccID, err := store.CreateAccount(t.Context(), rsAcc)
 	if err != nil {
 		t.Fatalf("error creating restricted stock account: %v", err)
@@ -384,7 +384,7 @@ func sampleStockAndBalanceData(t *testing.T, store *accounting.Store, rsAccID, i
 	if len(lots) != 1 {
 		t.Fatalf("expected 1 lot, got %d", len(lots))
 	}
-	lotID := lots[0].Id
+	lotID := lots[0].ID
 
 	_, err = store.CreateTransaction(t.Context(), accounting.StockVest{
 		Description: "vest1", SourceAccountID: rsAccID, TargetAccountID: investAccID,
@@ -404,13 +404,13 @@ func sampleStockAndBalanceData(t *testing.T, store *accounting.Store, rsAccID, i
 	var forfeitLotID uint
 	for _, l := range lots {
 		if l.Quantity > 0 {
-			forfeitLotID = l.Id
+			forfeitLotID = l.ID
 			break
 		}
 	}
 
 	_, err = store.CreateTransaction(t.Context(), accounting.StockForfeit{
-		Description:   "forfeit1", AccountID: rsAccID, InstrumentID: 1,
+		Description: "forfeit1", AccountID: rsAccID, InstrumentID: 1,
 		Date:          getDate("2022-01-12"),
 		LotSelections: []accounting.LotSelection{{LotID: forfeitLotID, Quantity: 10}},
 	})
@@ -496,6 +496,7 @@ func sampleExtraData(t *testing.T, store *accounting.Store, mdStore *marketdata.
 		}
 	}
 }
+
 func TestRoundTrip(t *testing.T) {
 	// Source DB
 	db1, err := gorm.Open(sqlite.Open("file:rtSource?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Discard})
@@ -506,7 +507,7 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store1, err := accounting.NewStore(db1, mdStore1)
+	store1, err := accounting.NewStore(db1, testMarketData(mdStore1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,7 +528,7 @@ func TestRoundTrip(t *testing.T) {
 	// Export 1
 	tmpdir := t.TempDir()
 	target1 := filepath.Join(tmpdir, "export1.zip")
-	err = export(t.Context(), store1, mdStore1, csvStore1, fileStore1, tdStore1, nil, target1)
+	err = export(t.Context(), Stores{DB: db1, Accounting: store1, MarketData: mdStore1, AccountingMarketData: testMarketData, CSVImport: csvStore1, Files: fileStore1, ToolsData: tdStore1}, target1)
 	if err != nil {
 		t.Fatalf("export1 failed: %v", err)
 	}
@@ -541,7 +542,7 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store2, err := accounting.NewStore(db2, mdStore2)
+	store2, err := accounting.NewStore(db2, testMarketData(mdStore2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -559,14 +560,14 @@ func TestRoundTrip(t *testing.T) {
 	}
 
 	// Import
-	err = Import(t.Context(), store2, mdStore2, csvStore2, fileStore2, tdStore2, nil, target1)
+	err = Import(t.Context(), Stores{DB: db2, Accounting: store2, MarketData: mdStore2, AccountingMarketData: testMarketData, CSVImport: csvStore2, Files: fileStore2, ToolsData: tdStore2}, target1, nil)
 	if err != nil {
 		t.Fatalf("import failed: %v", err)
 	}
 
 	// Export 2
 	target2 := filepath.Join(tmpdir, "export2.zip")
-	err = export(t.Context(), store2, mdStore2, csvStore2, fileStore2, tdStore2, nil, target2)
+	err = export(t.Context(), Stores{DB: db2, Accounting: store2, MarketData: mdStore2, AccountingMarketData: testMarketData, CSVImport: csvStore2, Files: fileStore2, ToolsData: tdStore2}, target2)
 	if err != nil {
 		t.Fatalf("export2 failed: %v", err)
 	}
@@ -586,8 +587,8 @@ func TestRoundTrip(t *testing.T) {
 		cmpopts.IgnoreFields(metaInfoV1{}, "Date"),
 		cmpopts.IgnoreFields(accountProviderV1{}, "ID"),
 		cmpopts.IgnoreFields(accountV1{}, "ID", "AccountProviderID", "ImportProfileID"),
-		cmpopts.IgnoreFields(categoryV1{}, "ID", "ParentId"),
-		cmpopts.IgnoreFields(TransactionV1{}, "Id", "AccountID", "CategoryID", "OriginAccountID", "TargetAccountID", "InvestmentAccountID", "CashAccountID", "SourceAccountID", "InstrumentID", "AttachmentID"),
+		cmpopts.IgnoreFields(categoryV1{}, "ID", "ParentID"),
+		cmpopts.IgnoreFields(TransactionV1{}, "ID", "AccountID", "CategoryID", "OriginAccountID", "TargetAccountID", "InvestmentAccountID", "CashAccountID", "SourceAccountID", "InstrumentID", "AttachmentID"),
 		cmpopts.IgnoreFields(instrumentV1{}, "ID", "InstrumentProviderID"),
 		cmpopts.IgnoreFields(importProfileV1{}, "ID"),
 		cmpopts.IgnoreFields(categoryRuleGroupV1{}, "ID", "CategoryID"),
@@ -614,7 +615,7 @@ func getDate(timeStr string) time.Time {
 	// Parse the string based on the provided layout
 	parsedTime, err := time.Parse("2006-01-02", timeStr)
 	if err != nil {
-		panic(fmt.Errorf("unable to parse time: %v", err))
+		panic(fmt.Errorf("unable to parse time: %w", err))
 	}
 	return parsedTime
 }

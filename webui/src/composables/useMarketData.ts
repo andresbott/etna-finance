@@ -131,7 +131,11 @@ export function usePriceHistory(
     const rangeValue = computed(() => (typeof range === 'function' ? range() : unref(range)))
 
     const historyQuery = useQuery({
-        queryKey: computed(() => ['priceHistory', typeof symbol === 'function' ? symbol() : unref(symbol), rangeValue.value]),
+        queryKey: computed(() => [
+            'priceHistory',
+            typeof symbol === 'function' ? symbol() : unref(symbol),
+            rangeValue.value
+        ]),
         queryFn: async () => {
             const sym = typeof symbol === 'function' ? symbol() : unref(symbol)
             const r = rangeValue.value
@@ -140,11 +144,11 @@ export function usePriceHistory(
             const dates = items.map((r) => r.time)
             return {
                 dates,
-                opens: items.map(r => r.open),
-                highs: items.map(r => r.high),
-                lows: items.map(r => r.low),
-                closes: items.map(r => r.close),
-                volumes: items.map(r => r.volume),
+                opens: items.map((r) => r.open),
+                highs: items.map((r) => r.high),
+                lows: items.map((r) => r.low),
+                closes: items.map((r) => r.close),
+                volumes: items.map((r) => r.volume),
                 records: items
             }
         },

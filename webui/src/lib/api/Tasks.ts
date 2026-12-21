@@ -80,9 +80,7 @@ export async function triggerTask(name: string): Promise<string> {
 }
 
 export async function cancelExecution(executionId: string): Promise<void> {
-    await apiClient.post(
-        `${TASKS_PATH}/executions/${encodeURIComponent(executionId)}/cancel`
-    )
+    await apiClient.post(`${TASKS_PATH}/executions/${encodeURIComponent(executionId)}/cancel`)
 }
 
 /** Fetches plain-text task log for an execution. Returns empty string if no logs. */
@@ -94,10 +92,7 @@ export async function getExecutionLog(executionId: string): Promise<string> {
     return data ?? ''
 }
 
-export async function upsertTask(
-    name: string,
-    body: UpsertTaskBody
-): Promise<TaskWithSchedule> {
+export async function upsertTask(name: string, body: UpsertTaskBody): Promise<TaskWithSchedule> {
     const { data } = await apiClient.put<TaskWithSchedule>(
         `${TASKS_PATH}/${encodeURIComponent(name)}`,
         body
@@ -105,10 +100,7 @@ export async function upsertTask(
     return data
 }
 
-export async function patchTask(
-    name: string,
-    body: PatchTaskBody
-): Promise<TaskWithSchedule> {
+export async function patchTask(name: string, body: PatchTaskBody): Promise<TaskWithSchedule> {
     const { data } = await apiClient.patch<TaskWithSchedule>(
         `${TASKS_PATH}/${encodeURIComponent(name)}`,
         body
@@ -117,7 +109,5 @@ export async function patchTask(
 }
 
 export async function deleteTaskSchedule(name: string): Promise<void> {
-    await apiClient.delete(
-        `${TASKS_PATH}/${encodeURIComponent(name)}`
-    )
+    await apiClient.delete(`${TASKS_PATH}/${encodeURIComponent(name)}`)
 }

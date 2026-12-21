@@ -33,7 +33,10 @@ export async function createAccountProvider(payload: Partial<ProviderItem>): Pro
     return data
 }
 
-export async function updateAccountProvider(id: number, payload: Partial<ProviderItem>): Promise<ProviderItem> {
+export async function updateAccountProvider(
+    id: number,
+    payload: Partial<ProviderItem>
+): Promise<ProviderItem> {
     const { data } = await apiClient.put<ProviderItem>(`${PROVIDER_PATH}/${id}`, payload)
     return data
 }
@@ -47,7 +50,10 @@ export async function createAccount(payload: Partial<AccountItem>): Promise<Acco
     return data
 }
 
-export async function updateAccount(id: number, payload: Partial<AccountItem>): Promise<AccountItem> {
+export async function updateAccount(
+    id: number,
+    payload: Partial<AccountItem>
+): Promise<AccountItem> {
     const { data } = await apiClient.put<AccountItem>(`${ACCOUNT_PATH}/${id}`, payload)
     return data
 }

@@ -53,7 +53,11 @@ export function useEntryDialogs(deleteEntryFn: (id: string) => Promise<void>) {
         isDuplicateMode.value = false
 
         // For sells/vests, list API does not include fees or full details; fetch full entry so dialog shows correct data
-        if (entry.type === 'stocksell' || entry.type === 'stockvest' || entry.type === 'stockforfeit') {
+        if (
+            entry.type === 'stocksell' ||
+            entry.type === 'stockvest' ||
+            entry.type === 'stockforfeit'
+        ) {
             try {
                 const full = await getEntry(entry.id as string)
                 selectedEntry.value = full

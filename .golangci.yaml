@@ -4,20 +4,48 @@ linters:
   enable:
     - nolintlint
     - gocyclo
+    - gocognit
     - nestif
     - gosec
     - dupl
+    # correctness
+    - errorlint # errors compared or type-asserted without errors.Is / errors.As, or wrapped without %w
+    - nilerr # a non-nil error checked, then nil returned
+    - nilnil # nil result and nil error returned together
+    - bodyclose # an HTTP response body never closed
+    - noctx # a request, listener or dial without a context
+    - contextcheck # a function that receives a context but calls on with a new one
+    - rowserrcheck # sql.Rows.Err not checked
+    - sqlclosecheck # sql.Rows or sql.Stmt never closed
+    - forcetypeassert # a type assertion without the ok result
+    - exhaustive # a switch over an enum that misses a value
+    # idiom and modern go
+    - gocritic # bug-prone and non-idiomatic code: the default checks plus the diagnostic tag (see settings)
+    - revive # golint's successor: its default rules without exported (see settings)
+    - modernize # code a newer go release writes shorter: min/max, slices, maps, range over int, new(expr)
+    - intrange # a counting for loop that can range over an int
+    - perfsprint # fmt.Sprintf or fmt.Errorf where a plain concatenation, strconv or errors.New does
+    - usestdlibvars # a literal where net/http names a constant (methods, status codes)
+    - unconvert # a conversion to the type the value already has
+    - unparam # a parameter that always gets the same value, or a result never used
+    - errname # error types named XxxError, sentinel errors named ErrXxx
+    # tests
+    - thelper # a helper taking *testing.T that does not call t.Helper() first, takes t later than first, or names it not t
+    - tparallel # t.Parallel in a subtest but not in its test, or the other way round
+    # docs
+    - godot # a doc comment that does not end in a period; its default scope skips inline comments, which are notes
+    - misspell # a commonly misspelled English word in a comment or string
+    # architecture
+    - depguard # an import that breaks a layer or crosses a module (see settings)
 
   # exclude test files
   exclusions:
-    # exclude third-party code shipped inside node_modules (e.g. flatted's Go port)
-    paths:
-      - node_modules
     rules:
       - path: '(.+)_test\.go'
         linters:
           - noop
           - nestif
+          - gocognit
           - dupl
 
   settings:
@@ -34,7 +62,107 @@ linters:
       min-complexity: 20  # Default: 30 (but we recommend 10-20)
     nestif:
       min-complexity: 5   # Default: 5
+    exhaustive:
+      # a default case is an explicit decision about the values the switch does not name
+      default-signifies-exhaustive: true
+    gocritic:
+      # the default checks plus the diagnostic tag (likely bugs); performance gives unbenchmarked micro-optimisations
+      # and style is taste
+      enabled-tags:
+        - diagnostic
+    depguard:
+      # The layers are app/ -> internal/ -> libs/, and a module of internal/ never imports another one: it declares an
+      # interface, and app/ passes the implementation in. Every rule whose files match applies. A pkg is a prefix: it
+      # covers every package below it, and where allow and deny both match, the longer one wins. An allow entry ends in
+      # $ (the package itself) or in / (the packages below it): a module whose name only starts the same stays denied.
+      # config-path is the folder of this file: a plain **/internal/** would also match app/ in a checkout below a
+      # folder named internal.
+      # Tests get no exemption. No rule for app/, which may import both.
+      rules:
+        internal-layer:
+          list-mode: lax # allowed unless denied
+          files:
+            - "${config-path}/internal/**"
+          deny:
+            - pkg: github.com/andresbott/etna/app
+              desc: "layers: a module never imports app/; declare an interface, app/ passes the implementation in"
+        modules:
+          list-mode: lax
+          files:
+            - "${config-path}/internal/**"
+            - "!${config-path}/internal/backup/**"
+            - "!${config-path}/internal/marketdata/**"
+          deny:
+            - pkg: github.com/andresbott/etna/internal
+              desc: "layers: a module never imports another; declare an interface, app/ passes the implementation in"
+        # An exception: backup exports and restores the data of every module. Name each module here.
+        module-backup:
+          list-mode: lax
+          files:
+            - "${config-path}/internal/backup/**"
+          allow:
+            - github.com/andresbott/etna/internal/accounting$
+            - github.com/andresbott/etna/internal/accounting/
+            - github.com/andresbott/etna/internal/csvimport$
+            - github.com/andresbott/etna/internal/csvimport/
+            - github.com/andresbott/etna/internal/filestore$
+            - github.com/andresbott/etna/internal/filestore/
+            - github.com/andresbott/etna/internal/marketdata$
+            - github.com/andresbott/etna/internal/marketdata/
+            - github.com/andresbott/etna/internal/taskrunner$
+            - github.com/andresbott/etna/internal/taskrunner/
+            - github.com/andresbott/etna/internal/toolsdata$
+            - github.com/andresbott/etna/internal/toolsdata/
+          deny:
+            - pkg: github.com/andresbott/etna/internal
+              desc: "layers: backup may import only the modules whose data it exports, see allow in .golangci.yaml"
+        # marketdata and its subpackage importer are one module.
+        module-marketdata:
+          list-mode: lax
+          files:
+            - "${config-path}/internal/marketdata/**"
+          allow:
+            - github.com/andresbott/etna/internal/marketdata$
+            - github.com/andresbott/etna/internal/marketdata/
+          deny:
+            - pkg: github.com/andresbott/etna/internal
+              desc: "layers: a module never imports another; declare an interface, app/ passes the implementation in"
+        libs:
+          list-mode: lax
+          files:
+            - "${config-path}/libs/**"
+          deny:
+            - pkg: github.com/andresbott/etna/app
+              desc: "layers: a lib never imports app/; inject app-specific values through its Cfg or an interface"
+            - pkg: github.com/andresbott/etna/internal
+              desc: "layers: a lib never imports internal/; inject app-specific values through its Cfg or an interface"
+    revive:
+      enable-default-rules: true
+      rules:
+        # nobody imports etna as a library: a package needs a doc comment, an exported name does not
+        - name: exported
+          disabled: true
 
+# `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.
+formatters:
+  enable:
+    - gofumpt # a stricter gofmt
+    - gci # import grouping and order
+  settings:
+    gci:
+      # std lib, then third party, then this module's own packages; localmodule reads the module path from go.mod
+      sections:
+        - standard
+        - default
+        - localmodule
+
+issues:
+  # 0 = no limit: list every issue. The defaults (3 same-text issues, 50 per linter) hide the rest, and every
+  # formatter issue has the same text.
+  max-same-issues: 0
+  max-issues-per-linter: 0
+  # false: list every issue of a line. The default (true) keeps one per line.
+  uniq-by-line: false
 
 output:
   sort-order:

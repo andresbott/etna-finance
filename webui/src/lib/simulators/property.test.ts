@@ -10,7 +10,7 @@ import {
     splitsAfterAdd,
     splitsAfterChange,
     splitsAfterPrincipalChange,
-    splitsAfterRemove,
+    splitsAfterRemove
 } from './property'
 
 // The page's Term field is null while the user clears it
@@ -159,7 +159,7 @@ describe('splitsAfterChange', () => {
 })
 
 describe('splitsAfterPrincipalChange', () => {
-    it('sets the split to the principal\'s share of the amount financed', () => {
+    it("sets the split to the principal's share of the amount financed", () => {
         // 600,000 of 800,000; with two mortgages the other one takes the rest
         expect(splitsAfterPrincipalChange([50, 50], 0, 600000, 800000)).toEqual([75, 25])
         expect(splitsAfterPrincipalChange([25, 25, 50], 2, 200000, 800000)).toEqual([25, 25, 25])
@@ -212,7 +212,7 @@ describe('calcRecurringCosts', () => {
         vacancyPct: 4,
         managementPct: 6,
         renovationFund: 3000,
-        incidentalPct: 1,
+        incidentalPct: 1
     }
     // Bought for 800,000, worth 750,000 today, rented out for 30,000 a year
     const bases = { purchasePrice: 800000, maintenanceBase: 750000, annualRent: 30000 }
@@ -226,11 +226,17 @@ describe('calcRecurringCosts', () => {
     })
 
     it('adds tax, insurance, maintenance, renovation, vacancy and management in detailed mode', () => {
-        expect(calcRecurringCosts({ ...costs, useSimpleCosts: false }, bases).total).toBeCloseTo(15300, 6)
+        expect(calcRecurringCosts({ ...costs, useSimpleCosts: false }, bases).total).toBeCloseTo(
+            15300,
+            6
+        )
     })
 
     it('adds the incidental reserve and other costs in simple mode, the default', () => {
-        expect(calcRecurringCosts({ ...costs, useSimpleCosts: true }, bases).total).toBeCloseTo(8500, 6)
+        expect(calcRecurringCosts({ ...costs, useSimpleCosts: true }, bases).total).toBeCloseTo(
+            8500,
+            6
+        )
         expect(calcRecurringCosts(costs, bases).total).toBeCloseTo(8500, 6)
     })
 

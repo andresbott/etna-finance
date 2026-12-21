@@ -1,3 +1,4 @@
+// Package marketdata stores instruments and their prices, earnings per share and exchange rates as time series.
 package marketdata
 
 import (
@@ -63,7 +64,7 @@ type Store struct {
 // NewStore creates a new market data store backed by the given database.
 func NewStore(db *gorm.DB) (*Store, error) {
 	if db == nil {
-		return nil, fmt.Errorf("db cannot be nil")
+		return nil, errors.New("db cannot be nil")
 	}
 	if err := db.AutoMigrate(&dbInstrument{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate instruments: %w", err)
@@ -87,6 +88,21 @@ func NewStore(db *gorm.DB) (*Store, error) {
 	}
 
 	return s, nil
+}
+
+// WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
+//
+// It reads the schema first. In SQLite, a transaction that starts with a read cannot write after
+// another connection has committed, so write in tx before this call when the transaction writes.
+func (s *Store) WithTx(tx *gorm.DB) (*Store, error) {
+	ts, err := timeseries.New(tx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to bind timeseries store: %w", err)
+	}
+	bound := *s
+	bound.db = tx
+	bound.store = ts
+	return &bound, nil
 }
 
 // ensureInstrumentSeries defines the price series for every existing instrument that lacks one (and
@@ -205,7 +221,7 @@ func epsSeries(symbol string) timeseries.Series {
 // RegisterInstrument creates or updates the OHLCV series for the given symbol.
 func (s *Store) RegisterInstrument(ctx context.Context, symbol string) error {
 	if symbol == "" {
-		return fmt.Errorf("instrument symbol cannot be empty")
+		return errors.New("instrument symbol cannot be empty")
 	}
 	if err := s.store.DefineSeries(ctx, ohlcvSeries(symbol)); err != nil {
 		return fmt.Errorf("failed to define series for %q: %w", symbol, err)

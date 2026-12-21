@@ -1,3 +1,4 @@
+// Package stats holds the HTTP handler for the figures of the about page.
 package stats
 
 import (
@@ -6,9 +7,10 @@ import (
 	"fmt"
 	"net/http"
 
+	"gorm.io/gorm"
+
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
-	"gorm.io/gorm"
 )
 
 // Handler serves aggregate application statistics (storage volume) and
@@ -35,19 +37,19 @@ func (h *Handler) Stats() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ds, err := h.MarketStore.Stats(r.Context())
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to gather market data stats: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to gather market data stats: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		size, err := dbSizeBytes(r.Context(), h.DB)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("unable to measure database size: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "unable to measure database size: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		var attachmentsSize int64
 		if h.FileStore != nil {
 			attachmentsSize, err = h.FileStore.TotalSize(r.Context())
 			if err != nil {
-				http.Error(w, fmt.Sprintf("unable to measure attachments size: %s", err.Error()), http.StatusInternalServerError)
+				http.Error(w, "unable to measure attachments size: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 		}
@@ -62,7 +64,7 @@ func (h *Handler) Stats() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(resp); err != nil {
-			http.Error(w, fmt.Sprintf("error encoding JSON: %s", err.Error()), http.StatusInternalServerError)
+			http.Error(w, "error encoding JSON: "+err.Error(), http.StatusInternalServerError)
 		}
 	})
 }

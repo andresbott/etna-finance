@@ -1,0 +1,15 @@
+# Commits that only change formatting. GitHub leaves them out of its blame view; for git blame, run once:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+# List the full hash of the commit as it is on main: a squash or rebase merge gives it a new one.
+
+# Format the web UI with Prettier
+d8fab5cdba8d3a6aca1c029f4cbabecb48d0fe2a
+
+# Apply the fixes of the recommended ESLint rules to the web UI
+388c55291c8227bd35b03f664ad54d47d369a1eb
+
+# Format the Go code with gofumpt and gci
+6b221c5048b2b84f93985fbe7aac9487cc91a525
+
+# Apply the automatic fixes of the Go idiom and comment linters
+ce9c6c45b99620124ad779571091f01b3d795ca0

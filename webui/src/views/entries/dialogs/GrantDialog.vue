@@ -67,7 +67,12 @@ const props = defineProps({
 
 const emit = defineEmits(['update:visible'])
 const formKey = ref(0)
-watch(() => props.visible, (v) => { if (!v) backendError.value = '' })
+watch(
+    () => props.visible,
+    (v) => {
+        if (!v) backendError.value = ''
+    }
+)
 
 const formValues = ref({
     instrumentId: props.instrumentId,
@@ -80,7 +85,15 @@ const formValues = ref({
 })
 
 watch(
-    () => [props.visible, props.instrumentId, props.description, props.quantity, props.fairMarketValue, props.date, props.accountId],
+    () => [
+        props.visible,
+        props.instrumentId,
+        props.description,
+        props.quantity,
+        props.fairMarketValue,
+        props.date,
+        props.accountId
+    ],
     () => {
         if (props.visible) {
             formValues.value = {
@@ -108,7 +121,10 @@ watch(
         if (instrumentId != null && instrumentId >= 1) {
             const currentDesc = (formValues.value.description ?? '').toString().trim()
             if (!currentDesc) {
-                formValues.value = { ...formValues.value, description: getDefaultDescriptionForInstrument(instrumentId) }
+                formValues.value = {
+                    ...formValues.value,
+                    description: getDefaultDescriptionForInstrument(instrumentId)
+                }
             }
         }
     }
@@ -120,7 +136,11 @@ const resolver = computed(() =>
             instrumentId: z.number().min(1, { message: 'Instrument is required' }),
             description: z.string().min(1, { message: 'Description is required' }),
             quantity: z.number().min(0.0001, { message: 'Quantity must be greater than 0' }),
-            fairMarketValue: z.number().min(0, { message: 'FMV cannot be negative' }).optional().default(0),
+            fairMarketValue: z
+                .number()
+                .min(0, { message: 'FMV cannot be negative' })
+                .optional()
+                .default(0),
             date: dateValidation.value,
             AccountId: accountValidation
         })
@@ -181,22 +201,24 @@ const handleSubmit = async (e) => {
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="$emit('update:visible', $event)"
         :draggable="false"
         modal
         :header="isEdit ? 'Edit grant' : 'Grant instrument'"
         class="entry-dialog"
+        @update:visible="$emit('update:visible', $event)"
     >
         <Form
             :key="formKey"
             v-slot="$form"
             :resolver="resolver"
-            :initialValues="formValues"
-            :validateOnValueUpdate="false"
-            :validateOnBlur="false"
+            :initial-values="formValues"
+            :validate-on-value-update="false"
+            :validate-on-blur="false"
             @submit="handleSubmit"
         >
-            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{ backendError }}</Message>
+            <Message v-if="backendError" severity="error" :closable="false" class="mb-2">{{
+                backendError
+            }}</Message>
             <div v-focustrap class="flex flex-column gap-3">
                 <div>
                     <label for="instrumentId" class="form-label">Investment instrument</label>
@@ -205,8 +227,8 @@ const handleSubmit = async (e) => {
                         v-model="formValues.instrumentId"
                         name="instrumentId"
                         :options="instrumentOptions"
-                        optionLabel="label"
-                        optionValue="value"
+                        option-label="label"
+                        option-value="value"
                         placeholder="Select instrument"
                     />
                     <Message v-if="$form.instrumentId?.invalid" severity="error" size="small">
@@ -229,12 +251,12 @@ const handleSubmit = async (e) => {
                     <label for="date" class="form-label">Date</label>
                     <DatePicker
                         id="date"
-                        name="date"
                         v-model="formValues.date"
-                        :showIcon="true"
-                        iconDisplay="input"
-                        :dateFormat="pickerDateFormat"
-                        :showButtonBar="true"
+                        name="date"
+                        :show-icon="true"
+                        icon-display="input"
+                        :date-format="pickerDateFormat"
+                        :show-button-bar="true"
                     />
                     <Message v-if="$form.date?.invalid" severity="error" size="small">
                         {{ $form.date?.error?.message }}
@@ -246,21 +268,23 @@ const handleSubmit = async (e) => {
                         id="quantity"
                         v-model="formValues.quantity"
                         name="quantity"
-                        :minFractionDigits="0"
-                        :maxFractionDigits="4"
+                        :min-fraction-digits="0"
+                        :max-fraction-digits="4"
                     />
                     <Message v-if="$form.quantity?.invalid" severity="error" size="small">
                         {{ $form.quantity?.error?.message }}
                     </Message>
                 </div>
                 <div>
-                    <label for="fairMarketValue" class="form-label">Fair market value per share (optional)</label>
+                    <label for="fairMarketValue" class="form-label"
+                        >Fair market value per share (optional)</label
+                    >
                     <InputNumber
                         id="fairMarketValue"
                         v-model="formValues.fairMarketValue"
                         name="fairMarketValue"
-                        :minFractionDigits="2"
-                        :maxFractionDigits="4"
+                        :min-fraction-digits="2"
+                        :max-fraction-digits="4"
                     />
                     <Message v-if="$form.fairMarketValue?.invalid" severity="error" size="small">
                         {{ $form.fairMarketValue?.error?.message }}
@@ -274,7 +298,7 @@ const handleSubmit = async (e) => {
                         v-model="formValues.notes"
                         name="notes"
                         rows="3"
-                        autoResize
+                        auto-resize
                         fluid
                     />
                 </div>
@@ -284,7 +308,7 @@ const handleSubmit = async (e) => {
                         v-model="formValues.AccountId"
                         name="AccountId"
                         placeholder="Select investment or restricted stock account"
-                        :accountTypes="['investment', 'restrictedstock']"
+                        :account-types="['investment', 'restrictedstock']"
                     />
                     <Message v-if="$form.AccountId?.invalid" severity="error" size="small">
                         {{ $form.AccountId?.error?.message }}

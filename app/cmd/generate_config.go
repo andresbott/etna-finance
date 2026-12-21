@@ -129,17 +129,17 @@ MarketDataImporters:
 `
 
 func generateConfigCmd() *cobra.Command {
-	var outputFile = "./config.yaml"
+	outputFile := "./config.yaml"
 
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "generate a default configuration file",
 		Long:  "generate a YAML configuration file with all default values and comments explaining each option",
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			if _, err := os.Stat(outputFile); err == nil {
 				return fmt.Errorf("file %s already exists, not overwriting", outputFile)
 			}
-			if err := os.WriteFile(outputFile, []byte(defaultConfigYAML), 0600); err != nil {
+			if err := os.WriteFile(outputFile, []byte(defaultConfigYAML), 0o600); err != nil {
 				return fmt.Errorf("failed to write config file: %w", err)
 			}
 			fmt.Printf("Configuration written to %s\n", outputFile)

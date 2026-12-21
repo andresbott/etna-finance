@@ -1,14 +1,17 @@
+// Package cmd holds the command line of etna: it reads the config and starts the server.
 package cmd
 
 import (
 	"fmt"
-	"github.com/andresbott/etna/app/metainfo"
-	"github.com/spf13/cobra"
 	"os"
 	"runtime"
+
+	"github.com/spf13/cobra"
+
+	"github.com/andresbott/etna/app/metainfo"
 )
 
-// Execute is the entry point for the command line
+// Execute is the entry point for the command line.
 func Execute() {
 	if err := newRootCommand().Execute(); err != nil {
 		fmt.Println(err)
@@ -17,13 +20,12 @@ func Execute() {
 }
 
 func newRootCommand() *cobra.Command {
-
 	cmd := &cobra.Command{
 		Use:   "etna",
 		Short: "etna: personal finance app",
 	}
 
-	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, _ error) error {
 		_ = cmd.Help()
 		return nil
 	})
@@ -42,7 +44,7 @@ func versionCmd() *cobra.Command {
 		Use:   "version",
 		Short: "version ",
 		Long:  `version long`,
-		Run: func(cmd *cobra.Command, args []string) {
+		Run: func(_ *cobra.Command, _ []string) {
 			fmt.Printf("Version: %s\n", metainfo.Version)
 			fmt.Printf("Build date: %s\n", metainfo.BuildTime)
 			fmt.Printf("Commit sha: %s\n", metainfo.ShaVer)

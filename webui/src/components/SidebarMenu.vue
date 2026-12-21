@@ -1,7 +1,11 @@
 <template>
     <div class="sidebar-wrapper" :class="{ narrow: uiStore.isNarrow }">
         <Transition name="fade">
-            <div v-if="uiStore.sidebarOverPage" class="sidebar-backdrop" @click="uiStore.collapseSidebar()"></div>
+            <div
+                v-if="uiStore.sidebarOverPage"
+                class="sidebar-backdrop"
+                @click="uiStore.collapseSidebar()"
+            ></div>
         </Transition>
         <div class="sidebar-panel" :class="{ collapsed: uiStore.sidebarCollapsed }">
             <ul class="menu-list" @click="onMenuClick">
@@ -151,10 +155,10 @@ const { accounts } = useAccounts()
 const favoriteAccounts = computed(() => {
     const list = accounts.value
     if (!list) return []
-    return list.flatMap(provider =>
+    return list.flatMap((provider) =>
         (provider.accounts || [])
-            .filter(acc => acc.favorite)
-            .map(acc => ({ ...acc, providerIcon: provider.icon }))
+            .filter((acc) => acc.favorite)
+            .map((acc) => ({ ...acc, providerIcon: provider.icon }))
     )
 })
 

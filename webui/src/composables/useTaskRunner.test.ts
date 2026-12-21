@@ -4,7 +4,7 @@ import type { ExecutionInfo } from '@/lib/api/Tasks'
 
 vi.mock('../lib/api/Tasks', () => ({
     listExecutions: vi.fn(),
-    triggerTask: vi.fn(),
+    triggerTask: vi.fn()
 }))
 
 import { listExecutions, triggerTask } from '../lib/api/Tasks'
@@ -21,7 +21,7 @@ function makeExecution(o: Partial<ExecutionInfo> = {}): ExecutionInfo {
         queued_at: '2026-06-06T10:00:00Z',
         started_at: '2026-06-06T10:00:01Z',
         ended_at: '',
-        ...o,
+        ...o
     }
 }
 
@@ -60,7 +60,7 @@ describe('useTaskRunner', () => {
 
     it('reports running when an active execution of the task type exists without triggering (e.g. after remount)', async () => {
         mockListExecutions.mockResolvedValue([
-            makeExecution({ id: 'started-elsewhere', task_name: 'fx-import', status: 'running' }),
+            makeExecution({ id: 'started-elsewhere', task_name: 'fx-import', status: 'running' })
         ])
 
         const qc = createTestQueryClient()
@@ -72,7 +72,7 @@ describe('useTaskRunner', () => {
 
     it('does not report running for an active execution of a different task type', async () => {
         mockListExecutions.mockResolvedValue([
-            makeExecution({ id: 'other-task', task_name: 'backup', status: 'running' }),
+            makeExecution({ id: 'other-task', task_name: 'backup', status: 'running' })
         ])
 
         const qc = createTestQueryClient()
@@ -86,7 +86,7 @@ describe('useTaskRunner', () => {
     it('records a failed status and stops reporting running when the execution fails', async () => {
         mockTriggerTask.mockResolvedValue('exec-1')
         mockListExecutions.mockResolvedValue([
-            makeExecution({ status: 'failed', ended_at: '2026-06-06T10:00:05Z' }),
+            makeExecution({ status: 'failed', ended_at: '2026-06-06T10:00:05Z' })
         ])
 
         const qc = createTestQueryClient()
@@ -103,12 +103,12 @@ describe('useTaskRunner', () => {
         const onComplete = vi.fn()
         mockTriggerTask.mockResolvedValue('exec-1')
         mockListExecutions.mockResolvedValue([
-            makeExecution({ status: 'complete', ended_at: '2026-06-06T10:00:05Z' }),
+            makeExecution({ status: 'complete', ended_at: '2026-06-06T10:00:05Z' })
         ])
 
         const qc = createTestQueryClient()
         const w = renderComposable(() => useTaskRunner('fx-import', { onComplete }), {
-            queryClient: qc,
+            queryClient: qc
         })
         unmount = w.unmount
 
@@ -121,12 +121,12 @@ describe('useTaskRunner', () => {
         const onComplete = vi.fn()
         mockTriggerTask.mockResolvedValue('exec-1')
         mockListExecutions.mockResolvedValue([
-            makeExecution({ status: 'failed', ended_at: '2026-06-06T10:00:05Z' }),
+            makeExecution({ status: 'failed', ended_at: '2026-06-06T10:00:05Z' })
         ])
 
         const qc = createTestQueryClient()
         const w = renderComposable(() => useTaskRunner('fx-import', { onComplete }), {
-            queryClient: qc,
+            queryClient: qc
         })
         unmount = w.unmount
 

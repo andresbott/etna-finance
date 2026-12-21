@@ -1,3 +1,6 @@
+// ESLint flat config, run by `make ui-lint`. The recommended rule sets of ESLint, typescript-eslint and
+// eslint-plugin-vue, then skip-formatting last, which turns off every rule Prettier already owns. Turn a rule off only
+// with a comment saying why it is wrong here, never because the current code breaks it.
 import js from '@eslint/js'
 import pluginVue from 'eslint-plugin-vue'
 import skipFormatting from '@vue/eslint-config-prettier/skip-formatting'
@@ -26,50 +29,16 @@ export default [
         }
     },
     js.configs.recommended,
-    ...pluginVue.configs['flat/essential'],
-    // Parse <script lang="ts"> blocks in .vue files with the TypeScript parser
-    // (eslint-plugin-vue already sets vue-eslint-parser as the .vue parser).
+    // The same set as `recommended` of the typescript-eslint package, which only bundles this plugin and the parser.
+    ...tsPlugin.configs['flat/recommended'],
+    // After typescript-eslint: its base config sets the TypeScript parser for every file, and this one puts
+    // vue-eslint-parser back for .vue files.
+    ...pluginVue.configs['flat/recommended'],
     {
         name: 'app/typescript-in-vue',
         files: ['**/*.vue'],
         languageOptions: {
             parserOptions: { parser: tsParser }
-        }
-    },
-    // Parse standalone TypeScript files with the TypeScript parser.
-    {
-        name: 'app/typescript',
-        files: ['**/*.{ts,mts,tsx}'],
-        languageOptions: { parser: tsParser }
-    },
-    // TypeScript-aware rules: the core no-unused-vars/no-undef rules misfire on
-    // TS syntax (interface augmentation, function-type params, type-only refs).
-    {
-        name: 'app/typescript-rules',
-        files: ['**/*.{ts,mts,tsx,vue}'],
-        plugins: { '@typescript-eslint': tsPlugin },
-        rules: {
-            // The TS compiler already reports undefined identifiers.
-            'no-undef': 'off',
-            // Defer to the TS-aware rule; honor the `_` "intentionally unused" convention.
-            'no-unused-vars': 'off',
-            '@typescript-eslint/no-unused-vars': [
-                'error',
-                {
-                    argsIgnorePattern: '^_',
-                    varsIgnorePattern: '^_',
-                    caughtErrorsIgnorePattern: '^_',
-                    // Allow `const { omitted, ...rest } = obj` to drop a property.
-                    ignoreRestSiblings: true
-                }
-            ]
-        }
-    },
-    // Allow intentionally empty catch blocks (best-effort operations).
-    {
-        name: 'app/general-rules',
-        rules: {
-            'no-empty': ['error', { allowEmptyCatch: true }]
         }
     },
     skipFormatting

@@ -18,17 +18,69 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | Run backend with the dev config `zarf/localdata/config.yaml` (data in `zarf/localdata/data`) | `make run` |
 | Build UI + run backend | `make run-ui` |
 | Frontend dev server | `cd webui && npm run dev` |
-| Fast Go tests | `make test` (`go test ./... -cover`) |
-| Frontend unit tests | `make ui-test` (`cd webui && npm test`) |
-| DB integration tests (all DB backends) | `make it-test` (uses `--alldbs` flag) |
-| Go lint | `make lint` (`golangci-lint run`) |
-| Coverage gate (70% on internal/ + libs/) | `make coverage` |
-| Full verification suite | `make verify` (test, ui-test, license-check, lint, benchmark, coverage) |
+| Go tests | `make test` (`-race`, which needs a C compiler, and `-shuffle` with a fixed seed; writes `coverage.out`) |
+| Frontend unit tests | `make ui-test` (`cd webui && npm test`; no type check) |
+| Frontend lint, format and type checks | `make ui-lint`, `make ui-fmt-check`, `make ui-type-check` (they report only; fix with `npm run lint:fix` and `npm run format` in `webui/`) |
+| Frontend tests with the coverage gate | `make ui-coverage` (the thresholds of `webui/vitest.config.ts`) |
+| Frontend production build into `webui/dist` | `make ui-build` (`make package-ui` also copies it into `app/spa/files/ui`) |
+| Go lint and format check | `make lint` (the pinned `golangci-lint`; `make fmt` fixes the format) |
+| Shell script check | `make lint-sh` (the pinned `shellcheck`) |
+| Check of the GitHub workflows | `make lint-actions` (the pinned `actionlint` and `zizmor`) |
+| Typo check of docs and code | `make spell` (the pinned `typos`, with `_typos.toml`) |
+| Secret scan of the working tree, or of the commits of a branch | `make secrets`, `make secrets-range BASE=<commit>` (the pinned `gitleaks`) |
+| Tidy check of `go.mod` and `tools/go.mod` | `make tidy-check` |
+| Check of the Go modules against `go.sum`, and of `vendor/` against `go mod vendor` | `make mod-verify`, `make vendor-check` |
+| License check of the Go modules and the production npm packages | `make license-check` (the policy is `allowedLicenses.json`) |
+| Coverage gate (70% per package and 75% in total, on `internal/` + `libs/`) | `make coverage` (reads the `coverage.out` of `make test`, so run that first) |
+| Full verification suite | `make verify` (every gate of `VERIFY_TARGETS` in the `Makefile`) |
+| Known vulnerabilities that the Go code reaches, per release platform | `make vuln` (the pinned `govulncheck`) |
+| High and critical advisories of the production npm packages | `make ui-audit` (`npm audit`) |
+| Fuzz the parsers of untrusted input | `make fuzz` (10 seconds per target, `FUZZTIME=5m` for more) |
+| Download the pinned tools into `bin/` | `make tools` (optional: each target fetches the tool it needs) |
 | Seed sample data into a running instance | `make sampledata` |
+| Publish a release | `make tag version=v1.2.3` (on a clean `main`) |
+
+`make verify` runs every gate and names the failed ones at the end. To add a gate, write a make target and add it to
+`VERIFY_TARGETS`. Never call a check tool from `PATH`: pin a release binary with a `*_VERSION` variable in the
+`Makefile`, and a Go tool in `tools/go.mod` (`go -C tools get -tool <module>@<version>`).
+
+The coverage thresholds live in `.testcoverage.yml` (Go) and `webui/vitest.config.ts` (web UI). Raise them as tests are
+added; never lower them to get a green build.
+After a change to `go.mod`, run `go mod tidy` and `go mod vendor`, and commit `vendor/` too: the release does not run them.
+The `npmOverrides` of `allowedLicenses.json` give the license of an npm package whose metadata lacks it. A key names one
+version, so check the license again when the package is updated. Never allow a new license without asking the user.
+`webui/go.mod` is only a module boundary: it keeps the Go code of npm packages out of `./...`.
+
+For a word that `make spell` flags wrongly, add an entry with a comment to `_typos.toml`. For a line that is no secret, add a
+`gitleaks:allow` comment; make test keys at runtime. `.gitleaks.toml` holds the rules of both scans, and
+`.gitleaks-worktree.toml` adds the gitignored paths that `make secrets` skips. All three checks leave out `vendor/`.
+`make secrets-range` is not in `make verify`, because it needs a `BASE`. CI runs it on the commits of a pull request.
+
+`.github/workflows/ci.yml` is the check of every pull request, shown as `ci / verify`. It runs `make verify`,
+`make check-git-clean` and `make secrets-range`, so a new gate in `VERIFY_TARGETS` needs no workflow change. Run every
+check of a workflow through a make target. Pin each action to a commit SHA, with its version in a comment
+(`uses: actions/checkout@<sha> # v7.0.1`), and take the SHA from the repository of the action. The release uses no caches.
+
+`make vuln` and `make ui-audit` are not in `make verify`, because their databases change over time;
+`.github/workflows/vuln.yml` runs both daily. `make vuln` scans the Go of the `toolchain` line of `go.mod`: raise that
+line to fix a finding in the standard library. Keep `VULN_PLATFORMS` in sync with `.goreleaser.yaml`.
+
+`make tag` pushes the tag that starts `.github/workflows/release.yml`. It first checks the version (`vX.Y.Z` or `vX.Y.Z-pre`),
+the branch and a clean tree, untracked files included. Then it runs `make verify`, `make vuln` and `make ui-audit`. A failed
+check leaves all tags as they were. The tag points to the commit that was `HEAD` at the start. Do not edit or commit while it
+runs, because the gates read the working tree. To retry a failed release, run it again with the same version: it deletes the
+tag and pushes it again.
+
+`make fuzz` is not in `make verify`, because fuzzing is random; `.github/workflows/fuzz.yml` runs it daily. `make test`
+runs the seeds. Fuzzing writes a failing input to `testdata/fuzz/` of its package, and the workflow uploads it as an
+artifact: commit it with its fix. A new parser of untrusted input needs a fuzz target; `make fuzz` finds it by its name,
+`FuzzXxx`.
 
 Run a single Go test: `go test ./internal/accounting -run TestName`.
 Run a single frontend test: `cd webui && npx vitest run path/to/file.test.ts`.
-The frontend `npm test` runs `vue-tsc --noEmit` first, so type errors fail the test run.
+The frontend `npm test` does not check types: run `make ui-type-check` too.
+
+`.git-blame-ignore-revs` lists the commits that only change formatting. Add the full hash of a new one, as it is on main.
 
 ## Architecture
 
@@ -48,6 +100,14 @@ The backend has a strict three-layer structure:
 3. **`app/router`** — wiring. `main.go` defines `MainAppHandler` and `Cfg`; `api_v0.go` mounts
    all API routes under `/api/v0` behind auth middleware. `app/cmd/server.go` (`runServer`)
    constructs the DB, all stores, the task runner/scheduler, and the router.
+
+`make lint` checks the imports with `depguard`: `internal/` and `libs/` never import `app/`, `libs/` never imports
+`internal/`, and a module of `internal/` never imports another one. Tests follow the same rules. A module that needs
+another one declares a small interface with its own types and errors, and `app/adapter` implements it (see `MarketData` in
+`internal/accounting/marketdata.go`). Only `internal/backup` may import other modules, because it needs the data of all
+of them: name each module it needs in `.golangci.yaml`. `internal/marketdata` has its own rule there, so that it can import
+its subpackage `importer`. Another module that imports its own subpackage, or whose external tests (`package x_test`) import
+the module itself, needs a rule like `module-marketdata` too, and its path excluded from the files of the rule `modules`.
 
 `app/cmd` is the Cobra CLI entrypoint (`main.go` → `cmd.Execute()`). The single SQLite DB file is
 `carbon.db`. The SPA is embedded via `go:embed` in `app/spa` and served from `files/ui`.
@@ -72,6 +132,11 @@ Store methods take `ctx` first and use `db.WithContext(ctx)`. Handlers pass `r.C
 Categories use `go-bumbu/closure-tree` (a tenant-scoped tree). Market data (prices, FX, EPS) is
 stored as time series via `go-bumbu/timeseries`, keyed by name prefixes (`price:`, `eps:`); see
 `internal/marketdata`.
+
+A store whose data belongs in a backup needs a `WithTx` method and a field in `backup.Stores`
+(`internal/backup/stores.go`): the export reads all stores in one transaction, and the restore replaces
+them in one. Set `AccountingMarketData` of `backup.Stores` to `adapter.MarketData`: it gives the accounting store the
+market data of the same transaction.
 
 ### Tasks and scheduling
 
@@ -107,7 +172,15 @@ These are enforced by Cursor rules (`.cursor/rules/`) and project docs (`docs/pr
   added to GORM's `Select()`. See `docs/project/patterns.md` for the full full-stack recipe for
   adding an account type/field.
 - **Linting**: `golangci-lint` v2; `gocyclo`/`gocognit`/`nestif` thresholds are tightened (20/20/5).
-  `nolint` directives require a specific linter and an explanation.
+  `gocognit` and `nestif` skip test files. Split a function that is over a limit, do not silence the linter.
+  `nolint` directives require a specific linter and an explanation. The correctness, idiom, test and
+  doc linters and the formatters (gofumpt, gci) check test files too. A Go lookup that can find nothing
+  returns `(value, found, error)`, and work that must outlive its caller's context uses
+  `context.WithoutCancel(ctx)` with a comment that says why. A package needs a doc comment, an exported
+  name does not. Go names use initialisms (`BindIP`), and a renamed config field keeps its key with a tag
+  (`config:"BindIp"`). A test helper takes `ctx` before `t`. The web UI uses the recommended sets of
+  ESLint, typescript-eslint and eslint-plugin-vue in full (`webui/eslint.config.js`), and a warning
+  fails `make ui-lint` too. An `eslint-disable` comment names its rule and gives a reason.
 - **Node/npm toolchain**: the version is pinned in `.nvmrc` (`nvm use`) and enforced by `devEngines`
   in `webui/package.json`. Install with `make install-ui` (`npm ci`); run `npm install` only to add
   or update dependencies, and commit the lockfile it writes.

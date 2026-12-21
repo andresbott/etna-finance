@@ -13,8 +13,14 @@ prepare: ## run dev preparation
 fmt: ## format code
 	@npm run format
 
-lint: ## run eslint
+fmt-check: ## check the formatting (make fmt fixes it)
+	@npm run format:check
+
+lint: ## run eslint; a warning fails it too
 	@npm run lint
+
+lint-fix: ## run eslint and fix what it can
+	@npm run lint:fix
 
 type-check: ## check correct types
 	@npm run type-check
@@ -36,7 +42,7 @@ test-watch: ## run tests in watch mode
 test-ui: ## open vitest UI
 	@npm run test:ui
 
-test-coverage: ## run tests with coverage report
+test-coverage: ## run tests and gate on the coverage thresholds of vitest.config.ts (report in coverage/)
 	@npm run test:coverage
 
 dependencies: ## check unused dependencies

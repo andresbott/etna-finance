@@ -35,12 +35,16 @@ func TestDecideFeatureSettings(t *testing.T) {
 			wantRsu:         true,
 			wantInstruments: true,
 			wantAutoEnabled: []featureAutoEnable{
-				{"rsu",
+				{
+					"rsu",
 					"config discrepancy: Settings.Rsu is false but database contains restricted-stock accounts; enabling Rsu",
-					"db_has_restricted_stock_accounts"},
-				{"investmentInstruments",
+					"db_has_restricted_stock_accounts",
+				},
+				{
+					"investmentInstruments",
 					"config discrepancy: Settings.Rsu is true but Settings.InvestmentInstruments is false; enabling InvestmentInstruments (required by RSU)",
-					"rsu_requires_instruments"},
+					"rsu_requires_instruments",
+				},
 			},
 		},
 		{
@@ -49,12 +53,16 @@ func TestDecideFeatureSettings(t *testing.T) {
 			wantRsu:         true,
 			wantInstruments: true,
 			wantAutoEnabled: []featureAutoEnable{
-				{"rsu",
+				{
+					"rsu",
 					"config discrepancy: Settings.Rsu is false but database contains vest/forfeit transactions; enabling Rsu",
-					"db_has_vest_forfeit_transactions"},
-				{"investmentInstruments",
+					"db_has_vest_forfeit_transactions",
+				},
+				{
+					"investmentInstruments",
 					"config discrepancy: Settings.Rsu is true but Settings.InvestmentInstruments is false; enabling InvestmentInstruments (required by RSU)",
-					"rsu_requires_instruments"},
+					"rsu_requires_instruments",
+				},
 			},
 		},
 		{
@@ -63,9 +71,11 @@ func TestDecideFeatureSettings(t *testing.T) {
 			wantRsu:         false,
 			wantInstruments: true,
 			wantAutoEnabled: []featureAutoEnable{
-				{"investmentInstruments",
+				{
+					"investmentInstruments",
 					"config discrepancy: Settings.InvestmentInstruments is false but database contains investment or restricted-stock accounts; enabling InvestmentInstruments",
-					"db_has_investment_accounts"},
+					"db_has_investment_accounts",
+				},
 			},
 		},
 		{
@@ -74,9 +84,11 @@ func TestDecideFeatureSettings(t *testing.T) {
 			wantRsu:         true,
 			wantInstruments: true,
 			wantAutoEnabled: []featureAutoEnable{
-				{"investmentInstruments",
+				{
+					"investmentInstruments",
 					"config discrepancy: Settings.Rsu is true but Settings.InvestmentInstruments is false; enabling InvestmentInstruments (required by RSU)",
-					"rsu_requires_instruments"},
+					"rsu_requires_instruments",
+				},
 			},
 		},
 		{
@@ -86,9 +98,11 @@ func TestDecideFeatureSettings(t *testing.T) {
 			wantRsu:         true,
 			wantInstruments: true,
 			wantAutoEnabled: []featureAutoEnable{
-				{"rsu",
+				{
+					"rsu",
 					"config discrepancy: Settings.Rsu is false but database contains restricted-stock accounts; enabling Rsu",
-					"db_has_restricted_stock_accounts"},
+					"db_has_restricted_stock_accounts",
+				},
 			},
 		},
 	}

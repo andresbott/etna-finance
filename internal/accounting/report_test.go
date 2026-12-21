@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/go-bumbu/testdbs"
 	"github.com/google/go-cmp/cmp"
 	"golang.org/x/text/currency"
@@ -30,32 +29,33 @@ func TestGetCategoryReport(t *testing.T) {
 			want: CategoryReport{
 				Income: []CategoryReportItem{
 					{
-						Id: 0, Name: "unclassified", Description: "entries without any category",
+						ID: 0, Name: "unclassified", Description: "entries without any category",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1900, Count: 1}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 4, ParentId: 3, Name: "Voo", Icon: "pi-dollar",
+						ID: 4, ParentID: 3, Name: "Voo", Icon: "pi-dollar",
 						Values: map[currency.Unit]CategoryReportValues{
-							currency.EUR: {Value: 1600, Count: 1}, currency.USD: {}, currency.CHF: {}},
+							currency.EUR: {Value: 1600, Count: 1}, currency.USD: {}, currency.CHF: {},
+						},
 					},
 					{
-						Id: 3, ParentId: 1, Name: "Stock benefits", Icon: "pi-chart-line",
+						ID: 3, ParentID: 1, Name: "Stock benefits", Icon: "pi-chart-line",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 6700, Count: 5},
 							currency.USD: {Value: 3500, Count: 2}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 1, ParentId: 0, Name: "Salary", Icon: "pi-wallet",
+						ID: 1, ParentID: 0, Name: "Salary", Icon: "pi-wallet",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 9100, Count: 7},
 							currency.USD: {Value: 3500, Count: 2}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 5, ParentId: 3, Name: "MSFT", Icon: "pi-microsoft",
+						ID: 5, ParentID: 3, Name: "MSFT", Icon: "pi-microsoft",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1300, Count: 1},
 							currency.USD: {Value: 3500, Count: 2}, currency.CHF: {},
@@ -64,31 +64,31 @@ func TestGetCategoryReport(t *testing.T) {
 				},
 				Expenses: []CategoryReportItem{
 					{
-						Id: 0, Name: "unclassified", Description: "entries without any category",
+						ID: 0, Name: "unclassified", Description: "entries without any category",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 0, Count: 0}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 2, ParentId: 0, Name: "Home", Icon: "pi-home",
+						ID: 2, ParentID: 0, Name: "Home", Icon: "pi-home",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 4500, Count: 9}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 6, ParentId: 2, Name: "Groceries", Icon: "pi-shopping-cart",
+						ID: 6, ParentID: 2, Name: "Groceries", Icon: "pi-shopping-cart",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 600, Count: 2}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 8, ParentId: 7, Name: "Electricity", Icon: "pi-bolt",
+						ID: 8, ParentID: 7, Name: "Electricity", Icon: "pi-bolt",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1600, Count: 2}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 7, ParentId: 2, Name: "Bills", Icon: "pi-file",
+						ID: 7, ParentID: 2, Name: "Bills", Icon: "pi-file",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 3200, Count: 5}, currency.USD: {}, currency.CHF: {},
 						},
@@ -104,31 +104,31 @@ func TestGetCategoryReport(t *testing.T) {
 			want: CategoryReport{
 				Income: []CategoryReportItem{
 					{
-						Id: 0, Name: "unclassified", Description: "entries without any category",
+						ID: 0, Name: "unclassified", Description: "entries without any category",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 0, Count: 0}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 4, ParentId: 3, Name: "Voo", Icon: "pi-dollar",
+						ID: 4, ParentID: 3, Name: "Voo", Icon: "pi-dollar",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 0, Count: 0}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 3, ParentId: 1, Name: "Stock benefits", Icon: "pi-chart-line",
+						ID: 3, ParentID: 1, Name: "Stock benefits", Icon: "pi-chart-line",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 2500, Count: 2}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 1, ParentId: 0, Name: "Salary", Icon: "pi-wallet",
+						ID: 1, ParentID: 0, Name: "Salary", Icon: "pi-wallet",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 3900, Count: 3}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 5, ParentId: 3, Name: "MSFT", Icon: "pi-microsoft",
+						ID: 5, ParentID: 3, Name: "MSFT", Icon: "pi-microsoft",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1300, Count: 1}, currency.USD: {}, currency.CHF: {},
 						},
@@ -136,31 +136,31 @@ func TestGetCategoryReport(t *testing.T) {
 				},
 				Expenses: []CategoryReportItem{
 					{
-						Id: 0, Name: "unclassified", Description: "entries without any category",
+						ID: 0, Name: "unclassified", Description: "entries without any category",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 0, Count: 0}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 2, ParentId: 0, Name: "Home", Icon: "pi-home",
+						ID: 2, ParentID: 0, Name: "Home", Icon: "pi-home",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 1200, Count: 3}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 6, ParentId: 2, Name: "Groceries", Icon: "pi-shopping-cart",
+						ID: 6, ParentID: 2, Name: "Groceries", Icon: "pi-shopping-cart",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 400, Count: 1}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 8, ParentId: 7, Name: "Electricity", Icon: "pi-bolt",
+						ID: 8, ParentID: 7, Name: "Electricity", Icon: "pi-bolt",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 0, Count: 0}, currency.USD: {}, currency.CHF: {},
 						},
 					},
 					{
-						Id: 7, ParentId: 2, Name: "Bills", Icon: "pi-file",
+						ID: 7, ParentID: 2, Name: "Bills", Icon: "pi-file",
 						Values: map[currency.Unit]CategoryReportValues{
 							currency.EUR: {Value: 800, Count: 2}, currency.USD: {}, currency.CHF: {},
 						},
@@ -172,7 +172,6 @@ func TestGetCategoryReport(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("TestGetCategoryReport")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
@@ -184,7 +183,6 @@ func TestGetCategoryReport(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
 					got, err := store.ReportInOutByCategory(t.Context(), tc.startDate, tc.endDate)
 					if tc.wantErr != "" {
 						if err == nil {
@@ -217,7 +215,6 @@ func TestGetCategoryReport(t *testing.T) {
 }
 
 var categoryReportSamples = map[int]Transaction{
-
 	// A bunch of expenses
 	100: Expense{Description: "e1", Date: getDateTime("2022-01-01 00:00:00"), Amount: 100, AccountID: 1, CategoryID: 2},
 	101: Expense{Description: "e2", Date: getDateTime("2022-01-02 00:00:00"), Amount: 200, AccountID: 1, CategoryID: 6},
@@ -254,34 +251,34 @@ func TestAccountBalanceSingle(t *testing.T) {
 		name      string
 		date      time.Time
 		tenant    string
-		accountId uint
+		accountID uint
 		want      AccountBalance
 		wantErr   string
 	}{
 		{
-			name:      "asert over all time on account 1",
-			accountId: 1,
+			name:      "assert over all time on account 1",
+			accountID: 1,
 			date:      getDate("2022-01-30"),
 			tenant:    tenant1,
 			want:      AccountBalance{Date: getDate("2022-01-30"), NativeBalance: 604.5, MainCurrencyBalance: 604.5, EntryCount: 5},
 		},
 		{
-			name:      "asert over all time on account 2",
-			accountId: 2,
+			name:      "assert over all time on account 2",
+			accountID: 2,
 			date:      getDate("2022-01-30"),
 			tenant:    tenant1,
 			want:      AccountBalance{Date: getDate("2022-01-30"), NativeBalance: 247.2, MainCurrencyBalance: 247.2, EntryCount: 5},
 		},
 		{
-			name:      "asert account 1 at day 4",
-			accountId: 1,
+			name:      "assert account 1 at day 4",
+			accountID: 1,
 			date:      getDate("2022-01-04"),
 			tenant:    tenant1,
 			want:      AccountBalance{Date: getDate("2022-01-04"), NativeBalance: 374.5, MainCurrencyBalance: 374.5, EntryCount: 4},
 		},
 		{
 			name:      "initial balance before any action",
-			accountId: 1,
+			accountID: 1,
 			date:      getDate("2021-01-30"),
 			tenant:    tenant1,
 			want:      AccountBalance{Date: getDate("2021-01-30"), NativeBalance: 0, MainCurrencyBalance: 0, EntryCount: 0},
@@ -290,8 +287,7 @@ func TestAccountBalanceSingle(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
-			dbCon := db.ConnDbName("storeCreateEntry")
+			dbCon := db.ConnDbName("TestAccountBalanceSingle")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -301,8 +297,7 @@ func TestAccountBalanceSingle(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
-					got, err := store.AccountBalanceSingle(t.Context(), tc.accountId, tc.date)
+					got, err := store.AccountBalanceSingle(t.Context(), tc.accountID, tc.date)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)
@@ -326,7 +321,6 @@ func TestAccountBalanceSingle(t *testing.T) {
 }
 
 var balanceSampleData = map[int]Transaction{
-
 	// series of transactions
 	// income
 	1: Income{Description: "i1", Date: getDateTime("2022-01-01 00:00:00"), Amount: 1000, AccountID: 1},
@@ -347,7 +341,7 @@ func TestAccountBalance(t *testing.T) {
 		name      string
 		startDate time.Time
 		endDate   time.Time
-		accountId uint
+		accountID uint
 		count     int
 		tenant    string
 		want      []AccountBalance
@@ -355,7 +349,7 @@ func TestAccountBalance(t *testing.T) {
 	}{
 		{
 			name:      "get 1 value with all the data",
-			accountId: 1,
+			accountID: 1,
 			endDate:   getDate("2022-01-31"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -364,7 +358,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get 1 value with all the data with count 1",
-			accountId: 1,
+			accountID: 1,
 			endDate:   getDate("2022-01-31"),
 			count:     1,
 			tenant:    tenant1,
@@ -374,7 +368,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "verify different accountId",
-			accountId: 2,
+			accountID: 2,
 			endDate:   getDate("2023-01-31"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -383,7 +377,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "assert initial status",
-			accountId: 1,
+			accountID: 1,
 			endDate:   getDate("2021-01-30"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -392,7 +386,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get balance on specific date",
-			accountId: 1,
+			accountID: 1,
 			endDate:   getDate("2022-01-26"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -401,7 +395,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get 2 start and end on count = 2",
-			accountId: 1,
+			accountID: 1,
 			startDate: getDate("2022-01-02"),
 			endDate:   getDate("2022-01-31"),
 			count:     2,
@@ -413,7 +407,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get 3 items",
-			accountId: 1,
+			accountID: 1,
 			startDate: getDate("2022-01-02"),
 			endDate:   getDate("2022-01-31"),
 			count:     3,
@@ -426,7 +420,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get 3 items no start time",
-			accountId: 1,
+			accountID: 1,
 			endDate:   getDate("2022-01-31"),
 			count:     3,
 			tenant:    tenant1,
@@ -439,7 +433,7 @@ func TestAccountBalance(t *testing.T) {
 
 		{
 			name:      "get 5 items",
-			accountId: 1,
+			accountID: 1,
 			startDate: getDate("2022-01-02"),
 			endDate:   getDate("2022-01-31"),
 			count:     5,
@@ -454,7 +448,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "get same result without data",
-			accountId: 1,
+			accountID: 1,
 			startDate: getDate("2022-02-28"),
 			endDate:   getDate("2022-03-05"),
 			count:     4,
@@ -468,7 +462,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "ensure negative balance",
-			accountId: 3,
+			accountID: 3,
 			endDate:   getDate("2024-01-31"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -477,7 +471,7 @@ func TestAccountBalance(t *testing.T) {
 		},
 		{
 			name:      "ensure positive balance",
-			accountId: 4,
+			accountID: 4,
 			endDate:   getDate("2024-01-31"),
 			tenant:    tenant1,
 			want: []AccountBalance{
@@ -488,7 +482,6 @@ func TestAccountBalance(t *testing.T) {
 
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-
 			dbCon := db.ConnDbName("TestAccountBalance")
 			store, err := NewStore(dbCon, nil)
 			if err != nil {
@@ -499,8 +492,7 @@ func TestAccountBalance(t *testing.T) {
 
 			for _, tc := range tcs {
 				t.Run(tc.name, func(t *testing.T) {
-
-					got, err := store.AccountBalance(t.Context(), tc.accountId, tc.count, tc.startDate, tc.endDate)
+					got, err := store.AccountBalance(t.Context(), tc.accountID, tc.count, tc.startDate, tc.endDate)
 					if tc.wantErr != "" {
 						if err == nil {
 							t.Fatalf("expected error: %s, but got none", tc.wantErr)
@@ -567,7 +559,7 @@ var balanceSampleDataProgression = map[int]Transaction{
 }
 
 // setupInvestmentBalanceTest creates a broker with an investment account, buys stock, and ingests prices.
-func setupInvestmentBalanceTest(t *testing.T, ctx context.Context, store *Store, mktStore *marketdata.Store) (investmentAccountID, cashAccountID uint) {
+func setupInvestmentBalanceTest(ctx context.Context, t *testing.T, store *Store, mktStore *fakeMarket) (investmentAccountID, cashAccountID uint) {
 	t.Helper()
 
 	providerID, err := store.CreateAccountProvider(ctx, AccountProvider{Name: "Broker"})
@@ -593,14 +585,7 @@ func setupInvestmentBalanceTest(t *testing.T, ctx context.Context, store *Store,
 		t.Fatal(err)
 	}
 
-	instrumentID, err := mktStore.CreateInstrument(ctx, marketdata.Instrument{
-		Symbol:   "TEST",
-		Name:     "Test Corp",
-		Currency: currency.USD,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	instrumentID := mktStore.addInstrument("TEST", currency.USD)
 
 	// Buy 10 shares at $100 on Jan 15 (total $1000)
 	_, err = store.CreateTransaction(ctx, StockBuy{
@@ -626,9 +611,7 @@ func setupInvestmentBalanceTest(t *testing.T, ctx context.Context, store *Store,
 		{"2025-02-01", 120},
 		{"2025-03-01", 150},
 	} {
-		if err := mktStore.IngestPrice(ctx, "TEST", marketdata.PricePoint{Time: getDate(pp.date), Close: pp.price}); err != nil {
-			t.Fatal(err)
-		}
+		mktStore.addPrice("TEST", getDate(pp.date), pp.price)
 	}
 
 	return investmentAccountID, cashAccountID
@@ -641,7 +624,7 @@ func TestAccountBalance_InvestmentMarketValue(t *testing.T) {
 			store, mktStore := newAccountingStoreWithMarketData(t, dbCon)
 			ctx := t.Context()
 
-			investmentAccountID, _ := setupInvestmentBalanceTest(t, ctx, store, mktStore)
+			investmentAccountID, cashAccountID := setupInvestmentBalanceTest(ctx, t, store, mktStore)
 
 			t.Run("single step returns market value at date", func(t *testing.T) {
 				got, err := store.AccountBalance(ctx, investmentAccountID, 1, time.Time{}, getDate("2025-03-01"))
@@ -690,6 +673,33 @@ func TestAccountBalance_InvestmentMarketValue(t *testing.T) {
 					t.Errorf("got NativeBalance=%v, want 0", got[0].NativeBalance)
 				}
 			})
+
+			t.Run("a position without a price is reported and not valued at zero", func(t *testing.T) {
+				instrumentID := mktStore.addInstrument("NOPRICE", currency.USD)
+				if _, err := store.CreateTransaction(ctx, StockBuy{
+					Description:         "buy NOPRICE",
+					Date:                getDateTime("2025-01-15 10:00:00"),
+					Quantity:            5,
+					TotalAmount:         500,
+					StockAmount:         500,
+					InstrumentID:        instrumentID,
+					InvestmentAccountID: investmentAccountID,
+					CashAccountID:       cashAccountID,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				got, err := store.AccountBalance(ctx, investmentAccountID, 1, time.Time{}, getDate("2025-03-01"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				// Only the 10 shares of TEST × $150 have a price
+				if got[0].NativeBalance != 1500 {
+					t.Errorf("got NativeBalance=%v, want 1500", got[0].NativeBalance)
+				}
+				if !got[0].HasUnconvertedAmounts {
+					t.Error("got HasUnconvertedAmounts=false, want true: NOPRICE has no price")
+				}
+			})
 		})
 	}
 }
@@ -711,14 +721,9 @@ func TestAccountBalance_InvestmentNonUTCEndDate(t *testing.T) {
 			// (RateAt) — exercising both swallowed-error paths.
 			store.mainCurrency = "CHF"
 
-			investmentAccountID, _ := setupInvestmentBalanceTest(t, ctx, store, mktStore)
+			investmentAccountID, _ := setupInvestmentBalanceTest(ctx, t, store, mktStore)
 
-			if err := mktStore.RegisterPair(ctx, "CHF", "USD"); err != nil {
-				t.Fatal(err)
-			}
-			if err := mktStore.IngestRate(ctx, "CHF", "USD", getDate("2025-03-01"), 0.85); err != nil {
-				t.Fatal(err)
-			}
+			mktStore.addRate("USD", getDate("2025-03-01"), 0.85)
 
 			// endDate is the 2025-03-01 calendar day, but in a non-UTC zone (UTC+2 at noon),
 			// matching what the handler produces from a local time.Now().
@@ -754,18 +759,11 @@ func TestAccountBalance_InvestmentWithFX(t *testing.T) {
 			// Set main currency to CHF; instrument is in USD
 			store.mainCurrency = "CHF"
 
-			investmentAccountID, _ := setupInvestmentBalanceTest(t, ctx, store, mktStore)
+			investmentAccountID, _ := setupInvestmentBalanceTest(ctx, t, store, mktStore)
 
 			// Ingest CHF/USD FX rate: 0.90 (1 CHF = 0.90 USD, so $1 = 1/0.90 CHF)
-			if err := mktStore.RegisterPair(ctx, "CHF", "USD"); err != nil {
-				t.Fatal(err)
-			}
-			if err := mktStore.IngestRate(ctx, "CHF", "USD", getDate("2025-01-01"), 0.90); err != nil {
-				t.Fatal(err)
-			}
-			if err := mktStore.IngestRate(ctx, "CHF", "USD", getDate("2025-03-01"), 0.85); err != nil {
-				t.Fatal(err)
-			}
+			mktStore.addRate("USD", getDate("2025-01-01"), 0.90)
+			mktStore.addRate("USD", getDate("2025-03-01"), 0.85)
 
 			t.Run("investment value converted via FX", func(t *testing.T) {
 				got, err := store.AccountBalance(ctx, investmentAccountID, 1, time.Time{}, getDate("2025-03-01"))
@@ -832,15 +830,8 @@ func TestAccountBalance_CashWithFX(t *testing.T) {
 			}
 
 			// FX rates: Jan = 0.90, Mar = 0.85
-			if err := mktStore.RegisterPair(ctx, "CHF", "USD"); err != nil {
-				t.Fatal(err)
-			}
-			if err := mktStore.IngestRate(ctx, "CHF", "USD", getDate("2025-01-01"), 0.90); err != nil {
-				t.Fatal(err)
-			}
-			if err := mktStore.IngestRate(ctx, "CHF", "USD", getDate("2025-03-01"), 0.85); err != nil {
-				t.Fatal(err)
-			}
+			mktStore.addRate("USD", getDate("2025-01-01"), 0.90)
+			mktStore.addRate("USD", getDate("2025-03-01"), 0.85)
 
 			t.Run("cash balance uses current FX rate on full balance", func(t *testing.T) {
 				got, err := store.AccountBalance(ctx, accountID, 1, time.Time{}, getDate("2025-03-01"))
@@ -912,12 +903,7 @@ func TestStore_ConvertAmount(t *testing.T) {
 				{"USD", 0.80},
 				{"EUR", 0.95},
 			} {
-				if err := mktStore.RegisterPair(ctx, "CHF", r.secondary); err != nil {
-					t.Fatal(err)
-				}
-				if err := mktStore.IngestRate(ctx, "CHF", r.secondary, getDate("2025-01-01"), r.rate); err != nil {
-					t.Fatal(err)
-				}
+				mktStore.addRate(r.secondary, getDate("2025-01-01"), r.rate)
 			}
 
 			tcs := []struct {
@@ -964,7 +950,7 @@ func TestAccountBalance_InvestmentAfterPartialSell(t *testing.T) {
 			store, mktStore := newAccountingStoreWithMarketData(t, dbCon)
 			ctx := t.Context()
 
-			investmentAccountID, cashAccountID := setupInvestmentBalanceTest(t, ctx, store, mktStore)
+			investmentAccountID, cashAccountID := setupInvestmentBalanceTest(ctx, t, store, mktStore)
 
 			// Sell 4 shares on Feb 15 at $120 each
 			_, err := store.CreateTransaction(ctx, StockSell{
@@ -1005,5 +991,94 @@ func TestAccountBalance_InvestmentAfterPartialSell(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// The value of an account comes from the shares that its lots had at that date.
+func TestAccountBalance_InvestmentPositionsAtDate(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			f := newRestoreFixture(t, db, "positionsAtDate")
+			date := func(days int) time.Time { return f.day.AddDate(0, 0, days) }
+			other := f.market.addInstrument("BBB", currency.EUR)
+			f.store.mainCurrency = "CHF"
+			f.market.addRate("USD", f.day, 2)
+			f.market.addRate("EUR", f.day, 4)
+			f.market.addPrice("AAA", f.day, 10)
+			f.market.addPrice("BBB", date(2), 8)
+
+			// Two lots of one instrument and one of the other, which has no price on the first two days
+			second, sell := f.buy(f.inv, 5, 50), f.sell(6.5, 100, 0)
+			second.Date, sell.Date = date(1).Add(10*time.Hour), date(3).Add(10*time.Hour) // a balance counts the whole day
+			f.add(t, f.buy(f.inv, 4, 40))
+			f.add(t, second)
+			if err := f.store.db.Create(&dbLot{AccountID: f.inv, InstrumentID: other, OpenDate: f.day, Quantity: 10, OriginalQty: 10, Status: LotOpen}).Error; err != nil {
+				t.Fatal(err)
+			}
+			f.add(t, sell)
+
+			tcs := []struct {
+				name string
+				day  int
+				want AccountBalance
+			}{
+				{"before the first lot", -1, AccountBalance{}},
+				{"one lot, and one without a price", 0, AccountBalance{NativeBalance: 40, MainCurrencyBalance: 20, HasUnconvertedAmounts: true}},
+				{"two lots, and one without a price", 1, AccountBalance{NativeBalance: 90, MainCurrencyBalance: 45, HasUnconvertedAmounts: true}},
+				// 10 shares at 8 EUR are 20 CHF, or 40 USD
+				{"all lots, before the sell", 2, AccountBalance{NativeBalance: 130, MainCurrencyBalance: 65}},
+				{"on the day of the sell", 3, AccountBalance{NativeBalance: 65, MainCurrencyBalance: 32.5}},
+				{"after the sell", 4, AccountBalance{NativeBalance: 65, MainCurrencyBalance: 32.5}},
+			}
+			for _, tc := range tcs {
+				t.Run(tc.name, func(t *testing.T) {
+					got, err := f.store.AccountBalance(t.Context(), f.inv, 0, time.Time{}, date(tc.day))
+					if err != nil || len(got) != 1 {
+						t.Fatalf("got the balances %v and error %v, want one balance", got, err)
+					}
+					tc.want.Date = date(tc.day)
+					if diff := cmp.Diff(tc.want, got[0]); diff != "" {
+						t.Errorf("unexpected balance (-want +got):\n%s", diff)
+					}
+				})
+			}
+		})
+	}
+}
+
+// A position without one of its two rates keeps the amount in the currency of the instrument, and the balance says so.
+func TestAccountBalance_PositionWithoutARate(t *testing.T) {
+	tcs := []struct {
+		name  string
+		rates map[string]float64
+		want  AccountBalance
+	}{
+		{"no rate of the account currency", map[string]float64{"EUR": 4}, AccountBalance{NativeBalance: 80, MainCurrencyBalance: 20, HasUnconvertedAmounts: true}},
+		{"no rate of the instrument currency", map[string]float64{"USD": 2}, AccountBalance{NativeBalance: 80, MainCurrencyBalance: 80, HasUnconvertedAmounts: true}},
+		{"both rates", map[string]float64{"EUR": 4, "USD": 2}, AccountBalance{NativeBalance: 40, MainCurrencyBalance: 20}},
+	}
+	for _, db := range testdbs.DBs() {
+		for _, tc := range tcs {
+			t.Run(db.DbType()+"/"+tc.name, func(t *testing.T) {
+				f := newRestoreFixture(t, db, "positionWithoutARate "+tc.name)
+				f.store.mainCurrency = "CHF"
+				for cur, rate := range tc.rates {
+					f.market.addRate(cur, f.day, rate)
+				}
+				instrument := f.market.addInstrument("BBB", currency.EUR)
+				f.market.addPrice("BBB", f.day, 8)
+				if err := f.store.db.Create(&dbLot{AccountID: f.inv, InstrumentID: instrument, OpenDate: f.day, Quantity: 10, OriginalQty: 10, Status: LotOpen}).Error; err != nil {
+					t.Fatal(err)
+				}
+				got, err := f.store.AccountBalanceSingle(t.Context(), f.inv, f.day)
+				if err != nil {
+					t.Fatal(err)
+				}
+				tc.want.Date = f.day
+				if diff := cmp.Diff(tc.want, got); diff != "" {
+					t.Errorf("unexpected balance (-want +got):\n%s", diff)
+				}
+			})
+		}
 	}
 }

@@ -3,7 +3,6 @@ package importer
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -62,7 +61,7 @@ func (c *MassiveClient) FetchDailyPrices(ctx context.Context, symbol string, sta
 // TickerDetails{Found: false} with a nil error.
 func (c *MassiveClient) GetTickerDetails(ctx context.Context, symbol string) (TickerDetails, error) {
 	if symbol == "" {
-		return TickerDetails{}, fmt.Errorf("symbol is required")
+		return TickerDetails{}, errors.New("symbol is required")
 	}
 	params := &models.GetTickerDetailsParams{Ticker: strings.ToUpper(symbol)}
 	res, err := c.rest.GetTickerDetails(ctx, params)
@@ -105,7 +104,7 @@ func forexTicker(main, secondary string) string {
 // 1-day bars, and returns close as the exchange rate for each day.
 func (c *MassiveClient) FetchDailyRates(ctx context.Context, main, secondary string, start, end time.Time) ([]RatePoint, error) {
 	if main == "" || secondary == "" {
-		return nil, fmt.Errorf("main and secondary currency are required")
+		return nil, errors.New("main and secondary currency are required")
 	}
 	ticker := forexTicker(main, secondary)
 	params := models.ListAggsParams{

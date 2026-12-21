@@ -50,16 +50,16 @@ func dbToProfile(in dbImportProfile) ImportProfile {
 
 func (s *Store) CreateProfile(ctx context.Context, p ImportProfile) (uint, error) {
 	if p.Name == "" {
-		return 0, ErrValidation("name cannot be empty")
+		return 0, ValidationError("name cannot be empty")
 	}
 	if p.DateColumn == "" {
-		return 0, ErrValidation("date_column cannot be empty")
+		return 0, ValidationError("date_column cannot be empty")
 	}
 	if p.DateFormat == "" {
-		return 0, ErrValidation("date_format cannot be empty")
+		return 0, ValidationError("date_format cannot be empty")
 	}
 	if p.DescriptionColumn == "" {
-		return 0, ErrValidation("description_column cannot be empty")
+		return 0, ValidationError("description_column cannot be empty")
 	}
 	amountMode := p.AmountMode
 	if amountMode == "" {
@@ -68,17 +68,17 @@ func (s *Store) CreateProfile(ctx context.Context, p ImportProfile) (uint, error
 	switch amountMode {
 	case "single":
 		if p.AmountColumn == "" {
-			return 0, ErrValidation("amount_column cannot be empty")
+			return 0, ValidationError("amount_column cannot be empty")
 		}
 	case "split":
 		if p.CreditColumn == "" {
-			return 0, ErrValidation("credit_column cannot be empty")
+			return 0, ValidationError("credit_column cannot be empty")
 		}
 		if p.DebitColumn == "" {
-			return 0, ErrValidation("debit_column cannot be empty")
+			return 0, ValidationError("debit_column cannot be empty")
 		}
 	default:
-		return 0, ErrValidation("invalid amount_mode: must be 'single' or 'split'")
+		return 0, ValidationError("invalid amount_mode: must be 'single' or 'split'")
 	}
 
 	csvSep := p.CsvSeparator
@@ -134,16 +134,16 @@ func (s *Store) ListProfiles(ctx context.Context) ([]ImportProfile, error) {
 
 func (s *Store) UpdateProfile(ctx context.Context, id uint, p ImportProfile) error {
 	if p.Name == "" {
-		return ErrValidation("name cannot be empty")
+		return ValidationError("name cannot be empty")
 	}
 	if p.DateColumn == "" {
-		return ErrValidation("date_column cannot be empty")
+		return ValidationError("date_column cannot be empty")
 	}
 	if p.DateFormat == "" {
-		return ErrValidation("date_format cannot be empty")
+		return ValidationError("date_format cannot be empty")
 	}
 	if p.DescriptionColumn == "" {
-		return ErrValidation("description_column cannot be empty")
+		return ValidationError("description_column cannot be empty")
 	}
 
 	amountMode := p.AmountMode
@@ -153,17 +153,17 @@ func (s *Store) UpdateProfile(ctx context.Context, id uint, p ImportProfile) err
 	switch amountMode {
 	case "single":
 		if p.AmountColumn == "" {
-			return ErrValidation("amount_column cannot be empty")
+			return ValidationError("amount_column cannot be empty")
 		}
 	case "split":
 		if p.CreditColumn == "" {
-			return ErrValidation("credit_column cannot be empty")
+			return ValidationError("credit_column cannot be empty")
 		}
 		if p.DebitColumn == "" {
-			return ErrValidation("debit_column cannot be empty")
+			return ValidationError("debit_column cannot be empty")
 		}
 	default:
-		return ErrValidation("invalid amount_mode: must be 'single' or 'split'")
+		return ValidationError("invalid amount_mode: must be 'single' or 'split'")
 	}
 
 	csvSep := p.CsvSeparator

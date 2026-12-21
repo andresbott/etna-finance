@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { formatDate } from '@/lib/api/Entry'
 
 vi.mock('./client', () => ({
-    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }
 }))
 
 describe('formatDate', () => {
@@ -45,8 +45,9 @@ import {
     deleteEntry,
     createStockTransaction,
     createStockGrant,
-    createStockTransfer,
+    createStockTransfer
 } from '@/lib/api/Entry'
+import type { CreateEntryDTO, UpdateEntryDTO } from '@/types/entry'
 import { apiClient } from '@/lib/api/client'
 
 const mockedClient = vi.mocked(apiClient, true)
@@ -62,12 +63,12 @@ describe('Entry API wrappers', () => {
         it('builds query string with dates and default pagination', async () => {
             const items = [{ id: 1 }]
             mockedClient.get.mockResolvedValue({
-                data: { items, total: 1, priorBalance: 100 },
+                data: { items, total: 1, priorBalance: 100 }
             })
 
             const result = await getEntries({
                 startDate: new Date(2024, 0, 1),
-                endDate: new Date(2024, 0, 31),
+                endDate: new Date(2024, 0, 31)
             })
 
             expect(mockedClient.get).toHaveBeenCalledOnce()
@@ -84,20 +85,20 @@ describe('Entry API wrappers', () => {
                 total: 1,
                 page: 1,
                 limit: 25,
-                priorBalance: 100,
+                priorBalance: 100
             })
         })
 
         it('includes custom page and limit', async () => {
             mockedClient.get.mockResolvedValue({
-                data: { items: [], total: 0, priorBalance: 0 },
+                data: { items: [], total: 0, priorBalance: 0 }
             })
 
             await getEntries({
                 startDate: new Date(2024, 5, 1),
                 endDate: new Date(2024, 5, 30),
                 page: 3,
-                limit: 50,
+                limit: 50
             })
 
             const url: string = mockedClient.get.mock.calls[0][0]
@@ -108,13 +109,13 @@ describe('Entry API wrappers', () => {
 
         it('appends multiple accountIds', async () => {
             mockedClient.get.mockResolvedValue({
-                data: { items: [], total: 0, priorBalance: 0 },
+                data: { items: [], total: 0, priorBalance: 0 }
             })
 
             await getEntries({
                 startDate: new Date(2024, 0, 1),
                 endDate: new Date(2024, 0, 31),
-                accountIds: ['a1', 'a2', 'a3'],
+                accountIds: ['a1', 'a2', 'a3']
             })
 
             const url: string = mockedClient.get.mock.calls[0][0]
@@ -127,7 +128,7 @@ describe('Entry API wrappers', () => {
 
             const result = await getEntries({
                 startDate: new Date(2024, 0, 1),
-                endDate: new Date(2024, 0, 31),
+                endDate: new Date(2024, 0, 31)
             })
 
             expect(result.items).toEqual([])
@@ -140,7 +141,12 @@ describe('Entry API wrappers', () => {
 
     describe('createEntry', () => {
         it('posts payload to /fin/entries and returns data', async () => {
-            const payload = { description: 'Test', date: '2024-01-15', amount: 100 } as any
+            const payload: CreateEntryDTO = {
+                description: 'Test',
+                date: '2024-01-15',
+                amount: 100,
+                accountId: '1'
+            }
             const created = { id: 42, ...payload }
             mockedClient.post.mockResolvedValue({ data: created })
 
@@ -155,7 +161,7 @@ describe('Entry API wrappers', () => {
 
     describe('updateEntry', () => {
         it('puts payload to /fin/entries/:id and returns data', async () => {
-            const payload = { id: '7', description: 'Updated' } as any
+            const payload: UpdateEntryDTO = { id: '7', description: 'Updated' }
             const updated = { ...payload }
             mockedClient.put.mockResolvedValue({ data: updated })
 
@@ -212,7 +218,7 @@ describe('Entry API wrappers', () => {
                 quantity: 10,
                 totalAmount: 1500,
                 investmentAccountId: 2,
-                cashAccountId: 3,
+                cashAccountId: 3
             }
             const response = { id: 100, ...payload }
             mockedClient.post.mockResolvedValue({ data: response })
@@ -232,7 +238,7 @@ describe('Entry API wrappers', () => {
                 quantity: 3,
                 totalAmount: 900,
                 investmentAccountId: 2,
-                cashAccountId: 3,
+                cashAccountId: 3
             }
             mockedClient.post.mockResolvedValue({ data: { id: 101 } })
 
@@ -253,7 +259,7 @@ describe('Entry API wrappers', () => {
                 instrumentId: 2,
                 quantity: 50,
                 fairMarketValue: 150.5,
-                accountId: 10,
+                accountId: 10
             }
             const response = { id: 200, ...payload }
             mockedClient.post.mockResolvedValue({ data: response })
@@ -271,7 +277,7 @@ describe('Entry API wrappers', () => {
                 date: '2024-06-01',
                 instrumentId: 2,
                 quantity: 10,
-                accountId: 10,
+                accountId: 10
             }
             mockedClient.post.mockResolvedValue({ data: { id: 201 } })
 
@@ -292,7 +298,7 @@ describe('Entry API wrappers', () => {
                 instrumentId: 3,
                 quantity: 25,
                 originAccountId: 10,
-                targetAccountId: 11,
+                targetAccountId: 11
             }
             const response = { id: 300, ...payload }
             mockedClient.post.mockResolvedValue({ data: response })

@@ -16,47 +16,47 @@ import (
 func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		query      string
-		expecErr   string
+		expectErr  string
 		expectCode int
 	}{
 		{
 			name:       "successful request with date range",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?startDate=2025-01-01&endDate=2025-12-31",
 			expectCode: http.StatusOK,
 		},
-		//{ // not testable
+		// { // not testable
 		//	name:       "successful request with default date range",
 		//	userId:     tenant1,
 		//	query:      "",
 		//	expectCode: http.StatusOK,
-		//},
+		// },
 		{
 			name:       "successful request with only end date",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?endDate=2025-01-31",
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "successful request with only start date",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?startDate=2025-01-01",
 			expectCode: http.StatusOK,
 		},
 		{
 			name:       "invalid start date format",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?startDate=invalid&end_date=2025-12-31",
-			expecErr:   "unable to parse start date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
+			expectErr:  "unable to parse start date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
 			expectCode: http.StatusBadRequest,
 		},
 		{
 			name:       "invalid end date format",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?startDate=2025-01-01&endDate=invalid",
-			expecErr:   "unable to parse end date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
+			expectErr:  "unable to parse end date: parsing time \"invalid\" as \"2006-01-02\": cannot parse \"invalid\" as \"2006\"",
 			expectCode: http.StatusBadRequest,
 		},
 	}
@@ -67,11 +67,11 @@ func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("GET", "/api/report"+tc.query, nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/report"+tc.query, nil)
 			handler := h.IncomeExpenseReport()
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -80,8 +80,8 @@ func TestFinanceHandler_IncomeExpenseReport(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {
@@ -138,15 +138,15 @@ func hasData(report incomeExpenseResponse) bool {
 func TestFinanceHandler_AccountBalance(t *testing.T) {
 	tcs := []struct {
 		name       string
-		userId     string
+		userID     string
 		query      string
-		expecErr   string
+		expectErr  string
 		expectCode int
 		wantValue  map[uint][]float64
 	}{
 		{
 			name:       "successful request with one account",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?accountIds=1",
 			expectCode: http.StatusOK,
 			wantValue: map[uint][]float64{
@@ -155,7 +155,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 		},
 		{
 			name:       "successful request with two accounts",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?accountIds=1,2",
 			expectCode: http.StatusOK,
 			wantValue: map[uint][]float64{
@@ -165,7 +165,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 		},
 		{
 			name:       "successful request with accounts and steps",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?accountIds=1,2&steps=3",
 			expectCode: http.StatusOK,
 			wantValue: map[uint][]float64{
@@ -175,7 +175,7 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 		},
 		{
 			name:       "successful request with accounts and steps and end date",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?accountIds=1,2&steps=5&endDate=2025-01-15",
 			expectCode: http.StatusOK,
 			wantValue: map[uint][]float64{
@@ -186,13 +186,73 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 
 		{
 			name:       "successful request with accounts and dates",
-			userId:     tenant1,
+			userID:     tenant1,
 			query:      "?accountIds=1,2&steps=3&endDate=2025-01-15&startDate=2025-01-03",
 			expectCode: http.StatusOK,
 			wantValue: map[uint][]float64{
 				1: {-3, -29, -79},
 				2: {-3, -16, -26},
 			},
+		},
+		{
+			name:       "empty steps",
+			query:      "?accountIds=1&steps=&endDate=2025-01-15",
+			expectCode: http.StatusOK,
+			wantValue:  map[uint][]float64{1: {-79}},
+		},
+		{
+			name:       "steps that are no number",
+			query:      "?accountIds=1&steps=x",
+			expectErr:  `unable to parse query parameter 'steps': strconv.Atoi: parsing "x": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "steps with a unit",
+			query:      "?accountIds=1&steps=2x",
+			expectErr:  `unable to parse query parameter 'steps': strconv.Atoi: parsing "2x": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad steps before a bad account",
+			query:      "?accountIds=x&steps=x",
+			expectErr:  `unable to parse query parameter 'steps': strconv.Atoi: parsing "x": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad end date before bad steps",
+			query:      "?steps=x&endDate=x",
+			expectErr:  `unable to parse end date: parsing time "x" as "2006-01-02": cannot parse "x" as "2006"`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad start date before a bad end date",
+			query:      "?startDate=x&endDate=y",
+			expectErr:  `unable to parse start date: parsing time "x" as "2006-01-02": cannot parse "x" as "2006"`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "no account",
+			query:      "",
+			expectErr:  `unable to parse query parameter 'accountIds': strconv.ParseUint: parsing "": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "bad account after a good one",
+			query:      "?accountIds=1,x",
+			expectErr:  `unable to parse query parameter 'accountIds': strconv.ParseUint: parsing "x": invalid syntax`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "unknown account",
+			query:      "?accountIds=1,99",
+			expectErr:  "account id not found: 99",
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "end date before the start date",
+			query:      "?accountIds=1&startDate=2025-01-02&endDate=2025-01-01",
+			expectErr:  "unable to get account balance: end date must be after start date",
+			expectCode: http.StatusInternalServerError,
 		},
 	}
 
@@ -202,11 +262,11 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 			defer end()
 
 			recorder := httptest.NewRecorder()
-			req, _ := http.NewRequest("GET", "/api/report"+tc.query, nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/report"+tc.query, nil)
 			handler := h.AccountBalance()
 			handler.ServeHTTP(recorder, req)
 
-			if tc.expecErr != "" {
+			if tc.expectErr != "" {
 				if status := recorder.Code; status != tc.expectCode {
 					t.Errorf("handler returned wrong status code: got %v want %v", status, tc.expectCode)
 				}
@@ -215,8 +275,8 @@ func TestFinanceHandler_AccountBalance(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := strings.TrimSuffix(string(respText), "\n")
-				if got != tc.expecErr {
-					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expecErr)
+				if got != tc.expectErr {
+					t.Errorf("unexpected error message: got \"%s\" want \"%v\"", got, tc.expectErr)
 				}
 			} else {
 				if status := recorder.Code; status != tc.expectCode {
@@ -253,7 +313,7 @@ func TestFinanceHandler_AccountBalanceKeys(t *testing.T) {
 	defer end()
 
 	recorder := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/api/report?accountIds=1", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/report?accountIds=1", nil)
 	h.AccountBalance().ServeHTTP(recorder, req)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("handler returned wrong status code: got %v want %v, body: %s", recorder.Code, http.StatusOK, recorder.Body)

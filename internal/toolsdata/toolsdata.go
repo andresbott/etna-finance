@@ -1,3 +1,4 @@
+// Package toolsdata stores the saved cases of the financial tools.
 package toolsdata
 
 import (
@@ -10,10 +11,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// ErrValidation represents a validation error for case study data.
-type ErrValidation string
+// ValidationError represents a validation error for case study data.
+type ValidationError string
 
-func (v ErrValidation) Error() string {
+func (v ValidationError) Error() string {
 	return string(v)
 }
 
@@ -69,7 +70,7 @@ type Store struct {
 
 func NewStore(db *gorm.DB) (*Store, error) {
 	if db == nil {
-		return nil, fmt.Errorf("db cannot be nil")
+		return nil, errors.New("db cannot be nil")
 	}
 	err := db.AutoMigrate(&dbToolsData{})
 	if err != nil {
@@ -78,12 +79,19 @@ func NewStore(db *gorm.DB) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
+// WithTx returns a copy of the store that runs its queries in tx. The original store is not changed.
+func (s *Store) WithTx(tx *gorm.DB) *Store {
+	bound := *s
+	bound.db = tx
+	return &bound
+}
+
 func (s *Store) Create(ctx context.Context, cs CaseStudy) (CaseStudy, error) {
 	if cs.ToolType == "" {
-		return CaseStudy{}, ErrValidation("tool_type cannot be empty")
+		return CaseStudy{}, ValidationError("tool_type cannot be empty")
 	}
 	if cs.Name == "" {
-		return CaseStudy{}, ErrValidation("name cannot be empty")
+		return CaseStudy{}, ValidationError("name cannot be empty")
 	}
 
 	row := dbToolsData{
@@ -127,7 +135,7 @@ func (s *Store) List(ctx context.Context, toolType string) ([]CaseStudy, error) 
 
 func (s *Store) Update(ctx context.Context, toolType string, id uint, cs CaseStudy) (CaseStudy, error) {
 	if cs.Name == "" {
-		return CaseStudy{}, ErrValidation("name cannot be empty")
+		return CaseStudy{}, ValidationError("name cannot be empty")
 	}
 
 	d := s.db.WithContext(ctx).Model(&dbToolsData{}).Where("id = ? AND tool_type = ?", id, toolType).

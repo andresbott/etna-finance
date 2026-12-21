@@ -29,19 +29,22 @@ const missingPriceSymbols = computed(() => {
                 <span>Investment Products</span>
                 <i
                     v-if="missingPriceSymbols.length > 0"
+                    v-tooltip.bottom="
+                        `Missing market data for: ${missingPriceSymbols.join(', ')}. Import or create price data to see accurate values.`
+                    "
                     class="ti ti-alert-triangle text-orange-500"
                     style="font-size: 1.1rem"
-                    v-tooltip.bottom="`Missing market data for: ${missingPriceSymbols.join(', ')}. Import or create price data to see accurate values.`"
                 />
             </div>
         </template>
         <template #content>
-            <div v-if="providersWithHoldings.length === 0 && !isLoading" class="text-center p-3 text-500">
+            <div
+                v-if="providersWithHoldings.length === 0 && !isLoading"
+                class="text-center p-3 text-500"
+            >
                 No investment or restricted stock accounts
             </div>
-            <div v-else-if="isLoading" class="text-center p-3 text-500">
-                Loading holdings…
-            </div>
+            <div v-else-if="isLoading" class="text-center p-3 text-500">Loading holdings…</div>
             <div v-else class="flex flex-column gap-4">
                 <div
                     v-for="provider in providersWithHoldings"
@@ -53,7 +56,13 @@ const missingPriceSymbols = computed(() => {
                         class="flex align-items-center gap-2 pb-2"
                         style="border-bottom: 1px solid rgba(0, 0, 0, 0.06)"
                     >
-                        <i :class="['ti', `ti-${provider.icon || 'building-bank'}`, 'text-primary']"></i>
+                        <i
+                            :class="[
+                                'ti',
+                                `ti-${provider.icon || 'building-bank'}`,
+                                'text-primary'
+                            ]"
+                        ></i>
                         <span class="font-bold text-lg">{{ provider.name }}</span>
                     </div>
 
@@ -71,10 +80,14 @@ const missingPriceSymbols = computed(() => {
                                 <div class="flex align-items-center gap-2">
                                     <i :class="['ti', `ti-${account.icon || 'chart-line'}`]"></i>
                                     <span class="font-semibold">{{ account.name }}</span>
-                                    <span class="text-500 text-sm">({{ getAccountTypeLabel(account.type) }})</span>
+                                    <span class="text-500 text-sm"
+                                        >({{ getAccountTypeLabel(account.type) }})</span
+                                    >
                                 </div>
                                 <div class="flex align-items-center gap-2">
-                                    <span class="font-bold">{{ formatAmount(account.totalValue) }}</span>
+                                    <span class="font-bold">{{
+                                        formatAmount(account.totalValue)
+                                    }}</span>
                                     <span class="text-500">{{ account.currency }}</span>
                                 </div>
                             </div>
@@ -90,10 +103,14 @@ const missingPriceSymbols = computed(() => {
                                     class="flex justify-content-between align-items-center py-1 px-2 border-round text-sm"
                                     style="background: var(--surface-50)"
                                 >
-                                    <span class="text-600">{{ h.symbol || 'Product #' + h.instrumentId }}</span>
+                                    <span class="text-600">{{
+                                        h.symbol || 'Product #' + h.instrumentId
+                                    }}</span>
                                     <div class="flex align-items-center gap-3">
                                         <span>{{ h.quantity }} shares</span>
-                                        <span class="font-semibold">{{ formatAmount(h.value) }} {{ h.currency }}</span>
+                                        <span class="font-semibold"
+                                            >{{ formatAmount(h.value) }} {{ h.currency }}</span
+                                        >
                                     </div>
                                 </div>
                             </div>

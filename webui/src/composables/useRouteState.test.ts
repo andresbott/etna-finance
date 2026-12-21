@@ -8,7 +8,7 @@ const mockReplace = vi.fn()
 
 vi.mock('vue-router', () => ({
     useRoute: () => ({ query: mockQuery, params: {} }),
-    useRouter: () => ({ replace: mockReplace }),
+    useRouter: () => ({ replace: mockReplace })
 }))
 
 function setupRouteState(
@@ -31,7 +31,7 @@ function setupRouteState(
 
 const defaults = {
     startDate: new Date(2026, 0, 15),
-    endDate: new Date(2026, 2, 15),
+    endDate: new Date(2026, 2, 15)
 }
 
 describe('useRouteState', () => {
@@ -91,30 +91,21 @@ describe('useRouteState', () => {
         })
 
         it('ignores invalid page values', () => {
-            const { result, scope } = setupRouteState(
-                { page: '-1' },
-                defaults
-            )
+            const { result, scope } = setupRouteState({ page: '-1' }, defaults)
 
             expect(result.page.value).toBe(1)
             scope.stop()
         })
 
         it('ignores invalid limit values', () => {
-            const { result, scope } = setupRouteState(
-                { limit: '0' },
-                defaults
-            )
+            const { result, scope } = setupRouteState({ limit: '0' }, defaults)
 
             expect(result.limit.value).toBe(25)
             scope.stop()
         })
 
         it('ignores malformed date strings', () => {
-            const { result, scope } = setupRouteState(
-                { from: 'not-a-date', to: 'abc' },
-                defaults
-            )
+            const { result, scope } = setupRouteState({ from: 'not-a-date', to: 'abc' }, defaults)
 
             expect(result.startDate.value).toEqual(defaults.startDate)
             expect(result.endDate.value).toEqual(defaults.endDate)
@@ -132,7 +123,7 @@ describe('useRouteState', () => {
 
             expect(mockReplace).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    query: expect.objectContaining({ from: '2026-01-01' }),
+                    query: expect.objectContaining({ from: '2026-01-01' })
                 })
             )
             scope.stop()
@@ -147,7 +138,7 @@ describe('useRouteState', () => {
 
             expect(mockReplace).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    query: expect.objectContaining({ to: '2026-12-31' }),
+                    query: expect.objectContaining({ to: '2026-12-31' })
                 })
             )
             scope.stop()
@@ -162,7 +153,7 @@ describe('useRouteState', () => {
 
             expect(mockReplace).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    query: expect.objectContaining({ page: '5' }),
+                    query: expect.objectContaining({ page: '5' })
                 })
             )
             scope.stop()
@@ -177,7 +168,7 @@ describe('useRouteState', () => {
 
             expect(mockReplace).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    query: expect.objectContaining({ limit: '50' }),
+                    query: expect.objectContaining({ limit: '50' })
                 })
             )
             scope.stop()
@@ -195,7 +186,10 @@ describe('useRouteState', () => {
             // Now make the next replace hang
             let resolveHanging!: () => void
             mockReplace.mockImplementationOnce(
-                () => new Promise<void>((r) => { resolveHanging = r })
+                () =>
+                    new Promise<void>((r) => {
+                        resolveHanging = r
+                    })
             )
 
             // Trigger a change — this call will hang
@@ -217,7 +211,7 @@ describe('useRouteState', () => {
             expect(mockReplace).toHaveBeenCalledTimes(callsAfterInit + 2)
             expect(mockReplace).toHaveBeenLastCalledWith(
                 expect.objectContaining({
-                    query: expect.objectContaining({ page: '5' }),
+                    query: expect.objectContaining({ page: '5' })
                 })
             )
             scope.stop()
@@ -230,7 +224,10 @@ describe('useRouteState', () => {
             // Make the next replace hang
             let resolveHanging!: () => void
             mockReplace.mockImplementationOnce(
-                () => new Promise<void>((r) => { resolveHanging = r })
+                () =>
+                    new Promise<void>((r) => {
+                        resolveHanging = r
+                    })
             )
 
             // Trigger a change to start the hanging replace
@@ -253,8 +250,8 @@ describe('useRouteState', () => {
                         from: '2026-01-01',
                         to: '2026-12-31',
                         page: '2',
-                        limit: '100',
-                    }),
+                        limit: '100'
+                    })
                 })
             )
             scope.stop()

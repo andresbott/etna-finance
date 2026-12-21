@@ -59,18 +59,18 @@ watch(expanded, (val) => {
                 :options="typeOptions"
                 placeholder="Type"
                 aria-label="Filter by type"
-                scrollHeight="20rem"
+                scroll-height="20rem"
                 class="filter-input"
-                :showToggleAll="false"
+                :show-toggle-all="false"
             />
             <MultiSelect
                 v-model="exchanges"
                 :options="exchangeOptions"
                 placeholder="Exchange"
                 aria-label="Filter by exchange"
-                scrollHeight="20rem"
+                scroll-height="20rem"
                 class="filter-input"
-                :showToggleAll="false"
+                :show-toggle-all="false"
             />
             <Button
                 v-if="hasActiveFilters"

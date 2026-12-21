@@ -19,7 +19,8 @@ const totalExcluded = computed(() => {
         .reduce((sum, row) => sum + totalInMainCurrency(row), 0)
 })
 
-const totalTooltipText = 'Values are converted to the main currency. Restricted stock and prepaid expenses are not included in this total.'
+const totalTooltipText =
+    'Values are converted to the main currency. Restricted stock and prepaid expenses are not included in this total.'
 </script>
 
 <template>
@@ -28,9 +29,9 @@ const totalTooltipText = 'Values are converted to the main currency. Restricted 
             <div class="flex align-items-center gap-2">
                 <span>Account Types</span>
                 <i
+                    v-tooltip.bottom="totalTooltipText"
                     class="ti ti-help-circle text-400 cursor-help"
                     style="font-size: 1rem"
-                    v-tooltip.bottom="totalTooltipText"
                     aria-label="Info"
                 />
             </div>
@@ -39,13 +40,15 @@ const totalTooltipText = 'Values are converted to the main currency. Restricted 
             <div v-if="accountsByType.length === 0" class="text-center p-3 text-500">
                 No accounts available
             </div>
-            <DataTable v-else :value="accountsByType" stripedRows>
+            <DataTable v-else :value="accountsByType" striped-rows>
                 <!-- Account Type Column -->
                 <Column field="type" header="Type" style="min-width: 200px">
                     <template #body="slotProps">
                         <div class="flex align-items-center gap-2">
                             <i :class="['ti', `ti-${getAccountTypeIcon(slotProps.data.type)}`]"></i>
-                            <span class="font-semibold">{{ getAccountTypeLabel(slotProps.data.type) }}</span>
+                            <span class="font-semibold">{{
+                                getAccountTypeLabel(slotProps.data.type)
+                            }}</span>
                         </div>
                     </template>
                 </Column>
@@ -57,13 +60,17 @@ const totalTooltipText = 'Values are converted to the main currency. Restricted 
                     style="min-width: 150px"
                 >
                     <template #body="slotProps">
-                        <span class="font-semibold">{{ formatAmount(totalInMainCurrency(slotProps.data)) }}</span>
+                        <span class="font-semibold">{{
+                            formatAmount(totalInMainCurrency(slotProps.data))
+                        }}</span>
                     </template>
                 </Column>
             </DataTable>
             <div v-if="accountsByType.length > 0" class="total-row mt-3 pt-3">
                 <span class="total-label">Total (excl. restricted stock & prepaid)</span>
-                <span class="total-value">{{ formatAmount(totalExcluded) }} {{ mainCurrency }}</span>
+                <span class="total-value"
+                    >{{ formatAmount(totalExcluded) }} {{ mainCurrency }}</span
+                >
             </div>
         </template>
     </Card>

@@ -2,13 +2,14 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strings"
 	"time"
+
+	"github.com/go-bumbu/tempo"
 
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
-	"github.com/go-bumbu/tempo"
 )
 
 const FXImportTaskName = "fx-import"
@@ -49,16 +50,16 @@ var FXImportTaskDef = TaskDef{
 
 // NewFXImportTaskFn returns a task function that imports recent FX rates for each configured pair
 // (main + secondaries from config), then runs market data maintenance.
-// When client is nil, it still registers all configured pairs so FX series exist (e.g. for manual entry), then runs maintenance.
+// When client is nil, the task returns an error: it registers no pairs and runs no maintenance.
 func NewFXImportTaskFn(store *marketdata.Store, mainCurrency string, currencies []string, client importer.FXClient) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if store == nil {
-			return fmt.Errorf("market data store is required")
+			return errors.New("market data store is required")
 		}
 		tempo.Info(ctx, "starting currency exchange import")
 
 		if client == nil {
-			return fmt.Errorf("no FX importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
+			return errors.New("no FX importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
 		}
 
 		if mainCurrency != "" && len(currencies) > 0 {
@@ -86,19 +87,11 @@ func backfillFXRates(ctx context.Context, store *marketdata.Store, client import
 	now := time.Now().UTC()
 	end := dateRangeEnd(now)
 	start := dateRangeStart(end, FXBackfillDays)
-	pairs := 0
-	for _, c := range currencies {
-		if c != mainCurrency {
-			pairs++
-		}
-	}
-	tempo.Info(ctx, fmt.Sprintf("fx import: backfill range %s to %s, %d pairs", start.Format(dateFmt), end.Format(dateFmt), pairs))
+	pairs := fxPairs(mainCurrency, currencies)
+	tempo.Info(ctx, fmt.Sprintf("fx import: backfill range %s to %s, %d pairs", start.Format(dateFmt), end.Format(dateFmt), len(pairs)))
 	deadline := time.Now().Add(MaxFXTaskDuration)
 
-	for _, secondary := range currencies {
-		if secondary == mainCurrency {
-			continue
-		}
+	for _, secondary := range pairs {
 		existing, err := store.RateHistory(ctx, mainCurrency, secondary, start, end)
 		if err != nil {
 			tempo.Info(ctx, fmt.Sprintf("fx import: skip %s/%s — rate history failed: %v", mainCurrency, secondary, err))
@@ -111,11 +104,8 @@ func backfillFXRates(ctx context.Context, store *marketdata.Store, client import
 			return client.FetchDailyRates(ctx, mainCurrency, secondary, start, end)
 		})
 		if fetchErr != nil {
-			if strings.Contains(fetchErr.Error(), "401") {
-				return fmt.Errorf("invalid API key for %s: %w", pairLabel, fetchErr)
-			}
-			if strings.Contains(fetchErr.Error(), "429") {
-				return fmt.Errorf("429 rate limit for %s: %w", pairLabel, fetchErr)
+			if err := fatalFetchError(pairLabel, fetchErr); err != nil {
+				return err
 			}
 			tempo.Info(ctx, fmt.Sprintf("fx import: skip %s/%s — fetch failed: %v", mainCurrency, secondary, fetchErr))
 			continue

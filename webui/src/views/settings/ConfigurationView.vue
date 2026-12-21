@@ -12,7 +12,7 @@ const settings = useSettingsStore()
 
 const statsQuery = useQuery({
     queryKey: ['app-stats'],
-    queryFn: getStats,
+    queryFn: getStats
 })
 
 const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—')
@@ -21,7 +21,12 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
 <template>
     <div>
         <!-- Error state -->
-        <Message v-if="settings.error" severity="error" :closable="false" icon="ti ti-alert-triangle">
+        <Message
+            v-if="settings.error"
+            severity="error"
+            :closable="false"
+            icon="ti ti-alert-triangle"
+        >
             Failed to load settings: {{ settings.error }}
         </Message>
 
@@ -41,8 +46,12 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
                 </template>
                 <template #content>
                     <Message severity="info" :closable="false" icon="ti ti-info-circle">
-                        These settings are controlled by the server configuration file and cannot be changed from the UI.
-                        See the <router-link to="/docs/getting-started/configuration">documentation</router-link> for details on how to configure these values.
+                        These settings are controlled by the server configuration file and cannot be
+                        changed from the UI. See the
+                        <router-link to="/docs/getting-started/configuration"
+                            >documentation</router-link
+                        >
+                        for details on how to configure these values.
                     </Message>
 
                     <h4 class="text-sm font-semibold text-color-secondary mt-3 mb-2">General</h4>
@@ -81,7 +90,11 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
                                         v-for="currency in settings.currencies"
                                         :key="currency"
                                         :value="currency"
-                                        :severity="currency === settings.mainCurrency ? 'primary' : 'secondary'"
+                                        :severity="
+                                            currency === settings.mainCurrency
+                                                ? 'primary'
+                                                : 'secondary'
+                                        "
                                     />
                                 </div>
                             </div>
@@ -96,7 +109,15 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
                                 <span>Investment Instruments</span>
                             </div>
                             <div class="setting-value">
-                                <Tag v-bind="featureTag(settings.investmentInstruments, 'investmentInstruments', settings.autoEnabled)" />
+                                <Tag
+                                    v-bind="
+                                        featureTag(
+                                            settings.investmentInstruments,
+                                            'investmentInstruments',
+                                            settings.autoEnabled
+                                        )
+                                    "
+                                />
                             </div>
                         </div>
 
@@ -106,7 +127,9 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
                                 <span>RSU (Restricted Stock Units)</span>
                             </div>
                             <div class="setting-value">
-                                <Tag v-bind="featureTag(settings.rsu, 'rsu', settings.autoEnabled)" />
+                                <Tag
+                                    v-bind="featureTag(settings.rsu, 'rsu', settings.autoEnabled)"
+                                />
                             </div>
                         </div>
 
@@ -116,7 +139,15 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
                                 <span>Financial Simulator</span>
                             </div>
                             <div class="setting-value">
-                                <Tag v-bind="featureTag(settings.financialSimulator, 'financialSimulator', settings.autoEnabled)" />
+                                <Tag
+                                    v-bind="
+                                        featureTag(
+                                            settings.financialSimulator,
+                                            'financialSimulator',
+                                            settings.autoEnabled
+                                        )
+                                    "
+                                />
                             </div>
                         </div>
                     </div>

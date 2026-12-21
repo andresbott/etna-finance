@@ -5,36 +5,47 @@ on:
       - 'v*.*.*'
       - 'v*.*.*-*'
 
+# No permission by default: the job asks for the one it needs.
+permissions: {}
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release
     env:
       CGO_ENABLED: 1
 
     steps:
-      # Checkout code
-      - uses: actions/checkout@v4
+      # The whole history with its tags: GoReleaser builds the changelog from the commits since the previous tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      # Setup Go
+      # No Go or npm cache in this job: a release must not use files that another run wrote into a cache.
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       # Setup Node.js for webui
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: 'npm'
-          cache-dependency-path: webui/package-lock.json
+          package-manager-cache: false
 
       # Setup cross arch compiler
       - name: Install cross-compiler for aarch64
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu          
+          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+
+      # The GoReleaser that the Makefile pins, the same one make build uses
+      - name: Download the pinned tools
+        run: make tools
 
       # Build frontend in webui
       - name: Install NPM dependencies
@@ -43,16 +54,10 @@ jobs:
       - name: build frontend
         run: make package-ui
 
-      # Run Goreleaser
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
-        with:
-          # either 'goreleaser' (default) or 'goreleaser-pro'
-          distribution: goreleaser
-          # 'latest', 'nightly', or a semver
-          version: '~> v2'
-          args: release --clean
+        run: |
+          "$(make -s print-GORELEASER)" release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Your GoReleaser Pro key, if you are using the 'goreleaser-pro' distribution
-          # GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
+          # The tag that started this run. Without it, GoReleaser can pick another tag of the same commit (an rc, for example).
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}

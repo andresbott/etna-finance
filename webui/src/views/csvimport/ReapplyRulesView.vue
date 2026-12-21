@@ -18,7 +18,9 @@ import { getApiErrorMessage } from '@/utils/apiError'
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const returnPath = computed(() => typeof route.query.redirect === 'string' ? route.query.redirect : '/settings/category-rules')
+const returnPath = computed(() =>
+    typeof route.query.redirect === 'string' ? route.query.redirect : '/settings/category-rules'
+)
 const { formatDate } = useDateFormat()
 
 const formatAmount = (n) =>
@@ -64,7 +66,12 @@ const loadPreview = async () => {
         }
         checkedRows.value = checked
     } catch (err) {
-        toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load preview: ' + getApiErrorMessage(err), life: 5000 })
+        toast.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Failed to load preview: ' + getApiErrorMessage(err),
+            life: 5000
+        })
         rows.value = []
     } finally {
         isLoading.value = false
@@ -83,7 +90,12 @@ const handleSubmit = async () => {
         }))
 
     if (selected.length === 0) {
-        toast.add({ severity: 'warn', summary: 'No rows selected', detail: 'Select at least one transaction to update.', life: 3000 })
+        toast.add({
+            severity: 'warn',
+            summary: 'No rows selected',
+            detail: 'Select at least one transaction to update.',
+            life: 3000
+        })
         return
     }
 
@@ -125,7 +137,14 @@ onMounted(() => {
             <!-- Header -->
             <div class="toolbar">
                 <div class="toolbar-left">
-                    <Button icon="ti ti-arrow-left" text rounded @click="handleBack" v-tooltip.bottom="'Back to rules'" class="mr-2" />
+                    <Button
+                        v-tooltip.bottom="'Back to rules'"
+                        icon="ti ti-arrow-left"
+                        text
+                        rounded
+                        class="mr-2"
+                        @click="handleBack"
+                    />
                     <h2 class="page-title">Re-apply Category Rules</h2>
                 </div>
             </div>
@@ -151,9 +170,9 @@ onMounted(() => {
                         <DataTable
                             class="datatable-compact"
                             :value="rows"
-                            stripedRows
+                            striped-rows
                             style="width: 100%"
-                            :rowClass="getRowClass"
+                            :row-class="getRowClass"
                             :paginator="rows.length > 25"
                             :rows="25"
                         >
@@ -177,12 +196,19 @@ onMounted(() => {
                             <!-- Type icon -->
                             <Column header="" style="width: 2rem">
                                 <template #body="{ data }">
-                                    <i :class="getEntryTypeIcon(data.transactionType)" style="font-size: 0.8rem" />
+                                    <i
+                                        :class="getEntryTypeIcon(data.transactionType)"
+                                        style="font-size: 0.8rem"
+                                    />
                                 </template>
                             </Column>
 
                             <!-- Description -->
-                            <Column field="description" header="Description" bodyClass="description-cell" />
+                            <Column
+                                field="description"
+                                header="Description"
+                                body-class="description-cell"
+                            />
 
                             <!-- Date -->
                             <Column field="date" header="Date" style="width: 7rem">
@@ -192,10 +218,24 @@ onMounted(() => {
                             </Column>
 
                             <!-- Amount -->
-                            <Column field="amount" header="Amount" bodyStyle="text-align: right; white-space: nowrap" style="width: 8rem">
+                            <Column
+                                field="amount"
+                                header="Amount"
+                                body-style="text-align: right; white-space: nowrap"
+                                style="width: 8rem"
+                            >
                                 <template #body="{ data }">
-                                    <div class="amount" :class="data.transactionType === 'expense' ? 'expense' : 'income'">
-                                        <template v-if="data.transactionType === 'expense'">-</template>
+                                    <div
+                                        class="amount"
+                                        :class="
+                                            data.transactionType === 'expense'
+                                                ? 'expense'
+                                                : 'income'
+                                        "
+                                    >
+                                        <template v-if="data.transactionType === 'expense'"
+                                            >-</template
+                                        >
                                         <template v-else>+</template>
                                         {{ formatAmount(data.amount) }}
                                     </div>
@@ -203,7 +243,12 @@ onMounted(() => {
                             </Column>
 
                             <!-- Account -->
-                            <Column field="accountName" header="Account" style="width: 8rem" bodyStyle="white-space: nowrap" />
+                            <Column
+                                field="accountName"
+                                header="Account"
+                                style="width: 8rem"
+                                body-style="white-space: nowrap"
+                            />
 
                             <!-- Current Category -->
                             <Column header="Current" style="width: 8rem">
@@ -357,5 +402,4 @@ onMounted(() => {
     text-overflow: ellipsis;
     max-width: 1px;
 }
-
 </style>

@@ -16,22 +16,27 @@ const sampleTree: CategoryNode[] = [
                     {
                         key: '5',
                         label: 'Vegetables',
-                        data: { id: 5, parentId: 2, name: 'Vegetables', path: 'Food > Groceries > Vegetables' },
-                    },
-                ],
+                        data: {
+                            id: 5,
+                            parentId: 2,
+                            name: 'Vegetables',
+                            path: 'Food > Groceries > Vegetables'
+                        }
+                    }
+                ]
             },
             {
                 key: '3',
                 label: 'Restaurants',
-                data: { id: 3, parentId: 1, name: 'Restaurants', path: 'Food > Restaurants' },
-            },
-        ],
+                data: { id: 3, parentId: 1, name: 'Restaurants', path: 'Food > Restaurants' }
+            }
+        ]
     },
     {
         key: '4',
         label: 'Transport',
-        data: { id: 4, name: 'Transport', path: 'Transport' },
-    },
+        data: { id: 4, name: 'Transport', path: 'Transport' }
+    }
 ]
 
 describe('findNodeById', () => {
@@ -71,7 +76,7 @@ describe('findNodeById', () => {
 
     it('matches by key string even when data.id differs', () => {
         const tree: CategoryNode[] = [
-            { key: '10', label: 'Special', data: { id: 99, name: 'Special', path: '' } },
+            { key: '10', label: 'Special', data: { id: 99, name: 'Special', path: '' } }
         ]
         // Searching with string '10' should match via key
         const result = findNodeById(tree, '10')
@@ -81,7 +86,7 @@ describe('findNodeById', () => {
 
     it('matches by data.id even when key is different format', () => {
         const tree: CategoryNode[] = [
-            { key: 'cat-7', label: 'Custom', data: { id: 7, name: 'Custom', path: '' } },
+            { key: 'cat-7', label: 'Custom', data: { id: 7, name: 'Custom', path: '' } }
         ]
         const result = findNodeById(tree, 7)
         expect(result).not.toBeNull()
@@ -89,18 +94,14 @@ describe('findNodeById', () => {
     })
 
     it('handles nodes without children property', () => {
-        const tree: CategoryNode[] = [
-            { key: '1', label: 'Leaf' },
-        ]
+        const tree: CategoryNode[] = [{ key: '1', label: 'Leaf' }]
         const result = findNodeById(tree, '1')
         expect(result).not.toBeNull()
         expect(result!.label).toBe('Leaf')
     })
 
     it('handles nodes without data property', () => {
-        const tree: CategoryNode[] = [
-            { key: '1', label: 'NoData' },
-        ]
+        const tree: CategoryNode[] = [{ key: '1', label: 'NoData' }]
         const result = findNodeById(tree, '1')
         expect(result).not.toBeNull()
         // Searching by numeric id should not match a node without data
@@ -146,10 +147,10 @@ describe('buildCategoryPath', () => {
                     {
                         key: '20',
                         label: 'Child',
-                        data: { id: 20, parentId: 10, name: 'Child', path: '' },
-                    },
-                ],
-            },
+                        data: { id: 20, parentId: 10, name: 'Child', path: '' }
+                    }
+                ]
+            }
         ]
         const path = buildCategoryPath(tree, 20)
         expect(path).toBe('Root > Child')
@@ -170,12 +171,12 @@ describe('buildCategoryPath', () => {
                             {
                                 key: '30',
                                 label: 'Leaf',
-                                data: { id: 30, parentId: 20, name: 'Leaf', path: '' },
-                            },
-                        ],
-                    },
-                ],
-            },
+                                data: { id: 30, parentId: 20, name: 'Leaf', path: '' }
+                            }
+                        ]
+                    }
+                ]
+            }
         ]
         const path = buildCategoryPath(tree, 30)
         expect(path).toBe('Root > Mid > Leaf')
@@ -190,14 +191,36 @@ describe('buildCategoryPath', () => {
                     {
                         key: '20',
                         label: 'ChildLabel',
-                        data: { id: 20, parentId: 10, name: 'ChildName', path: '' },
-                    },
-                ],
-            },
+                        data: { id: 20, parentId: 10, name: 'ChildName', path: '' }
+                    }
+                ]
+            }
         ]
         // Parent node (key=10) has no data.name, so label 'RootLabel' should be used
         const path = buildCategoryPath(tree, 20)
         expect(path).toBe('RootLabel > ChildName')
+    })
+
+    it('builds the path of nodes without label and path, as useCategoryTree returns them', () => {
+        const tree: CategoryNode[] = [
+            {
+                key: '10',
+                data: { id: 10, name: 'Root' },
+                children: [{ key: '20', data: { id: 20, parentId: 10, name: 'Child' } }]
+            }
+        ]
+        expect(buildCategoryPath(tree, 20)).toBe('Root > Child')
+    })
+
+    it('leaves the place of a category without a name empty', () => {
+        const tree: CategoryNode[] = [
+            {
+                key: '10',
+                data: { id: 10, name: '' },
+                children: [{ key: '20', data: { id: 20, parentId: 10, name: 'Child' } }]
+            }
+        ]
+        expect(buildCategoryPath(tree, 20)).toBe(' > Child')
     })
 
     it('handles single node with no parent (no data.path)', () => {
@@ -205,8 +228,8 @@ describe('buildCategoryPath', () => {
             {
                 key: '10',
                 label: 'Solo',
-                data: { id: 10, name: 'Solo', path: '' },
-            },
+                data: { id: 10, name: 'Solo', path: '' }
+            }
         ]
         const path = buildCategoryPath(tree, 10)
         // Empty path, no parentId, so just the node name
@@ -223,13 +246,13 @@ describe('buildCategoryPath', () => {
             {
                 key: '1',
                 label: 'A',
-                data: { id: 1, parentId: 2, name: 'A', path: '' },
+                data: { id: 1, parentId: 2, name: 'A', path: '' }
             },
             {
                 key: '2',
                 label: 'B',
-                data: { id: 2, parentId: 1, name: 'B', path: '' },
-            },
+                data: { id: 2, parentId: 1, name: 'B', path: '' }
+            }
         ]
         // Should not hang — visited set prevents infinite loop
         const path = buildCategoryPath(tree, 1)

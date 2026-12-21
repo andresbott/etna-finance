@@ -22,7 +22,9 @@ function ask(): Promise<boolean> {
     // A navigation started while asking replaces the one asked about
     answer?.(false)
     visible.value = true
-    return new Promise(resolve => { answer = resolve })
+    return new Promise((resolve) => {
+        answer = resolve
+    })
 }
 
 function guard(): boolean | Promise<boolean> {
@@ -46,11 +48,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
 <template>
     <Dialog
         :visible="visible"
-        @update:visible="open => { if (!open) reply(false) }"
         header="Unsaved Changes"
         modal
         :draggable="false"
         :style="{ width: '28rem' }"
+        @update:visible="
+            (open) => {
+                if (!open) reply(false)
+            }
+        "
     >
         <p class="m-0">You have changes that are not saved. Leave without saving them?</p>
         <template #footer>

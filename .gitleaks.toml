@@ -1,0 +1,12 @@
+# gitleaks (https://github.com/gitleaks/gitleaks) config of `make secrets-range`, which scans commits, and the base of
+# .gitleaks-worktree.toml, the config of `make secrets`.
+#
+# The default rules of the pinned version. Allow a path here only if git tracks it and every scan must skip it; a
+# gitignored path goes in .gitleaks-worktree.toml. Test files get no entry: make a test key at runtime, or mark a line
+# that is no secret with a `gitleaks:allow` comment.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "third-party Go code: make vendor-check compares it with go mod vendor"
+paths = ['''^vendor/''']

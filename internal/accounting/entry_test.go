@@ -8,7 +8,6 @@ import (
 )
 
 var sumEntriesSample = map[int]Transaction{
-
 	// A bunch of expenses
 	100: Expense{Description: "e1", Date: getDateTime("2022-01-01 00:00:00"), Amount: 100, AccountID: 1, CategoryID: 2},
 	101: Expense{Description: "e2", Date: getDateTime("2022-01-02 00:00:00"), Amount: 200, AccountID: 2, CategoryID: 6},
@@ -126,8 +125,8 @@ func TestSumEntries(t *testing.T) {
 						sumEntriesOpts{
 							startDate:   tc.startDate,
 							endDate:     tc.endDate,
-							categoryIds: tc.categoryID,
-							accountIds:  tc.accountID,
+							categoryIDs: tc.categoryID,
+							accountIDs:  tc.accountID,
 							entryTypes:  tc.entryTypes,
 						},
 					)

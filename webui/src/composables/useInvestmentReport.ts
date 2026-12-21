@@ -103,14 +103,14 @@ export function useInvestmentReport() {
                 const winLoss = row.totalValue - row.investedAmount
                 return {
                     ...row,
-                    avgCostPerShare: row.totalQuantity > 0 ? row.investedAmount / row.totalQuantity : null,
+                    avgCostPerShare:
+                        row.totalQuantity > 0 ? row.investedAmount / row.totalQuantity : null,
                     winLoss,
-                    winLossPercent: row.investedAmount !== 0 ? (winLoss / row.investedAmount) * 100 : null
+                    winLossPercent:
+                        row.investedAmount !== 0 ? (winLoss / row.investedAmount) * 100 : null
                 }
             })
-            .sort((a, b) =>
-                a.symbol.localeCompare(b.symbol, undefined, { sensitivity: 'base' })
-            )
+            .sort((a, b) => a.symbol.localeCompare(b.symbol, undefined, { sensitivity: 'base' }))
     })
 
     const treeNodes = computed<TreeNode[]>(() => {
@@ -127,11 +127,18 @@ export function useInvestmentReport() {
             const children: TreeNode[] = openLots.map((lot) => {
                 const marketValue = lot.quantity * (pos.lastPrice ?? 0)
                 const lotGainLoss = marketValue - lot.costBasis
-                const lotGainLossPct = lot.costBasis !== 0 ? (lotGainLoss / lot.costBasis) * 100 : null
+                const lotGainLossPct =
+                    lot.costBasis !== 0 ? (lotGainLoss / lot.costBasis) * 100 : null
 
                 let lotAnnualized: number | null = null
                 if (lot.costBasis > 0) {
-                    const days = Math.max(1, Math.round((now.getTime() - new Date(lot.openDate).getTime()) / (1000 * 60 * 60 * 24)))
+                    const days = Math.max(
+                        1,
+                        Math.round(
+                            (now.getTime() - new Date(lot.openDate).getTime()) /
+                                (1000 * 60 * 60 * 24)
+                        )
+                    )
                     const ratio = lotGainLoss / lot.costBasis
                     if (ratio > -1) {
                         lotAnnualized = (Math.pow(1 + ratio, 365 / days) - 1) * 100
@@ -164,8 +171,16 @@ export function useInvestmentReport() {
             // Instrument-level annualized: use earliest lot open date
             let annualized: number | null = null
             if (pos.investedAmount > 0 && openLots.length > 0) {
-                const earliest = openLots.reduce((min, l) => l.openDate < min ? l.openDate : min, openLots[0].openDate)
-                const days = Math.max(1, Math.round((now.getTime() - new Date(earliest).getTime()) / (1000 * 60 * 60 * 24)))
+                const earliest = openLots.reduce(
+                    (min, l) => (l.openDate < min ? l.openDate : min),
+                    openLots[0].openDate
+                )
+                const days = Math.max(
+                    1,
+                    Math.round(
+                        (now.getTime() - new Date(earliest).getTime()) / (1000 * 60 * 60 * 24)
+                    )
+                )
                 const ratio = pos.winLoss / pos.investedAmount
                 if (ratio > -1) {
                     annualized = (Math.pow(1 + ratio, 365 / days) - 1) * 100
@@ -198,7 +213,12 @@ export function useInvestmentReport() {
     })
 
     const { data: latestRatesMap } = useQuery({
-        queryKey: computed(() => ['fxLatestRates', 'investmentReport', mainCurrency.value, currenciesInPositions.value.join(',')]),
+        queryKey: computed(() => [
+            'fxLatestRates',
+            'investmentReport',
+            mainCurrency.value,
+            currenciesInPositions.value.join(',')
+        ]),
         queryFn: async () => {
             const main = mainCurrency.value
             const map: Record<string, number> = {}

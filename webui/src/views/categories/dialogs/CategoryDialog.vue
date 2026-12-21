@@ -13,7 +13,7 @@ import IconSelect from '@/components/common/IconSelect.vue'
 
 const props = defineProps({
     visible: Boolean,
-    categoryData: Object,
+    categoryData: { type: Object, default: undefined },
     expenseTreeData: { type: Array, default: () => [] },
     incomeTreeData: { type: Array, default: () => [] }
 })
@@ -115,10 +115,7 @@ const showParentSelector = computed(() => {
             <!-- Description -->
             <div class="field">
                 <label for="category-description" class="form-label">Description</label>
-                <InputText
-                    id="category-description"
-                    v-model="localCategory.description"
-                />
+                <InputText id="category-description" v-model="localCategory.description" />
             </div>
 
             <!-- Icon -->
@@ -136,7 +133,7 @@ const showParentSelector = computed(() => {
         </div>
 
         <template #footer>
-            <Button label="Save" icon="ti ti-check" @click="save" :disabled="!localCategory.name" />
+            <Button label="Save" icon="ti ti-check" :disabled="!localCategory.name" @click="save" />
             <Button label="Cancel" icon="ti ti-x" text @click="cancel" />
         </template>
     </Dialog>

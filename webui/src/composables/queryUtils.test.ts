@@ -6,6 +6,7 @@ describe('invalidateAndRefetch', () => {
     function createMockQueryClient() {
         return {
             invalidateQueries: vi.fn(),
+            refetchQueries: vi.fn()
         } as unknown as QueryClient
     }
 
@@ -20,13 +21,12 @@ describe('invalidateAndRefetch', () => {
     })
 
     it('does not call refetchQueries (invalidateQueries already triggers refetch for active queries)', () => {
-        const qc = createMockQueryClient() as QueryClient & { refetchQueries: ReturnType<typeof vi.fn> }
-        ;(qc as any).refetchQueries = vi.fn()
+        const qc = createMockQueryClient()
         const key = ['transactions']
 
         invalidateAndRefetch(qc, key)
 
-        expect((qc as any).refetchQueries).not.toHaveBeenCalled()
+        expect(qc.refetchQueries).not.toHaveBeenCalled()
     })
 
     it('passes compound query keys correctly', () => {

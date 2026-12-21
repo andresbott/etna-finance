@@ -2,14 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 )
 
-// Category represents an expense or income category
+// Category represents an expense or income category.
 type Category struct {
 	ID          uint       `json:"id,omitempty"`
 	Name        string     `json:"name"`
@@ -18,7 +20,7 @@ type Category struct {
 	Children    []Category `json:"_,omitempty"`
 }
 
-// CategoryResponse represents the API response
+// CategoryResponse represents the API response.
 type CategoryResponse struct {
 	ID          uint   `json:"id"`
 	ParentID    uint   `json:"parentId"`
@@ -26,22 +28,25 @@ type CategoryResponse struct {
 	Description string `json:"description"`
 }
 
-// createCategory posts a category to the API and returns the generated id
+// createCategory posts a category to the API and returns the generated id.
 func createCategory(baseURL string, categoryType string, category Category) (uint, error) {
 	var url string
 
 	switch categoryType {
 	case "expense":
-		url = fmt.Sprintf("%s/api/v0/fin/category/expense", baseURL)
+		url = baseURL + "/api/v0/fin/category/expense"
 	case "income":
-		url = fmt.Sprintf("%s/api/v0/fin/category/income", baseURL)
+		url = baseURL + "/api/v0/fin/category/income"
 	default:
 		return 0, fmt.Errorf("invalid category type: %s", categoryType)
 	}
 
 	body, _ := json.Marshal(category)
 	//nolint:gosec // G704: baseURL is an operator-supplied local server address in a dev-only seeding tool, not untrusted input
-	req, _ := http.NewRequest("POST", url, bytes.NewBuffer(body))
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, url, bytes.NewBuffer(body))
+	if err != nil {
+		return 0, err
+	}
 	req.Header.Set("Content-Type", "application/json")
 
 	//nolint:gosec // G704: baseURL is an operator-supplied local server address in a dev-only seeding tool, not untrusted input
@@ -69,7 +74,7 @@ func createCategory(baseURL string, categoryType string, category Category) (uin
 	return catResp.ID, nil
 }
 
-// createCategoriesRecursive creates categories from a nested structure
+// createCategoriesRecursive creates categories from a nested structure.
 func createCategoriesRecursive(baseURL string, categoryType string, categories []Category, parentID uint) (map[string]uint, error) {
 	categoryIDs := make(map[string]uint)
 
@@ -82,12 +87,12 @@ func createCategoriesRecursive(baseURL string, categoryType string, categories [
 		// Create the category
 		categoryID, err := createCategory(baseURL, categoryType, category)
 		if err != nil {
-			return nil, fmt.Errorf("failed to create category '%s': %v", category.Name, err)
+			return nil, fmt.Errorf("failed to create category '%s': %w", category.Name, err)
 		}
 
 		// Store the id with the category name as key
 		categoryIDs[category.Name] = categoryID
-		slog.Info(fmt.Sprintf("✅ %s category '%s' created with id: %d", categoryType, category.Name, categoryID))
+		slog.Info("✅ Category created", "type", categoryType, "name", category.Name, "id", categoryID)
 
 		// Recursively create children if they exist
 		if len(category.Children) > 0 {
@@ -97,9 +102,7 @@ func createCategoriesRecursive(baseURL string, categoryType string, categories [
 			}
 
 			// Merge child IDs into the main map
-			for name, id := range childIDs {
-				categoryIDs[name] = id
-			}
+			maps.Copy(categoryIDs, childIDs)
 		}
 	}
 

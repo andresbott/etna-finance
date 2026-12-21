@@ -73,7 +73,10 @@ const calculatorVisible = ref(false)
 const addDialogCurrency = ref('')
 const addDialogVisible = ref(false)
 const addDialogForm = ref({ date: '', rate: 0 })
-const { createRate: createRateMutation, isCreating } = useFXMutations(mainCurrency, computed(() => addDialogCurrency.value || ''))
+const { createRate: createRateMutation, isCreating } = useFXMutations(
+    mainCurrency,
+    computed(() => addDialogCurrency.value || '')
+)
 
 function openAddDialog(row) {
     addDialogCurrency.value = row.currency
@@ -90,16 +93,21 @@ async function saveAddDialog() {
         await createRateMutation({ time, rate })
         addDialogVisible.value = false
         refetch()
-    } catch (_) {}
+    } catch {
+        // A failed save shows no message; the dialog only stays open
+    }
 }
 
 function onRowClick(event) {
-    router.push({ name: 'currency-detail', params: { currency: event.data.currency, tab: 'overview' } })
+    router.push({
+        name: 'currency-detail',
+        params: { currency: event.data.currency, tab: 'overview' }
+    })
 }
 </script>
 
 <template>
-    <ResponsiveHorizontal :leftSidebarCollapsed="leftSidebarCollapsed">
+    <ResponsiveHorizontal :left-sidebar-collapsed="leftSidebarCollapsed">
         <template #default>
             <div class="p-3">
                 <div class="mb-2 flex align-items-start justify-content-between gap-2">
@@ -111,21 +119,23 @@ function onRowClick(event) {
                         <p class="text-color-secondary mt-0 mb-3">
                             Exchange rates and trends
                             <i
+                                v-tooltip.bottom="
+                                    'Use Tasks to update and schedule currency rate ingestion'
+                                "
                                 class="ti ti-help-circle"
-                                v-tooltip.bottom="'Use Tasks to update and schedule currency rate ingestion'"
                                 style="cursor: help"
                             />
                         </p>
                     </div>
                     <div class="flex align-items-center gap-2">
                         <Button
+                            v-tooltip.bottom="'Import recent rates for configured pairs'"
                             label="Update"
                             icon="ti ti-refresh"
                             severity="secondary"
                             outlined
                             :loading="isTriggeringImport || isImporting"
                             :disabled="isTriggeringImport || isImporting"
-                            v-tooltip.bottom="'Import recent rates for configured pairs'"
                             @click="handleImport"
                         />
                         <Button
@@ -141,7 +151,13 @@ function onRowClick(event) {
                     <div class="flex align-items-center gap-2 flex-wrap">
                         <i class="ti ti-alert-triangle"></i>
                         <span>{{ error?.message ?? 'Failed to load currency data.' }}</span>
-                        <Button label="Retry" icon="ti ti-refresh" text size="small" @click="refetch" />
+                        <Button
+                            label="Retry"
+                            icon="ti ti-refresh"
+                            text
+                            size="small"
+                            @click="refetch"
+                        />
                     </div>
                 </Message>
 
@@ -160,13 +176,13 @@ function onRowClick(event) {
                         <DataTable
                             :value="currencyRows"
                             :loading="isLoading"
-                            dataKey="currency"
-                            stripedRows
+                            data-key="currency"
+                            striped-rows
                             :paginator="currencyRows.length > 15"
                             :rows="15"
                             class="p-datatable-sm clickable-rows currency-table"
-                            selectionMode="single"
-                            @rowClick="onRowClick"
+                            selection-mode="single"
+                            @row-click="onRowClick"
                         >
                             <Column field="currency" header="Currency">
                                 <template #body="{ data }">
@@ -176,12 +192,20 @@ function onRowClick(event) {
                             <Column field="pair" header="Pair" />
                             <Column :header="`1 ${mainCurrency} =`" class="rate-direction-column">
                                 <template #body="{ data }">
-                                    <span class="font-semibold">{{ data.rate != null && data.rate !== 0 ? `${data.rate.toFixed(4)} ${data.currency}` : '-' }}</span>
+                                    <span class="font-semibold">{{
+                                        data.rate != null && data.rate !== 0
+                                            ? `${data.rate.toFixed(4)} ${data.currency}`
+                                            : '-'
+                                    }}</span>
                                 </template>
                             </Column>
                             <Column :header="`1 → ${mainCurrency}`" class="rate-direction-column">
                                 <template #body="{ data }">
-                                    <span class="font-semibold">{{ data.rate != null && data.rate !== 0 ? `${(1 / data.rate).toFixed(4)} ${mainCurrency}` : '-' }}</span>
+                                    <span class="font-semibold">{{
+                                        data.rate != null && data.rate !== 0
+                                            ? `${(1 / data.rate).toFixed(4)} ${mainCurrency}`
+                                            : '-'
+                                    }}</span>
                                 </template>
                             </Column>
                             <Column field="change" header="Change">
@@ -192,21 +216,32 @@ function onRowClick(event) {
                                     />
                                 </template>
                             </Column>
-                            <Column field="lastUpdate" header="Last update" bodyClass="last-update-cell" headerClass="last-update-cell">
+                            <Column
+                                field="lastUpdate"
+                                header="Last update"
+                                body-class="last-update-cell"
+                                header-class="last-update-cell"
+                            >
                                 <template #body="{ data }">
                                     {{ data.lastUpdate ? formatDate(data.lastUpdate) : '-' }}
                                 </template>
                             </Column>
-                            <Column header="Actions" class="actions-column" style="width: 4rem; min-width: 4rem">
+                            <Column
+                                header="Actions"
+                                class="actions-column"
+                                style="width: 4rem; min-width: 4rem"
+                            >
                                 <template #body="{ data }">
                                     <div class="flex gap-2 justify-content-end">
                                         <Button
+                                            v-tooltip.bottom="'Add rate'"
                                             icon="ti ti-plus"
                                             text
                                             rounded
                                             class="p-1"
-                                            v-tooltip.bottom="'Add rate'"
-                                            :loading="isCreating && addDialogCurrency === data.currency"
+                                            :loading="
+                                                isCreating && addDialogCurrency === data.currency
+                                            "
                                             @click.stop="openAddDialog(data)"
                                         />
                                     </div>
@@ -234,11 +269,19 @@ function onRowClick(event) {
                             <label for="add-fx-date">Date</label>
                             <DatePicker
                                 id="add-fx-date"
-                                :modelValue="addDialogForm.date ? new Date(addDialogForm.date + 'T12:00:00') : null"
-                                @update:modelValue="(d) => { addDialogForm.date = d ? toLocalDateString(d) : '' }"
-                                :dateFormat="pickerDateFormat"
-                                showIcon
+                                :model-value="
+                                    addDialogForm.date
+                                        ? new Date(addDialogForm.date + 'T12:00:00')
+                                        : null
+                                "
+                                :date-format="pickerDateFormat"
+                                show-icon
                                 class="w-full"
+                                @update:model-value="
+                                    (d) => {
+                                        addDialogForm.date = d ? toLocalDateString(d) : ''
+                                    }
+                                "
                             />
                         </div>
                         <div class="field">
@@ -247,22 +290,32 @@ function onRowClick(event) {
                                 id="add-fx-rate"
                                 v-model="addDialogForm.rate"
                                 mode="decimal"
-                                :minFractionDigits="4"
-                                :maxFractionDigits="6"
+                                :min-fraction-digits="4"
+                                :max-fraction-digits="6"
                                 :min="0"
                                 class="w-full"
                             />
                         </div>
                     </div>
                     <template #footer>
-                        <Button label="Cancel" text severity="secondary" @click="addDialogVisible = false" />
-                        <Button label="Save" icon="ti ti-check" :loading="isCreating" @click="saveAddDialog" />
+                        <Button
+                            label="Cancel"
+                            text
+                            severity="secondary"
+                            @click="addDialogVisible = false"
+                        />
+                        <Button
+                            label="Save"
+                            icon="ti ti-check"
+                            :loading="isCreating"
+                            @click="saveAddDialog"
+                        />
                     </template>
                 </Dialog>
 
                 <CurrencyCalculatorDialog
                     v-model:visible="calculatorVisible"
-                    :mainCurrency="mainCurrency"
+                    :main-currency="mainCurrency"
                     :rows="currencyRows"
                 />
             </div>
