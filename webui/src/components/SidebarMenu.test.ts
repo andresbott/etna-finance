@@ -114,6 +114,16 @@ describe('SidebarMenu', () => {
         }
     )
 
+    it('shows Paper Trading with its flag alone', () => {
+        useSettingsStore().paperTrading = true
+        const wrapper = mountMenu()
+
+        expect(wrapper.findAll('.menu-section-label').map((s) => s.text())).toContain('Tools')
+        expect(wrapper.find('a[href="/paper-trading"]').text()).toBe('Paper Trading')
+        useSettingsStore().paperTrading = false
+        expect(mountMenu().find('a[href="/paper-trading"]').exists()).toBe(false)
+    })
+
     it('keeps every link, label and section name when collapsed', async () => {
         useSettingsStore().investmentInstruments = true
         useSettingsStore().financialSimulator = true

@@ -31,6 +31,7 @@ import (
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
+	"github.com/andresbott/etna/internal/papertrading"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
 )
@@ -119,6 +120,12 @@ func runServer(configFile string) error {
 		return err
 	}
 
+	// Without the flag too: a backup includes the scenarios.
+	paperStore, err := papertrading.NewStore(db, adapter.PaperTradingMarketData(marketStore), cfg.Settings.MainCurrency)
+	if err != nil {
+		return fmt.Errorf("paper trading store: %w", err)
+	}
+
 	// ——— InvestmentInstruments and RSU config vs DB consistency ———
 	autoEnabledFeatures, err := reconcileFeatureSettings(&cfg, finStore, l)
 	if err != nil {
@@ -127,7 +134,7 @@ func runServer(configFile string) error {
 
 	// ——— Task runner and cron scheduler (started inside GroupRunner task) ———
 	backupDest := filepath.Join(cfg.DataDir, backupsDir)
-	taskRunner, scheduleStore, scheduler, err := initTaskRunnerAndScheduler(cfg, db, l, marketStore, finStore, csvImportStore, attachmentStore, toolsDataStore, backupDest)
+	taskRunner, scheduleStore, scheduler, err := initTaskRunnerAndScheduler(cfg, db, l, marketStore, finStore, csvImportStore, attachmentStore, toolsDataStore, paperStore, backupDest)
 	if err != nil {
 		return err
 	}
@@ -156,20 +163,22 @@ func runServer(configFile string) error {
 			Rsu:                   cfg.Settings.Rsu,
 			FinancialSimulator:    cfg.Settings.FinancialSimulator,
 			TaxSimulator:          cfg.Settings.TaxSimulator,
+			PaperTrading:          cfg.Settings.PaperTrading,
 			MaxAttachmentSizeMB:   cfg.Settings.MaxAttachmentSizeMB,
 			Version:               metainfo.Version,
 			AutoEnabled:           autoEnabledFeatures,
 		},
-		TaskRunner:      taskRunner,
-		ScheduleStore:   scheduleStore,
-		Scheduler:       scheduler,
-		TaskLogGetter:   taskrunner.NewFileTaskLogReader(filepath.Join(cfg.DataDir, "tasklogs")),
-		FinStore:        finStore,
-		MarketStore:     marketStore,
-		CsvImportStore:  csvImportStore,
-		AttachmentStore: attachmentStore,
-		ToolsDataStore:  toolsDataStore,
-		ReferenceClient: referenceClient,
+		TaskRunner:        taskRunner,
+		ScheduleStore:     scheduleStore,
+		Scheduler:         scheduler,
+		TaskLogGetter:     taskrunner.NewFileTaskLogReader(filepath.Join(cfg.DataDir, "tasklogs")),
+		FinStore:          finStore,
+		MarketStore:       marketStore,
+		CsvImportStore:    csvImportStore,
+		AttachmentStore:   attachmentStore,
+		ToolsDataStore:    toolsDataStore,
+		PaperTradingStore: paperStore,
+		ReferenceClient:   referenceClient,
 	}
 	mainAppHandler, err := router.New(routerCfg)
 	if err != nil {
@@ -255,7 +264,7 @@ type dbFeatureFacts struct {
 // and the list of features that had to be auto-enabled (with their warning/reason).
 //
 // RSU is resolved first because InvestmentInstruments depends on the effective RSU value.
-func decideFeatureSettings(rsu, instruments bool, facts dbFeatureFacts) (effRsu, effInstruments bool, autoEnabled []featureAutoEnable) {
+func decideFeatureSettings(rsu, instruments, paperTrading bool, facts dbFeatureFacts) (effRsu, effInstruments bool, autoEnabled []featureAutoEnable) {
 	effRsu, effInstruments = rsu, instruments
 
 	if !effRsu {
@@ -292,6 +301,13 @@ func decideFeatureSettings(rsu, instruments bool, facts dbFeatureFacts) (effRsu,
 				"investmentInstruments",
 				"config discrepancy: Settings.InvestmentInstruments is false but database contains investment or restricted-stock accounts; enabling InvestmentInstruments",
 				"db_has_investment_accounts",
+			})
+		case paperTrading:
+			effInstruments = true
+			autoEnabled = append(autoEnabled, featureAutoEnable{
+				"investmentInstruments",
+				"config discrepancy: Settings.PaperTrading is true but Settings.InvestmentInstruments is false; enabling InvestmentInstruments (required by paper trading)",
+				"paper_trading_requires_instruments",
 			})
 		}
 	}
@@ -336,7 +352,7 @@ func reconcileFeatureSettings(cfg *AppCfg, finStore *accounting.Store, l *slog.L
 		facts.hasVestForfeit = len(vestTxs) > 0
 	}
 
-	effRsu, effInstruments, autoEnabled := decideFeatureSettings(cfg.Settings.Rsu, cfg.Settings.InvestmentInstruments, facts)
+	effRsu, effInstruments, autoEnabled := decideFeatureSettings(cfg.Settings.Rsu, cfg.Settings.InvestmentInstruments, cfg.Settings.PaperTrading, facts)
 	cfg.Settings.Rsu = effRsu
 	cfg.Settings.InvestmentInstruments = effInstruments
 
@@ -393,6 +409,7 @@ func initTaskRunnerAndScheduler(
 	csvImportStore *csvimport.Store,
 	attachmentStore *filestore.Store,
 	toolsDataStore *toolsdata.Store,
+	paperStore *papertrading.Store,
 	backupDest string,
 ) (*taskrunner.Runner, *taskrunner.ScheduleStore, *taskrunner.Scheduler, error) {
 	runner, err := taskrunner.NewRunner(taskrunner.Cfg{
@@ -450,6 +467,7 @@ func initTaskRunnerAndScheduler(
 		Files:                attachmentStore,
 		ToolsData:            toolsDataStore,
 		Schedules:            scheduleStore,
+		PaperTrading:         paperStore,
 	}
 	runner.RegisterTask(tasks.NewBackupTaskFn(backupStores, backupDest, l), tasks.BackupTaskName, 0)
 	// A change of the splits of an instrument derives its lot units, gains and positions again.

@@ -12,8 +12,11 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	"github.com/andresbott/etna/app/adapter"
 	handlrs "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/internal/csvimport"
+	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/papertrading"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
 )
@@ -30,10 +33,11 @@ func refuseAll(http.Handler) http.Handler {
 func guardedApp(guard mux.MiddlewareFunc) *MainAppHandler {
 	return &MainAppHandler{
 		authGuard:      guard,
-		appSettings:    handlrs.AppSettings{InvestmentInstruments: true, FinancialSimulator: true},
+		appSettings:    handlrs.AppSettings{InvestmentInstruments: true, FinancialSimulator: true, PaperTrading: true},
 		taskRunner:     &taskrunner.Runner{},
 		csvImportStore: &csvimport.Store{},
 		toolsDataStore: &toolsdata.Store{},
+		paperTrading:   &papertrading.Store{},
 	}
 }
 
@@ -120,6 +124,41 @@ func TestToolsAPIGateByFlag(t *testing.T) {
 	}
 }
 
+func TestPaperTradingGateByFlag(t *testing.T) {
+	const path = "/api/v0/paper-trading/scenarios"
+	for _, tc := range []struct {
+		enabled           bool
+		wantGet, wantPost int
+	}{
+		{false, http.StatusForbidden, http.StatusForbidden},
+		{true, http.StatusOK, http.StatusBadRequest}, // a POST without a body
+	} {
+		db := newTestDB(t)
+		marketStore, err := marketdata.NewStore(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		store, err := papertrading.NewStore(db, adapter.PaperTradingMarketData(marketStore), "CHF")
+		if err != nil {
+			t.Fatal(err)
+		}
+		app := &MainAppHandler{
+			authGuard:    func(next http.Handler) http.Handler { return next },
+			appSettings:  handlrs.AppSettings{PaperTrading: tc.enabled},
+			paperTrading: store,
+		}
+		root := mux.NewRouter()
+		app.attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
+		for method, want := range map[string]int{http.MethodGet: tc.wantGet, http.MethodPost: tc.wantPost} {
+			rec := httptest.NewRecorder()
+			root.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), method, path, nil))
+			if rec.Code != want {
+				t.Errorf("enabled %v: %s got status %d, want %d", tc.enabled, method, rec.Code, want)
+			}
+		}
+	}
+}
+
 func TestApiGuardCoversEveryRoute(t *testing.T) {
 	root := mux.NewRouter()
 	guardedApp(refuseAll).attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
@@ -129,7 +168,7 @@ func TestApiGuardCoversEveryRoute(t *testing.T) {
 	for _, want := range []string{
 		"/api/v0/settings", "/api/v0/stats", "/api/v0/fin/entries", "/api/v0/fin/instrument",
 		"/api/v0/fin/portfolio/lots", "/api/v0/fin/fx/pairs", "/api/v0/tasks", "/api/v0/import/profiles",
-		"/api/v0/backup", "/api/v0/tools/{toolType:[a-z0-9-]+}/cases",
+		"/api/v0/backup", "/api/v0/tools/{toolType:[a-z0-9-]+}/cases", "/api/v0/paper-trading/scenarios",
 	} {
 		if !slices.ContainsFunc(routes, func(r routeRequest) bool { return r.template == want }) {
 			t.Errorf("the walk did not find %s", want)

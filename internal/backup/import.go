@@ -158,6 +158,11 @@ func wipeOtherStores(ctx context.Context, stores Stores) ([]string, error) {
 			return nil, err
 		}
 	}
+	if stores.PaperTrading != nil {
+		if err := stores.PaperTrading.WipeData(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if stores.Files == nil {
 		return nil, nil
 	}
@@ -195,7 +200,7 @@ func importData(ctx context.Context, stores Stores, data backupData, staged []st
 	if err != nil {
 		return err
 	}
-	m.deletedAccounts, m.deletedInstruments, err = importPlaceholders(ctx, stores, data.transactions, m)
+	m.deletedAccounts, m.deletedInstruments, err = importPlaceholders(ctx, stores, data.transactions, data.scenarios, m)
 	if err != nil {
 		return err
 	}
@@ -216,6 +221,9 @@ func importData(ctx context.Context, stores Stores, data backupData, staged []st
 		return err
 	}
 	if err := importCaseStudies(ctx, stores.ToolsData, data.caseStudies, m.attachments, m.accounts); err != nil {
+		return err
+	}
+	if err := importPaperTrading(ctx, stores.PaperTrading, data.scenarios, m); err != nil {
 		return err
 	}
 	return importSchedules(ctx, stores.Schedules, data.schedules)
@@ -369,8 +377,9 @@ func (m importMaps) instrument(id uint) uint {
 
 // importPlaceholders creates a deleted account and a deleted instrument for each one that a stock transaction has,
 // but the backup lacks: the user has deleted it, and etna keeps its transactions. Each lost ID has its own
-// placeholder, because transactions with the same one share their lots.
-func importPlaceholders(ctx context.Context, stores Stores, txs []TransactionV1, m importMaps) (accounts, instruments map[uint]uint, err error) {
+// placeholder, because transactions with the same one share their lots. The paper trades of a deleted instrument need
+// one too.
+func importPlaceholders(ctx context.Context, stores Stores, txs []TransactionV1, scenarios []scenarioV1, m importMaps) (accounts, instruments map[uint]uint, err error) {
 	accounts, instruments = map[uint]uint{}, map[uint]uint{}
 	for _, tx := range txs {
 		from, to := shareAccounts(tx)
@@ -384,6 +393,16 @@ func importPlaceholders(ctx context.Context, stores Stores, txs []TransactionV1,
 		}
 		if err := addPlaceholder(ctx, tx.InstrumentID, m.instruments, instruments, stores.MarketData.CreateDeletedInstrument); err != nil {
 			return nil, nil, fmt.Errorf("failed to create the deleted instrument %d: %w", tx.InstrumentID, err)
+		}
+	}
+	if stores.PaperTrading == nil {
+		return accounts, instruments, nil
+	}
+	for _, sc := range scenarios {
+		for _, t := range sc.Trades {
+			if err := addPlaceholder(ctx, t.InstrumentID, m.instruments, instruments, stores.MarketData.CreateDeletedInstrument); err != nil {
+				return nil, nil, fmt.Errorf("failed to create the deleted instrument %d: %w", t.InstrumentID, err)
+			}
 		}
 	}
 	return accounts, instruments, nil

@@ -122,6 +122,11 @@ func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) (IncompleteE
 		return IncompleteError{}, err
 	}
 
+	err = writePaperTrading(ctx, zw, stores.PaperTrading)
+	if err != nil {
+		return IncompleteError{}, err
+	}
+
 	err = writeInstruments(ctx, zw, stores.MarketData)
 	if err != nil {
 		return IncompleteError{}, err

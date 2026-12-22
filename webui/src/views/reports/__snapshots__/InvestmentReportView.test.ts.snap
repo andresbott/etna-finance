@@ -1,0 +1,112 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`InvestmentReportView > shows that there is nothing 1`] = `
+{
+  "rest": "Returns Open Positions No investment activity Current position No investment products with positions",
+  "tables": [],
+}
+`;
+
+exports[`InvestmentReportView > shows the missing exchange rates in place of the totals 1`] = `"Returns Open Positions 1 instrument Totals unavailable — no FX rate to CHF for EUR, USD. Add the missing rate to see converted totals. Current position Collapse 2 products with positions 2,100.40 CHF 1,250.50 EUR 1,250.50 USD"`;
+
+exports[`InvestmentReportView > shows the returns and the positions 1`] = `
+{
+  "rest": "Returns Open Positions 3 instruments Invested: 3,000.00 CHF Return: +190.50 CHF Annualized: +3.2% Current position Collapse 2 products with positions 2,100.40 CHF 1,250.50 EUR 1,250.50 USD",
+  "tables": [
+    [
+      [
+        "Instrument",
+        "Status",
+        "Invested",
+        "Realized",
+        "Unrealized",
+        "Total Return",
+        "ROI",
+        "Annualized",
+      ],
+      [
+        "OPEN",
+        "Open",
+        "1,000.00 USD",
+        "—",
+        "+250.50 USD [green]",
+        "+250.50 USD [green]",
+        "+25.1% [green]",
+        "+12.3% [green]",
+      ],
+      [
+        "PART",
+        "Partial",
+        "1,000.00 USD",
+        "+40.00 USD [green]",
+        "-90.00 USD [red]",
+        "-50.00 USD [red]",
+        "-5.0% [red]",
+        "-2.5% [red]",
+      ],
+      [
+        "DONE",
+        "Closed",
+        "1,000.00 CHF",
+        "-10.00 CHF [red]",
+        "—",
+        "-10.00 CHF [red]",
+        "—",
+        "—",
+      ],
+    ],
+    [
+      [
+        "Name",
+        "Quantity",
+        "Cost/Share",
+        "Cost Basis",
+        "Market Value",
+        "%",
+        "Gain/Loss",
+        "Annualized",
+      ],
+      [
+        "OPEN",
+        "10.1235",
+        "100.00 USD",
+        "1,000.00 USD",
+        "1,250.50 USD",
+        "+25.1% [green]",
+        "+250.50 USD [green]",
+        "+12.3% [green]",
+      ],
+      [
+        "02/01/2023Broker",
+        "6 / 10",
+        "100.00 USD",
+        "600.00 USD",
+        "750.30 USD",
+        "+25.1% [green]",
+        "+150.30 USD [green]",
+        "+12.3% [green]",
+      ],
+      [
+        "02/01/2023",
+        "6",
+        "100.00 USD",
+        "600.00 USD",
+        "750.30 USD",
+        "—",
+        "-5.00 USD [red]",
+        "—",
+      ],
+      [
+        "PART",
+        "10.1235",
+        "—",
+        "1,000.00 EUR",
+        "1,250.50 EUR",
+        "—",
+        "-20.00 EUR [red]",
+        "—",
+      ],
+    ],
+  ],
+}
+`;

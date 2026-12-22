@@ -7,6 +7,7 @@ vi.mock('@/views/reports/DashboardView.vue', () => page)
 vi.mock('@/views/reports/InvestmentReportView.vue', () => page)
 vi.mock('@/views/tools/FinancialSimulatorView.vue', () => page)
 vi.mock('@/views/tools/tax/TaxSimulatorView.vue', () => page)
+vi.mock('@/views/tools/paper/PaperTradingView.vue', () => page)
 vi.mock('@/views/entries/EntriesView.vue', () => page)
 
 vi.mock('@/lib/api/client', () => ({ apiClient: { get: vi.fn() } }))
@@ -60,6 +61,16 @@ describe('router', () => {
         setActivePinia(createPinia())
         settings = async () => ({ data: { taxSimulator: false, financialSimulator: true } })
         expect((await open('/tax-simulator')).currentRoute.value.path).toBe('/reports/overview')
+    })
+
+    it('opens /paper-trading only if paperTrading is on, whatever financialSimulator says', async () => {
+        settings = async () => ({ data: { paperTrading: true, financialSimulator: false } })
+        expect((await open('/paper-trading')).currentRoute.value.path).toBe('/paper-trading')
+
+        setActivePinia(createPinia())
+        settings = async () => ({ data: { paperTrading: false, financialSimulator: true } })
+        expect((await open('/paper-trading')).currentRoute.value.path).toBe('/reports/overview')
+        expect((await open('/paper-trading/3')).currentRoute.value.path).toBe('/reports/overview')
     })
 
     it('loads the identity and the settings once', async () => {

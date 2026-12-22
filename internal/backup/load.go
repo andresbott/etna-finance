@@ -42,11 +42,12 @@ type backupData struct {
 	schedules         []scheduleV1
 	attachments       []attachmentV1
 	splits            []splitV1
+	scenarios         []scenarioV1
 }
 
 // loadBackup decodes all JSON entries of a backup and checks them, without any change to the data of the
-// app. Old backups have no attachments, case studies, schedules or splits, so only these entries may be absent, and
-// only if the zip has no unknown entry. It does not read the attachment files.
+// app. Old backups have no attachments, case studies, schedules, splits or paper trading scenarios, so only these
+// entries may be absent, and only if the zip has no unknown entry. It does not read the attachment files.
 func loadBackup(files []*zip.File) (backupData, error) {
 	var meta metaInfoV1
 	if err := decodeEntry(files, metaInfoFile, &meta); err != nil {
@@ -78,6 +79,7 @@ func loadBackup(files []*zip.File) (backupData, error) {
 		{schedulesFile, &data.schedules, true},
 		{attachmentsFile, &data.attachments, true},
 		{splitsFile, &data.splits, true},
+		{paperTradingFile, &data.scenarios, true},
 	} {
 		known = append(known, entry.name)
 		err := decodeEntry(files, entry.name, entry.target)
@@ -101,24 +103,35 @@ func loadBackup(files []*zip.File) (backupData, error) {
 	if err := checkAbsentEntries(files, known, absent); err != nil {
 		return backupData{}, err
 	}
-	if err := checkTxTypes(data.transactions); err != nil {
+	if err := checkContent(data); err != nil {
 		return backupData{}, err
+	}
+	return data, nil
+}
+
+// checkContent refuses data that the stores cannot have, or that does not fit together.
+func checkContent(data backupData) error {
+	if err := checkTxTypes(data.transactions); err != nil {
+		return err
 	}
 	if err := checkLots(data.transactions); err != nil {
-		return backupData{}, err
+		return err
 	}
 	if err := checkSplits(data.splits); err != nil {
-		return backupData{}, err
+		return err
+	}
+	if err := checkScenarios(data.scenarios); err != nil {
+		return err
 	}
 	if _, missing := orderTransactions(data.transactions, splitTable(data.splits)); len(missing) > 0 {
-		return backupData{}, fmt.Errorf("not enough lots: %s", joinStrings(missing))
+		return fmt.Errorf("not enough lots: %s", joinStrings(missing))
 	}
 	for _, categories := range [][]categoryV1{data.incomeCategories, data.expenseCategories} {
 		if err := checkCategoryIDs(categories); err != nil {
-			return backupData{}, err
+			return err
 		}
 	}
-	return data, nil
+	return nil
 }
 
 // checkAbsentEntries refuses a zip that lacks an entry and has an unknown one: that can be the lost entry

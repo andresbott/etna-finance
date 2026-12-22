@@ -14,6 +14,7 @@ import (
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/papertrading"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
 )
@@ -27,6 +28,7 @@ type scheduleTestStores struct {
 	filestore  *filestore.Store
 	toolsdata  *toolsdata.Store
 	schedules  *taskrunner.ScheduleStore
+	paper      *papertrading.Store
 	fileDir    string // base directory of the file store
 }
 
@@ -35,6 +37,7 @@ func (s scheduleTestStores) stores() Stores {
 	return Stores{
 		DB: s.db, Accounting: s.accounting, MarketData: s.marketdata, AccountingMarketData: testMarketData, CSVImport: s.csvimport,
 		Files: s.filestore, ToolsData: s.toolsdata, Schedules: s.schedules,
+		PaperTrading: s.paper,
 	}
 }
 
@@ -69,11 +72,15 @@ func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
 	if err != nil {
 		t.Fatalf("unable to create schedule store: %v", err)
 	}
+	paperStore, err := papertrading.NewStore(db, paperMarket{}, "CHF")
+	if err != nil {
+		t.Fatalf("unable to create paper trading store: %v", err)
+	}
 	return scheduleTestStores{
 		db:         db,
 		accounting: store, marketdata: mdStore, csvimport: csvStore,
 		filestore: fileStore, toolsdata: tdStore, schedules: schStore,
-		fileDir: fileDir,
+		paper: paperStore, fileDir: fileDir,
 	}
 }
 

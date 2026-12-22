@@ -18,6 +18,7 @@ import (
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
+	"github.com/andresbott/etna/internal/papertrading"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
 )
@@ -42,6 +43,8 @@ type Cfg struct {
 	CsvImportStore  *csvimport.Store
 	AttachmentStore *filestore.Store
 	ToolsDataStore  *toolsdata.Store
+	// PaperTradingStore: optional. Without it, the paper trading API answers 403.
+	PaperTradingStore *papertrading.Store
 	// ReferenceClient: optional. When set, enables instrument symbol autofill (GET /fin/instrument/lookup).
 	ReferenceClient importer.ReferenceClient
 }
@@ -65,6 +68,7 @@ type MainAppHandler struct {
 	csvImportStore    *csvimport.Store
 	attachmentStore   *filestore.Store
 	toolsDataStore    *toolsdata.Store
+	paperTrading      *papertrading.Store
 	referenceClient   importer.ReferenceClient
 }
 
@@ -95,6 +99,7 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 		csvImportStore:    cfg.CsvImportStore,
 		attachmentStore:   cfg.AttachmentStore,
 		toolsDataStore:    cfg.ToolsDataStore,
+		paperTrading:      cfg.PaperTradingStore,
 		referenceClient:   cfg.ReferenceClient,
 	}
 

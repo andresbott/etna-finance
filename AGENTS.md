@@ -89,12 +89,13 @@ The frontend `npm test` does not check types: run `make ui-type-check` too.
 The backend has a strict three-layer structure:
 
 1. **`internal/*`** — domain logic and persistence ("stores"). Each domain package
-   (`accounting`, `marketdata`, `csvimport`, `toolsdata`, `filestore`, `backup`, `taskrunner`)
+   (`accounting`, `marketdata`, `csvimport`, `toolsdata`, `papertrading`, `filestore`, `backup`,
+   `taskrunner`)
    exposes a `Store` struct created with `NewStore(db, ...)`. Stores own their GORM models
    (`dbXxx` structs, unexported) and run `db.AutoMigrate(...)` plus inline data migrations in
    their constructor. Public domain types (e.g. `Account`) are mapped to/from `dbAccount`.
 2. **`app/router/handlers/*`** — HTTP handlers grouped by domain (`finance`, `marketdata`,
-   `stats`, `backup`, `tasks`, `csvimport`, `toolsdata`). A `Handler` struct holds the stores it
+   `stats`, `backup`, `tasks`, `csvimport`, `toolsdata`, `papertrading`). A `Handler` struct holds the stores it
    needs as fields; methods return `http.Handler`. Handlers decode JSON payloads, call store
    methods with `r.Context()`, and encode responses.
 3. **`app/router`** — wiring. `main.go` defines `MainAppHandler` and `Cfg`; `api_v0.go` mounts
@@ -137,6 +138,15 @@ A store whose data belongs in a backup needs a `WithTx` method and a field in `b
 (`internal/backup/stores.go`): the export reads all stores in one transaction, and the restore replaces
 them in one. Set `AccountingMarketData` of `backup.Stores` to `adapter.MarketData`: it gives the accounting store the
 market data of the same transaction.
+
+### Paper trading
+
+`internal/papertrading` stores scenarios of hypothetical trades, and nothing else: each request replays the trades with
+the stored prices, splits and rates (`replay.go`, `results.go`). It gets them through its `MarketData` interface, which
+`app/adapter` implements, and never touches real accounts. Quantities and prices are the ones of the trade date, before
+later splits. The annualized return is the internal rate of return (`libs/irr`), unlike the one of the investment report.
+When a price or a rate is missing, return a `Problem`, never an estimate: the UI shows a dash with the reason.
+`webui/src/components/investment/` holds the result tables that the tool shares with the investment report.
 
 ### Tasks and scheduling
 

@@ -95,6 +95,10 @@ Settings:
   # Enable tax simulator.
   TaxSimulator: false
 
+  # Enable paper trading: scenarios with hypothetical trades on past dates.
+  # Enabling it also enables InvestmentInstruments (required dependency).
+  PaperTrading: false
+
   # Maximum file upload size for transaction attachments, in MB.
   # 0 or omitted = default (10 MB).
   # MaxAttachmentSizeMB: 10

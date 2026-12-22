@@ -9,6 +9,7 @@ import (
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/papertrading"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
 )
@@ -24,6 +25,7 @@ type Stores struct {
 	Files                *filestore.Store          // optional
 	ToolsData            *toolsdata.Store          // optional
 	Schedules            *taskrunner.ScheduleStore // optional
+	PaperTrading         *papertrading.Store       // optional
 }
 
 func (s Stores) validate() error {
@@ -72,6 +74,9 @@ func (s Stores) withTx(tx *gorm.DB) (Stores, error) {
 	}
 	if s.Schedules != nil {
 		bound.Schedules = s.Schedules.WithTx(tx)
+	}
+	if s.PaperTrading != nil {
+		bound.PaperTrading = s.PaperTrading.WithTx(tx)
 	}
 	return bound, nil
 }
