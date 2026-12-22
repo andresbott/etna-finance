@@ -36,8 +36,20 @@ func (m marketData) GetInstrument(ctx context.Context, id uint) (accounting.Inst
 }
 
 func (m marketData) PriceAt(ctx context.Context, symbol string, t time.Time) (float64, bool, error) {
-	price, found, err := m.store.PriceAt(ctx, symbol, t)
+	price, found, err := m.store.AdjustedPriceAt(ctx, symbol, t)
 	return price.Close, found, err
+}
+
+func (m marketData) Splits(ctx context.Context, instrumentID uint) ([]accounting.Split, error) {
+	splits, err := m.store.ListSplits(ctx, instrumentID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]accounting.Split, len(splits))
+	for i, sp := range splits {
+		out[i] = accounting.Split{Date: sp.Date, From: sp.From, To: sp.To}
+	}
+	return out, nil
 }
 
 func (m marketData) RateAt(ctx context.Context, main, secondary string, t time.Time) (float64, bool, error) {

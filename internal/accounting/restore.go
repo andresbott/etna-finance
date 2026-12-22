@@ -99,7 +99,7 @@ func (store *Store) restoreStockSell(ctx context.Context, item StockSell, used [
 	if err := checkRestoredStock(item.Quantity, item.InstrumentID, item.InvestmentAccountID, item.CashAccountID); err != nil {
 		return 0, err
 	}
-	lots, _, err := store.selectLots(ctx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, used, true)
+	lots, _, err := store.selectLots(ctx, item.InvestmentAccountID, item.InstrumentID, item.Quantity, used, true, item.Date)
 	if err != nil {
 		return 0, err
 	}
@@ -134,7 +134,7 @@ func (store *Store) restoreStockTransfer(ctx context.Context, item StockTransfer
 	if err := checkRestoredStock(item.Quantity, item.InstrumentID, item.SourceAccountID, item.TargetAccountID); err != nil {
 		return 0, err
 	}
-	lots, available, err := store.selectLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity, used, false)
+	lots, available, err := store.selectLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity, used, false, item.Date)
 	if err != nil {
 		return 0, err
 	}
@@ -150,7 +150,7 @@ func (store *Store) restoreStockVest(ctx context.Context, item StockVest, used [
 		return 0, err
 	}
 	var err error
-	item.LotSelections, _, err = store.selectLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity, used, false)
+	item.LotSelections, _, err = store.selectLots(ctx, item.SourceAccountID, item.InstrumentID, item.Quantity, used, false, item.Date)
 	if err != nil {
 		return 0, err
 	}
@@ -166,7 +166,7 @@ func (store *Store) restoreStockForfeit(ctx context.Context, item StockForfeit, 
 		return 0, err
 	}
 	var err error
-	item.LotSelections, _, err = store.selectLots(ctx, item.AccountID, item.InstrumentID, item.Quantity, used, false)
+	item.LotSelections, _, err = store.selectLots(ctx, item.AccountID, item.InstrumentID, item.Quantity, used, false, item.Date)
 	if err != nil {
 		return 0, err
 	}
@@ -195,8 +195,9 @@ type ShareSource struct {
 	// Order is the position of the transaction in the order in which they took or brought shares. Each edit of a
 	// transaction takes its shares again, so it moves the transaction to the end.
 	Order uint
-	// Lots are the lots that the shares came from. There are none for a buy or grant. Shares of a lot that does not
-	// exist any more can be missing, because the buy was edited or deleted later.
+	// Lots are the lots that the shares came from, with the quantities in the shares of the date of the transaction, as
+	// it took them. There are none for a buy or grant. Shares of a lot that does not exist any more can be missing,
+	// because the buy was edited or deleted later.
 	Lots []UsedLot
 }
 
@@ -223,12 +224,12 @@ func (store *Store) ListShareSources(ctx context.Context) (map[uint]ShareSource,
 	newLots := map[uint][]UsedLot{} // by the ID of the trade that created them
 	for _, lot := range lots {
 		lotsByID[lot.ID] = lot
-		newLots[lot.TradeID] = append(newLots[lot.TradeID], UsedLot{lot.OpenDate, lot.CostPerShare, lot.OriginalQty})
+		newLots[lot.TradeID] = append(newLots[lot.TradeID], UsedLot{lot.OpenDate, lot.CostPerShare, lot.EntryQty})
 	}
 	usedLots := map[uint][]UsedLot{} // by the ID of the trade that took the shares
 	for _, d := range disposals {
 		if lot, ok := lotsByID[d.LotID]; ok {
-			usedLots[d.SellTradeID] = append(usedLots[d.SellTradeID], UsedLot{lot.OpenDate, lot.CostPerShare, d.Quantity})
+			usedLots[d.SellTradeID] = append(usedLots[d.SellTradeID], UsedLot{lot.OpenDate, lot.CostPerShare, d.EntryQty})
 		}
 	}
 
@@ -365,9 +366,15 @@ func (s *shareSelection) takeOldest(isSell bool) bool {
 // closeEmptyLots closes the lots of an instrument that have a rounding error instead of shares. The restored lots can
 // have other rounding errors than the original ones, so a transaction that took a whole lot can leave such a remainder.
 func (store *Store) closeEmptyLots(ctx context.Context, instrumentID uint, date time.Time, accountIDs ...uint) error {
+	splits, err := store.loadSplits(ctx, instrumentID)
+	if err != nil {
+		return err
+	}
 	for _, accountID := range accountIDs {
 		result := store.db.WithContext(ctx).Model(&dbLot{}).
-			Where("account_id = ? AND instrument_id = ? AND quantity > 0 AND quantity <= ?", accountID, instrumentID, FloatError).
+			// the dust rule of dustOf, in SQL: original_qty is never negative
+			Where("account_id = ? AND instrument_id = ? AND quantity > 0 AND (quantity <= ? OR quantity <= original_qty * ?)",
+				accountID, instrumentID, FloatError, FloatError).
 			Updates(map[string]any{"quantity": 0, "cost_basis": 0, "status": LotClosed, "closed_date": date})
 		if result.Error != nil {
 			return fmt.Errorf("failed to close the empty lots: %w", result.Error)
@@ -375,7 +382,7 @@ func (store *Store) closeEmptyLots(ctx context.Context, instrumentID uint, date 
 		if result.RowsAffected == 0 {
 			continue
 		}
-		if err := store.updatePosition(ctx, store.db, accountID, instrumentID); err != nil {
+		if err := store.updatePosition(ctx, store.db, splits[instrumentID], accountID, instrumentID); err != nil {
 			return err
 		}
 	}
@@ -393,16 +400,23 @@ func (store *Store) reopenLot(ctx context.Context, id uint, quantity float64) er
 	return nil
 }
 
-// selectLots selects the shares of a transaction from the lots of a position, see TakeShares. It also returns how many
-// shares the position has.
-func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint, quantity float64, used []UsedLot, isSell bool) ([]LotSelection, float64, error) {
+// selectLots selects the shares of a transaction from the lots of a position, see TakeShares. The quantities, those of
+// the used lots and the selections are in the shares of the date of the transaction; the lots keep their stored date and
+// cost, so that the used lots find them. It also returns how many shares the position has on that date.
+func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint, quantity float64, used []UsedLot, isSell bool, date time.Time) ([]LotSelection, float64, error) {
+	splits, err := store.loadSplits(ctx, instrumentID)
+	if err != nil {
+		return nil, 0, err
+	}
 	lots, err := store.ListLots(ctx, ListLotsOpts{AccountID: accountID, InstrumentID: instrumentID})
 	if err != nil {
 		return nil, 0, err
 	}
 	held := make([]UsedLot, len(lots))
+	factors := make([]float64, len(lots))
 	for i, lot := range lots {
-		held[i] = UsedLot{lot.OpenDate, lot.CostPerShare, lot.Quantity} // 0 shares for a closed lot
+		factors[i] = splitFactorBetween(splits[instrumentID], lot.OpenDate, date)
+		held[i] = UsedLot{lot.OpenDate, lot.CostPerShare, lot.Quantity * factors[i]} // 0 shares for a closed lot
 	}
 	taken, ok := TakeShares(held, quantity, used, isSell)
 	var selections []LotSelection
@@ -410,7 +424,7 @@ func (store *Store) selectLots(ctx context.Context, accountID, instrumentID uint
 		lot := lots[shares.Lot]
 		if ok && lot.Status == LotClosed {
 			held[shares.Lot].Quantity = min(shares.Quantity, FloatError)
-			if err := store.reopenLot(ctx, lot.ID, held[shares.Lot].Quantity); err != nil {
+			if err := store.reopenLot(ctx, lot.ID, held[shares.Lot].Quantity/factors[shares.Lot]); err != nil {
 				return nil, 0, err
 			}
 		}

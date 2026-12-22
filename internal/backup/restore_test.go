@@ -23,6 +23,7 @@ import (
 
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/filestore"
+	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/taskrunner"
 )
 
@@ -161,6 +162,13 @@ func (s scheduleTestStores) restoreFile(t *testing.T, path string) error {
 	return Import(ctx, s.stores(), path, nil)
 }
 
+// withEntry returns a copy of a zip with one more entry.
+func withEntry(t *testing.T, content []byte, entry zipEntry) []byte {
+	t.Helper()
+	path := writeTestZip(t, content)
+	return zipBytes(t, append(readZipEntries(t, path), entry))
+}
+
 func writeTestZip(t *testing.T, content []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "backup.zip")
@@ -197,10 +205,11 @@ func TestImportDamagedBackup(t *testing.T) {
 		},
 		damagedBackup{
 			name: "attachment list with a wrong path",
-			content: editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
+			// With all entries, so that the file of the attachment is no unknown entry that can be a damaged splits.json
+			content: withEntry(t, editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
 				list[1].ZipPath = "attachments/9.pdf"
 				return list
-			}),
+			}), zipEntry{name: splitsFile, content: []byte("[]")}),
 			wantText: "attachments/9.pdf: " + errNotInZip.Error(),
 		},
 		// Errors that only the import finds, after the wipe
@@ -548,6 +557,120 @@ func namedEntries(t *testing.T, path string) map[string][]string {
 		slices.Sort(lines[entry])
 	}
 	return lines
+}
+
+// splitLines returns all splits, deleted ones included, with the symbol instead of the instrument ID.
+func (s scheduleTestStores) splitLines(t *testing.T) []string {
+	t.Helper()
+	instruments, err := s.marketdata.ListInstruments(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	symbols := map[uint]string{}
+	for _, i := range instruments {
+		symbols[i.ID] = i.Symbol
+	}
+	splits, err := s.marketdata.ListAllSplits(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := make([]string, len(splits))
+	for i, sp := range splits {
+		lines[i] = fmt.Sprintf("%s %s: %g -> %g, %s, deleted %t", symbols[sp.InstrumentID], sp.Date.Format(time.DateOnly), sp.From, sp.To, sp.Source, sp.Deleted)
+	}
+	slices.Sort(lines)
+	return lines
+}
+
+// The splits restore before the transactions, so that the stock transactions after a split take the right lots.
+func TestBackupRoundTrip_Splits(t *testing.T) {
+	b := newBook(t)
+	ctx := t.Context()
+	b.id(b.s.marketdata.CreateSplit(ctx, marketdata.Split{InstrumentID: b.instrument, Date: getDate("2021-06-01"), From: 1, To: 10}))
+	if _, err := b.s.marketdata.UpsertImportedSplits(ctx, b.instrument, []marketdata.Split{{Date: getDate("2022-06-01"), From: 1, To: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	all, err := b.s.marketdata.ListAllSplits(ctx)
+	b.ok(err)
+	for _, sp := range all {
+		if sp.Source == marketdata.SplitImported {
+			b.ok(b.s.marketdata.DeleteSplit(ctx, sp.ID))
+		}
+	}
+
+	b.buy("buy", "2020-08-24", 2, 600)
+	b.grant("grant", "2020-09-01", 1)
+	sell := b.sell("sell", "2021-09-01", 10, 400)
+	b.move("2021-10-01", 5)
+	b.add(accounting.StockVest{
+		Description: "vest", Date: getDate("2021-12-01"), SourceAccountID: b.rsu, TargetAccountID: b.inv, InstrumentID: b.instrument,
+		VestingPrice: 7, CategoryID: b.category, LotSelections: []accounting.LotSelection{{LotID: b.openLots(b.rsu)[0].LotID, Quantity: 4}},
+	})
+	b.add(accounting.StockForfeit{
+		Description: "forfeit", Date: getDate("2022-01-01"), AccountID: b.rsu, InstrumentID: b.instrument,
+		LotSelections: []accounting.LotSelection{{LotID: b.openLots(b.rsu)[0].LotID, Quantity: 6}},
+	})
+	b.sell("sell 2", "2022-02-01", 3, 150)
+
+	// The sell after the split takes one share of the buy, which cost 300
+	tx, err := b.s.accounting.GetTransaction(ctx, sell)
+	b.ok(err)
+	if got, ok := tx.(accounting.StockSell); !ok || got.CostBasis != 300 || got.RealizedGainLoss != 100 {
+		t.Fatalf("got the sell %+v, want the cost 300 and the gain 100", tx)
+	}
+	wantSplits := []string{
+		"AAA 2021-06-01: 1 -> 10, manual, deleted false",
+		"AAA 2022-06-01: 1 -> 2, import, deleted true",
+	}
+	if diff := cmp.Diff(wantSplits, b.s.splitLines(t)); diff != "" {
+		t.Fatalf("unexpected splits in the source (-want +got):\n%s", diff)
+	}
+
+	target := checkRestores(t, b.s)
+	if diff := cmp.Diff(wantSplits, target.splitLines(t)); diff != "" {
+		t.Errorf("the restore changed the splits (-want +got):\n%s", diff)
+	}
+}
+
+// After a reverse split the lots of a transaction have fewer shares than they had in lot units.
+func TestBackupRoundTrip_ReverseSplit(t *testing.T) {
+	b := newBook(t)
+	b.id(b.s.marketdata.CreateSplit(t.Context(), marketdata.Split{InstrumentID: b.instrument, Date: getDate("2021-06-01"), From: 10, To: 1}))
+	b.buy("buy", "2020-08-24", 30, 300)
+	b.buy("buy 2", "2020-09-01", 10, 200)
+	b.sell("sell", "2021-09-01", 2, 50)
+	b.move("2021-10-01", 1.5)
+	b.sellOf(b.instrument, "sell 2", "2021-11-01", 0.5, 20, accounting.LotSelection{LotID: b.openLots(b.inv)[0].LotID, Quantity: 0.5})
+
+	target := checkRestores(t, b.s)
+	if got := target.splitLines(t); len(got) != 1 {
+		t.Errorf("got the splits %v, want one", got)
+	}
+}
+
+// A split of a deleted instrument gets the placeholder of its transactions. One without transactions is left out.
+func TestBackupRoundTrip_SplitsOfDeletedInstrument(t *testing.T) {
+	b := newBook(t)
+	other := b.newInstrument("BBB")
+	b.id(b.s.marketdata.CreateSplit(t.Context(), marketdata.Split{InstrumentID: b.instrument, Date: getDate("2021-06-01"), From: 1, To: 10}))
+	b.id(b.s.marketdata.CreateSplit(t.Context(), marketdata.Split{InstrumentID: other, Date: getDate("2021-06-01"), From: 1, To: 2}))
+	b.buy("buy", "2020-08-24", 1, 300)
+	b.sell("sell", "2021-09-01", 5, 200)
+	b.deleteInstrument(b.instrument)
+	b.deleteInstrument(other)
+
+	target := checkRestores(t, b.s)
+	splits, err := target.marketdata.ListAllSplits(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	positions, err := target.accounting.ListAllPositions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(splits) != 1 || splits[0].To != 10 || len(positions) != 1 || splits[0].InstrumentID != positions[0].InstrumentID {
+		t.Errorf("got the splits %+v and the positions %+v, want the split 1 to 10 of the instrument of the position", splits, positions)
+	}
 }
 
 // A backup of an older etna restores completely over other data, and the old files are gone.

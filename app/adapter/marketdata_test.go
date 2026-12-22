@@ -72,6 +72,67 @@ func TestMarketDataReadError(t *testing.T) {
 	}
 }
 
+func newSplitMarket(t *testing.T, name string) (accounting.MarketData, uint) {
+	t.Helper()
+	ctx := t.Context()
+	db, err := gorm.Open(sqlite.Open("file:"+name+"?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := marketdata.NewStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := store.CreateInstrument(ctx, marketdata.Instrument{Symbol: "AAA", Name: "Company", Currency: currency.USD})
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := store.CreateSplit(ctx, marketdata.Split{InstrumentID: id, Date: day.AddDate(0, 0, 10), From: 1, To: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.IngestPrice(ctx, "AAA", marketdata.PricePoint{Time: day, Open: 100, High: 100, Low: 100, Close: 100}); err != nil {
+		t.Fatal(err)
+	}
+	return MarketData(store), id
+}
+
+// Splits returns the active splits of an instrument as accounting splits, and none for an unknown instrument.
+func TestAdapterSplits(t *testing.T) {
+	ctx := t.Context()
+	market, id := newSplitMarket(t, "adapterSplits")
+	day := time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
+
+	got, err := market.Splits(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []accounting.Split{{Date: day.AddDate(0, 0, 10), From: 1, To: 10}}
+	if len(got) != 1 || !got[0].Date.Equal(want[0].Date) || got[0].From != 1 || got[0].To != 10 {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	if got, err := market.Splits(ctx, 999); err != nil || len(got) != 0 {
+		t.Errorf("unknown instrument: got %+v and error %v, want none", got, err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := market.Splits(cancelled, id); !errors.Is(err, context.Canceled) {
+		t.Errorf("got error %v, want %v", err, context.Canceled)
+	}
+}
+
+// PriceAt returns the price in today's shares.
+func TestAdapterPriceAt_Adjusted(t *testing.T) {
+	ctx := t.Context()
+	market, _ := newSplitMarket(t, "adapterPriceAdjusted")
+	day := time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
+
+	got, found, err := market.PriceAt(ctx, "AAA", day.AddDate(0, 0, 3))
+	if err != nil || !found || got != 10 {
+		t.Errorf("got %v, %v, %v; want 10, true, nil", got, found, err)
+	}
+}
+
 // The fakes of the module tests follow the same contract.
 func TestMarketData(t *testing.T) {
 	ctx := t.Context()

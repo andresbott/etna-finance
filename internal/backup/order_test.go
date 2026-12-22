@@ -172,7 +172,7 @@ func TestOrderTransactions(t *testing.T) {
 	}
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
-			ordered, missing := orderTransactions(tc.txs)
+			ordered, missing := orderTransactions(tc.txs, nil)
 			var got []uint
 			for _, v1 := range ordered {
 				got = append(got, v1.ID)

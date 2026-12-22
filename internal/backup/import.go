@@ -199,7 +199,11 @@ func importData(ctx context.Context, stores Stores, data backupData, staged []st
 	if err != nil {
 		return err
 	}
-	if err := importTransactions(ctx, stores.Accounting, data.transactions, m); err != nil {
+	// The store converts the shares of the stock transactions with the splits, so they come first
+	if err := importSplits(ctx, stores.MarketData, data.splits, m); err != nil {
+		return err
+	}
+	if err := importTransactions(ctx, stores.Accounting, data.transactions, splitTable(data.splits), m); err != nil {
 		return err
 	}
 	if err := importPriceHistory(ctx, stores.MarketData, data.priceHistory); err != nil {
@@ -486,8 +490,9 @@ func v1ToBasicTx(tx TransactionV1, m importMaps, attID *uint) (accounting.Transa
 	}
 }
 
-func importTransactions(ctx context.Context, store *accounting.Store, txs []TransactionV1, m importMaps) error {
-	ordered, _ := orderTransactions(txs) // loadBackup has refused a backup with missing shares
+// importTransactions creates the transactions. splits are the active splits of the backup, see splitTable.
+func importTransactions(ctx context.Context, store *accounting.Store, txs []TransactionV1, splits map[uint][]accounting.Split, m importMaps) error {
+	ordered, _ := orderTransactions(txs, splits) // loadBackup has refused a backup with missing shares
 	for _, tx := range ordered {
 		var remappedAttID *uint
 		if tx.AttachmentID != nil {
@@ -563,6 +568,30 @@ func importInstruments(ctx context.Context, mdStore *marketdata.Store, instrumen
 		instrumentsMap[inst.ID] = newID
 	}
 	return instrumentsMap, nil
+}
+
+// importSplits creates the splits, deleted ones included, with the new instrument IDs. A split of an instrument that the
+// backup lacks belongs to a deleted instrument: it gets the placeholder of its transactions. Without transactions it
+// changes nothing, so it is left out.
+func importSplits(ctx context.Context, mdStore *marketdata.Store, splits []splitV1, m importMaps) error {
+	for _, sp := range splits {
+		instrumentID := m.instrument(sp.InstrumentID)
+		if instrumentID == 0 {
+			continue
+		}
+		date, err := sp.day()
+		if err != nil {
+			return invalidBackup(fmt.Errorf("failed to parse the date of a split: %w", err))
+		}
+		_, err = mdStore.RestoreSplit(ctx, marketdata.Split{
+			InstrumentID: instrumentID, Date: date, From: sp.From, To: sp.To,
+			Source: marketdata.SplitSource(sp.Source), Deleted: sp.Deleted,
+		})
+		if err != nil {
+			return fmt.Errorf("failed to create the split of instrument %d on %s: %w", sp.InstrumentID, sp.Date, err)
+		}
+	}
+	return nil
 }
 
 func importPriceHistory(ctx context.Context, mdStore *marketdata.Store, records []priceRecordV1) error {

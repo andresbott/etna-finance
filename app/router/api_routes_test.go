@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"github.com/google/go-cmp/cmp"
@@ -149,6 +150,16 @@ func financeAPI(t *testing.T) *mux.Router {
 			t.Fatalf("POST %s: got %d %s", req.path, status, body)
 		}
 	}
+	// two manual splits of AAA, made with the store: their dates are in the past
+	for _, date := range []string{"2025-01-02", "2025-01-03"} {
+		day, err := time.Parse("2006-01-02", date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := market.CreateSplit(t.Context(), marketdata.Split{InstrumentID: 1, Date: day, From: 1, To: 2}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return root
 }
 
@@ -161,6 +172,7 @@ func initialState() map[string]string {
 		"expense":     "3:e3 4:e4",
 		"instruments": "1:s1 2:s2",
 		"entries":     "1:t1 2:t2+file 3:t3",
+		"splits":      "1:2025-01-02 2:2025-01-03",
 	}
 }
 
@@ -212,6 +224,7 @@ func financeState(t *testing.T, api http.Handler) map[string]string {
 		"expense":     format(list("/fin/category/expense")),
 		"instruments": format(list("/fin/instrument")),
 		"entries":     format(entries),
+		"splits":      splitsState(t, api),
 	}
 }
 
@@ -244,6 +257,8 @@ func TestFinanceRoutesWithAnID(t *testing.T) {
 		{method: "GET", template: "/fin/instrument/{id}", id: "2", wantBody: `"symbol":"BBB"`},
 		{method: "PUT", template: "/fin/instrument/{id}", id: "2", body: `{"name":"new"}`, wantState: map[string]string{"instruments": "1:s1 2:new"}},
 		{method: "DELETE", template: "/fin/instrument/{id}", id: "2", wantState: map[string]string{"instruments": "1:s1"}},
+		{method: "PUT", template: "/fin/marketdata/{symbol}/splits/{id}", id: "2", body: `{"date":"2025-01-05","from":1,"to":3}`, wantState: map[string]string{"splits": "1:2025-01-02 2:2025-01-05"}},
+		{method: "DELETE", template: "/fin/marketdata/{symbol}/splits/{id}", id: "2", wantState: map[string]string{"splits": "1:2025-01-02"}},
 	}
 
 	var got, want []string
@@ -264,7 +279,7 @@ func TestFinanceRoutesWithAnID(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.method+" "+tc.template, func(t *testing.T) {
 			api := financeAPI(t)
-			status, body := call(t, api, tc.method, strings.ReplaceAll(tc.template, "{id}", tc.id), tc.body, tc.contentType)
+			status, body := call(t, api, tc.method, strings.NewReplacer("{id}", tc.id, "{symbol}", "AAA").Replace(tc.template), tc.body, tc.contentType)
 			if status != http.StatusOK || !strings.Contains(body, tc.wantBody) {
 				t.Errorf("got %d %q, want 200 with %q", status, body, tc.wantBody)
 			}
@@ -283,4 +298,22 @@ func TestInstrumentLookupIsNoID(t *testing.T) {
 	if status != http.StatusNoContent {
 		t.Errorf("got %d %q, want 204", status, body)
 	}
+}
+
+// splitsState reads the ID and the date of the splits of AAA.
+func splitsState(t *testing.T, api http.Handler) string {
+	t.Helper()
+	status, body := call(t, api, http.MethodGet, "/fin/marketdata/AAA/splits", "", "")
+	var items []struct {
+		ID   uint   `json:"id"`
+		Date string `json:"date"`
+	}
+	if err := json.Unmarshal([]byte(body), &items); err != nil || status != http.StatusOK {
+		t.Fatalf("GET splits: got %d %s, error %v", status, body, err)
+	}
+	var out []string
+	for _, i := range items {
+		out = append(out, fmt.Sprintf("%d:%s", i.ID, i.Date))
+	}
+	return strings.Join(out, " ")
 }

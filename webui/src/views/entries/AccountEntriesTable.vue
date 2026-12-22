@@ -11,6 +11,7 @@ import { useDateFormat } from '@/composables/useDateFormat'
 import { ACCOUNT_TYPES } from '@/types/account'
 import { getAttachmentUrl } from '@/lib/api/Attachment'
 import { formatAmount, formatCurrency } from '@/utils/currency'
+import { SHORT_AFTER_SPLIT_TEXT } from '@/utils/splits'
 
 /* --- Props --- */
 const props = defineProps({
@@ -190,6 +191,12 @@ const tableEntries = computed(() =>
                             {{ data.description }}
                         </span>
                         <span v-else>{{ data.description }}</span>
+                        <i
+                            v-if="data.shortAfterSplit"
+                            v-tooltip.bottom="SHORT_AFTER_SPLIT_TEXT"
+                            class="ti ti-alert-triangle text-orange-500 ml-2"
+                            data-testid="short-after-split"
+                        ></i>
                     </template>
                 </Column>
 

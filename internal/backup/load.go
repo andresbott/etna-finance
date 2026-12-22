@@ -6,8 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 // maxJSONEntrySize limits the unpacked size of one JSON entry, so a damaged backup cannot fill the memory.
@@ -37,10 +41,11 @@ type backupData struct {
 	caseStudies       []caseStudyV1
 	schedules         []scheduleV1
 	attachments       []attachmentV1
+	splits            []splitV1
 }
 
 // loadBackup decodes all JSON entries of a backup and checks them, without any change to the data of the
-// app. Old backups have no attachments, case studies or schedules, so only these entries may be absent, and
+// app. Old backups have no attachments, case studies, schedules or splits, so only these entries may be absent, and
 // only if the zip has no unknown entry. It does not read the attachment files.
 func loadBackup(files []*zip.File) (backupData, error) {
 	var meta metaInfoV1
@@ -72,6 +77,7 @@ func loadBackup(files []*zip.File) (backupData, error) {
 		{caseStudiesFile, &data.caseStudies, true},
 		{schedulesFile, &data.schedules, true},
 		{attachmentsFile, &data.attachments, true},
+		{splitsFile, &data.splits, true},
 	} {
 		known = append(known, entry.name)
 		err := decodeEntry(files, entry.name, entry.target)
@@ -101,7 +107,10 @@ func loadBackup(files []*zip.File) (backupData, error) {
 	if err := checkLots(data.transactions); err != nil {
 		return backupData{}, err
 	}
-	if _, missing := orderTransactions(data.transactions); len(missing) > 0 {
+	if err := checkSplits(data.splits); err != nil {
+		return backupData{}, err
+	}
+	if _, missing := orderTransactions(data.transactions, splitTable(data.splits)); len(missing) > 0 {
 		return backupData{}, fmt.Errorf("not enough lots: %s", joinStrings(missing))
 	}
 	for _, categories := range [][]categoryV1{data.incomeCategories, data.expenseCategories} {
@@ -154,6 +163,45 @@ func checkTxTypes(txs []TransactionV1) error {
 		}
 	}
 	return nil
+}
+
+// checkSplits refuses a split that the store cannot have: a date that is no day, a ratio that is not positive and
+// finite or that changes nothing, a source that is not known, or two splits of an instrument on the same day. The export
+// always writes the source, so an empty one is damage too.
+func checkSplits(splits []splitV1) error {
+	type key struct {
+		instrumentID uint
+		date         string
+	}
+	seen := map[key]bool{}
+	for i, sp := range splits {
+		if _, err := sp.day(); err != nil {
+			return fmt.Errorf("split %d of instrument %d has the invalid date %q", i+1, sp.InstrumentID, sp.Date)
+		}
+		if !validRatio(sp.From) || !validRatio(sp.To) || sp.From == sp.To {
+			return fmt.Errorf("split %d of instrument %d on %s has the invalid ratio %g to %g", i+1, sp.InstrumentID, sp.Date, sp.From, sp.To)
+		}
+		switch marketdata.SplitSource(sp.Source) {
+		case marketdata.SplitImported, marketdata.SplitManual:
+		default:
+			return fmt.Errorf("split %d of instrument %d on %s has the unknown source %q", i+1, sp.InstrumentID, sp.Date, sp.Source)
+		}
+		k := key{sp.InstrumentID, sp.Date}
+		if seen[k] {
+			return fmt.Errorf("instrument %d has two splits on %s", sp.InstrumentID, sp.Date)
+		}
+		seen[k] = true
+	}
+	return nil
+}
+
+func validRatio(v float64) bool {
+	return v > 0 && !math.IsInf(v, 0) && !math.IsNaN(v)
+}
+
+// day returns the date of a split as a UTC day.
+func (sp splitV1) day() (time.Time, error) {
+	return time.Parse(time.DateOnly, sp.Date)
 }
 
 func unknownTxTypeError(tx TransactionV1) error {

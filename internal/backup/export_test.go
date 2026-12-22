@@ -110,6 +110,9 @@ func TestExport(t *testing.T) {
 		Instruments: []instrumentV1{
 			{ID: 1, Symbol: "AAPL", Name: "Apple Inc", Currency: "USD"},
 		},
+		Splits: []splitV1{
+			{InstrumentID: 1, Date: "2021-01-04", From: 1, To: 4, Source: "manual"},
+		},
 		PriceHistory: []priceRecordV1{
 			{Symbol: "AAPL", Time: getDate("2024-01-15"), Open: 184.0, High: 187.0, Low: 183.5, Close: 185.5, Volume: 1000000},
 			{Symbol: "AAPL", Time: getDate("2024-01-16"), Open: 185.0, High: 188.0, Low: 184.5, Close: 186.0, Volume: 1100000},
@@ -179,6 +182,7 @@ type backupPayload struct {
 	ExpenseCategories []categoryV1
 	Transactions      []TransactionV1
 	Instruments       []instrumentV1
+	Splits            []splitV1
 	PriceHistory      []priceRecordV1
 	FXRates           []fxRateRecordV1
 	ImportProfiles    []importProfileV1
@@ -241,6 +245,8 @@ func readFromZip(zipPath string) (backupPayload, error) {
 			payload.Transactions, err = unmarshalJSON[[]TransactionV1](data)
 		case instrumentsFile:
 			payload.Instruments, err = unmarshalJSON[[]instrumentV1](data)
+		case splitsFile:
+			payload.Splits, err = unmarshalJSON[[]splitV1](data)
 		case priceHistoryFile:
 			payload.PriceHistory, err = unmarshalJSON[[]priceRecordV1](data)
 		case fxRatesFile:
@@ -436,6 +442,11 @@ func sampleExtraData(t *testing.T, store *accounting.Store, mdStore *marketdata.
 		t.Fatalf("error creating instrument: %v", err)
 	}
 
+	// The split is older than all stock transactions, so it changes none of them
+	if _, err := mdStore.CreateSplit(t.Context(), marketdata.Split{InstrumentID: 1, Date: getDate("2021-01-04"), From: 1, To: 4}); err != nil {
+		t.Fatalf("error creating split: %v", err)
+	}
+
 	err = mdStore.IngestPrice(t.Context(), "AAPL", marketdata.PricePoint{Time: getDate("2024-01-15"), Open: 184.0, High: 187.0, Low: 183.5, Close: 185.5, Volume: 1000000})
 	if err != nil {
 		t.Fatalf("error ingesting price: %v", err)
@@ -590,6 +601,7 @@ func TestRoundTrip(t *testing.T) {
 		cmpopts.IgnoreFields(categoryV1{}, "ID", "ParentID"),
 		cmpopts.IgnoreFields(TransactionV1{}, "ID", "AccountID", "CategoryID", "OriginAccountID", "TargetAccountID", "InvestmentAccountID", "CashAccountID", "SourceAccountID", "InstrumentID", "AttachmentID"),
 		cmpopts.IgnoreFields(instrumentV1{}, "ID", "InstrumentProviderID"),
+		cmpopts.IgnoreFields(splitV1{}, "InstrumentID"),
 		cmpopts.IgnoreFields(importProfileV1{}, "ID"),
 		cmpopts.IgnoreFields(categoryRuleGroupV1{}, "ID", "CategoryID"),
 		cmpopts.IgnoreFields(categoryRulePatternV1{}, "ID"),
@@ -608,6 +620,53 @@ func TestRoundTrip(t *testing.T) {
 		cmpopts.SortSlices(func(a, b attachmentV1) bool { return a.OriginalName < b.OriginalName }),
 	); diff != "" {
 		t.Errorf("round-trip mismatch (-first +second):\n%s", diff)
+	}
+}
+
+// The export writes all splits, deleted ones included, with their source.
+func TestExport_Splits(t *testing.T) {
+	s := newScheduleTestStores(t, "file:exportSplits?mode=memory&cache=shared")
+	ctx := t.Context()
+	first, err := s.marketdata.CreateInstrument(ctx, marketdata.Instrument{Symbol: "AAA", Name: "A", Currency: currency.USD})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.marketdata.CreateInstrument(ctx, marketdata.Instrument{Symbol: "BBB", Name: "B", Currency: currency.USD})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.marketdata.CreateSplit(ctx, marketdata.Split{InstrumentID: first, Date: getDate("2021-06-01"), From: 1, To: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.marketdata.UpsertImportedSplits(ctx, second, []marketdata.Split{
+		{Date: getDate("2020-03-02"), From: 10, To: 1},
+		{Date: getDate("2022-07-18"), From: 1, To: 20},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	splits, err := s.marketdata.ListSplits(ctx, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.marketdata.DeleteSplit(ctx, splits[0].ID); err != nil {
+		t.Fatal(err)
+	}
+
+	target := filepath.Join(t.TempDir(), "backup.zip")
+	if err := export(ctx, s.stores(), target); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	got, err := readFromZip(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []splitV1{
+		{InstrumentID: first, Date: "2021-06-01", From: 1, To: 10, Source: "manual"},
+		{InstrumentID: second, Date: "2020-03-02", From: 10, To: 1, Source: "import", Deleted: true},
+		{InstrumentID: second, Date: "2022-07-18", From: 1, To: 20, Source: "import"},
+	}
+	if diff := cmp.Diff(want, got.Splits); diff != "" {
+		t.Errorf("unexpected splits (-want +got):\n%s", diff)
 	}
 }
 

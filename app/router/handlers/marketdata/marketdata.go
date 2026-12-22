@@ -17,6 +17,8 @@ type Handler struct {
 	Store        *marketdata.Store
 	MainCurrency string   // for FX: main currency from settings
 	Currencies   []string // for FX: all configured currencies (includes main)
+	// OnSplitsChanged runs after each split write, to derive the lot units of the instrument again. It may be nil.
+	OnSplitsChanged func(ctx context.Context, instrumentID uint) error
 }
 
 type pricePayload struct {
@@ -108,7 +110,11 @@ func (h *Handler) ListPrices(symbol string) http.Handler {
 			end = t.Add(24*time.Hour - time.Nanosecond)
 		}
 
-		records, err := h.Store.PriceHistory(r.Context(), symbol, start, end)
+		history := h.Store.AdjustedPriceHistory
+		if wantsReal(r) {
+			history = h.Store.PriceHistory
+		}
+		records, err := history(r.Context(), symbol, start, end)
 		if err != nil {
 			http.Error(w, "unable to list prices: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -137,7 +143,7 @@ func (h *Handler) LatestPrice(symbol string) http.Handler {
 			return
 		}
 
-		rec, found, err := h.Store.LatestPrice(r.Context(), symbol)
+		rec, found, err := h.Store.AdjustedLatestPrice(r.Context(), symbol)
 		if err != nil {
 			http.Error(w, "unable to get latest price: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -371,7 +377,11 @@ func (h *Handler) ListEPS(symbol string) http.Handler {
 			}
 			end = t.Add(24*time.Hour - time.Nanosecond) // inclusive of that calendar day
 		}
-		records, err := h.Store.EPSHistory(r.Context(), symbol, start, end)
+		history := h.Store.AdjustedEPSHistory
+		if wantsReal(r) {
+			history = h.Store.EPSHistory
+		}
+		records, err := history(r.Context(), symbol, start, end)
 		if err != nil {
 			http.Error(w, "unable to list EPS: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -397,7 +407,7 @@ func (h *Handler) LatestEPS(symbol string) http.Handler {
 			http.Error(w, "symbol is required", http.StatusBadRequest)
 			return
 		}
-		rec, found, err := h.Store.LatestEPS(r.Context(), symbol)
+		rec, found, err := h.Store.AdjustedLatestEPS(r.Context(), symbol)
 		if err != nil {
 			http.Error(w, "unable to get latest EPS: "+err.Error(), http.StatusInternalServerError)
 			return

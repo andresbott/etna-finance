@@ -191,7 +191,8 @@ func damagedBackups(t *testing.T) []damagedBackup {
 				e.name = "x" + e.name[1:]
 				return true
 			}),
-			wantText: name + `: not found in zip, but the zip has the unknown entry "x` + name[1:] + `"`,
+			// The old backup has no splits
+			wantText: name + ", " + splitsFile + `: not found in zip, but the zip has the unknown entry "x` + name[1:] + `"`,
 		})
 	}
 
@@ -341,7 +342,8 @@ func TestLoadBackupOptionalEntries(t *testing.T) {
 		if err := os.WriteFile(path, txs, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return readZipEntries(t, path)
+		// The old backup has no splits, so add an empty list: then each case lacks only the entries it removes
+		return append(readZipEntries(t, path), zipEntry{name: splitsFile, content: []byte("[]")})
 	}()
 	tcs := []struct {
 		name     string
@@ -351,7 +353,14 @@ func TestLoadBackupOptionalEntries(t *testing.T) {
 	}{
 		{name: "no schedules", remove: []string{schedulesFile}},
 		{name: "no case studies", remove: []string{caseStudiesFile}},
-		{name: "no optional entry", remove: []string{schedulesFile, caseStudiesFile, attachmentsFile, "attachments/1.jpg", "attachments/3.pdf"}},
+		{name: "no splits", remove: []string{splitsFile}},
+		{name: "no optional entry", remove: []string{schedulesFile, caseStudiesFile, attachmentsFile, splitsFile, "attachments/1.jpg", "attachments/3.pdf"}},
+		{
+			name:     "no splits, but an unknown entry",
+			remove:   []string{splitsFile},
+			add:      "eps.json",
+			wantText: `splits.json: not found in zip, but the zip has the unknown entry "eps.json"`,
+		},
 		{name: "unknown entry, but no entry is absent", add: "eps.json"},
 		{name: "no schedules, but a folder", remove: []string{schedulesFile}, add: attachmentsDir},
 		{
@@ -394,6 +403,58 @@ func TestLoadBackupOptionalEntries(t *testing.T) {
 			}
 			if len(data.transactions) != 12 {
 				t.Errorf("got %d transactions, want 12", len(data.transactions))
+			}
+		})
+	}
+}
+
+func TestLoadBackupSplits(t *testing.T) {
+	valid := splitV1{InstrumentID: 1, Date: "2021-06-01", From: 1, To: 10, Source: "manual"}
+	change := func(edit func(sp *splitV1)) []splitV1 {
+		sp := valid
+		edit(&sp)
+		return []splitV1{sp}
+	}
+	tcs := []struct {
+		name     string
+		splits   []splitV1
+		wantText string // empty for no error
+	}{
+		{name: "valid", splits: []splitV1{valid, {InstrumentID: 1, Date: "2022-01-03", From: 2, To: 1, Source: "import", Deleted: true}}},
+		{name: "date that is no day", splits: change(func(sp *splitV1) { sp.Date = "2021-06-01T00:00:00Z" }), wantText: `split 1 of instrument 1 has the invalid date "2021-06-01T00:00:00Z"`},
+		{name: "from of 0", splits: change(func(sp *splitV1) { sp.From = 0 }), wantText: "split 1 of instrument 1 on 2021-06-01 has the invalid ratio 0 to 10"},
+		{name: "negative to", splits: change(func(sp *splitV1) { sp.To = -10 }), wantText: "has the invalid ratio 1 to -10"},
+		{name: "from equal to to", splits: change(func(sp *splitV1) { sp.To = 1 }), wantText: "has the invalid ratio 1 to 1"},
+		{name: "empty source", splits: change(func(sp *splitV1) { sp.Source = "" }), wantText: `split 1 of instrument 1 on 2021-06-01 has the unknown source ""`},
+		{name: "unknown source", splits: change(func(sp *splitV1) { sp.Source = "guess" }), wantText: `has the unknown source "guess"`},
+		{name: "two splits on a day", splits: []splitV1{valid, valid}, wantText: "instrument 1 has two splits on 2021-06-01"},
+		{
+			// The old backup grants 100 shares of instrument 1, vests 60 of them and forfeits 10 on 2024-01-21. After
+			// the split, 4 of them are left for the forfeit.
+			name:     "split that leaves too few shares",
+			splits:   []splitV1{{InstrumentID: 1, Date: "2024-01-21", From: 10, To: 1, Source: "manual"}},
+			wantText: "not enough lots",
+		},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			content, err := json.Marshal(tc.splits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			entries := append(readZipEntries(t, oldBackup), zipEntry{name: splitsFile, content: content})
+			data, err := loadBytes(t, zipBytes(t, entries))
+			if tc.wantText != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantText) {
+					t.Errorf("got error %v, want it to contain %q", err, tc.wantText)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if diff := cmp.Diff(tc.splits, data.splits); diff != "" {
+				t.Errorf("unexpected splits (-want +got):\n%s", diff)
 			}
 		})
 	}

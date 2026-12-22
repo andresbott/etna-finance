@@ -20,6 +20,8 @@ type positionPayload struct {
 	Quantity     float64 `json:"quantity"`
 	CostBasis    float64 `json:"costBasis"`
 	AvgCost      float64 `json:"avgCost"`
+	// ShortAfterSplit is true when a split change left a disposal or transfer with more shares than its lot had.
+	ShortAfterSplit bool `json:"shortAfterSplit"`
 }
 
 type lotPayload struct {
@@ -30,6 +32,7 @@ type lotPayload struct {
 	OpenDate     string  `json:"openDate"`
 	Quantity     float64 `json:"quantity"`
 	OriginalQty  float64 `json:"originalQty"`
+	ShortQty     float64 `json:"shortQty"`
 	CostPerShare float64 `json:"costPerShare"`
 	CostBasis    float64 `json:"costBasis"`
 	Status       int     `json:"status"`
@@ -47,6 +50,27 @@ type tradePayload struct {
 	TotalAmount   float64 `json:"totalAmount"`
 	Currency      string  `json:"currency"`
 	Date          string  `json:"date"`
+}
+
+func toLotPayload(l accounting.Lot) lotPayload {
+	lp := lotPayload{
+		ID:           l.ID,
+		TradeID:      l.TradeID,
+		AccountID:    l.AccountID,
+		InstrumentID: l.InstrumentID,
+		OpenDate:     l.OpenDate.Format("2006-01-02"),
+		Quantity:     l.Quantity,
+		OriginalQty:  l.OriginalQty,
+		ShortQty:     l.ShortQty,
+		CostPerShare: l.CostPerShare,
+		CostBasis:    l.CostBasis,
+		Status:       int(l.Status),
+	}
+	if l.ClosedDate != nil {
+		s := l.ClosedDate.Format("2006-01-02")
+		lp.ClosedDate = &s
+	}
+	return lp
 }
 
 func (h *Handler) ListPositions() http.Handler {
@@ -71,12 +95,13 @@ func (h *Handler) ListPositions() http.Handler {
 		payload := make([]positionPayload, len(positions))
 		for i, p := range positions {
 			payload[i] = positionPayload{
-				ID:           p.ID,
-				AccountID:    p.AccountID,
-				InstrumentID: p.InstrumentID,
-				Quantity:     p.Quantity,
-				CostBasis:    p.CostBasis,
-				AvgCost:      p.AvgCost,
+				ID:              p.ID,
+				AccountID:       p.AccountID,
+				InstrumentID:    p.InstrumentID,
+				Quantity:        p.Quantity,
+				CostBasis:       p.CostBasis,
+				AvgCost:         p.AvgCost,
+				ShortAfterSplit: p.ShortAfterSplit,
 			}
 		}
 
@@ -113,7 +138,9 @@ func (h *Handler) GetPositionDetail() http.Handler {
 
 		// Also fetch lots for detail
 		openStatus := accounting.LotOpen
+		today := time.Now() // the lots are in today's shares, like the position
 		lots, err := h.Store.ListLots(r.Context(), accounting.ListLotsOpts{
+			AsOf:         &today,
 			AccountID:    uint(accountID),
 			InstrumentID: uint(instrumentID),
 			Status:       &openStatus,
@@ -125,33 +152,18 @@ func (h *Handler) GetPositionDetail() http.Handler {
 
 		lotPayloads := make([]lotPayload, len(lots))
 		for i, l := range lots {
-			lp := lotPayload{
-				ID:           l.ID,
-				TradeID:      l.TradeID,
-				AccountID:    l.AccountID,
-				InstrumentID: l.InstrumentID,
-				OpenDate:     l.OpenDate.Format("2006-01-02"),
-				Quantity:     l.Quantity,
-				OriginalQty:  l.OriginalQty,
-				CostPerShare: l.CostPerShare,
-				CostBasis:    l.CostBasis,
-				Status:       int(l.Status),
-			}
-			if l.ClosedDate != nil {
-				s := l.ClosedDate.Format("2006-01-02")
-				lp.ClosedDate = &s
-			}
-			lotPayloads[i] = lp
+			lotPayloads[i] = toLotPayload(l)
 		}
 
 		resp := map[string]any{
 			"position": positionPayload{
-				ID:           pos.ID,
-				AccountID:    pos.AccountID,
-				InstrumentID: pos.InstrumentID,
-				Quantity:     pos.Quantity,
-				CostBasis:    pos.CostBasis,
-				AvgCost:      pos.AvgCost,
+				ID:              pos.ID,
+				AccountID:       pos.AccountID,
+				InstrumentID:    pos.InstrumentID,
+				Quantity:        pos.Quantity,
+				CostBasis:       pos.CostBasis,
+				AvgCost:         pos.AvgCost,
+				ShortAfterSplit: pos.ShortAfterSplit,
 			},
 			"lots": lotPayloads,
 		}
@@ -190,6 +202,18 @@ func (h *Handler) ListLots() http.Handler {
 			opts.BeforeDate = &t
 		}
 
+		// the lots are in the shares of asOf, which is today without the parameter
+		asOf := time.Now()
+		if s := r.URL.Query().Get("asOf"); s != "" {
+			t, err := time.Parse("2006-01-02", s)
+			if err != nil {
+				http.Error(w, "invalid asOf", http.StatusBadRequest)
+				return
+			}
+			asOf = t
+		}
+		opts.AsOf = &asOf
+
 		lots, err := h.Store.ListLots(r.Context(), opts)
 		if err != nil {
 			http.Error(w, "error listing lots: "+err.Error(), http.StatusInternalServerError)
@@ -198,23 +222,7 @@ func (h *Handler) ListLots() http.Handler {
 
 		payload := make([]lotPayload, len(lots))
 		for i, l := range lots {
-			lp := lotPayload{
-				ID:           l.ID,
-				TradeID:      l.TradeID,
-				AccountID:    l.AccountID,
-				InstrumentID: l.InstrumentID,
-				OpenDate:     l.OpenDate.Format("2006-01-02"),
-				Quantity:     l.Quantity,
-				OriginalQty:  l.OriginalQty,
-				CostPerShare: l.CostPerShare,
-				CostBasis:    l.CostBasis,
-				Status:       int(l.Status),
-			}
-			if l.ClosedDate != nil {
-				s := l.ClosedDate.Format("2006-01-02")
-				lp.ClosedDate = &s
-			}
-			payload[i] = lp
+			payload[i] = toLotPayload(l)
 		}
 
 		respJSON, err := json.Marshal(map[string]any{"items": payload})

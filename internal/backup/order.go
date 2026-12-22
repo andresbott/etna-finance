@@ -3,13 +3,15 @@ package backup
 import (
 	"cmp"
 	"slices"
+	"time"
 
 	"github.com/andresbott/etna/internal/accounting"
 )
 
 // orderTransactions returns the order in which a restore creates the transactions, so that each stock transaction finds
 // the shares that it took. It also returns the transactions that never find enough shares. The export calls it too, to
-// report a backup that cannot be restored.
+// report a backup that cannot be restored. splits are the active splits by instrument ID, see splitTable: a transaction
+// after a split counts the shares of a lot from before it in the shares of its own date, as the store does.
 //
 // If shares are missing in the order of orderByShares, it tries once by date. That was the order of older versions of
 // etna, so each backup that they could restore can still be restored. If that fails too, it returns the first result.
@@ -18,15 +20,15 @@ import (
 // restore can then repeat what this function found, and does not have to look for the shares again.
 //
 // It leaves out the transactions that have lost their account, like the export does.
-func orderTransactions(txs []TransactionV1) (ordered []TransactionV1, missing []MissingShares) {
+func orderTransactions(txs []TransactionV1, splits map[uint][]accounting.Split) (ordered []TransactionV1, missing []MissingShares) {
 	sorted := slices.DeleteFunc(slices.Clone(txs), v1LacksAccount)
 	slices.SortStableFunc(sorted, func(a, b TransactionV1) int { return cmp.Compare(a.ID, b.ID) })
-	ordered, missing = replay(orderByShares(sorted))
+	ordered, missing = replay(orderByShares(sorted), splits)
 	if len(missing) == 0 {
 		return ordered, nil
 	}
 	slices.SortStableFunc(sorted, func(a, b TransactionV1) int { return a.Date.Compare(b.Date) })
-	if byDate, stillMissing := replay(sorted); len(stillMissing) == 0 {
+	if byDate, stillMissing := replay(sorted, splits); len(stillMissing) == 0 {
 		return byDate, nil
 	}
 	return ordered, missing
@@ -72,8 +74,8 @@ func orderByShares(byID []TransactionV1) []TransactionV1 {
 
 // replay moves the shares of the transactions in the given order. A transaction without enough shares waits for the
 // later ones that bring them. It returns the resulting order, and the transactions that never find enough shares.
-func replay(txs []TransactionV1) (ordered []TransactionV1, missing []MissingShares) {
-	held := shareLots{}
+func replay(txs []TransactionV1, splits map[uint][]accounting.Split) (ordered []TransactionV1, missing []MissingShares) {
+	held := shareLots{lots: map[position][]accounting.UsedLot{}, splits: splits}
 	var waiting []TransactionV1
 	for _, tx := range txs {
 		if !held.apply(&tx) {
@@ -92,7 +94,7 @@ func replay(txs []TransactionV1) (ordered []TransactionV1, missing []MissingShar
 	}
 	for _, tx := range waiting {
 		from, _ := shareAccounts(tx)
-		missing = append(missing, MissingShares{Transaction: tx, Available: held.available(position{from, tx.InstrumentID})})
+		missing = append(missing, MissingShares{Transaction: tx, Available: held.available(position{from, tx.InstrumentID}, tx.Date)})
 	}
 	return ordered, missing
 }
@@ -118,9 +120,17 @@ func shareAccounts(tx TransactionV1) (from, to uint) {
 
 type position struct{ accountID, instrumentID uint }
 
-// shareLots holds the lots of each position, the oldest first. It follows the rules of the accounting store, so that the
-// export knows whether the restore will find the shares.
-type shareLots map[position][]accounting.UsedLot
+// shareLots holds the lots of each position, the oldest first, in lot units: the shares of the open date of the lot. It
+// follows the rules of the accounting store, so that the export knows whether the restore will find the shares.
+type shareLots struct {
+	lots   map[position][]accounting.UsedLot
+	splits map[uint][]accounting.Split // the active splits by instrument ID
+}
+
+// factor converts the lot units of a lot into the shares of date.
+func (s shareLots) factor(instrumentID uint, lot accounting.UsedLot, date time.Time) float64 {
+	return accounting.SplitFactorBetween(s.splits[instrumentID], lot.OpenDate, date)
+}
 
 // apply moves the shares of a transaction, and sets its lots to the ones that it took them from. It changes nothing and
 // returns false if there are not enough.
@@ -140,45 +150,74 @@ func (s shareLots) apply(tx *TransactionV1) bool {
 	if from != 0 && isNew { // a vest: a transfer keeps the dates and the cost of the lots
 		for i, lot := range tx.Lots {
 			lots[i] = created
-			lots[i].Quantity = lot.Quantity
+			lots[i].Quantity = lot.Quantity // the lot opens on the date of the vest, so its units are the shares of it
 		}
 	}
 	target := position{to, tx.InstrumentID}
-	s[target] = append(s[target], lots...)
-	slices.SortStableFunc(s[target], func(a, b accounting.UsedLot) int { return a.OpenDate.Compare(b.OpenDate) })
+	s.lots[target] = append(s.lots[target], lots...)
+	slices.SortStableFunc(s.lots[target], func(a, b accounting.UsedLot) int { return a.OpenDate.Compare(b.OpenDate) })
 	return true
 }
 
-func (s shareLots) available(p position) float64 {
+// available returns the shares of a position on date.
+func (s shareLots) available(p position, date time.Time) float64 {
 	sum := 0.0
-	for _, lot := range s[p] {
-		sum += lot.Quantity
+	for _, lot := range s.lots[p] {
+		sum += lot.Quantity * s.factor(p.instrumentID, lot, date)
 	}
 	return sum
 }
 
-// take removes the shares of a transaction from the lots of a position, and sets the lots of the transaction. It returns
-// the removed shares, which can be a little less than the transaction takes.
+// take removes the shares of a transaction from the lots of a position, and sets the lots of the transaction, in the
+// shares of its date. It returns the removed shares in lot units, which can be a little less than the transaction takes.
 func (s shareLots) take(p position, tx *TransactionV1) (removed []accounting.UsedLot, ok bool) {
-	lots := s[p]
-	taken, ok := accounting.TakeShares(lots, tx.Quantity, usedLots(*tx), tx.Type == txTypeStockSell)
+	lots := s.lots[p]
+	factors := make([]float64, len(lots))
+	shares := make([]accounting.UsedLot, len(lots)) // in the shares of the date of the transaction
+	for i, lot := range lots {
+		factors[i] = s.factor(p.instrumentID, lot, tx.Date)
+		shares[i] = lot
+		shares[i].Quantity = lot.Quantity * factors[i]
+	}
+	taken, ok := accounting.TakeShares(shares, tx.Quantity, usedLots(*tx), tx.Type == txTypeStockSell)
 	if !ok {
 		return nil, false
 	}
 	tx.Lots = nil
-	for _, shares := range taken {
-		lot := &lots[shares.Lot]
+	for _, t := range taken {
+		lot := &lots[t.Lot]
 		moved := *lot
-		moved.Quantity = max(0, min(lot.Quantity, shares.Quantity))
+		moved.Quantity = max(0, min(shares[t.Lot].Quantity, t.Quantity)) / factors[t.Lot]
 		removed = append(removed, moved)
-		tx.Lots = append(tx.Lots, usedLotV1{lot.OpenDate, lot.CostPerShare, shares.Quantity})
-		lot.Quantity -= shares.Quantity
+		tx.Lots = append(tx.Lots, usedLotV1{lot.OpenDate, lot.CostPerShare, t.Quantity})
+		shares[t.Lot].Quantity -= t.Quantity
+		lot.Quantity = shares[t.Lot].Quantity / factors[t.Lot]
 	}
 	// A lot of 0 shares stays, because in etna it can have a rounding error, and a later sell can take that and up to
 	// LotQtyEpsilon more. After that, the lot is closed.
-	s[p] = slices.DeleteFunc(lots, func(lot accounting.UsedLot) bool { return lot.Quantity < -accounting.FloatError })
-	for i := range s[p] {
-		s[p][i].Quantity = max(0, s[p][i].Quantity)
+	kept := lots[:0]
+	for i, lot := range lots {
+		if shares[i].Quantity >= -accounting.FloatError {
+			lot.Quantity = max(0, lot.Quantity)
+			kept = append(kept, lot)
+		}
 	}
+	s.lots[p] = kept
 	return removed, true
+}
+
+// splitTable returns the active splits of a backup by instrument ID. The dates are valid, see checkSplits.
+func splitTable(splits []splitV1) map[uint][]accounting.Split {
+	table := map[uint][]accounting.Split{}
+	for _, sp := range splits {
+		if sp.Deleted {
+			continue
+		}
+		date, err := sp.day()
+		if err != nil {
+			continue
+		}
+		table[sp.InstrumentID] = append(table[sp.InstrumentID], accounting.Split{Date: date, From: sp.From, To: sp.To})
+	}
+	return table
 }

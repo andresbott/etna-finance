@@ -146,5 +146,5 @@ func TestFinancialImportTask(t *testing.T) {
 			want:    []string{start, "ERROR financial import: list instruments failed: read failed"},
 			wantErr: "list instruments: read failed",
 		},
-	}, func(e *importEnv) func(context.Context) error { return NewFinancialImportTaskFn(e.store, e) }, storedPrices)
+	}, func(e *importEnv) func(context.Context) error { return NewFinancialImportTaskFn(e.store, e, nil, nil) }, storedPrices)
 }

@@ -280,6 +280,40 @@ func assertImportedCategoryRules(t *testing.T, csvStore *csvimport.Store) {
 
 // sampleDataNoise is used to generate some entries in the store before running an import
 // this should generate noise before wiping data.
+// A backup of an older etna has no splits.json: it restores without splits, and the old splits are gone.
+func TestImport_NoSplitsFile(t *testing.T) {
+	s := newRestoreTarget(t)
+	before, err := s.marketdata.ListAllSplits(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before) == 0 {
+		t.Fatal("the target has no splits")
+	}
+	for _, e := range readZipEntries(t, oldBackup) {
+		if e.name == splitsFile {
+			t.Fatalf("%s has %s", oldBackup, splitsFile)
+		}
+	}
+	if err := s.restoreFile(t, oldBackup); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	splits, err := s.marketdata.ListAllSplits(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(splits) != 0 {
+		t.Errorf("got the splits %+v, want none", splits)
+	}
+	txs, _, err := s.accounting.ListTransactions(t.Context(), accounting.ListOpts{EndDate: dataFuture()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(txs) != 12 {
+		t.Errorf("got %d transactions, want 12", len(txs))
+	}
+}
+
 func sampleDataNoise(t *testing.T, store *accounting.Store, mdStore *marketdata.Store, csvStore *csvimport.Store) {
 	t.Helper()
 	// =========================================

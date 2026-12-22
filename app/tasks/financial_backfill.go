@@ -31,7 +31,8 @@ var FinancialBackfillTaskDef = TaskDef{
 
 // NewFinancialBackfillTaskFn returns a task function that backfills up to 1 year of data per instrument
 // in batches of BackfillBatchSize, then runs market data maintenance. Uses a 2h deadline.
-func NewFinancialBackfillTaskFn(store *marketdata.Store, l *slog.Logger, client importer.Client) func(ctx context.Context) error {
+// Before the prices, it imports the splits through splits (a nil splits skips that).
+func NewFinancialBackfillTaskFn(store *marketdata.Store, l *slog.Logger, client importer.Client, splits importer.SplitsClient, onChange SplitsChangedFunc) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		if store == nil {
 			return errors.New("market data store is required")
@@ -40,6 +41,10 @@ func NewFinancialBackfillTaskFn(store *marketdata.Store, l *slog.Logger, client 
 
 		if client == nil {
 			return errors.New("no market data importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
+		}
+
+		if err := syncSplits(ctx, store, splits, onChange); err != nil {
+			return err
 		}
 
 		instruments, err := store.ListInstruments(ctx)
@@ -57,20 +62,27 @@ func NewFinancialBackfillTaskFn(store *marketdata.Store, l *slog.Logger, client 
 			slog.String("start", start.Format(dateFmt)), slog.String("end", end.Format(dateFmt)), slog.Int("instruments", len(instruments)), slog.Int("batchSizeDays", BackfillBatchSize))
 
 		for _, inst := range instruments {
-			for batchStart := start; batchStart.Before(end); batchStart = batchStart.Add(BackfillBatchSize * 24 * time.Hour) {
-				batchEnd := batchStart.Add(BackfillBatchSize * 24 * time.Hour)
-				if batchEnd.After(end) {
-					batchEnd = end
-				}
-
-				if err := backfillPriceBatch(ctx, store, l, client, inst.Symbol, batchStart, batchEnd, deadline); err != nil {
-					return err
-				}
+			if err := backfillInstrument(ctx, store, l, client, inst.Symbol, start, end, deadline); err != nil {
+				return err
 			}
 		}
 
 		return runMaintenance(ctx, store, l, FinancialBackfillTaskName)
 	}
+}
+
+// backfillInstrument backfills the range of one instrument in batches. It returns an error only to stop the task.
+func backfillInstrument(ctx context.Context, store *marketdata.Store, l *slog.Logger, client importer.Client, symbol string, start, end, deadline time.Time) error {
+	for batchStart := start; batchStart.Before(end); batchStart = batchStart.Add(BackfillBatchSize * 24 * time.Hour) {
+		batchEnd := batchStart.Add(BackfillBatchSize * 24 * time.Hour)
+		if batchEnd.After(end) {
+			batchEnd = end
+		}
+		if err := backfillPriceBatch(ctx, store, l, client, symbol, batchStart, batchEnd, deadline); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // backfillPriceBatch fetches and stores the missing days of one instrument. It returns an error only to stop the task.

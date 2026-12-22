@@ -127,6 +127,11 @@ func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) (IncompleteE
 		return IncompleteError{}, err
 	}
 
+	splits, err := writeSplits(ctx, zw, stores.MarketData)
+	if err != nil {
+		return IncompleteError{}, err
+	}
+
 	err = writePriceHistory(ctx, zw, stores.MarketData)
 	if err != nil {
 		return IncompleteError{}, err
@@ -152,7 +157,7 @@ func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) (IncompleteE
 		return IncompleteError{}, err
 	}
 
-	_, missingShares := orderTransactions(txs)
+	_, missingShares := orderTransactions(txs, splitTable(splits))
 	return IncompleteError{Missing: missing, MissingShares: missingShares}, nil
 }
 
@@ -442,6 +447,26 @@ func writeInstruments(ctx context.Context, zw *zipWriter, mdStore *marketdata.St
 		}
 	}
 	return zw.writeJSONFile(instrumentsFile, jsonData)
+}
+
+// writeSplits writes all splits, deleted ones included, and returns them.
+func writeSplits(ctx context.Context, zw *zipWriter, mdStore *marketdata.Store) ([]splitV1, error) {
+	splits, err := mdStore.ListAllSplits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	jsonData := make([]splitV1, len(splits))
+	for i, sp := range splits {
+		jsonData[i] = splitV1{
+			InstrumentID: sp.InstrumentID,
+			Date:         sp.Date.UTC().Format(time.DateOnly),
+			From:         sp.From,
+			To:           sp.To,
+			Source:       string(sp.Source),
+			Deleted:      sp.Deleted,
+		}
+	}
+	return jsonData, zw.writeJSONFile(splitsFile, jsonData)
 }
 
 func writePriceHistory(ctx context.Context, zw *zipWriter, mdStore *marketdata.Store) error {

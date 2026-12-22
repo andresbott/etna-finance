@@ -199,7 +199,33 @@ func (h *MainAppHandler) marketDataAPI(r *mux.Router) {
 		Store:        h.marketStore,
 		MainCurrency: h.appSettings.MainCurrency,
 		Currencies:   h.appSettings.Currencies,
+		// A split change derives the lot units, the gains and the positions of the instrument again.
+		OnSplitsChanged: h.finStore.RecomputeSplitUnits,
 	}
+
+	// ==========================================================================
+	// Stock splits
+	// ==========================================================================
+
+	// GET /fin/marketdata/{symbol}/splits
+	r.Path(finMarketDataPath + "/{symbol}/splits").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mktHndlr.ListSplits(mux.Vars(r)["symbol"]).ServeHTTP(w, r)
+	})
+
+	// POST /fin/marketdata/{symbol}/splits
+	r.Path(finMarketDataPath + "/{symbol}/splits").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mktHndlr.CreateSplit(mux.Vars(r)["symbol"]).ServeHTTP(w, r)
+	})
+
+	// PUT /fin/marketdata/{symbol}/splits/{id}
+	r.Path(finMarketDataPath + "/{symbol}/splits/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		byID(func(id uint) http.Handler { return mktHndlr.UpdateSplit(mux.Vars(r)["symbol"], id) })(w, r)
+	})
+
+	// DELETE /fin/marketdata/{symbol}/splits/{id}
+	r.Path(finMarketDataPath + "/{symbol}/splits/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		byID(func(id uint) http.Handler { return mktHndlr.DeleteSplit(mux.Vars(r)["symbol"], id) })(w, r)
+	})
 
 	// GET /fin/marketdata/symbols (list symbols with price data; must be before {symbol} routes)
 	r.Path(finMarketDataPath + "/symbols").Methods(http.MethodGet).Handler(mktHndlr.ListSymbols())
