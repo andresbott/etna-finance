@@ -24,6 +24,7 @@ import (
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/papertrading"
 	"github.com/andresbott/etna/internal/taskrunner"
 )
 
@@ -44,6 +45,7 @@ func newRestoreTarget(t *testing.T) scheduleTestStores {
 	if _, err := s.schedules.Create(t.Context(), taskrunner.Schedule{TaskName: "old", CronExpression: "0 1 * * *"}); err != nil {
 		t.Fatal(err)
 	}
+	s.addScenario(t, "old scenario", paperTrade(1, papertrading.Buy, "2024-01-10", 1))
 	// A deleted attachment keeps its row, but not its file
 	if err := s.filestore.Delete(t.Context(), s.addAttachment(t, "deleted.jpg")); err != nil {
 		t.Fatal(err)
@@ -206,10 +208,10 @@ func TestImportDamagedBackup(t *testing.T) {
 		damagedBackup{
 			name: "attachment list with a wrong path",
 			// With all entries, so that the file of the attachment is no unknown entry that can be a damaged splits.json
-			content: withEntry(t, editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
+			content: withEntry(t, withEntry(t, editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
 				list[1].ZipPath = "attachments/9.pdf"
 				return list
-			}), zipEntry{name: splitsFile, content: []byte("[]")}),
+			}), zipEntry{name: splitsFile, content: []byte("[]")}), zipEntry{name: paperTradingFile, content: []byte("[]")}),
 			wantText: "attachments/9.pdf: " + errNotInZip.Error(),
 		},
 		// Errors that only the import finds, after the wipe

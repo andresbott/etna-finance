@@ -191,8 +191,8 @@ func damagedBackups(t *testing.T) []damagedBackup {
 				e.name = "x" + e.name[1:]
 				return true
 			}),
-			// The old backup has no splits
-			wantText: name + ", " + splitsFile + `: not found in zip, but the zip has the unknown entry "x` + name[1:] + `"`,
+			// The old backup has no splits and no paper trading scenarios
+			wantText: name + ", " + splitsFile + ", " + paperTradingFile + `: not found in zip, but the zip has the unknown entry "x` + name[1:] + `"`,
 		})
 	}
 
@@ -342,8 +342,10 @@ func TestLoadBackupOptionalEntries(t *testing.T) {
 		if err := os.WriteFile(path, txs, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		// The old backup has no splits, so add an empty list: then each case lacks only the entries it removes
-		return append(readZipEntries(t, path), zipEntry{name: splitsFile, content: []byte("[]")})
+		// The old backup has no splits and no scenarios, so add empty lists: then each case lacks only the entries it
+		// removes
+		return append(readZipEntries(t, path), zipEntry{name: splitsFile, content: []byte("[]")},
+			zipEntry{name: paperTradingFile, content: []byte("[]")})
 	}()
 	tcs := []struct {
 		name     string
@@ -354,7 +356,8 @@ func TestLoadBackupOptionalEntries(t *testing.T) {
 		{name: "no schedules", remove: []string{schedulesFile}},
 		{name: "no case studies", remove: []string{caseStudiesFile}},
 		{name: "no splits", remove: []string{splitsFile}},
-		{name: "no optional entry", remove: []string{schedulesFile, caseStudiesFile, attachmentsFile, splitsFile, "attachments/1.jpg", "attachments/3.pdf"}},
+		{name: "no scenarios", remove: []string{paperTradingFile}},
+		{name: "no optional entry", remove: []string{schedulesFile, caseStudiesFile, attachmentsFile, splitsFile, paperTradingFile, "attachments/1.jpg", "attachments/3.pdf"}},
 		{
 			name:     "no splits, but an unknown entry",
 			remove:   []string{splitsFile},

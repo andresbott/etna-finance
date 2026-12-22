@@ -10,6 +10,7 @@ func TestDecideFeatureSettings(t *testing.T) {
 	tcs := []struct {
 		name             string
 		rsu, instruments bool
+		paperTrading     bool
 		facts            dbFeatureFacts
 		wantRsu          bool
 		wantInstruments  bool
@@ -105,11 +106,29 @@ func TestDecideFeatureSettings(t *testing.T) {
 				},
 			},
 		},
+		{
+			name:            "paper trading turns instruments on",
+			paperTrading:    true,
+			wantInstruments: true,
+			wantAutoEnabled: []featureAutoEnable{
+				{
+					"investmentInstruments",
+					"config discrepancy: Settings.PaperTrading is true but Settings.InvestmentInstruments is false; enabling InvestmentInstruments (required by paper trading)",
+					"paper_trading_requires_instruments",
+				},
+			},
+		},
+		{
+			name:            "paper trading with instruments on reports nothing",
+			instruments:     true,
+			paperTrading:    true,
+			wantInstruments: true,
+		},
 	}
 
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
-			gotRsu, gotInstruments, gotAuto := decideFeatureSettings(tc.rsu, tc.instruments, tc.facts)
+			gotRsu, gotInstruments, gotAuto := decideFeatureSettings(tc.rsu, tc.instruments, tc.paperTrading, tc.facts)
 			if gotRsu != tc.wantRsu {
 				t.Errorf("effective RSU: got %v, want %v", gotRsu, tc.wantRsu)
 			}

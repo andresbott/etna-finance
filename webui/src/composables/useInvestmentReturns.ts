@@ -5,26 +5,17 @@ import { useInstruments } from '@/composables/useInstruments'
 import { useSettingsStore } from '@/store/settingsStore'
 import { getLatestRate } from '@/lib/api/CurrencyRates'
 import { getInstrumentReturns } from '@/lib/api/Portfolio'
+import type { ReturnRow } from '@/components/investment/rows'
 
-export interface InstrumentReturnRow {
-    instrumentId: number
-    symbol: string
+export interface InstrumentReturnRow extends ReturnRow {
     name: string
-    currency: string
-    totalInvested: number
     realizedProceeds: number
-    realizedGL: number
-    unrealizedGL: number
-    totalReturn: number
     currentQuantity: number
     currentValue: number
     currentCostBasis: number
-    roi: number | null // totalReturn / totalInvested * 100
-    annualizedReturn: number | null // annualized ROI
     firstTradeDate: string
     lastTradeDate: string
     holdingDays: number
-    status: 'open' | 'closed' | 'mixed'
 }
 
 export function useInvestmentReturns() {

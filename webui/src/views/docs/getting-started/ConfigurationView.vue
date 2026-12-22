@@ -123,6 +123,12 @@ import Message from 'primevue/message'
                                 <code>false</code>.
                             </li>
                             <li>
+                                <code>PaperTrading</code> — Enable paper trading: scenarios with
+                                hypothetical trades on past dates. Enabling this also enables
+                                <code>InvestmentInstruments</code> (required dependency). Default:
+                                <code>false</code>.
+                            </li>
+                            <li>
                                 <code>MaxAttachmentSizeMB</code> — Maximum upload size for
                                 attachments in MB. Default: <code>10</code>.
                             </li>

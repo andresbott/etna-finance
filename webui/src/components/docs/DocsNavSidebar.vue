@@ -49,6 +49,11 @@ const sections = computed(() => {
                     label: 'Handling ESPP',
                     icon: 'ti ti-shopping-cart',
                     route: '/docs/guides/handling-espp'
+                },
+                {
+                    label: 'Paper Trading',
+                    icon: 'ti ti-test-pipe',
+                    route: '/docs/guides/paper-trading'
                 }
             ]
         }

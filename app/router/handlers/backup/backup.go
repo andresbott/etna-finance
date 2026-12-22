@@ -26,6 +26,7 @@ import (
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/papertrading"
 	"github.com/andresbott/etna/internal/taskrunner"
 	"github.com/andresbott/etna/internal/toolsdata"
 )
@@ -40,6 +41,7 @@ type Handler struct {
 	FileStore      *filestore.Store
 	ToolsDataStore *toolsdata.Store
 	ScheduleStore  *taskrunner.ScheduleStore
+	PaperStore     *papertrading.Store
 	Logger         *slog.Logger // optional
 }
 
@@ -53,6 +55,7 @@ func (h *Handler) stores() backup.Stores {
 		Files:                h.FileStore,
 		ToolsData:            h.ToolsDataStore,
 		Schedules:            h.ScheduleStore,
+		PaperTrading:         h.PaperStore,
 	}
 }
 

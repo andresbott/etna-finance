@@ -113,7 +113,13 @@
                     </router-link>
                 </li>
 
-                <template v-if="settings.financialSimulator || settings.taxSimulator">
+                <template
+                    v-if="
+                        settings.financialSimulator ||
+                        settings.taxSimulator ||
+                        settings.paperTrading
+                    "
+                >
                     <li class="menu-spacer"></li>
 
                     <!-- TOOLS SECTION -->
@@ -138,6 +144,16 @@
                         >
                             <i class="ti ti-receipt-tax menu-icon"></i>
                             <span class="menu-label">Tax Simulator</span>
+                        </router-link>
+                    </li>
+                    <li v-if="settings.paperTrading">
+                        <router-link
+                            v-tooltip.right="entryTooltip('Paper Trading')"
+                            to="/paper-trading"
+                            class="menu-item"
+                        >
+                            <i class="ti ti-test-pipe menu-icon"></i>
+                            <span class="menu-label">Paper Trading</span>
                         </router-link>
                     </li>
                 </template>

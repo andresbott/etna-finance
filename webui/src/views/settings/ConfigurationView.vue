@@ -168,6 +168,24 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
                                 />
                             </div>
                         </div>
+
+                        <div class="setting-item">
+                            <div class="setting-label">
+                                <i class="ti ti-test-pipe mr-2"></i>
+                                <span>Paper Trading</span>
+                            </div>
+                            <div class="setting-value">
+                                <Tag
+                                    v-bind="
+                                        featureTag(
+                                            settings.paperTrading,
+                                            'paperTrading',
+                                            settings.autoEnabled
+                                        )
+                                    "
+                                />
+                            </div>
+                        </div>
                     </div>
 
                     <h4 class="text-sm font-semibold text-color-secondary mt-3 mb-2">Runtime</h4>

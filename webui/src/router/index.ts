@@ -122,6 +122,22 @@ const router = createRouter({
             component: () => import('@/views/tools/tax/TaxEntryEditorView.vue')
         },
         {
+            path: '/paper-trading',
+            name: 'paper-trading',
+            meta: {
+                requiresPaperTrading: true
+            },
+            component: () => import('@/views/tools/paper/PaperTradingView.vue')
+        },
+        {
+            path: '/paper-trading/:id',
+            name: 'paper-trading-scenario',
+            meta: {
+                requiresPaperTrading: true
+            },
+            component: () => import('@/views/tools/paper/PaperScenarioView.vue')
+        },
+        {
             path: '/tasks',
             redirect: { name: 'settings-tasks' }
         },
@@ -211,6 +227,11 @@ const router = createRouter({
                     path: 'guides/handling-espp',
                     name: 'docs-handling-espp',
                     component: () => import('@/views/docs/guides/HandlingEsppView.vue')
+                },
+                {
+                    path: 'guides/paper-trading',
+                    name: 'docs-paper-trading',
+                    component: () => import('@/views/docs/guides/PaperTradingView.vue')
                 },
                 {
                     path: 'concepts/accounts',
@@ -313,11 +334,12 @@ router.beforeEach(async (to) => {
     const needsInstruments = to.matched.some((record) => record.meta.requiresInstruments)
     const needsTools = to.matched.some((record) => record.meta.requiresTools)
     const needsTaxSimulator = to.matched.some((record) => record.meta.requiresTaxSimulator)
+    const needsPaperTrading = to.matched.some((record) => record.meta.requiresPaperTrading)
 
     if (!settings.isLoaded) {
         const loading = settings.fetchSettings()
         // Only the pages that depend on a feature flag wait for the settings.
-        if (needsInstruments || needsTools || needsTaxSimulator) {
+        if (needsInstruments || needsTools || needsTaxSimulator || needsPaperTrading) {
             await loading
         }
     }
@@ -325,7 +347,8 @@ router.beforeEach(async (to) => {
     if (
         (needsInstruments && !settings.investmentInstruments) ||
         (needsTools && !settings.financialSimulator) ||
-        (needsTaxSimulator && !settings.taxSimulator)
+        (needsTaxSimulator && !settings.taxSimulator) ||
+        (needsPaperTrading && !settings.paperTrading)
     ) {
         return { name: 'reports-overview' }
     }

@@ -13,6 +13,7 @@ import (
 	csvimportHandler "github.com/andresbott/etna/app/router/handlers/csvimport"
 	finHandler "github.com/andresbott/etna/app/router/handlers/finance"
 	mktHandler "github.com/andresbott/etna/app/router/handlers/marketdata"
+	paperTradingHandler "github.com/andresbott/etna/app/router/handlers/papertrading"
 	statsHandler "github.com/andresbott/etna/app/router/handlers/stats"
 	taskHandler "github.com/andresbott/etna/app/router/handlers/tasks"
 	toolsDataHandler "github.com/andresbott/etna/app/router/handlers/toolsdata"
@@ -35,6 +36,7 @@ func (h *MainAppHandler) attachAPIV0(r *mux.Router) {
 		h.csvImportAPI(r)
 	}
 	h.toolsDataAPI(r)
+	h.paperTradingAPI(r)
 
 	// send a 400 error on everything else on the API
 	r.PathPrefix("").HandlerFunc(StatusErrText(http.StatusBadRequest, "wrong api call"))
@@ -506,6 +508,7 @@ func (h *MainAppHandler) backupAPI(r *mux.Router) {
 		FileStore:      h.attachmentStore,
 		ToolsDataStore: h.toolsDataStore,
 		ScheduleStore:  h.scheduleStore,
+		PaperStore:     h.paperTrading,
 		Logger:         h.logger,
 	}
 	r.Path(backupPath).Methods(http.MethodGet).Handler(backupHndl.List())
@@ -740,4 +743,16 @@ func attachPortfolioRoutes(r *mux.Router, finHndlr finHandler.Handler) {
 	r.Path(finPortfolio + "/trades").Methods(http.MethodGet).Handler(finHndlr.ListPortfolioTrades())
 
 	r.Path(finPortfolio + "/returns").Methods(http.MethodGet).Handler(finHndlr.ListInstrumentReturns())
+}
+
+const paperTradingPath = "/paper-trading"
+
+func (h *MainAppHandler) paperTradingAPI(api *mux.Router) {
+	r := api.PathPrefix(paperTradingPath).Subrouter()
+	if h.paperTrading == nil || !h.appSettings.PaperTrading {
+		r.PathPrefix("/").HandlerFunc(StatusErrText(http.StatusForbidden, "paper trading is disabled"))
+		return
+	}
+	handler := paperTradingHandler.Handler{Store: h.paperTrading, MainCurrency: h.appSettings.MainCurrency, Logger: h.logger}
+	handler.Register(r)
 }
