@@ -33,13 +33,41 @@ const end = computed(() => range.value[1])
 const axis = computed(() => axisDays(props.preview))
 const bounds = computed(() => importBounds(props.preview))
 
-const blocks = computed(() =>
-    barSegments(props.preview, start.value, end.value).map((s) => ({
-        kind: s.kind,
-        width: `${(s.days / axis.value.length) * 100}%`,
-        title: `${LABELS[s.kind]}: ${formatDate(s.from)} – ${formatDate(s.to)}`
-    }))
-)
+// The bar has three parts, cut at the handles: before the range, the range, and after it. The
+// minimum width of a small block takes room only from its own part, so the cuts stay at the handles.
+// A part that is too small for its blocks grows to one side: the outer parts away from the range,
+// and the range over the larger half of the bar.
+const parts = computed(() => {
+    const total = axis.value.length
+    const [first, last] = bounds.value
+        ? rangeToHandles(axis.value, start.value, end.value)
+        : [total, total]
+    const percent = (days: number) => `${(days / total) * 100}%`
+
+    return [
+        { name: 'before', from: 0, to: first, growsLeft: true },
+        { name: 'range', from: first, to: last, growsLeft: first > total / 2 },
+        { name: 'after', from: last, to: total, growsLeft: false }
+    ]
+        .filter((p) => p.to > p.from)
+        .map((p) => {
+            const days = axis.value.slice(p.from, p.to)
+            const blocks = barSegments(props.preview, start.value, end.value, days)
+            return {
+                name: p.name,
+                blocks: blocks.map((s) => ({
+                    kind: s.kind,
+                    days: s.days,
+                    title: `${LABELS[s.kind]}: ${formatDate(s.from)} – ${formatDate(s.to)}`
+                })),
+                style: {
+                    '--blocks': blocks.length,
+                    width: percent(days.length),
+                    ...(p.growsLeft ? { right: percent(total - p.to) } : { left: percent(p.from) })
+                }
+            }
+        })
+})
 
 const handles = ref<Handles>([0, 0])
 watch(
@@ -71,13 +99,21 @@ function moveHandles(next: number | number[]) {
     <div class="range-bar">
         <div class="range-blocks">
             <div
-                v-for="(block, i) in blocks"
-                :key="i"
-                class="range-block"
-                :data-kind="block.kind"
-                :style="{ width: block.width }"
-                :title="block.title"
-            ></div>
+                v-for="part in parts"
+                :key="part.name"
+                class="range-part"
+                :data-part="part.name"
+                :style="part.style"
+            >
+                <div
+                    v-for="(block, i) in part.blocks"
+                    :key="i"
+                    class="range-block"
+                    :data-kind="block.kind"
+                    :style="{ flexGrow: block.days }"
+                    :title="block.title"
+                ></div>
+            </div>
         </div>
         <template v-if="bounds">
             <Slider
@@ -123,14 +159,29 @@ function moveHandles(next: number | number[]) {
 }
 
 .range-blocks {
-    display: flex;
+    position: relative;
     height: 1.5rem;
-    border-radius: var(--c-border-radius-sm);
-    overflow: hidden;
 }
 
+/* A small part at an end of the bar grows into the padding of the bar, and not further. */
+.range-part {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    min-width: min(calc(var(--blocks) * 3px), 0.75rem);
+}
+
+/* The range grows only so far that it can be seen, because both handles are at its edges. */
+.range-part[data-part='range'] {
+    z-index: 1;
+    min-width: 3px;
+}
+
+/* With many blocks, half of the part is still shared by days, and the blocks never overflow it. */
 .range-block {
-    flex: none;
+    flex: 1 1 0;
+    min-width: min(3px, calc(50% / var(--blocks)));
 }
 
 [data-kind='skipped'] {

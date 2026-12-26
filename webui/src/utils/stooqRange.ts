@@ -35,7 +35,13 @@ export function countNewDays(days: StooqDay[], start: string, end: string): numb
     return days.filter((d) => !d.exists && d.date >= start && d.date <= end).length
 }
 
-export function barSegments(p: StooqPreview, start: string, end: string): Segment[] {
+/** The segments of the given days of the axis, which are all of them by default. */
+export function barSegments(
+    p: StooqPreview,
+    start: string,
+    end: string,
+    days: string[] = axisDays(p)
+): Segment[] {
     const existing = new Set(p.existingOutside)
     for (const d of p.days) if (d.exists) existing.add(d.date)
 
@@ -46,7 +52,7 @@ export function barSegments(p: StooqPreview, start: string, end: string): Segmen
     }
 
     const segments: Segment[] = []
-    for (const date of axisDays(p)) {
+    for (const date of days) {
         const kind = kindOf(date)
         const last = segments[segments.length - 1]
         if (last?.kind === kind) {

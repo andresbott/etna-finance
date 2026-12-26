@@ -55,6 +55,13 @@ const lastRange = (wrapper: Bar) => wrapper.emitted('update:modelValue')?.at(-1)
 const drawnHandles = (wrapper: Bar) =>
     wrapper.findAll('[role="slider"]').map((h) => Number(h.attributes('aria-valuenow')))
 
+/** The place of each part of the bar: before the range, the range, and after it. */
+const drawnParts = (wrapper: Bar) =>
+    wrapper.findAll<HTMLElement>('.range-part').map((p) => {
+        const { left, right, width } = p.element.style
+        return { part: p.attributes('data-part'), left, right, width }
+    })
+
 /** The handle that the mouse gets when both overlap: the later one, unless a z-index lifts one. */
 function topHandle(wrapper: Bar) {
     const [start, end] = wrapper.findAll<HTMLElement>('[role="slider"]')
@@ -75,6 +82,34 @@ async function drag(wrapper: Bar, handle: ReturnType<typeof topHandle>, edge: nu
 }
 
 describe('StooqRangeBar', () => {
+    it('puts the edges of the part to import at the handles, however small the blocks are', () => {
+        // the handles are at the edges 2 and 6 of 8
+        expect(drawnParts(mountBar(['2026-01-06', '2026-01-12']))).toEqual([
+            { part: 'before', left: '', right: '75%', width: '25%' },
+            { part: 'range', left: '25%', right: '', width: '50%' },
+            { part: 'after', left: '75%', right: '', width: '25%' }
+        ])
+    })
+
+    it('lets a small part grow away from the end of the bar that is near', () => {
+        const rangeOf = (day: string) =>
+            drawnParts(mountBar([day, day])).find((p) => p.part === 'range')
+
+        expect(rangeOf('2026-01-05')).toMatchObject({ left: '12.5%', right: '' })
+        expect(rangeOf('2026-01-13')).toMatchObject({ left: '', right: '12.5%' })
+    })
+
+    it('leaves out a part without days', () => {
+        const wrapper = mountBar(['2026-01-05', '2026-01-13'], {
+            retentionStart: '2026-01-01',
+            days: preview.days.slice(1),
+            existingOutside: []
+        })
+        expect(drawnParts(wrapper)).toEqual([
+            { part: 'range', left: '0%', right: '', width: '100%' }
+        ])
+    })
+
     it('draws a block per segment, as wide as its share of the days', () => {
         const blocks = mountBar(['2026-01-06', '2026-01-12']).findAll('.range-block')
 
@@ -87,14 +122,15 @@ describe('StooqRangeBar', () => {
             'skipped',
             'existing'
         ])
-        expect(blocks.map((b) => (b.element as HTMLElement).style.width)).toEqual([
-            '12.5%',
-            '12.5%',
-            '12.5%',
-            '12.5%',
-            '25%',
-            '12.5%',
-            '12.5%'
+        // each part shares its width among its blocks by their days
+        expect(blocks.map((b) => (b.element as HTMLElement).style.flexGrow)).toEqual([
+            '1',
+            '1',
+            '1',
+            '1',
+            '2',
+            '1',
+            '1'
         ])
     })
 

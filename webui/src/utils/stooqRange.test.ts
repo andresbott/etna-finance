@@ -118,6 +118,13 @@ describe('barSegments', () => {
         })
     })
 
+    it('draws only the given days of the axis', () => {
+        expect(barSegments(makePreview(), '2026-01-06', '2026-01-07', AXIS.slice(2, 4))).toEqual([
+            { kind: 'import', from: '2026-01-06', to: '2026-01-06', days: 1 },
+            { kind: 'existing', from: '2026-01-07', to: '2026-01-07', days: 1 }
+        ])
+    })
+
     it('has widths that add up to the axis', () => {
         const p = makePreview()
         const total = barSegments(p, '2026-01-06', '2026-01-12').reduce((n, s) => n + s.days, 0)
