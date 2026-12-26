@@ -24,6 +24,28 @@ export interface PortfolioSimulatorParams {
     inflationPct?: number
 }
 
+export interface PensionBucket {
+    name: string
+    value: number
+    returnPct: number
+}
+
+export interface PensionSimulatorParams {
+    ageToday: number
+    stopAge: number
+    buckets: PensionBucket[]
+    monthlySavings: number // nominal, fixed, paid until stopAge
+    ahvAverageIncome: number // today's CHF per year
+    ahvYearsSoFar: number
+    bvgSavings: number
+    bvgYearlyContribution: number // employee + employer, until stopAge
+    bvgInterestPct: number
+    bvgConversionRatePct: number
+    targetAge: number
+    bufferAmount: number // today's CHF
+    inflationPct: number
+}
+
 export interface RealEstateSimulatorParams {
     purchasePrice: number
     marketValue: number

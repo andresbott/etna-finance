@@ -631,25 +631,37 @@ const toolsDataPath = "/tools/{toolType:[a-z0-9-]+}/cases"
 
 const taxSimulatorToolType = "tax-simulator"
 
+const pensionSimulatorToolType = "pension-simulator"
+
 // toolsGate refuses a request for a tool type whose simulator flag is off: the tax
-// simulator follows TaxSimulator, every other tool type follows FinancialSimulator.
+// simulator follows TaxSimulator, the pension simulator follows PensionSimulator, every
+// other tool type follows FinancialSimulator.
 func (h *MainAppHandler) toolsGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if mux.Vars(r)["toolType"] == taxSimulatorToolType {
+		switch mux.Vars(r)["toolType"] {
+		case taxSimulatorToolType:
 			if !h.appSettings.TaxSimulator {
 				StatusErrText(http.StatusForbidden, "tax simulator is disabled")(w, r)
 				return
 			}
-		} else if !h.appSettings.FinancialSimulator {
-			StatusErrText(http.StatusForbidden, "financial simulator is disabled")(w, r)
-			return
+		case pensionSimulatorToolType:
+			if !h.appSettings.PensionSimulator {
+				StatusErrText(http.StatusForbidden, "pension simulator is disabled")(w, r)
+				return
+			}
+		default:
+			if !h.appSettings.FinancialSimulator {
+				StatusErrText(http.StatusForbidden, "financial simulator is disabled")(w, r)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
 func (h *MainAppHandler) toolsDataAPI(api *mux.Router) {
-	if h.toolsDataStore == nil || (!h.appSettings.FinancialSimulator && !h.appSettings.TaxSimulator) {
+	anyTool := h.appSettings.FinancialSimulator || h.appSettings.TaxSimulator || h.appSettings.PensionSimulator
+	if h.toolsDataStore == nil || !anyTool {
 		toolsDisabled := StatusErrText(http.StatusForbidden, "financial simulator is disabled")
 		api.PathPrefix("/tools/").HandlerFunc(toolsDisabled)
 		return

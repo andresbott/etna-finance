@@ -164,6 +164,7 @@ func runServer(configFile string) error {
 			FinancialSimulator:    cfg.Settings.FinancialSimulator,
 			TaxSimulator:          cfg.Settings.TaxSimulator,
 			PaperTrading:          cfg.Settings.PaperTrading,
+			PensionSimulator:      cfg.Settings.PensionSimulator,
 			MaxAttachmentSizeMB:   cfg.Settings.MaxAttachmentSizeMB,
 			Version:               metainfo.Version,
 			AutoEnabled:           autoEnabledFeatures,
