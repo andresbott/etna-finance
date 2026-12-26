@@ -5,9 +5,9 @@ import ConfirmDialog from './ConfirmDialog.vue'
 
 enableAutoUnmount(afterEach)
 
-async function mountDialog() {
+async function mountDialog(props: { loading?: boolean } = {}) {
     const wrapper = mount(ConfirmDialog, {
-        props: { visible: true },
+        props: { visible: true, ...props },
         attachTo: document.body,
         global: { plugins: [PrimeVue] }
     })
@@ -55,5 +55,20 @@ describe('ConfirmDialog', () => {
 
         expect(button('Ok').hasAttribute('autofocus')).toBe(true)
         expect(document.activeElement).toBe(button('Ok'))
+    })
+
+    it('shows the progress on Ok and cannot close while loading', async () => {
+        const wrapper = await mountDialog({ loading: true })
+
+        expect(button('Ok').querySelector('.p-button-loading-icon')).not.toBeNull()
+        expect(button('Ok').disabled).toBe(true)
+        expect(button('Cancel').disabled).toBe(true)
+        expect(button('Close')).toBeUndefined()
+
+        await wrapper.setProps({ loading: false })
+        expect(button('Ok').querySelector('.p-button-loading-icon')).toBeNull()
+        expect(button('Ok').disabled).toBe(false)
+        expect(button('Cancel').disabled).toBe(false)
+        expect(button('Close')).toBeDefined()
     })
 })

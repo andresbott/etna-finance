@@ -139,6 +139,7 @@ async function confirmDelete() {
         title="Delete prices"
         :message="confirmMessage"
         :error="deleteError"
+        :loading="isDeleting"
         @update:visible="setConfirmVisible"
         @confirm="confirmDelete"
     />

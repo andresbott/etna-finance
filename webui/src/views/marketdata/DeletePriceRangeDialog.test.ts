@@ -197,12 +197,14 @@ describe('DeletePriceRangeDialog', () => {
         expect(wrapper.props('visible')).toBe(false)
     })
 
-    it('stays open while the delete runs', async () => {
+    it('shows the progress and stays open while the delete runs', async () => {
         vi.mocked(deletePriceRange).mockReturnValue(new Promise(() => {}))
         const wrapper = await mountWithRange()
         await clickOk()
+        expect(confirmDialog(wrapper).props('loading')).toBe(false)
         button('Ok').click()
         await settle()
+        expect(confirmDialog(wrapper).props('loading')).toBe(true)
 
         confirmDialog(wrapper).vm.$emit('update:visible', false)
         await settle()

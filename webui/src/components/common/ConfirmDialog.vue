@@ -19,6 +19,11 @@ const props = defineProps({
     error: {
         type: String,
         default: null
+    },
+    /** The confirmed action runs: Ok shows it, and the dialog cannot close. */
+    loading: {
+        type: Boolean,
+        default: false
     }
 })
 
@@ -34,7 +39,8 @@ function handleConfirm() {
     <Dialog
         v-model:visible="visible"
         modal
-        :closable="true"
+        :closable="!loading"
+        :close-on-escape="!loading"
         :draggable="false"
         :header="title"
         class="entry-dialog"
@@ -50,6 +56,7 @@ function handleConfirm() {
                 label="Ok"
                 icon="ti ti-check"
                 autofocus
+                :loading="loading"
                 @click="handleConfirm"
             ></Button>
             <Button
@@ -57,6 +64,7 @@ function handleConfirm() {
                 label="Cancel"
                 icon="ti ti-x"
                 severity="secondary"
+                :disabled="loading"
                 @click="visible = false"
             ></Button>
         </div>
