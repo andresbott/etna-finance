@@ -99,11 +99,15 @@ export interface PensionYear {
     spending: number // total spent this year (buckets + pensions), today's CHF
 }
 
+// One monthly budget, the same from the stop age to the target age. The buckets pay all of it in
+// the bridge years; from 65 the pensions pay their part and the buckets the rest.
 export interface PensionPlan {
     feasible: boolean
-    bucketMonthly: number // W, today's CHF
-    bridgeMonthly: number | null // W, or null when stopAge = 65
-    fromPensionMonthly: number // W + ahvMonthly * 13 / 12 + bvgMonthlyAt65
+    monthlyBudget: number // today's CHF
+    bucketMonthlyBridge: number | null // from the buckets in the bridge years; null when stopAge = 65
+    // from the buckets at 65: budget - AHV (13th spread) - 2nd pillar; below 0 when the pensions
+    // pay more than the budget and the rest goes back into the buckets
+    bucketMonthlyAt65: number
     ahvMonthly: number // today's CHF, without the 13th
     bvgMonthlyAt65: number // today's CHF at age 65
     wealthAtStop: number // bucket total at stopAge, today's CHF
@@ -150,10 +154,11 @@ function bvgNominalMonthly(params: PensionSimulatorParams): number {
     return (savings * params.bvgConversionRatePct) / 100 / 12
 }
 
-// Steps the buckets one year at a time and records each year in today's money
+// Steps the buckets one year at a time and records each year in today's money. From the stop age
+// the person spends monthlyBudget (today's CHF); the buckets pay what the pensions do not.
 export function simulatePension(
     params: PensionSimulatorParams,
-    bucketMonthly: number
+    monthlyBudget: number
 ): PensionYear[] {
     const ahvMonthly = ahvMonthlyOf(params)
     const bvgNominal = bvgNominalMonthly(params)
@@ -170,25 +175,28 @@ export function simulatePension(
 
         values = values.map((v, i) => v * (1 + returns[i] / 100))
 
+        const pensions = age >= PENSION_START_AGE
+        const ahv = pensions ? ahvMonthly * 13 : 0
+        const bvg = pensions ? (12 * bvgNominal) / fEnd : 0
+
         let contribution = 0
         const spending = age >= params.stopAge
         if (!spending) {
             values = spreadOver(values, 12 * params.monthlySavings)
         } else {
             if (age < PENSION_START_AGE) contribution = ahvNonEmployedContribution(base)
-            values = spreadOver(values, -(12 * bucketMonthly + contribution) * fEnd)
+            // Negative when the pensions pay more than the budget: the rest goes into the buckets
+            const fromBuckets = 12 * monthlyBudget - ahv - bvg
+            values = spreadOver(values, -(fromBuckets + contribution) * fEnd)
         }
 
-        const pensions = age >= PENSION_START_AGE
-        const ahv = pensions ? ahvMonthly * 13 : 0
-        const bvg = pensions ? (12 * bvgNominal) / fEnd : 0
         rows.push({
             age,
             wealth: sum(values) / fEnd,
             ahv,
             bvg,
             ahvContribution: contribution,
-            spending: spending ? 12 * bucketMonthly + ahv + bvg : 0
+            spending: spending ? 12 * monthlyBudget : 0
         })
     }
     return rows
@@ -200,8 +208,8 @@ function isFeasible(years: PensionYear[], bufferAmount: number): boolean {
     return years[years.length - 1].wealth >= bufferAmount
 }
 
-// Finds the highest whole-franc monthly amount from the buckets that keeps the wealth above the
-// buffer at the target age, by doubling to an infeasible bound and bisecting
+// Finds the highest whole-franc monthly budget that keeps the wealth above the buffer at the
+// target age, by doubling to an infeasible bound and bisecting
 export function computePensionPlan(params: PensionSimulatorParams): PensionPlan {
     const ahvMonthly = ahvMonthlyOf(params)
     const bvgMonthlyAt65 =
@@ -211,11 +219,11 @@ export function computePensionPlan(params: PensionSimulatorParams): PensionPlan 
     const wealthAtStop =
         stopIndex === 0 ? sum(params.buckets.map((b) => b.value)) : zeroYears[stopIndex - 1].wealth
 
-    const build = (feasible: boolean, w: number, years: PensionYear[]): PensionPlan => ({
+    const build = (feasible: boolean, budget: number, years: PensionYear[]): PensionPlan => ({
         feasible,
-        bucketMonthly: w,
-        bridgeMonthly: params.stopAge >= PENSION_START_AGE ? null : w,
-        fromPensionMonthly: feasible ? w + (ahvMonthly * 13) / 12 + bvgMonthlyAt65 : 0,
+        monthlyBudget: budget,
+        bucketMonthlyBridge: params.stopAge >= PENSION_START_AGE ? null : budget,
+        bucketMonthlyAt65: feasible ? budget - (ahvMonthly * 13) / 12 - bvgMonthlyAt65 : 0,
         ahvMonthly,
         bvgMonthlyAt65,
         wealthAtStop,
