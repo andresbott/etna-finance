@@ -14,6 +14,7 @@ type AppSettings struct {
 	FinancialSimulator    bool     `json:"financialSimulator"`
 	TaxSimulator          bool     `json:"taxSimulator"`
 	PaperTrading          bool     `json:"paperTrading"`
+	PensionSimulator      bool     `json:"pensionSimulator"`
 	MaxAttachmentSizeMB   float64  `json:"maxAttachmentSizeMB"`
 	Version               string   `json:"version"`
 	// AutoEnabled lists feature keys ("rsu", "investmentInstruments") that the server

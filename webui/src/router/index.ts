@@ -138,6 +138,23 @@ const router = createRouter({
             component: () => import('@/views/tools/paper/PaperScenarioView.vue')
         },
         {
+            path: '/pension-simulator',
+            name: 'pension-simulator',
+            meta: {
+                requiresPensionSimulator: true
+            },
+            component: () => import('@/views/tools/pension/PensionSimulatorListView.vue')
+        },
+        {
+            path: '/pension-simulator/:id',
+            name: 'pension-simulator-scenario',
+            meta: {
+                requiresPensionSimulator: true
+            },
+            props: (route) => ({ caseId: Number(route.params.id) }),
+            component: () => import('@/views/tools/pension/PensionSimulatorView.vue')
+        },
+        {
             path: '/tasks',
             redirect: { name: 'settings-tasks' }
         },
@@ -335,11 +352,18 @@ router.beforeEach(async (to) => {
     const needsTools = to.matched.some((record) => record.meta.requiresTools)
     const needsTaxSimulator = to.matched.some((record) => record.meta.requiresTaxSimulator)
     const needsPaperTrading = to.matched.some((record) => record.meta.requiresPaperTrading)
+    const needsPensionSimulator = to.matched.some((record) => record.meta.requiresPensionSimulator)
 
     if (!settings.isLoaded) {
         const loading = settings.fetchSettings()
         // Only the pages that depend on a feature flag wait for the settings.
-        if (needsInstruments || needsTools || needsTaxSimulator || needsPaperTrading) {
+        if (
+            needsInstruments ||
+            needsTools ||
+            needsTaxSimulator ||
+            needsPaperTrading ||
+            needsPensionSimulator
+        ) {
             await loading
         }
     }
@@ -348,7 +372,8 @@ router.beforeEach(async (to) => {
         (needsInstruments && !settings.investmentInstruments) ||
         (needsTools && !settings.financialSimulator) ||
         (needsTaxSimulator && !settings.taxSimulator) ||
-        (needsPaperTrading && !settings.paperTrading)
+        (needsPaperTrading && !settings.paperTrading) ||
+        (needsPensionSimulator && !settings.pensionSimulator)
     ) {
         return { name: 'reports-overview' }
     }

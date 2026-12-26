@@ -98,14 +98,16 @@ describe('SidebarMenu', () => {
     })
 
     it.each([
-        [true, false, ['/financial-simulator']],
-        [false, true, ['/tax-simulator']],
-        [true, true, ['/financial-simulator', '/tax-simulator']]
+        [true, false, false, ['/financial-simulator']],
+        [false, true, false, ['/tax-simulator']],
+        [false, false, true, ['/pension-simulator']],
+        [true, true, true, ['/financial-simulator', '/tax-simulator', '/pension-simulator']]
     ])(
-        'shows the tools of the enabled flags (financial: %s, tax: %s)',
-        (financial, tax, expected) => {
+        'shows the tools of the enabled flags (financial: %s, tax: %s, pension: %s)',
+        (financial, tax, pension, expected) => {
             useSettingsStore().financialSimulator = financial
             useSettingsStore().taxSimulator = tax
+            useSettingsStore().pensionSimulator = pension
             const wrapper = mountMenu()
 
             expect(wrapper.findAll('.menu-section-label').map((s) => s.text())).toContain('Tools')

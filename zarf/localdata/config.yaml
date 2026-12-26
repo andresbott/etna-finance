@@ -32,7 +32,9 @@ Settings:
   InvestmentInstruments: true
   Rsu: true
   FinancialSimulator: true
+  TaxSimulator: true
   PaperTrading: true
+  PensionSimulator: true
 
 # Etna has no login. "none": every request is the user "admin", and the empty
 # Server.BindIp above means 127.0.0.1. To test the method "proxy", where a trusted

@@ -117,7 +117,8 @@
                     v-if="
                         settings.financialSimulator ||
                         settings.taxSimulator ||
-                        settings.paperTrading
+                        settings.paperTrading ||
+                        settings.pensionSimulator
                     "
                 >
                     <li class="menu-spacer"></li>
@@ -154,6 +155,16 @@
                         >
                             <i class="ti ti-test-pipe menu-icon"></i>
                             <span class="menu-label">Paper Trading</span>
+                        </router-link>
+                    </li>
+                    <li v-if="settings.pensionSimulator">
+                        <router-link
+                            v-tooltip.right="entryTooltip('Pension Simulator')"
+                            to="/pension-simulator"
+                            class="menu-item"
+                        >
+                            <i class="ti ti-beach menu-icon"></i>
+                            <span class="menu-label">Pension Simulator</span>
                         </router-link>
                     </li>
                 </template>

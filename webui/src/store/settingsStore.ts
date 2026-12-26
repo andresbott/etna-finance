@@ -17,6 +17,7 @@ export const useSettingsStore = defineStore('settings', () => {
     const financialSimulator = ref<boolean>(false)
     const taxSimulator = ref<boolean>(false)
     const paperTrading = ref<boolean>(false)
+    const pensionSimulator = ref<boolean>(false)
     // Feature keys the server turned on at startup despite the config disabling them.
     // The flags above remain the source of truth for gating; this is display-only provenance.
     const autoEnabled = ref<string[]>([])
@@ -39,6 +40,7 @@ export const useSettingsStore = defineStore('settings', () => {
             financialSimulator.value = res.data.financialSimulator
             taxSimulator.value = res.data.taxSimulator ?? false
             paperTrading.value = res.data.paperTrading ?? false
+            pensionSimulator.value = res.data.pensionSimulator ?? false
             autoEnabled.value = res.data.autoEnabled ?? []
             marketDataSymbols.value = res.data.marketDataSymbols ?? []
             version.value = res.data.version ?? ''
@@ -65,6 +67,7 @@ export const useSettingsStore = defineStore('settings', () => {
         financialSimulator,
         taxSimulator,
         paperTrading,
+        pensionSimulator,
         autoEnabled,
         marketDataSymbols,
         version,
