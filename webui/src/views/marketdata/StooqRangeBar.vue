@@ -175,6 +175,18 @@ function moveHandles(next: number | number[]) {
     bottom: 0;
     display: flex;
     min-width: min(calc(var(--blocks) * 3px), 0.75rem);
+    overflow: hidden;
+}
+
+/* The outer parts round the corners, because a small one can be wider than its place in the bar. */
+.range-part:first-child {
+    border-top-left-radius: var(--c-border-radius-sm);
+    border-bottom-left-radius: var(--c-border-radius-sm);
+}
+
+.range-part:last-child {
+    border-top-right-radius: var(--c-border-radius-sm);
+    border-bottom-right-radius: var(--c-border-radius-sm);
 }
 
 /* The range grows only so far that it can be seen, because both handles are at its edges. */
