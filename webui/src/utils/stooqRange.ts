@@ -87,7 +87,12 @@ export function clampHandles(
     return [start, end]
 }
 
-/** Compares without case and without the market suffix of the file ticker (ADBE.US is ADBE). */
+/**
+ * Compares the symbol with the file ticker, with and without its market suffix (SAP.DE is SAP.DE
+ * and SAP). The case does not count, and a dash is a dot (BRK-B is BRK.B).
+ */
 export function tickerMatches(fileTicker: string, symbol: string): boolean {
-    return fileTicker.replace(/\.[a-z]{2}$/i, '').toLowerCase() === symbol.toLowerCase()
+    const normalize = (ticker: string) => ticker.toLowerCase().replaceAll('-', '.')
+    const withoutSuffix = fileTicker.replace(/\.[a-z]{2}$/i, '')
+    return [fileTicker, withoutSuffix].map(normalize).includes(normalize(symbol))
 }

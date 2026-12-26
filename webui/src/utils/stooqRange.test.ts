@@ -193,7 +193,12 @@ describe('tickerMatches', () => {
         ['BRK.B.US', 'BRK.B', true],
         ['ADBE', 'ADBE', true],
         ['MSFT.US', 'ADBE', false],
-        ['BRK.B.US', 'BRK', false]
+        ['BRK.B.US', 'BRK', false],
+        ['SAP.DE', 'SAP.DE', true],
+        ['SAP.DE', 'SAP', true],
+        ['BRK-B.US', 'BRK.B', true],
+        ['BRK-B.US', 'BRK-B', true],
+        ['SAP.DE', 'SAP.US', false]
     ])('%s on %s gives %s', (fileTicker, symbol, expected) => {
         expect(tickerMatches(fileTicker, symbol)).toBe(expected)
     })
