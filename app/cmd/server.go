@@ -156,6 +156,7 @@ func runServer(configFile string) error {
 			Rsu:                   cfg.Settings.Rsu,
 			FinancialSimulator:    cfg.Settings.FinancialSimulator,
 			TaxSimulator:          cfg.Settings.TaxSimulator,
+			PensionSimulator:      cfg.Settings.PensionSimulator,
 			MaxAttachmentSizeMB:   cfg.Settings.MaxAttachmentSizeMB,
 			Version:               metainfo.Version,
 			AutoEnabled:           autoEnabledFeatures,

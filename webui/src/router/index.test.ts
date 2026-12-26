@@ -7,6 +7,8 @@ vi.mock('@/views/reports/DashboardView.vue', () => page)
 vi.mock('@/views/reports/InvestmentReportView.vue', () => page)
 vi.mock('@/views/tools/FinancialSimulatorView.vue', () => page)
 vi.mock('@/views/tools/tax/TaxSimulatorView.vue', () => page)
+vi.mock('@/views/tools/pension/PensionSimulatorListView.vue', () => page)
+vi.mock('@/views/tools/pension/PensionSimulatorView.vue', () => page)
 vi.mock('@/views/entries/EntriesView.vue', () => page)
 
 vi.mock('@/lib/api/client', () => ({ apiClient: { get: vi.fn() } }))
@@ -60,6 +62,21 @@ describe('router', () => {
         setActivePinia(createPinia())
         settings = async () => ({ data: { taxSimulator: false, financialSimulator: true } })
         expect((await open('/tax-simulator')).currentRoute.value.path).toBe('/reports/overview')
+    })
+
+    it('opens /pension-simulator only if pensionSimulator is on, whatever the other flags say', async () => {
+        settings = async () => ({
+            data: { pensionSimulator: true, financialSimulator: false, taxSimulator: false }
+        })
+        expect((await open('/pension-simulator')).currentRoute.value.path).toBe(
+            '/pension-simulator'
+        )
+
+        setActivePinia(createPinia())
+        settings = async () => ({
+            data: { pensionSimulator: false, financialSimulator: true, taxSimulator: true }
+        })
+        expect((await open('/pension-simulator')).currentRoute.value.path).toBe('/reports/overview')
     })
 
     it('loads the identity and the settings once', async () => {

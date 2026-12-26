@@ -85,15 +85,18 @@ func TestToolsAPIGateByFlag(t *testing.T) {
 	const taxPath = "/api/v0/tools/tax-simulator/cases"
 	const portfolioPath = "/api/v0/tools/portfolio-simulator/cases"
 
+	const pensionPath = "/api/v0/tools/pension-simulator/cases"
+
 	tests := []struct {
-		name                   string
-		financial, tax         bool
-		wantTax, wantPortfolio int
+		name                                string
+		financial, tax, pension             bool
+		wantTax, wantPortfolio, wantPension int
 	}{
-		{"both off", false, false, http.StatusForbidden, http.StatusForbidden},
-		{"financial only", true, false, http.StatusForbidden, http.StatusOK},
-		{"tax only", false, true, http.StatusOK, http.StatusForbidden},
-		{"both on", true, true, http.StatusOK, http.StatusOK},
+		{"all off", false, false, false, http.StatusForbidden, http.StatusForbidden, http.StatusForbidden},
+		{"financial only", true, false, false, http.StatusForbidden, http.StatusOK, http.StatusForbidden},
+		{"tax only", false, true, false, http.StatusOK, http.StatusForbidden, http.StatusForbidden},
+		{"pension only", false, false, true, http.StatusForbidden, http.StatusForbidden, http.StatusOK},
+		{"all on", true, true, true, http.StatusOK, http.StatusOK, http.StatusOK},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -103,13 +106,13 @@ func TestToolsAPIGateByFlag(t *testing.T) {
 			}
 			app := &MainAppHandler{
 				authGuard:      func(next http.Handler) http.Handler { return next },
-				appSettings:    handlrs.AppSettings{FinancialSimulator: tc.financial, TaxSimulator: tc.tax},
+				appSettings:    handlrs.AppSettings{FinancialSimulator: tc.financial, TaxSimulator: tc.tax, PensionSimulator: tc.pension},
 				toolsDataStore: store,
 			}
 			root := mux.NewRouter()
 			app.attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
 
-			for path, want := range map[string]int{taxPath: tc.wantTax, portfolioPath: tc.wantPortfolio} {
+			for path, want := range map[string]int{taxPath: tc.wantTax, portfolioPath: tc.wantPortfolio, pensionPath: tc.wantPension} {
 				rec := httptest.NewRecorder()
 				root.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 				if rec.Code != want {
