@@ -349,6 +349,37 @@ func TestNormalizeMarketDataImporters_refused(t *testing.T) {
 	}
 }
 
+// The generated config file has the keys of the exchange rate source, with the default values.
+func TestDefaultConfigYAMLFX(t *testing.T) {
+	const line = "\n  FXProvider: frankfurter\n"
+	if !strings.Contains(defaultConfigYAML, line) {
+		t.Fatalf("the generated config does not contain %q", line)
+	}
+	for provider, file := range map[string]string{
+		"frankfurter": defaultConfigYAML,
+		"massive":     strings.Replace(defaultConfigYAML, line, "\n  FXProvider: massive\n", 1),
+	} {
+		t.Run(provider, func(t *testing.T) {
+			cfg, err := loadTestCfg(t, cfgSources{file: file})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.MarketDataImporters.FXProvider; got != provider {
+				t.Errorf("FX provider = %q, want %q", got, provider)
+			}
+			if want := (FrankfurterImporterConfig{BaseURL: "https://api.frankfurter.dev", Providers: "ecb"}); cfg.MarketDataImporters.Frankfurter != want {
+				t.Errorf("frankfurter = %+v, want %+v", cfg.MarketDataImporters.Frankfurter, want)
+			}
+		})
+	}
+	// The built-in defaults hide a missing key, so look for these two in the text.
+	for _, line := range []string{"\n    BaseUrl: \"https://api.frankfurter.dev\"\n", "\n    Providers: \"ecb\"\n"} {
+		if !strings.Contains(defaultConfigYAML, line) {
+			t.Errorf("the generated config does not contain %q", line)
+		}
+	}
+}
+
 // The config library ignores an empty environment variable, so a blank one has to select the blended rates.
 func TestFrankfurterProvidersSources(t *testing.T) {
 	const key = "ETNA_MARKETDATAIMPORTERS_FRANKFURTER_PROVIDERS"

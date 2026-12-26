@@ -56,8 +56,17 @@ Settings:
 #     EpsYears:   10
 #     FxYears:    10
 
-# Market data importers (e.g. Massive). Prefer API keys via .env: ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0=key
+# Market data importers. Exchange rates (FX) come from FXProvider: frankfurter (default, free, no API key) or massive
+# (uses Massive.ApiKeys). Stock prices, ticker details, EPS and splits always come from Massive.
+# Prefer API keys via .env: ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0=key
 # MarketDataImporters:
+#   FXProvider: frankfurter
+#   Frankfurter:
+#     BaseUrl: "https://api.frankfurter.dev"  # change it for a self-hosted instance
+#     # Provider keys of Frankfurter, separated by commas. It ignores a mistyped key in a list without an error.
+#     # "" means the blended rates of all providers (in an environment variable: " "). They can change for 1 to 2
+#     # business days, and Etna keeps the first one it stores.
+#     Providers: "ecb"
 #   Massive:
 #     ApiKeys:
 #       - "your-api-key"
