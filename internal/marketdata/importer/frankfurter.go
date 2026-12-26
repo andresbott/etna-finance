@@ -142,8 +142,8 @@ func frankfurterStatusError(code int, body io.Reader) error {
 	return errors.New(text)
 }
 
-// hasStatusCode reports whether a text would look like a rate limit or a wrong API key. The callers search the whole
-// text of an error for these codes, so only an answer with such a status may have them.
+// hasStatusCode reports whether a text would look like a rate limit or a wrong API key or login. The callers search
+// the whole text of an error for these codes, so only an answer with such a status may have them.
 func hasStatusCode(text string) bool {
 	return strings.Contains(text, "401") || strings.Contains(text, "429")
 }

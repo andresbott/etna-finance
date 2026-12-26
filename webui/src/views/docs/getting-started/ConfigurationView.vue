@@ -280,7 +280,9 @@ Auth:
                             <li>
                                 <code>Frankfurter.BaseUrl</code> — Default:
                                 <code>https://api.frankfurter.dev</code>. Change it for a
-                                self-hosted instance.
+                                self-hosted instance. The URL can have a login
+                                (<code>user:password@host</code>), but no query, no fragment and no
+                                <code>@</code> in its path.
                             </li>
                             <li>
                                 <code>Frankfurter.Providers</code> — The provider keys of
