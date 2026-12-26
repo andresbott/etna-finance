@@ -50,6 +50,14 @@ watch(
     { immediate: true }
 )
 
+// The end handle lies on top of the start handle where both overlap. There it can only move right,
+// so the start handle goes on top when it has more room, or the mouse could free neither.
+const startOnTop = computed(() => {
+    if (!bounds.value) return false
+    const [first, last] = rangeToHandles(axis.value, bounds.value.min, bounds.value.max)
+    return handles.value[0] - first > last - handles.value[1]
+})
+
 // The slider keeps its own copy of the value and takes ours only when it gets a new array, so
 // each move assigns one, also when the clamped handles did not change.
 function moveHandles(next: number | number[]) {
@@ -80,7 +88,8 @@ function moveHandles(next: number | number[]) {
                 :pt="{
                     startHandler: {
                         'aria-label': 'First day to import',
-                        'aria-valuetext': formatDate(start)
+                        'aria-valuetext': formatDate(start),
+                        style: { zIndex: startOnTop ? 1 : 0 }
                     },
                     endHandler: {
                         'aria-label': 'Last day to import',

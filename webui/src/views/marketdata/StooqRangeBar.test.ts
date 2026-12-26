@@ -55,6 +55,25 @@ const lastRange = (wrapper: Bar) => wrapper.emitted('update:modelValue')?.at(-1)
 const drawnHandles = (wrapper: Bar) =>
     wrapper.findAll('[role="slider"]').map((h) => Number(h.attributes('aria-valuenow')))
 
+/** The handle that the mouse gets when both overlap: the later one, unless a z-index lifts one. */
+function topHandle(wrapper: Bar) {
+    const [start, end] = wrapper.findAll<HTMLElement>('[role="slider"]')
+    const level = (h: typeof start) => Number(h.element.style.zIndex || 0)
+    return level(start) > level(end) ? start : end
+}
+
+/** Drags a handle with the mouse to an edge of the axis, on a slider of 100 px per day. */
+async function drag(wrapper: Bar, handle: ReturnType<typeof topHandle>, edge: number) {
+    const slider = wrapper.findComponent(Slider).element as HTMLElement
+    Object.defineProperty(slider, 'offsetWidth', { configurable: true, value: 800 })
+    await handle.trigger('mousedown')
+    const move = new MouseEvent('mousemove')
+    Object.defineProperty(move, 'pageX', { value: edge * 100 })
+    document.dispatchEvent(move)
+    document.dispatchEvent(new MouseEvent('mouseup'))
+    await nextTick()
+}
+
 describe('StooqRangeBar', () => {
     it('draws a block per segment, as wide as its share of the days', () => {
         const blocks = mountBar(['2026-01-06', '2026-01-12']).findAll('.range-block')
@@ -124,6 +143,24 @@ describe('StooqRangeBar', () => {
             expect(lastRange(wrapper)).toEqual(['2026-01-05', '2026-01-13'])
             expect(drawnHandles(wrapper)).toEqual([1, 7])
         }
+    })
+
+    it('lets the mouse free handles that were dragged together at the last day', async () => {
+        const wrapper = mountBar(['2026-01-05', '2026-01-13'])
+        await drag(wrapper, wrapper.findAll<HTMLElement>('[role="slider"]')[0], 7)
+        expect(lastRange(wrapper)).toEqual(['2026-01-13', '2026-01-13'])
+
+        await drag(wrapper, topHandle(wrapper), 2)
+        expect(lastRange(wrapper)).toEqual(['2026-01-06', '2026-01-13'])
+    })
+
+    it('lets the mouse free handles that were dragged together at the first day', async () => {
+        const wrapper = mountBar(['2026-01-05', '2026-01-13'])
+        await drag(wrapper, wrapper.findAll<HTMLElement>('[role="slider"]')[1], 1)
+        expect(lastRange(wrapper)).toEqual(['2026-01-05', '2026-01-05'])
+
+        await drag(wrapper, topHandle(wrapper), 5)
+        expect(lastRange(wrapper)).toEqual(['2026-01-05', '2026-01-09'])
     })
 
     it('follows a range that is set from outside', async () => {
