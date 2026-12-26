@@ -159,8 +159,9 @@ MarketDataImporters:
     # Change it for a self-hosted instance.
     BaseUrl: "https://api.frankfurter.dev"
     # Which source Frankfurter takes the rates from, by default the European Central Bank.
-    # For several sources, separate the keys with commas. Frankfurter ignores a mistyped
-    # key in such a list without an error.
+    # For several sources, write one string with commas, such as "ecb,boc". Etna ignores a
+    # YAML list here and uses the default. Frankfurter ignores a mistyped key among several
+    # without an error.
     # "" means the blended rates of all sources, for a currency that the ECB does not
     # publish. Blended rates can change for 1 to 2 business days, and Etna keeps the first
     # one it stores. In an environment variable, write " " instead, because an empty one is

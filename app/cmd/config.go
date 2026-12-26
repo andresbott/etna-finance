@@ -418,15 +418,17 @@ func normalizeMarketDataImporters(c *MarketDataImportersCfg) (info string, err e
 	}
 
 	f := &c.Frankfurter
-	f.Providers = strings.TrimSpace(f.Providers)
+	f.Providers = normalizeProviderKeys(f.Providers)
 	f.BaseURL = strings.TrimRight(strings.TrimSpace(f.BaseURL), "/")
 	if f.BaseURL == "" {
 		f.BaseURL = importer.DefaultFrankfurterBaseURL
 	}
 	u, err := url.Parse(f.BaseURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return "", fmt.Errorf("MarketDataImporters.Frankfurter.BaseUrl (ETNA_MARKETDATAIMPORTERS_FRANKFURTER_BASEURL) is %q: "+
-			"must be an http or https URL with a host, for example %s", f.BaseURL, importer.DefaultFrankfurterBaseURL)
+	// The client appends the path to the text of the URL. url.Parse drops an empty fragment, so look for "#" in the text.
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.ContainsAny(f.BaseURL, "?#") {
+		// Without the value and the parse error: both can show a password.
+		return "", fmt.Errorf("MarketDataImporters.Frankfurter.BaseUrl (ETNA_MARKETDATAIMPORTERS_FRANKFURTER_BASEURL) is not valid: "+
+			"must be an http or https URL with a host and without a query or fragment, for example %s", importer.DefaultFrankfurterBaseURL)
 	}
 
 	if c.FXProvider == FXProviderMassive {
@@ -437,6 +439,18 @@ func normalizeMarketDataImporters(c *MarketDataImportersCfg) (info string, err e
 		source = "providers: " + f.Providers
 	}
 	return fmt.Sprintf("FX rates: frankfurter (%s, %s)", u.Redacted(), source), nil
+}
+
+// normalizeProviderKeys removes the spaces around the keys of a comma-separated list, and the empty keys. Frankfurter
+// ignores a key with a space without an error.
+func normalizeProviderKeys(list string) string {
+	var keys []string
+	for key := range strings.SplitSeq(list, ",") {
+		if key = strings.TrimSpace(key); key != "" {
+			keys = append(keys, key)
+		}
+	}
+	return strings.Join(keys, ",")
 }
 
 func getAppCfg(file string) (AppCfg, error) {

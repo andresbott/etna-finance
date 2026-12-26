@@ -298,6 +298,15 @@ func TestNormalizeMarketDataImporters(t *testing.T) {
 			name: "providers with spaces", modify: func(c *MarketDataImportersCfg) { c.Frankfurter.Providers = " ecb " },
 			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: baseURL, Providers: "ecb"}, info: defaultInfo,
 		},
+		{
+			name: "several providers with spaces and empty keys", modify: func(c *MarketDataImportersCfg) { c.Frankfurter.Providers = " ecb, boc ,, " },
+			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: baseURL, Providers: "ecb,boc"},
+			info: "FX rates: frankfurter (https://api.frankfurter.dev, providers: ecb,boc)",
+		},
+		{
+			name: "only commas and spaces", modify: func(c *MarketDataImportersCfg) { c.Frankfurter.Providers = " , ," },
+			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: baseURL}, info: blendedInfo,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := defaultCfg.MarketDataImporters
@@ -334,6 +343,10 @@ func TestNormalizeMarketDataImporters_refused(t *testing.T) {
 		{name: "URL with another scheme", file: `Frankfurter: {BaseUrl: "ftp://x"}`, want: []string{urlKey}},
 		{name: "URL without a host", file: `Frankfurter: {BaseUrl: "http://:8080"}`, want: []string{urlKey}},
 		{name: "URL that does not parse", file: `Frankfurter: {BaseUrl: "http://fx.local:port"}`, want: []string{urlKey}},
+		{name: "URL with a query", file: `Frankfurter: {BaseUrl: "http://fx.local?a=b"}`, want: []string{urlKey, "query"}},
+		{name: "URL with an empty query", file: `Frankfurter: {BaseUrl: "http://fx.local/?"}`, want: []string{urlKey, "query"}},
+		{name: "URL with a fragment", file: `Frankfurter: {BaseUrl: "http://fx.local/#f"}`, want: []string{urlKey, "fragment"}},
+		{name: "URL with an empty fragment", file: `Frankfurter: {BaseUrl: "http://fx.local#"}`, want: []string{urlKey, "fragment"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := loadTestCfg(t, cfgSources{file: "MarketDataImporters: {" + tc.file + "}"})
@@ -344,6 +357,34 @@ func TestNormalizeMarketDataImporters_refused(t *testing.T) {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not contain %q", err, want)
 				}
+			}
+		})
+	}
+}
+
+// A refused base URL can hold a password, also in a form that url.URL.Redacted does not find.
+func TestNormalizeMarketDataImporters_hidesPassword(t *testing.T) {
+	const password = "hidden"
+	for _, tc := range []struct {
+		name string
+		url  string
+	}{
+		{name: "another scheme", url: "ftp://u:" + password + "@fx.local"},
+		{name: "no scheme", url: "u:" + password + "@fx.local"},
+		{name: "no host", url: "http://u:" + password + "@:8080"},
+		{name: "does not parse", url: "http://u:" + password + "%pw@fx.local"},
+		{name: "query", url: "http://u:" + password + "@fx.local?a=b"},
+		{name: "fragment", url: "http://u:" + password + "@fx.local#f"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := defaultCfg.MarketDataImporters
+			c.Frankfurter.BaseURL = tc.url
+			_, err := normalizeMarketDataImporters(&c)
+			if err == nil {
+				t.Fatal("the URL is accepted, want an error")
+			}
+			if strings.Contains(err.Error(), password) {
+				t.Errorf("error %q contains the password", err)
 			}
 		})
 	}

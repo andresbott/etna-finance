@@ -284,13 +284,14 @@ Auth:
                             </li>
                             <li>
                                 <code>Frankfurter.Providers</code> — The provider keys of
-                                Frankfurter, separated by commas. Default: <code>ecb</code>, the
-                                reference rates of the European Central Bank. Frankfurter ignores a
-                                mistyped key in a list of several providers without an error. An
-                                empty value (<code>""</code>) means the blended rates of all
-                                providers, for a currency that the ECB does not publish. Blended
-                                rates can change for 1 to 2 business days, and Etna keeps the first
-                                one it stores.
+                                Frankfurter. Default: <code>ecb</code>, the reference rates of the
+                                European Central Bank. For several providers, write one string with
+                                commas, such as <code>"ecb,boc"</code>. Etna ignores a YAML list
+                                here and uses the default. Frankfurter ignores a mistyped key among
+                                several without an error. An empty value (<code>""</code>) means the
+                                blended rates of all providers, for a currency that the ECB does not
+                                publish. Blended rates can change for 1 to 2 business days, and Etna
+                                keeps the first one it stores.
                             </li>
                             <li>
                                 <code>Massive.ApiKeys</code> — A list of API keys for stock prices,
