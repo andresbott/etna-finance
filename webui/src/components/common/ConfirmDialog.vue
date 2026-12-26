@@ -38,14 +38,20 @@ function handleConfirm() {
         :draggable="false"
         :header="title"
         class="entry-dialog"
-        @keydown.enter="handleConfirm"
     >
         <span class="block mb-4">{{ message }} {{ name ? `"${name}"` : '' }}</span>
         <Message v-if="props.error" severity="error" :closable="false" class="mb-2">{{
             props.error
         }}</Message>
         <div class="flex justify-content-end gap-3">
-            <Button type="button" label="Ok" icon="ti ti-check" @click="handleConfirm"></Button>
+            <!-- The focus makes Enter confirm when the dialog opens -->
+            <Button
+                type="button"
+                label="Ok"
+                icon="ti ti-check"
+                autofocus
+                @click="handleConfirm"
+            ></Button>
             <Button
                 type="button"
                 label="Cancel"
