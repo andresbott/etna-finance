@@ -7,6 +7,7 @@ import ToastService from 'primevue/toastservice'
 import type { AxisTooltipParam } from '@/types/chart'
 import { getInstruments } from '@/lib/api/Instrument'
 import { getPriceHistory } from '@/lib/api/MarketData'
+import DeletePriceRangeDialog from './DeletePriceRangeDialog.vue'
 import StockDetailView from './StockDetailView.vue'
 import StooqImportDialog from './StooqImportDialog.vue'
 
@@ -134,16 +135,33 @@ describe('StockDetailView raw data toolbar', () => {
     const findButton = (wrapper: View, label: string) =>
         wrapper.findAll('button').find((b) => b.text() === label)
 
-    it.each(['Stock', 'stock'])('offers the Stooq import for the type %s', async (type) => {
-        const wrapper = await mountView(type, 'raw-data')
-        expect(findButton(wrapper, 'Import Stooq')).toBeDefined()
-    })
+    it.each(['Stock', 'stock'])(
+        'offers the Stooq import and the range delete for the type %s',
+        async (type) => {
+            const wrapper = await mountView(type, 'raw-data')
+            expect(findButton(wrapper, 'Import Stooq')).toBeDefined()
+            expect(findButton(wrapper, 'Delete range')).toBeDefined()
+        }
+    )
 
-    it('does not offer the Stooq import for an ETF', async () => {
+    it('offers neither the Stooq import nor the range delete for an ETF', async () => {
         const wrapper = await mountView('ETF', 'raw-data')
         expect(findButton(wrapper, 'Add')).toBeDefined()
         expect(findButton(wrapper, 'Import Stooq')).toBeUndefined()
+        expect(findButton(wrapper, 'Delete range')).toBeUndefined()
         expect(wrapper.findComponent(StooqImportDialog).exists()).toBe(false)
+        expect(wrapper.findComponent(DeletePriceRangeDialog).exists()).toBe(false)
+    })
+
+    it('opens the range delete dialog of the stock', async () => {
+        const wrapper = await mountView('Stock', 'raw-data')
+        const dialog = wrapper.findComponent(DeletePriceRangeDialog)
+        expect(dialog.props()).toEqual({ symbol: 'AAPL', visible: false })
+
+        await findButton(wrapper, 'Delete range')!.trigger('click')
+
+        expect(dialog.props('visible')).toBe(true)
+        expect(document.body.textContent).toContain('Delete prices in a range')
     })
 
     it('opens the import dialog of the stock', async () => {

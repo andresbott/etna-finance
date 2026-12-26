@@ -21,6 +21,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StockChartTab from '@/views/marketdata/StockChartTab.vue'
 import SplitsTab from '@/views/marketdata/SplitsTab.vue'
 import StooqImportDialog from '@/views/marketdata/StooqImportDialog.vue'
+import DeletePriceRangeDialog from '@/views/marketdata/DeletePriceRangeDialog.vue'
 import { useDateFormat } from '@/composables/useDateFormat'
 import type { AxisTooltipParam } from '@/types/chart'
 import VChart from 'vue-echarts'
@@ -246,9 +247,10 @@ async function confirmDeleteData() {
     }
 }
 
-// The Stooq import exists only for stocks
+// The Stooq import and the range delete exist only for stocks
 const isStock = computed(() => instrument.value?.type.toLowerCase() === 'stock')
 const stooqDialogVisible = ref(false)
+const deleteRangeDialogVisible = ref(false)
 
 function formatTableDate(isoDate: string) {
     return isoDate ? formatDate(isoDate) : '-'
@@ -573,6 +575,14 @@ function goBack() {
                                                 outlined
                                                 @click="stooqDialogVisible = true"
                                             />
+                                            <Button
+                                                v-if="isStock"
+                                                label="Delete range"
+                                                icon="ti ti-trash"
+                                                severity="danger"
+                                                outlined
+                                                @click="deleteRangeDialogVisible = true"
+                                            />
                                         </div>
                                         <DataTable
                                             :value="rawDataRows"
@@ -832,6 +842,12 @@ function goBack() {
                             <StooqImportDialog
                                 v-if="isStock"
                                 v-model:visible="stooqDialogVisible"
+                                :symbol="symbol"
+                            />
+
+                            <DeletePriceRangeDialog
+                                v-if="isStock"
+                                v-model:visible="deleteRangeDialogVisible"
                                 :symbol="symbol"
                             />
 
