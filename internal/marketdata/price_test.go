@@ -352,6 +352,63 @@ func TestDeletePriceAt(t *testing.T) {
 	}
 }
 
+func TestDeletePricesInRange(t *testing.T) {
+	first, last := splitDay(2025, 1, 1), splitDay(2025, 1, 3)
+	early := time.Date(2025, 1, 2, 5, 0, 0, 0, time.UTC)
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store := openSplitStore(t, db, "TestDeletePricesInRange")
+			for _, symbol := range []string{"DEL", "KEEP"} {
+				if err := store.RegisterInstrument(ctx, symbol); err != nil {
+					t.Fatal(err)
+				}
+				points := []PricePoint{{Time: first, Close: 1}, {Time: early, Close: 2}, {Time: last, Close: 3}}
+				if err := store.IngestPricesBulk(ctx, symbol, points); err != nil {
+					t.Fatal(err)
+				}
+			}
+			assertTimes := func(symbol string, want ...time.Time) {
+				t.Helper()
+				recs, err := store.PriceHistory(ctx, symbol, time.Time{}, time.Time{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got []time.Time
+				for _, r := range recs {
+					got = append(got, r.Time)
+				}
+				if diff := cmp.Diff(want, got); diff != "" {
+					t.Errorf("times of %s mismatch (-want +got):\n%s", symbol, diff)
+				}
+			}
+
+			var invalid ValidationError
+			if err := store.DeletePricesInRange(ctx, "DEL", last, first); !errors.As(err, &invalid) {
+				t.Errorf("end before start: err = %v, want a ValidationError", err)
+			}
+			if err := store.DeletePricesInRange(ctx, "", first, last); err == nil {
+				t.Error("empty symbol: expected an error")
+			}
+			if err := store.DeletePricesInRange(ctx, "NOPE", first, last); err != nil {
+				t.Errorf("unknown symbol: unexpected error: %v", err)
+			}
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+			if err := store.DeletePricesInRange(canceled, "DEL", first, last); err == nil {
+				t.Error("canceled context: expected an error")
+			}
+			assertTimes("DEL", first, early, last)
+
+			if err := store.DeletePricesInRange(ctx, "DEL", first, splitDay(2025, 1, 2)); err != nil {
+				t.Fatal(err)
+			}
+			assertTimes("DEL", last)
+			assertTimes("KEEP", first, early, last)
+		})
+	}
+}
+
 func TestPriceAt(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {

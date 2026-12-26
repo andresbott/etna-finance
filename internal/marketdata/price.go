@@ -307,6 +307,28 @@ func (s *Store) DeletePriceAt(ctx context.Context, symbol string, t time.Time) e
 	return nil
 }
 
+// DeletePricesInRange removes the candles of the UTC days from start to end, both included. A symbol without a price
+// series has nothing to delete, which is no error.
+func (s *Store) DeletePricesInRange(ctx context.Context, symbol string, start, end time.Time) error {
+	if symbol == "" {
+		return errors.New("instrument symbol cannot be empty")
+	}
+	first, last := utcDay(start), utcDay(end)
+	if last.Before(first) {
+		return ValidationError("end date cannot be before the start date")
+	}
+	err := s.store.DeleteRange(ctx, seriesName(symbol), first, endOfDay(last))
+	if err != nil && !errors.Is(err, timeseries.ErrSeriesNotFound) {
+		return fmt.Errorf("failed to delete prices for %q: %w", symbol, err)
+	}
+	return nil
+}
+
+// endOfDay returns the last millisecond of the UTC day of t. The series store times in milliseconds.
+func endOfDay(t time.Time) time.Time {
+	return utcDay(t).Add(24*time.Hour - time.Millisecond)
+}
+
 // PricePointsFromImporter converts points yielded by marketdata/importer into the form
 // expected by IngestPricesBulk. Use this when writing importer results to the store.
 func PricePointsFromImporter(pts []importer.PricePoint) []PricePoint {
