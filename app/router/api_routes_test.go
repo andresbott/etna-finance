@@ -304,9 +304,10 @@ func TestInstrumentLookupIsNoID(t *testing.T) {
 // type.
 func stooqForm(t *testing.T, days ...time.Time) (body, contentType string) {
 	t.Helper()
-	file := "<TICKER>,<PER>,<DATE>,<TIME>,<OPEN>,<HIGH>,<LOW>,<CLOSE>,<VOL>,<OPENINT>\n"
+	var file strings.Builder
+	file.WriteString("<TICKER>,<PER>,<DATE>,<TIME>,<OPEN>,<HIGH>,<LOW>,<CLOSE>,<VOL>,<OPENINT>\n")
 	for _, day := range days {
-		file += "AAA.US,D," + day.Format("20060102") + ",000000,10,10,10,10,100,0\n"
+		file.WriteString("AAA.US,D," + day.Format("20060102") + ",000000,10,10,10,10,100,0\n")
 	}
 	var buf bytes.Buffer
 	form := multipart.NewWriter(&buf)
@@ -314,7 +315,7 @@ func stooqForm(t *testing.T, days ...time.Time) (body, contentType string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := io.WriteString(part, file); err != nil {
+	if _, err := io.WriteString(part, file.String()); err != nil {
 		t.Fatal(err)
 	}
 	for name, day := range map[string]time.Time{"start": days[0], "end": days[len(days)-1]} {

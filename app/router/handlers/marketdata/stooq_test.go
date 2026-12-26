@@ -36,11 +36,12 @@ func stooqRow(day time.Time, price float64) string {
 
 // stooqDays returns a file with a row for each of the days, in the given order, with the price 10.
 func stooqDays(days ...int) string {
-	out := stooqHeader
+	var out strings.Builder
+	out.WriteString(stooqHeader)
 	for _, n := range days {
-		out += stooqRow(daysAgo(n), 10)
+		out.WriteString(stooqRow(daysAgo(n), 10))
 	}
-	return out
+	return out.String()
 }
 
 // upload sends a form with the file and the fields. An empty file is left out of the form.
@@ -153,7 +154,7 @@ func TestPreviewStooqHandler(t *testing.T) {
 				if diff := cmp.Diff(want, got); diff != "" {
 					t.Errorf("unexpected preview (-want +got):\n%s", diff)
 				}
-				if got := f.closes(ctx, t, "AAA"); len(got) != 2 {
+				if got := f.closes(t.Context(), t, "AAA"); len(got) != 2 {
 					t.Errorf("the preview stored prices: %v", got)
 				}
 			})

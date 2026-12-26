@@ -46,28 +46,27 @@ var adbeSplits = []Split{
 }
 
 // newStooqStore returns a store with the instrument ADBE and the given splits.
-func newStooqStore(
-	ctx context.Context, t *testing.T, db testdbs.TargetDb, name string, retention time.Duration, splits []Split,
-) *Store {
+func newStooqStore(t *testing.T, db testdbs.TargetDb, name string, retention time.Duration, splits []Split) *Store {
 	t.Helper()
 	store, err := NewStore(db.ConnDbName(name), WithRetention(Retention{Price: retention, EPS: retention, FX: retention}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := store.CreateInstrument(ctx, Instrument{Symbol: "ADBE", Name: "Adobe", Currency: currency.USD})
+	id, err := store.CreateInstrument(t.Context(), Instrument{Symbol: "ADBE", Name: "Adobe", Currency: currency.USD})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, sp := range splits {
 		sp.InstrumentID = id
-		mustCreateSplit(ctx, t, store, sp)
+		mustCreateSplit(t.Context(), t, store, sp)
 	}
 	return store
 }
 
-func ingestFlatPrice(ctx context.Context, t *testing.T, store *Store, at time.Time, price float64) {
+// ingestFlatPrice stores a day with 99 for all four prices and a volume of 7.
+func ingestFlatPrice(ctx context.Context, t *testing.T, store *Store, at time.Time) {
 	t.Helper()
-	p := PricePoint{Time: at, Open: price, High: price, Low: price, Close: price, Volume: 7}
+	p := PricePoint{Time: at, Open: 99, High: 99, Low: 99, Close: 99, Volume: 7}
 	if err := store.IngestPrice(ctx, "ADBE", p); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +121,7 @@ func TestPreviewStooq(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
-			store := newStooqStore(ctx, t, db, "TestPreviewStooq", 100*testYear, adbeSplits)
+			store := newStooqStore(t, db, "TestPreviewStooq", 100*testYear, adbeSplits)
 
 			t.Run("converts_with_splits", func(t *testing.T) {
 				got := previewStooq(ctx, t, store, stooqRows...)
@@ -208,7 +207,7 @@ func TestPreviewStooq_ReverseSplit(t *testing.T) {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
 			splits := []Split{{Date: splitDay(2005, 5, 24), From: 10, To: 1}}
-			store := newStooqStore(ctx, t, db, "TestPreviewStooq_ReverseSplit", 100*testYear, splits)
+			store := newStooqStore(t, db, "TestPreviewStooq_ReverseSplit", 100*testYear, splits)
 
 			got := previewStooq(ctx, t, store, stooqRow{"20050523", 310}, stooqRow{"20050524", 320})
 			old, split := got.Days[0].Point, got.Days[1].Point
@@ -226,8 +225,8 @@ func TestPreviewStooq_ExistingDays(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
-			store := newStooqStore(ctx, t, db, "TestPreviewStooq_ExistingDays", 100*testYear, adbeSplits)
-			ingestFlatPrice(ctx, t, store, time.Date(2026, 12, 23, 5, 0, 0, 0, time.UTC), 99)
+			store := newStooqStore(t, db, "TestPreviewStooq_ExistingDays", 100*testYear, adbeSplits)
+			ingestFlatPrice(ctx, t, store, time.Date(2026, 12, 23, 5, 0, 0, 0, time.UTC))
 
 			t.Run("marks_existing_days", func(t *testing.T) {
 				got := previewStooq(ctx, t, store, stooqRows...)
@@ -242,9 +241,9 @@ func TestPreviewStooq_ExistingDays(t *testing.T) {
 			})
 
 			t.Run("existing_outside", func(t *testing.T) {
-				ingestFlatPrice(ctx, t, store, time.Date(2026, 12, 24, 5, 0, 0, 0, time.UTC), 99)
-				ingestFlatPrice(ctx, t, store, time.Date(2026, 12, 24, 6, 0, 0, 0, time.UTC), 99)
-				ingestFlatPrice(ctx, t, store, splitDay(2004, 1, 6), 99)
+				ingestFlatPrice(ctx, t, store, time.Date(2026, 12, 24, 5, 0, 0, 0, time.UTC))
+				ingestFlatPrice(ctx, t, store, time.Date(2026, 12, 24, 6, 0, 0, 0, time.UTC))
+				ingestFlatPrice(ctx, t, store, splitDay(2004, 1, 6))
 				got := previewStooq(ctx, t, store, stooqRows...)
 				want := []time.Time{splitDay(2004, 1, 6), splitDay(2026, 12, 24)}
 				if diff := cmp.Diff(want, got.ExistingOutside); diff != "" {
@@ -263,11 +262,10 @@ func TestImportStooq(t *testing.T) {
 	early := time.Date(2026, 12, 23, 5, 0, 0, 0, time.UTC)
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
-			ctx := t.Context()
-
 			t.Run("fills_gaps_never_overwrites", func(t *testing.T) {
-				store := newStooqStore(ctx, t, db, "TestImportStooq_gaps", 100*testYear, adbeSplits)
-				ingestFlatPrice(ctx, t, store, splitDay(2005, 5, 23), 99)
+				ctx := t.Context()
+				store := newStooqStore(t, db, "TestImportStooq_gaps", 100*testYear, adbeSplits)
+				ingestFlatPrice(ctx, t, store, splitDay(2005, 5, 23))
 				want := map[time.Time]float64{
 					splitDay(1998, 1, 5): 80, splitDay(2004, 1, 5): 60, splitDay(2005, 5, 23): 99,
 					splitDay(2005, 5, 24): 32, splitDay(2026, 12, 23): 205.06,
@@ -281,8 +279,9 @@ func TestImportStooq(t *testing.T) {
 			})
 
 			t.Run("keeps_an_early_candle_on_the_last_day", func(t *testing.T) {
-				store := newStooqStore(ctx, t, db, "TestImportStooq_early", 100*testYear, adbeSplits)
-				ingestFlatPrice(ctx, t, store, early, 99)
+				ctx := t.Context()
+				store := newStooqStore(t, db, "TestImportStooq_early", 100*testYear, adbeSplits)
+				ingestFlatPrice(ctx, t, store, early)
 				if added := importStooq(ctx, t, store, first, last); added != 4 {
 					t.Errorf("added = %d, want 4", added)
 				}
@@ -300,7 +299,8 @@ func TestImportStooq(t *testing.T) {
 			})
 
 			t.Run("respects_range", func(t *testing.T) {
-				store := newStooqStore(ctx, t, db, "TestImportStooq_range", 100*testYear, adbeSplits)
+				ctx := t.Context()
+				store := newStooqStore(t, db, "TestImportStooq_range", 100*testYear, adbeSplits)
 				if added := importStooq(ctx, t, store, splitDay(2004, 1, 1), splitDay(2005, 5, 23)); added != 2 {
 					t.Errorf("added = %d, want 2", added)
 				}
@@ -315,7 +315,7 @@ func TestImportStooq_Refuses(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {
 			ctx := t.Context()
-			store := newStooqStore(ctx, t, db, "TestImportStooq_Refuses", 10*testYear, adbeSplits)
+			store := newStooqStore(t, db, "TestImportStooq_Refuses", 10*testYear, adbeSplits)
 
 			for name, dates := range map[string][2]time.Time{
 				"refuses_before_retention": {splitDay(1998, 1, 1), splitDay(2026, 12, 31)},
