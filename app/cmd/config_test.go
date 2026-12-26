@@ -433,6 +433,7 @@ func TestFrankfurterProvidersSources(t *testing.T) {
 	}{
 		{name: "not set", want: "ecb"},
 		{name: "empty in the file", src: cfgSources{file: `MarketDataImporters: {Frankfurter: {Providers: ""}}`}, want: ""},
+		{name: "YAML list in the file is ignored", src: cfgSources{file: `MarketDataImporters: {Frankfurter: {Providers: [boc, fed]}}`}, want: "ecb"},
 		{name: "blank in the environment", src: cfgSources{env: map[string]string{key: " "}}, want: ""},
 		{name: "empty in the environment", src: cfgSources{env: map[string]string{key: ""}}, want: "ecb"},
 		{name: "quoted blank in .env", src: cfgSources{dotEnv: map[string]string{key: `" "`}}, want: ""},
