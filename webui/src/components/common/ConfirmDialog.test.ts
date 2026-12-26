@@ -71,4 +71,24 @@ describe('ConfirmDialog', () => {
         expect(button('Cancel').disabled).toBe(false)
         expect(button('Close')).toBeDefined()
     })
+
+    it('focuses Ok again when the loading ends and it stays open, so Enter retries', async () => {
+        const wrapper = await mountDialog()
+        // a browser drops the focus of a button that gets disabled, jsdom does not
+        button('Ok').blur()
+        await wrapper.setProps({ loading: true })
+        expect(document.activeElement).not.toBe(button('Ok'))
+
+        await wrapper.setProps({ loading: false, error: 'It failed' })
+        expect(document.activeElement).toBe(button('Ok'))
+    })
+
+    it('does not focus Ok when the loading ends and it closes', async () => {
+        const wrapper = await mountDialog()
+        await wrapper.setProps({ loading: true })
+        const focus = vi.spyOn(button('Ok'), 'focus')
+
+        await wrapper.setProps({ loading: false, visible: false })
+        expect(focus).not.toHaveBeenCalled()
+    })
 })
