@@ -55,7 +55,7 @@ func TestFinancialBackfillTask(t *testing.T) {
 			name:    "a wrong API key stops the task",
 			answers: map[string][]answer{"AAA": {{err: errors.New("HTTP 401")}}},
 			want:    []string{start, backfill, fetchA + "0s"},
-			wantErr: "invalid API key for AAA: HTTP 401",
+			wantErr: "invalid API key or login for AAA: HTTP 401",
 		},
 		{
 			name:    "another error skips the instrument",

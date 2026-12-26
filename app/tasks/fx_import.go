@@ -20,6 +20,9 @@ const FXBackfillDays = 7
 // MaxFXTaskDuration is the maximum duration for the FX import task.
 const MaxFXTaskDuration = 1 * time.Hour
 
+// errNoFXClient is the error of both FX tasks without a client: the source is Massive, and it has no API key.
+var errNoFXClient = errors.New(`no FX importer configured — set MarketDataImporters.FXProvider to "frankfurter", or set a Massive API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0`)
+
 // registerFXPairs defines the series for every configured secondary currency against mainCurrency.
 // Series are created explicitly (ingest no longer auto-registers) so manual entry and later imports
 // have a series to write to. Registration failures are reported via onErr (best-effort) and do not
@@ -59,7 +62,7 @@ func NewFXImportTaskFn(store *marketdata.Store, mainCurrency string, currencies 
 		tempo.Info(ctx, "starting currency exchange import")
 
 		if client == nil {
-			return errors.New("no FX importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
+			return errNoFXClient
 		}
 
 		if mainCurrency != "" && len(currencies) > 0 {

@@ -435,8 +435,11 @@ func initTaskRunnerAndScheduler(
 		return nil, nil, nil, fmt.Errorf("schedule store: %w", err)
 	}
 
+	fxClient, err := newFXClient(cfg.MarketDataImporters)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("FX importer (%s): %w", cfg.MarketDataImporters.FXProvider, err)
+	}
 	var marketDataClient importer.Client
-	var fxClient importer.FXClient
 	var fundamentalsClient importer.FundamentalsClient
 	var splitsClient importer.SplitsClient
 	if len(cfg.MarketDataImporters.Massive.APIKeys) > 0 {
@@ -445,11 +448,6 @@ func initTaskRunnerAndScheduler(
 			return nil, nil, nil, fmt.Errorf("market data importer pool (massive): %w", err)
 		}
 		marketDataClient = pool
-		fxPool, err := importer.NewMassiveFXPool(cfg.MarketDataImporters.Massive.APIKeys)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("FX importer pool (massive): %w", err)
-		}
-		fxClient = fxPool
 		fundamentalsPool, err := importer.NewMassiveFundamentalsPool(cfg.MarketDataImporters.Massive.APIKeys)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("fundamentals importer pool (massive): %w", err)

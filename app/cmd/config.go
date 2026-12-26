@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/andresbott/etna/app/router"
 	"github.com/andresbott/etna/internal/marketdata"
+	"github.com/andresbott/etna/internal/marketdata/importer"
 )
 
 type AppCfg struct {
@@ -69,9 +71,24 @@ func (c RetentionCfg) toRetention() (marketdata.Retention, error) {
 	}, nil
 }
 
-// MarketDataImportersCfg holds named importer configs. Supported importers: Massive.
+// The values of MarketDataImportersCfg.FXProvider.
+const (
+	FXProviderFrankfurter = "frankfurter"
+	FXProviderMassive     = "massive"
+)
+
+// MarketDataImportersCfg holds the sources of external market data. Massive serves the stock data (prices, ticker
+// details, EPS and splits), and FXProvider chooses the source of the exchange rates.
 type MarketDataImportersCfg struct {
-	Massive MarketDataImporterConfig
+	FXProvider  string // frankfurter | massive, empty means frankfurter, see normalizeMarketDataImporters
+	Frankfurter FrankfurterImporterConfig
+	Massive     MarketDataImporterConfig
+}
+
+// FrankfurterImporterConfig holds the settings of the Frankfurter API. It needs no API key.
+type FrankfurterImporterConfig struct {
+	BaseURL   string `config:"BaseUrl"` // the tag keeps the config key BaseUrl
+	Providers string // Frankfurter provider keys, separated by commas; empty means the blended rates of all providers
 }
 
 // MarketDataImporterConfig holds per-importer settings (e.g. API keys).
@@ -190,8 +207,12 @@ var defaultCfg = AppCfg{
 		PaperTrading:          false,
 		PensionSimulator:      false,
 	},
-	MarketData:          MarketDataCfg{Retention: RetentionCfg{PriceYears: 10, EPSYears: 10, FXYears: 10}},
-	MarketDataImporters: MarketDataImportersCfg{}, // set Massive with ApiKeys in YAML to enable backfill
+	MarketData: MarketDataCfg{Retention: RetentionCfg{PriceYears: 10, EPSYears: 10, FXYears: 10}},
+	MarketDataImporters: MarketDataImportersCfg{
+		FXProvider:  FXProviderFrankfurter,
+		Frankfurter: FrankfurterImporterConfig{BaseURL: importer.DefaultFrankfurterBaseURL, Providers: "ecb"},
+		// Massive has no default: the import of stock data needs its ApiKeys.
+	},
 }
 
 type Msg struct {
@@ -384,6 +405,56 @@ func normalizeBindIP(c *serverCfg) (warnings []string, err error) {
 	return warnings, nil
 }
 
+// normalizeMarketDataImporters checks the source of the exchange rates. It returns a message for the startup log that
+// names the source.
+func normalizeMarketDataImporters(c *MarketDataImportersCfg) (info string, err error) {
+	c.FXProvider = strings.ToLower(strings.TrimSpace(c.FXProvider))
+	if c.FXProvider == "" {
+		c.FXProvider = FXProviderFrankfurter
+	}
+	if c.FXProvider != FXProviderFrankfurter && c.FXProvider != FXProviderMassive {
+		return "", fmt.Errorf("MarketDataImporters.FXProvider (ETNA_MARKETDATAIMPORTERS_FXPROVIDER) is %q: must be one of %s, %s",
+			c.FXProvider, FXProviderFrankfurter, FXProviderMassive)
+	}
+
+	f := &c.Frankfurter
+	f.Providers = normalizeProviderKeys(f.Providers)
+	f.BaseURL = strings.TrimRight(strings.TrimSpace(f.BaseURL), "/")
+	if f.BaseURL == "" {
+		f.BaseURL = importer.DefaultFrankfurterBaseURL
+	}
+	u, err := url.Parse(f.BaseURL)
+	// The client appends the path to the text of the URL. url.Parse drops an empty fragment, so look for "#" in the text.
+	// An "@" in the decoded path comes from a password with a "/", which u.Redacted does not hide.
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		strings.ContainsAny(f.BaseURL, "?#") || strings.Contains(u.Path, "@") {
+		// Without the value and the parse error: both can show a password.
+		return "", fmt.Errorf("MarketDataImporters.Frankfurter.BaseUrl (ETNA_MARKETDATAIMPORTERS_FRANKFURTER_BASEURL) is not valid: "+
+			"must be an http or https URL with a host and without a query, a fragment or an @ in the path, for example %s", importer.DefaultFrankfurterBaseURL)
+	}
+
+	if c.FXProvider == FXProviderMassive {
+		return "FX rates: massive", nil
+	}
+	source := "blended rates"
+	if f.Providers != "" {
+		source = "providers: " + f.Providers
+	}
+	return fmt.Sprintf("FX rates: frankfurter (%s, %s)", u.Redacted(), source), nil
+}
+
+// normalizeProviderKeys removes the spaces around the keys of a comma-separated list, and the empty keys. Frankfurter
+// ignores a key with a space without an error.
+func normalizeProviderKeys(list string) string {
+	var keys []string
+	for key := range strings.SplitSeq(list, ",") {
+		if key = strings.TrimSpace(key); key != "" {
+			keys = append(keys, key)
+		}
+	}
+	return strings.Join(keys, ",")
+}
+
 func getAppCfg(file string) (AppCfg, error) {
 	configMsg := []Msg{}
 	cfg := AppCfg{}
@@ -421,6 +492,12 @@ func getAppCfg(file string) (AppCfg, error) {
 	for _, w := range warnings {
 		cfg.Msgs = append(cfg.Msgs, Msg{Level: "warn", Msg: w})
 	}
+
+	fxInfo, err := normalizeMarketDataImporters(&cfg.MarketDataImporters)
+	if err != nil {
+		return cfg, fmt.Errorf("config: %w", err)
+	}
+	cfg.Msgs = append(cfg.Msgs, Msg{Level: "info", Msg: fxInfo})
 
 	// Validate application settings
 	if err := validateSettings(cfg.Settings); err != nil {

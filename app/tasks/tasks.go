@@ -164,11 +164,11 @@ func FetchWith429Retry[T any](ctx context.Context, deadline time.Time, logLabel 
 	}
 }
 
-// fatalFetchError returns an error that stops a price or rate task: the API key is wrong, or the rate limit stays until the
-// deadline. It returns nil for any other error, which only skips the symbol or pair.
+// fatalFetchError returns an error that stops a price or rate task: the API key or login is wrong, or the rate limit stays
+// until the deadline. It returns nil for any other error, which only skips the symbol or pair.
 func fatalFetchError(label string, err error) error {
 	if strings.Contains(err.Error(), "401") {
-		return fmt.Errorf("invalid API key for %s: %w", label, err)
+		return fmt.Errorf("invalid API key or login for %s: %w", label, err)
 	}
 	if strings.Contains(err.Error(), "429") {
 		return fmt.Errorf("429 rate limit for %s: %w", label, err)

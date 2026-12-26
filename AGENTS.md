@@ -152,8 +152,11 @@ When a price or a rate is missing, return a `Problem`, never an estimate: the UI
 
 `app/tasks` defines `TaskDef`s (backup, financial import/backfill, FX import/backfill, EPS import,
 plus dev-only debug tasks) run by `internal/taskrunner`. Dev-only tasks are hidden in production
-via `DevOnlyTaskIDs`. External market data comes through `internal/marketdata/importer` (the
-`massive` client, with rate limiting and worker pools).
+via `DevOnlyTaskIDs`. External market data comes through `internal/marketdata/importer`: stock data from the
+`massive` client, with rate limiting and worker pools, and exchange rates from the source of
+`MarketDataImporters.FXProvider` (`frankfurter` by default, or `massive`), which `newFXClient` in `app/cmd` builds.
+The tasks search the text of a fetch error for `401` and `429`, so an importer must keep URLs out of it, and any response
+text that contains one of these codes.
 
 ### Frontend
 

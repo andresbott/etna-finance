@@ -146,10 +146,31 @@ MarketData:
 # -----------------------------------------------------------------------------
 # MarketDataImporters — external market data sources
 # -----------------------------------------------------------------------------
-# Configure API keys for market data providers.
-# Keys can also be set via environment variables:
-#   ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0=your_api_key
+# Exchange rates (FX) come from FXProvider. Stock prices, ticker details, EPS and splits
+# always come from Massive.
 MarketDataImporters:
+  # Where FX rates come from:
+  #   frankfurter: free, no API key.
+  #   massive:     uses Massive.ApiKeys.
+  FXProvider: frankfurter
+
+  # Only used with FXProvider: frankfurter. See https://frankfurter.dev
+  Frankfurter:
+    # Change it for a self-hosted instance.
+    BaseUrl: "https://api.frankfurter.dev"
+    # Which source Frankfurter takes the rates from, by default the European Central Bank.
+    # For several sources, write one string with commas, such as "ecb,boc". Etna ignores a
+    # YAML list here and uses the default. Frankfurter ignores a mistyped key among several
+    # without an error.
+    # "" means the blended rates of all sources, for a currency that the ECB does not
+    # publish. Blended rates can change for 1 to 2 business days, and Etna keeps the first
+    # one it stores. In an environment variable, write " " instead, because an empty one is
+    # ignored.
+    Providers: "ecb"
+
+  # API keys for stock data, and for FX rates with FXProvider: massive.
+  # Keys can also be set via environment variables:
+  #   ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0=your_api_key
   Massive:
     ApiKeys: []
 `

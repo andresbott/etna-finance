@@ -270,8 +270,36 @@ Auth:
                         </p>
                         <ul>
                             <li>
-                                <code>Massive.ApiKeys</code> — A list of API keys for the market
-                                data provider. Multiple keys can be provided for rotation.
+                                <code>FXProvider</code> — Where the exchange rates come from:
+                                <code>frankfurter</code> (free, no API key) or
+                                <code>massive</code> (uses <code>Massive.ApiKeys</code>). Default:
+                                <code>frankfurter</code>. The log shows the source in use at every
+                                start if <code>LogLevel</code> is <code>info</code> or
+                                <code>debug</code>.
+                            </li>
+                            <li>
+                                <code>Frankfurter.BaseUrl</code> — Default:
+                                <code>https://api.frankfurter.dev</code>. Change it for a
+                                self-hosted instance. The URL can have a login
+                                (<code>user:password@host</code>), but no query, no fragment and no
+                                <code>@</code> in its path.
+                            </li>
+                            <li>
+                                <code>Frankfurter.Providers</code> — The provider keys of
+                                Frankfurter. Default: <code>ecb</code>, the reference rates of the
+                                European Central Bank. For several providers, write one string with
+                                commas, such as <code>"ecb,boc"</code>. Etna ignores a YAML list
+                                here and uses the default. Frankfurter ignores a mistyped key among
+                                several without an error. An empty value (<code>""</code>) means the
+                                blended rates of all providers, for a currency that the ECB does not
+                                publish. Blended rates can change for 1 to 2 business days, and Etna
+                                keeps the first one it stores.
+                            </li>
+                            <li>
+                                <code>Massive.ApiKeys</code> — A list of API keys for stock prices,
+                                ticker details, EPS and splits. Exchange rates use them only with
+                                <code>FXProvider: massive</code>. Multiple keys can be provided for
+                                rotation.
                             </li>
                         </ul>
                     </section>
@@ -297,6 +325,11 @@ ETNA_ENV_LOGLEVEL=debug</code></pre>
                             stays trusted:
                         </p>
                         <pre><code>ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0=10.0.0.5</code></pre>
+                        <p>
+                            Etna ignores an empty variable. For the blended rates of Frankfurter,
+                            use a space in quotes:
+                        </p>
+                        <pre><code>ETNA_MARKETDATAIMPORTERS_FRANKFURTER_PROVIDERS=" "</code></pre>
                     </section>
                 </div>
             </template>

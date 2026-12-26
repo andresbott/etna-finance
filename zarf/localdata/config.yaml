@@ -43,5 +43,8 @@ Settings:
 Auth:
   Method: "none"
 
-# Market data import/backfill tasks need a Massive API key. Put it in ./.env
-# (gitignored), not here: ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0=<key>
+# Exchange rates come from Frankfurter by default and need no API key. The tasks for
+# stock data need a Massive API key. Put it in ./.env (gitignored), not here:
+#   ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0=<key>
+# To take the exchange rates from Massive too:
+#   ETNA_MARKETDATAIMPORTERS_FXPROVIDER=massive
