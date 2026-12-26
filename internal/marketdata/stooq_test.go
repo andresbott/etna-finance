@@ -153,6 +153,17 @@ func TestPreviewStooq(t *testing.T) {
 				assertSplitDates(t, "skipped splits", got.SkippedSplits, splitDay(2005, 5, 24))
 			})
 
+			t.Run("a_future_row_does_not_move_the_last_day", func(t *testing.T) {
+				got := previewStooq(ctx, t, store, stooqRow{"19980105", 10}, stooqRow{"20050520", 31}, stooqRow{"20620520", 31})
+				if !got.Last.Equal(splitDay(2005, 5, 20)) || got.Days[0].Point.Close != 40 {
+					t.Errorf("got the last day %v and %+v, want 2005-05-20 and the first close 40", got.Last, got.Days)
+				}
+				if len(got.Errors) != 1 || got.Errors[0].Line != 4 {
+					t.Errorf("errors = %+v, want one of line 4", got.Errors)
+				}
+				assertSplitDates(t, "skipped splits", got.SkippedSplits, splitDay(2005, 5, 24))
+			})
+
 			t.Run("split_on_the_last_file_day", func(t *testing.T) {
 				got := previewStooq(ctx, t, store, stooqRow{"19980105", 10}, stooqRow{"20050524", 32})
 				if got.Days[0].Point.Close != 80 {

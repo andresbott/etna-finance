@@ -112,7 +112,7 @@ func (s *Store) loadStooq(ctx context.Context, symbol string, r io.Reader) (stoo
 	if !found {
 		return stooqData{}, false, nil
 	}
-	file, err := importer.ParseStooq(r)
+	file, err := importer.ParseStooq(r, time.Now())
 	if err != nil {
 		return stooqData{}, false, fmt.Errorf("failed to read the Stooq file for %q: %w", symbol, err)
 	}

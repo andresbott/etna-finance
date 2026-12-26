@@ -34,8 +34,9 @@ const (
 	stooqDateLayout = "20060102"
 )
 
-// ParseStooq reads a Stooq daily file. It skips a broken row and reports it. The first row of a repeated date wins.
-func ParseStooq(r io.Reader) (StooqFile, error) {
+// ParseStooq reads a Stooq daily file. It skips a broken row and reports it. The first row of a repeated date wins, and
+// a row dated after the UTC day of now is broken.
+func ParseStooq(r io.Reader, now time.Time) (StooqFile, error) {
 	// Not encoding/csv: one unclosed quote would swallow all rows after it.
 	scanner := bufio.NewScanner(r)
 	if !scanner.Scan() {
@@ -56,6 +57,9 @@ func ParseStooq(r io.Reader) (StooqFile, error) {
 			continue
 		}
 		ticker, point, err := parseStooqRow(text)
+		if err == nil && point.Time.After(now) { // the point is at 00:00 UTC, so a point of today is not after now
+			err = errors.New("the date is in the future")
+		}
 		if err == nil && seen[point.Time] {
 			err = errors.New("the date is repeated")
 		}

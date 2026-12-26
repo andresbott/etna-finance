@@ -18,6 +18,9 @@ const (
 	stooqRow24      = "ADBE.US,D,20050524,000000,31.46,32.5,31.27,32.42,6500139,0"
 )
 
+// stooqNow is the time of the import in the tests. In its own zone the next day has begun, but only the UTC day counts.
+var stooqNow = time.Date(2005, 5, 25, 1, 0, 0, 0, time.FixedZone("CEST", 2*60*60))
+
 // stooqInputs are the files of TestParseStooq by the name of the case. They are the seeds of FuzzParseStooq too.
 var stooqInputs = map[string]string{
 	"valid":               stooqTestHeader + "\n" + stooqRow24 + "\n" + stooqRow23 + "\n",
@@ -25,17 +28,17 @@ var stooqInputs = map[string]string{
 	"broken_rows": strings.Join([]string{
 		stooqTestHeader,
 		stooqRow23,
-		"ADBE.US,W,20050525,000000,1,1,1,1,1,0",
+		"ADBE.US,W,20050520,000000,1,1,1,1,1,0",
 		"ADBE.US,D,20051301,000000,1,1,1,1,1,0",
-		"ADBE.US,D,20050525,000000,1,1,1,0,1,0",
-		"ADBE.US,D,20050525,000000,1,1,-1,1,1,0",
-		"ADBE.US,D,20050525,000000,NaN,1,1,1,1,0",
-		"ADBE.US,D,20050525,000000,1,1,1,1,-1,0",
-		"ADBE.US,D,20050525,000000,1,1,1,1,1",
+		"ADBE.US,D,20050520,000000,1,1,1,0,1,0",
+		"ADBE.US,D,20050520,000000,1,1,-1,1,1,0",
+		"ADBE.US,D,20050520,000000,NaN,1,1,1,1,0",
+		"ADBE.US,D,20050520,000000,1,1,1,1,-1,0",
+		"ADBE.US,D,20050520,000000,1,1,1,1,1",
 		"ADBE.US,D,20050523,000000,1,1,1,1,1,0",
-		"ADBE.US,D,20050525,000000,1,Inf,1,1,1,0",
-		"ADBE.US,D,20050525,000000,1,1,1,1,Inf,0",
-		"ADBE.US,D,20050525,000000,1,1,1,x,1,0",
+		"ADBE.US,D,20050520,000000,1,Inf,1,1,1,0",
+		"ADBE.US,D,20050520,000000,1,1,1,1,Inf,0",
+		"ADBE.US,D,20050520,000000,1,1,1,x,1,0",
 		stooqRow24,
 	}, "\n"),
 	"unclosed_quote": strings.Join([]string{
@@ -44,9 +47,16 @@ var stooqInputs = map[string]string{
 		stooqRow23,
 		stooqRow24,
 	}, "\n"),
+	"future_date": strings.Join([]string{
+		stooqTestHeader,
+		stooqRow23,
+		stooqRow24, // the UTC day of stooqNow
+		"ADBE.US,D,20050525,000000,1,1,1,1,1,0",
+		"ADBE.US,D,20620524,000000,1,1,1,1,1,0",
+	}, "\n"),
 	"no_header":     stooqRow23 + "\n" + stooqRow24 + "\n",
 	"empty":         "",
-	"no_valid_rows": stooqTestHeader + "\nADBE.US,W,20050525,000000,1,1,1,1,1,0\n",
+	"no_valid_rows": stooqTestHeader + "\nADBE.US,W,20050520,000000,1,1,1,1,1,0\n",
 	"line_too_long": stooqTestHeader + "\n" + stooqRow23 + "\n" + strings.Repeat("x", bufio.MaxScanTokenSize+1) + "\n",
 }
 
@@ -64,6 +74,7 @@ func TestParseStooq(t *testing.T) {
 		{name: "crlf_and_blank_line"},
 		{name: "broken_rows", errorLines: []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}},
 		{name: "unclosed_quote", errorLines: []int{2}},
+		{name: "future_date", errorLines: []int{4, 5}},
 		{name: "no_header", wantErr: ErrStooqFormat},
 		{name: "empty", wantErr: ErrStooqFormat},
 		{name: "no_valid_rows", wantErr: ErrStooqFormat},
@@ -71,7 +82,7 @@ func TestParseStooq(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := ParseStooq(strings.NewReader(stooqInputs[tc.name]))
+			got, err := ParseStooq(strings.NewReader(stooqInputs[tc.name]), stooqNow)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
@@ -100,7 +111,7 @@ func TestParseStooq(t *testing.T) {
 	t.Run("read_error", func(t *testing.T) {
 		broken := errors.New("disk failure")
 		for _, before := range []string{"", stooqInputs["valid"]} {
-			_, err := ParseStooq(io.MultiReader(strings.NewReader(before), iotest.ErrReader(broken)))
+			_, err := ParseStooq(io.MultiReader(strings.NewReader(before), iotest.ErrReader(broken)), stooqNow)
 			if !errors.Is(err, broken) || errors.Is(err, ErrStooqFormat) {
 				t.Errorf("after %d bytes: err = %v, want only the error of the reader", len(before), err)
 			}
