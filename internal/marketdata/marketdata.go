@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-bumbu/timeseries"
@@ -15,8 +16,6 @@ import (
 const (
 	// defaultPrecision is the time bucket size for price data (daily).
 	defaultPrecision = 24 * time.Hour
-	// defaultRetention is how long price data is kept (10 years).
-	defaultRetention = 10 * 365 * 24 * time.Hour
 
 	seriesPrefix    = "price:"
 	epsSeriesPrefix = "eps:"
@@ -57,12 +56,16 @@ var ErrRecordNotFound = errors.New("record not found")
 
 // Store manages market data time series and instrument definitions.
 type Store struct {
-	db    *gorm.DB
-	store *timeseries.Store
+	db        *gorm.DB
+	store     *timeseries.Store
+	retention Retention
+
+	// missingPrices lets one IngestMissingPrices run at a time. It is a pointer, because WithTx copies the store.
+	missingPrices *sync.Mutex
 }
 
-// NewStore creates a new market data store backed by the given database.
-func NewStore(db *gorm.DB) (*Store, error) {
+// NewStore creates a new market data store backed by the given database. Without options it uses DefaultRetention.
+func NewStore(db *gorm.DB, opts ...Option) (*Store, error) {
 	if db == nil {
 		return nil, errors.New("db cannot be nil")
 	}
@@ -76,7 +79,10 @@ func NewStore(db *gorm.DB) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create timeseries store: %w", err)
 	}
-	s := &Store{db: db, store: ts}
+	s := &Store{db: db, store: ts, retention: DefaultRetention(), missingPrices: &sync.Mutex{}}
+	for _, opt := range opts {
+		opt(s)
+	}
 
 	// Migration: price series are now defined at instrument creation (see CreateInstrument), not
 	// lazily on the first ingest. Define the series for any pre-existing instrument that does not
@@ -88,6 +94,11 @@ func NewStore(db *gorm.DB) (*Store, error) {
 	// One-time migration: label any series created before labels existed.
 	if err := s.backfillSeriesLabels(context.Background()); err != nil {
 		return nil, fmt.Errorf("failed to backfill series labels: %w", err)
+	}
+
+	// The series is chosen by its label, so this runs after the backfill of the labels.
+	if err := s.syncRetention(context.Background()); err != nil {
+		return nil, fmt.Errorf("failed to sync the retention: %w", err)
 	}
 
 	return s, nil
@@ -145,15 +156,15 @@ func (s *Store) backfillSeriesLabels(ctx context.Context) error {
 		var cfg timeseries.Series
 		switch {
 		case strings.HasPrefix(ts.Name, seriesPrefix):
-			cfg = ohlcvSeries(strings.TrimPrefix(ts.Name, seriesPrefix))
+			cfg = ohlcvSeries(strings.TrimPrefix(ts.Name, seriesPrefix), s.retention.Price)
 		case strings.HasPrefix(ts.Name, epsSeriesPrefix):
-			cfg = epsSeries(strings.TrimPrefix(ts.Name, epsSeriesPrefix))
+			cfg = epsSeries(strings.TrimPrefix(ts.Name, epsSeriesPrefix), s.retention.EPS)
 		case strings.HasPrefix(ts.Name, fxSeriesPrefix):
 			parts := strings.SplitN(strings.TrimPrefix(ts.Name, fxSeriesPrefix), "/", 2)
 			if len(parts) != 2 {
 				continue
 			}
-			cfg = fxSeries(parts[0], parts[1])
+			cfg = fxSeries(parts[0], parts[1], s.retention.FX)
 		default:
 			continue
 		}
@@ -185,11 +196,11 @@ func seriesName(symbol string) string {
 }
 
 // ohlcvSeries returns the Series definition for an instrument's price candles.
-func ohlcvSeries(symbol string) timeseries.Series {
+func ohlcvSeries(symbol string, retention time.Duration) timeseries.Series {
 	return timeseries.Series{
 		Name:      seriesName(symbol),
 		Precision: defaultPrecision,
-		Retention: defaultRetention,
+		Retention: retention,
 		Labels:    map[string]string{labelType: typePrice, labelSymbol: symbol},
 		Fields: []timeseries.Field{
 			{Name: "open", Aggregate: timeseries.AggFirst},
@@ -208,11 +219,11 @@ func epsSeriesName(symbol string) string {
 
 // epsSeries returns the Series definition for an instrument's quarterly EPS. Both fields use
 // AggLast so a restatement at the same date overwrites the prior value.
-func epsSeries(symbol string) timeseries.Series {
+func epsSeries(symbol string, retention time.Duration) timeseries.Series {
 	return timeseries.Series{
 		Name:      epsSeriesName(symbol),
 		Precision: defaultPrecision,
-		Retention: defaultRetention,
+		Retention: retention,
 		Labels:    map[string]string{labelType: typeEPS, labelSymbol: symbol},
 		Fields: []timeseries.Field{
 			{Name: "basic", Aggregate: timeseries.AggLast},
@@ -226,7 +237,7 @@ func (s *Store) RegisterInstrument(ctx context.Context, symbol string) error {
 	if symbol == "" {
 		return errors.New("instrument symbol cannot be empty")
 	}
-	if err := s.store.DefineSeries(ctx, ohlcvSeries(symbol)); err != nil {
+	if err := s.store.DefineSeries(ctx, ohlcvSeries(symbol, s.retention.Price)); err != nil {
 		return fmt.Errorf("failed to define series for %q: %w", symbol, err)
 	}
 	return nil

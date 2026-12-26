@@ -238,6 +238,31 @@ Auth:
                             </li>
                         </ul>
 
+                        <h4>MarketData</h4>
+                        <p>
+                            How long market data is kept, in whole years from 1 to 100. A cleanup
+                            deletes older data. It runs after the price and FX tasks (import and
+                            backfill), and each run cleans all series, EPS included.
+                        </p>
+                        <ul>
+                            <li>
+                                <code>Retention.PriceYears</code> — Prices of the instruments.
+                                Default: <code>10</code>. The Stooq import cannot add prices older
+                                than this.
+                            </li>
+                            <li>
+                                <code>Retention.EpsYears</code> — Earnings per share (EPS) of the
+                                stocks. Default: <code>10</code>.
+                            </li>
+                            <li>
+                                <code>Retention.FxYears</code> — Exchange rates. Default:
+                                <code>10</code>.
+                            </li>
+                        </ul>
+                        <Message severity="warn" :closable="false" icon="ti ti-alert-triangle">
+                            Lowering a value deletes the older data at the next cleanup.
+                        </Message>
+
                         <h4>MarketDataImporters</h4>
                         <p>
                             Configuration for external market data providers used to fetch stock

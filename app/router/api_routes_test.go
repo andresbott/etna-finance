@@ -300,6 +300,86 @@ func TestInstrumentLookupIsNoID(t *testing.T) {
 	}
 }
 
+// stooqForm returns a form with a Stooq file of the days and the range from the first to the last one, and its content
+// type.
+func stooqForm(t *testing.T, days ...time.Time) (body, contentType string) {
+	t.Helper()
+	var file strings.Builder
+	file.WriteString("<TICKER>,<PER>,<DATE>,<TIME>,<OPEN>,<HIGH>,<LOW>,<CLOSE>,<VOL>,<OPENINT>\n")
+	for _, day := range days {
+		file.WriteString("AAA.US,D," + day.Format("20060102") + ",000000,10,10,10,10,100,0\n")
+	}
+	var buf bytes.Buffer
+	form := multipart.NewWriter(&buf)
+	part, err := form.CreateFormFile("file", "aaa.us.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(part, file.String()); err != nil {
+		t.Fatal(err)
+	}
+	for name, day := range map[string]time.Time{"start": days[0], "end": days[len(days)-1]} {
+		if err := form.WriteField(name, day.Format(time.DateOnly)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String(), form.FormDataContentType()
+}
+
+// The routes of the Stooq import and of the range delete are next to the ones with a {date}.
+func TestStooqAndPriceRangeRoutes(t *testing.T) {
+	api := financeAPI(t)
+	const prices = "/fin/marketdata/AAA/prices"
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	days := make([]time.Time, 4)
+	for i := range days {
+		days[i] = today.AddDate(0, 0, i-5)
+	}
+	form, formType := stooqForm(t, days...)
+
+	storedDays := func() []string {
+		status, body := call(t, api, http.MethodGet, prices, "", "")
+		var out struct {
+			Items []struct {
+				Time string `json:"time"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal([]byte(body), &out); err != nil || status != http.StatusOK {
+			t.Fatalf("GET prices: got %d %s, error %v", status, body, err)
+		}
+		stored := []string{}
+		for _, i := range out.Items {
+			stored = append(stored, i.Time)
+		}
+		return stored
+	}
+	date := func(i int) string { return days[i].Format(time.DateOnly) }
+
+	steps := []struct {
+		name, method, path, body string
+		wantStatus               int
+		wantBody                 string // a part of the answer
+		wantDays                 []string
+	}{
+		{"preview", http.MethodPost, prices + "/stooq/preview", form, http.StatusOK, `"ticker":"AAA.US"`, []string{}},
+		{"import", http.MethodPost, prices + "/stooq", form, http.StatusOK, `{"added":4}`, []string{date(0), date(1), date(2), date(3)}},
+		{"delete one day", http.MethodDelete, prices + "/" + date(1), "", http.StatusOK, "", []string{date(0), date(2), date(3)}},
+		{"delete a range", http.MethodDelete, prices + "?start=" + date(2) + "&end=" + date(3), "", http.StatusNoContent, "", []string{date(0)}},
+	}
+	for _, step := range steps {
+		status, body := call(t, api, step.method, step.path, step.body, formType)
+		if status != step.wantStatus || !strings.Contains(body, step.wantBody) {
+			t.Fatalf("%s: got %d %q, want %d with %q", step.name, status, body, step.wantStatus, step.wantBody)
+		}
+		if diff := cmp.Diff(step.wantDays, storedDays()); diff != "" {
+			t.Fatalf("%s: unexpected days (-want +got):\n%s", step.name, diff)
+		}
+	}
+}
+
 // splitsState reads the ID and the date of the splits of AAA.
 func splitsState(t *testing.T, api http.Handler) string {
 	t.Helper()

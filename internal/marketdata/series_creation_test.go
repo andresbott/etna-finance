@@ -238,15 +238,16 @@ func TestRegisteredSeriesCarryLabels(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			price := ohlcvSeries("AAPL")
+			retention := DefaultRetention()
+			price := ohlcvSeries("AAPL", retention.Price)
 			if price.Labels[labelType] != typePrice || price.Labels[labelSymbol] != "AAPL" {
 				t.Fatalf("price labels wrong: %+v", price.Labels)
 			}
-			eps := epsSeries("AAPL")
+			eps := epsSeries("AAPL", retention.EPS)
 			if eps.Labels[labelType] != typeEPS || eps.Labels[labelSymbol] != "AAPL" {
 				t.Fatalf("eps labels wrong: %+v", eps.Labels)
 			}
-			fx := fxSeries("EUR", "USD")
+			fx := fxSeries("EUR", "USD", retention.FX)
 			if fx.Labels[labelType] != typeFX || fx.Labels[labelMain] != "EUR" || fx.Labels[labelSecondary] != "USD" {
 				t.Fatalf("fx labels wrong: %+v", fx.Labels)
 			}
@@ -271,7 +272,7 @@ func TestBackfillSeriesLabels(t *testing.T) {
 			legacy := timeseries.Series{
 				Name:      fxSeriesName("GBP", "JPY"),
 				Precision: defaultPrecision,
-				Retention: defaultRetention,
+				Retention: DefaultRetention().FX,
 				Fields:    []timeseries.Field{{Name: fxField, Aggregate: timeseries.AggLast}},
 			}
 			if err := store.store.DefineSeries(ctx, legacy); err != nil {

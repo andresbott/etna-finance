@@ -47,7 +47,7 @@ func (s *Store) RegisterEPSSeries(ctx context.Context, symbol string) error {
 	if symbol == "" {
 		return errors.New("instrument symbol cannot be empty")
 	}
-	if err := s.store.DefineSeries(ctx, epsSeries(symbol)); err != nil {
+	if err := s.store.DefineSeries(ctx, epsSeries(symbol, s.retention.EPS)); err != nil {
 		return fmt.Errorf("failed to define EPS series for %q: %w", symbol, err)
 	}
 	return nil

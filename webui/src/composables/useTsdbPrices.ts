@@ -48,7 +48,7 @@ export function useTsdbPrices(
             const warmup = getWarmup()
 
             let fetchStart = start
-            if (warmup > 0) {
+            if (warmup > 0 && start) {
                 const d = parseLocalDate(start)
                 d.setDate(d.getDate() - warmup)
                 fetchStart = toLocalDateString(d)

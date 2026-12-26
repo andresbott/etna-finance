@@ -48,6 +48,34 @@ export interface SplitInput {
     to: number
 }
 
+export interface StooqDay {
+    date: string
+    exists: boolean
+}
+
+export interface StooqSplit {
+    date: string
+    from: number
+    to: number
+}
+
+export interface StooqPreview {
+    ticker: string
+    first: string
+    last: string
+    retentionStart: string
+    splits: StooqSplit[]
+    /** Splits after the last file day, which the import does not undo. */
+    skippedSplits: StooqSplit[]
+    days: StooqDay[]
+    /** Days that have a price and are not in the file. */
+    existingOutside: string[]
+    samples: CreatePriceDTO[]
+    /** The first broken rows; errorCount counts all of them. */
+    errors: { line: number; msg: string }[]
+    errorCount: number
+}
+
 const MARKET_DATA_PATH = '/fin/marketdata'
 
 export async function getMarketDataSymbols(): Promise<string[]> {
@@ -106,6 +134,40 @@ export async function deletePrice(symbol: string, date: string): Promise<void> {
     await apiClient.delete(
         `${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/prices/${encodeURIComponent(date)}`
     )
+}
+
+export async function deletePriceRange(symbol: string, start: string, end: string): Promise<void> {
+    const params = new URLSearchParams({ start, end })
+    await apiClient.delete(`${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/prices?${params}`)
+}
+
+export async function previewStooqImport(symbol: string, file: File): Promise<StooqPreview> {
+    const form = new FormData()
+    form.append('file', file)
+    const { data } = await apiClient.post<StooqPreview>(
+        `${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/prices/stooq/preview`,
+        form,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+    )
+    return data
+}
+
+export async function importStooq(
+    symbol: string,
+    file: File,
+    start: string,
+    end: string
+): Promise<{ added: number }> {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('start', start)
+    form.append('end', end)
+    const { data } = await apiClient.post<{ added: number }>(
+        `${MARKET_DATA_PATH}/${encodeURIComponent(symbol)}/prices/stooq`,
+        form,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+    )
+    return data
 }
 
 export async function getEpsHistory(

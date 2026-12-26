@@ -19,11 +19,11 @@ func fxSeriesName(main, secondary string) string {
 	return fxSeriesPrefix + main + "/" + secondary
 }
 
-func fxSeries(main, secondary string) timeseries.Series {
+func fxSeries(main, secondary string, retention time.Duration) timeseries.Series {
 	return timeseries.Series{
 		Name:      fxSeriesName(main, secondary),
 		Precision: defaultPrecision,
-		Retention: defaultRetention,
+		Retention: retention,
 		Labels:    map[string]string{labelType: typeFX, labelMain: main, labelSecondary: secondary},
 		Fields:    []timeseries.Field{{Name: fxField, Aggregate: timeseries.AggLast}},
 	}
@@ -50,7 +50,7 @@ func (s *Store) RegisterPair(ctx context.Context, main, secondary string) error 
 	if main == "" || secondary == "" {
 		return errors.New("main and secondary currency cannot be empty")
 	}
-	if err := s.store.DefineSeries(ctx, fxSeries(main, secondary)); err != nil {
+	if err := s.store.DefineSeries(ctx, fxSeries(main, secondary, s.retention.FX)); err != nil {
 		return fmt.Errorf("failed to define series for %s/%s: %w", main, secondary, err)
 	}
 	return nil

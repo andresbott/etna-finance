@@ -1,4 +1,4 @@
-import { computed, unref, type MaybeRefOrGetter } from 'vue'
+import { computed, toValue, unref, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/vue-query'
 import { useInstruments } from '@/composables/useInstruments'
 import {
@@ -7,11 +7,14 @@ import {
     createPrice as createPriceApi,
     updatePrice as updatePriceApi,
     deletePrice as deletePriceApi,
+    deletePriceRange as deletePriceRangeApi,
+    importStooq as importStooqApi,
     createEps as createEpsApi,
     updateEps as updateEpsApi,
     deleteEps as deleteEpsApi
 } from '@/lib/api/MarketData'
 import type { CreatePriceDTO, PriceRecord, EpsRecord, CreateEpsDTO } from '@/lib/api/MarketData'
+import { invalidateAndRefetch } from '@/composables/queryUtils'
 import { lastDaysRange, rangeToStartEnd, type PriceHistoryRange } from '@/utils/dateRange'
 
 export type { PriceHistoryRange } from '@/utils/dateRange'
@@ -177,6 +180,43 @@ export function usePriceHistory(
     }
 }
 
+/**
+ * Counts the days with a stored price from start to end, both included. The delete of a range
+ * relies on it, so it never shows an old count as current: each range is read again, and
+ * isLoading covers every read. The count is 0 until the first answer.
+ */
+export function usePriceDayCount(
+    symbol: MaybeRefOrGetter<string>,
+    start: MaybeRefOrGetter<string>,
+    end: MaybeRefOrGetter<string>
+) {
+    const countQuery = useQuery({
+        queryKey: computed(() => [
+            'priceHistory',
+            toValue(symbol),
+            'count',
+            toValue(start),
+            toValue(end)
+        ]),
+        queryFn: async () => {
+            const items = await getPriceHistory(toValue(symbol), toValue(start), toValue(end), {
+                real: true
+            })
+            return new Set(items.map((r) => r.time)).size
+        },
+        enabled: computed(
+            () => !!toValue(start) && !!toValue(end) && toValue(end) >= toValue(start)
+        ),
+        staleTime: 0
+    })
+
+    return {
+        count: computed(() => countQuery.data.value ?? 0),
+        isLoading: countQuery.isFetching,
+        isError: countQuery.isError
+    }
+}
+
 export function useEpsHistory(symbol: MaybeRefOrGetter<string>) {
     const getSymbol = () => (typeof symbol === 'function' ? symbol() : unref(symbol))
 
@@ -236,14 +276,23 @@ export function useMarketDataMutations(symbol: MaybeRefOrGetter<string>) {
 
     const getSymbol = () => (typeof symbol === 'function' ? symbol() : unref(symbol))
 
-    // Invalidate this instrument's price history, the candlestick chart series, and the market
-    // instruments list so the list view, detail overview (lastPrice, lastUpdate), and Chart tab
-    // all stay in sync after create/update/delete.
+    // Invalidate everything built from prices, so that the list view, the detail tabs, the
+    // compare chart, the balances and the tax previews stay in sync after each price change.
+    // The key of compareSeries holds a list of symbols, so it goes without the symbol.
     const invalidateMarketData = () => {
         const sym = getSymbol()
-        queryClient.invalidateQueries({ queryKey: ['priceHistory', sym] })
-        queryClient.invalidateQueries({ queryKey: ['tsdbPrices', sym] })
-        queryClient.invalidateQueries({ queryKey: MARKET_INSTRUMENTS_QUERY_KEY })
+        const keys: unknown[][] = [
+            ['priceHistory', sym],
+            ['tsdbPrices', sym],
+            MARKET_INSTRUMENTS_QUERY_KEY,
+            ['compareSeries'],
+            ['holdings-prices'],
+            ['balanceReport'],
+            ['account-balances'],
+            ['tax-preview'],
+            ['tax-entry-preview']
+        ]
+        for (const key of keys) invalidateAndRefetch(queryClient, key)
     }
 
     const createPriceMutation = useMutation({
@@ -262,13 +311,29 @@ export function useMarketDataMutations(symbol: MaybeRefOrGetter<string>) {
         onSuccess: invalidateMarketData
     })
 
+    const importStooqMutation = useMutation({
+        mutationFn: ({ file, start, end }: { file: File; start: string; end: string }) =>
+            importStooqApi(getSymbol(), file, start, end),
+        onSuccess: invalidateMarketData
+    })
+
+    const deletePriceRangeMutation = useMutation({
+        mutationFn: ({ start, end }: { start: string; end: string }) =>
+            deletePriceRangeApi(getSymbol(), start, end),
+        onSuccess: invalidateMarketData
+    })
+
     return {
         createPrice: createPriceMutation.mutateAsync,
         updatePrice: updatePriceMutation.mutateAsync,
         deletePrice: deletePriceMutation.mutateAsync,
+        importStooq: importStooqMutation.mutateAsync,
+        deletePriceRange: deletePriceRangeMutation.mutateAsync,
         isCreating: createPriceMutation.isPending,
         isUpdating: updatePriceMutation.isPending,
-        isDeleting: deletePriceMutation.isPending
+        isDeleting: deletePriceMutation.isPending,
+        isImporting: importStooqMutation.isPending,
+        isDeletingRange: deletePriceRangeMutation.isPending
     }
 }
 

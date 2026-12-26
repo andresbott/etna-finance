@@ -19,6 +19,7 @@ export function lastDaysRange(days: number): { start: string; end: string } {
     }
 }
 
+/** The start is empty for 'max': the API treats a missing start as unbounded. */
 export function rangeToStartEnd(range: PriceHistoryRange): { start: string; end: string } {
     const end = new Date()
     end.setHours(0, 0, 0, 0)
@@ -43,8 +44,7 @@ export function rangeToStartEnd(range: PriceHistoryRange): { start: string; end:
             start.setFullYear(start.getFullYear() - 1)
             break
         case 'max':
-            start.setFullYear(start.getFullYear() - 10)
-            break
+            return { start: '', end: toLocalDateString(end) }
     }
     return {
         start: toLocalDateString(start),

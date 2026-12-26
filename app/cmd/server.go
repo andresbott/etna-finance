@@ -218,7 +218,11 @@ func runServer(configFile string) error {
 
 // initStores creates the application-level data stores shared by router and task runner.
 func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, *csvimport.Store, *filestore.Store, *toolsdata.Store, error) {
-	marketStore, err := marketdata.NewStore(db)
+	retention, err := cfg.MarketData.Retention.toRetention()
+	if err != nil {
+		return nil, nil, nil, nil, nil, fmt.Errorf("market data retention: %w", err)
+	}
+	marketStore, err := marketdata.NewStore(db, marketdata.WithRetention(retention))
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("market data store: %w", err)
 	}

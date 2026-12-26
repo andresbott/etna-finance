@@ -1,8 +1,13 @@
 package cmd
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 func TestServerCfgAddr(t *testing.T) {
@@ -198,14 +203,19 @@ func TestConfigKeyNames(t *testing.T) {
 		src  cfgSources
 	}{
 		{name: "config file", src: cfgSources{file: "Server: {BindIp: 127.0.0.2}\nObservability: {BindIp: 127.0.0.3}\n" +
-			"MarketDataImporters: {Massive: {ApiKeys: [one, two]}}\n"}},
+			"MarketDataImporters: {Massive: {ApiKeys: [one, two]}}\n" +
+			"MarketData: {Retention: {PriceYears: 20, EpsYears: 15, FxYears: 12}}\n"}},
 		{name: "environment", src: cfgSources{env: map[string]string{
 			"ETNA_SERVER_BINDIP": "127.0.0.2", "ETNA_OBSERVABILITY_BINDIP": "127.0.0.3",
 			"ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0": "one", "ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_1": "two",
+			"ETNA_MARKETDATA_RETENTION_PRICEYEARS": "20", "ETNA_MARKETDATA_RETENTION_EPSYEARS": "15",
+			"ETNA_MARKETDATA_RETENTION_FXYEARS": "12",
 		}}},
 		{name: ".env file", src: cfgSources{dotEnv: map[string]string{
 			"ETNA_SERVER_BINDIP": "127.0.0.2", "ETNA_OBSERVABILITY_BINDIP": "127.0.0.3",
 			"ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0": "one", "ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_1": "two",
+			"ETNA_MARKETDATA_RETENTION_PRICEYEARS": "20", "ETNA_MARKETDATA_RETENTION_EPSYEARS": "15",
+			"ETNA_MARKETDATA_RETENTION_FXYEARS": "12",
 		}}},
 	}
 	for _, tt := range tests {
@@ -219,6 +229,61 @@ func TestConfigKeyNames(t *testing.T) {
 			if want := []string{"127.0.0.2:8085", "127.0.0.3:9090", "one", "two"}; !slices.Equal(got, want) {
 				t.Errorf("got %v, want %v", got, want)
 			}
+			if want := (RetentionCfg{PriceYears: 20, EPSYears: 15, FXYears: 12}); cfg.MarketData.Retention != want {
+				t.Errorf("retention = %+v, want %+v", cfg.MarketData.Retention, want)
+			}
 		})
+	}
+}
+
+func TestRetentionConfig(t *testing.T) {
+	const year = 365 * 24 * time.Hour
+	valid := []struct {
+		name string
+		file string
+		want marketdata.Retention
+	}{
+		{name: "defaults", want: marketdata.Retention{Price: 10 * year, EPS: 10 * year, FX: 10 * year}},
+		{
+			name: "one key", file: "MarketData: {Retention: {PriceYears: 40}}",
+			want: marketdata.Retention{Price: 40 * year, EPS: 10 * year, FX: 10 * year},
+		},
+		{
+			name: "limits", file: "MarketData: {Retention: {PriceYears: 100, EpsYears: 1, FxYears: 100}}",
+			want: marketdata.Retention{Price: 100 * year, EPS: year, FX: 100 * year},
+		},
+	}
+	for _, tt := range valid {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadTestCfg(t, cfgSources{file: tt.file})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := cfg.MarketData.Retention.toRetention()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("retention = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+
+	for key, env := range map[string]string{
+		"PriceYears": "ETNA_MARKETDATA_RETENTION_PRICEYEARS",
+		"EpsYears":   "ETNA_MARKETDATA_RETENTION_EPSYEARS",
+		"FxYears":    "ETNA_MARKETDATA_RETENTION_FXYEARS",
+	} {
+		for _, years := range []int{0, -1, 101} {
+			t.Run(fmt.Sprintf("%s %d is refused", key, years), func(t *testing.T) {
+				_, err := loadTestCfg(t, cfgSources{file: fmt.Sprintf("MarketData: {Retention: {%s: %d}}", key, years)})
+				if err == nil {
+					t.Fatal("the config loads, want an error")
+				}
+				if want := "MarketData.Retention." + key + " (" + env + ")"; !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not contain %q", err, want)
+				}
+			})
+		}
 	}
 }

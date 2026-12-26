@@ -250,6 +250,21 @@ func (h *MainAppHandler) marketDataAPI(r *mux.Router) {
 		mktHndlr.CreatePricesBulk(symbol).ServeHTTP(w, r)
 	})
 
+	// POST /fin/marketdata/{symbol}/prices/stooq/preview
+	r.Path(finMarketDataPath + "/{symbol}/prices/stooq/preview").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mktHndlr.PreviewStooq(mux.Vars(r)["symbol"]).ServeHTTP(w, r)
+	})
+
+	// POST /fin/marketdata/{symbol}/prices/stooq
+	r.Path(finMarketDataPath + "/{symbol}/prices/stooq").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mktHndlr.ImportStooq(mux.Vars(r)["symbol"]).ServeHTTP(w, r)
+	})
+
+	// DELETE /fin/marketdata/{symbol}/prices?start=YYYY-MM-DD&end=YYYY-MM-DD
+	r.Path(finMarketDataPath + "/{symbol}/prices").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mktHndlr.DeletePrices(mux.Vars(r)["symbol"]).ServeHTTP(w, r)
+	})
+
 	// GET /fin/marketdata/{symbol}/prices/latest
 	r.Path(finMarketDataPath + "/{symbol}/prices/latest").Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		symbol := mux.Vars(r)["symbol"]
