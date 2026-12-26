@@ -47,7 +47,7 @@ func TestFXBackfillTask(t *testing.T) {
 			name:    "a wrong API key stops the task",
 			answers: map[string][]answer{"EUR": {{err: errors.New("HTTP 401")}}},
 			want:    []string{start, backfill, fetchEUR + "0s"},
-			wantErr: "invalid API key for CHF/EUR: HTTP 401",
+			wantErr: "invalid API key or login for CHF/EUR: HTTP 401",
 		},
 		{
 			name:    "another error skips the pair",
