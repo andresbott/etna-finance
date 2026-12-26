@@ -425,7 +425,9 @@ func normalizeMarketDataImporters(c *MarketDataImportersCfg) (info string, err e
 	}
 	u, err := url.Parse(f.BaseURL)
 	// The client appends the path to the text of the URL. url.Parse drops an empty fragment, so look for "#" in the text.
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.ContainsAny(f.BaseURL, "?#") {
+	// An "@" in the decoded path comes from a password with a "/", which u.Redacted does not hide.
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		strings.ContainsAny(f.BaseURL, "?#") || strings.Contains(u.Path, "@") {
 		// Without the value and the parse error: both can show a password.
 		return "", fmt.Errorf("MarketDataImporters.Frankfurter.BaseUrl (ETNA_MARKETDATAIMPORTERS_FRANKFURTER_BASEURL) is not valid: "+
 			"must be an http or https URL with a host and without a query or fragment, for example %s", importer.DefaultFrankfurterBaseURL)

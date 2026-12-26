@@ -375,6 +375,8 @@ func TestNormalizeMarketDataImporters_hidesPassword(t *testing.T) {
 		{name: "does not parse", url: "http://u:" + password + "%pw@fx.local"},
 		{name: "query", url: "http://u:" + password + "@fx.local?a=b"},
 		{name: "fragment", url: "http://u:" + password + "@fx.local#f"},
+		{name: "slash in the password", url: "http://u:12/" + password + "@fx.local"},
+		{name: "slash in the password and an encoded @", url: "http://u:12/" + password + "%40fx.local"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := defaultCfg.MarketDataImporters
