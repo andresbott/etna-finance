@@ -199,6 +199,37 @@ describe('StooqRangeBar', () => {
         expect(lastRange(wrapper)).toEqual(['2026-01-05', '2026-01-09'])
     })
 
+    it('lets the mouse drag the end handle back from the start handle', async () => {
+        const wrapper = mountBar(['2026-01-12', '2026-01-13'])
+        await drag(wrapper, wrapper.findAll<HTMLElement>('[role="slider"]')[1], 6)
+        expect(lastRange(wrapper)).toEqual(['2026-01-12', '2026-01-12'])
+
+        await drag(wrapper, topHandle(wrapper), 7)
+        expect(lastRange(wrapper)).toEqual(['2026-01-12', '2026-01-13'])
+    })
+
+    it('lets the mouse drag the start handle back from the end handle', async () => {
+        const wrapper = mountBar(['2026-01-05', '2026-01-06'])
+        await drag(wrapper, wrapper.findAll<HTMLElement>('[role="slider"]')[0], 2)
+        expect(lastRange(wrapper)).toEqual(['2026-01-06', '2026-01-06'])
+
+        await drag(wrapper, topHandle(wrapper), 1)
+        expect(lastRange(wrapper)).toEqual(['2026-01-05', '2026-01-06'])
+    })
+
+    // On a long axis the handles still overlap when they are some days apart
+    it('gives the mouse the other handle when the moved one is at its end of the range', async () => {
+        const atFirst = mountBar(['2026-01-06', '2026-01-06'])
+        await drag(atFirst, atFirst.findAll<HTMLElement>('[role="slider"]')[0], 1)
+        await drag(atFirst, topHandle(atFirst), 5)
+        expect(lastRange(atFirst)).toEqual(['2026-01-05', '2026-01-09'])
+
+        const atLast = mountBar(['2026-01-12', '2026-01-12'])
+        await drag(atLast, atLast.findAll<HTMLElement>('[role="slider"]')[1], 7)
+        await drag(atLast, topHandle(atLast), 2)
+        expect(lastRange(atLast)).toEqual(['2026-01-06', '2026-01-13'])
+    })
+
     it('follows a range that is set from outside', async () => {
         const wrapper = mountBar(['2026-01-05', '2026-01-13'])
         await wrapper.setProps({ modelValue: ['2026-01-06', '2026-01-09'] })

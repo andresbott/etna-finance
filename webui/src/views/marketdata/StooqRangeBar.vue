@@ -78,19 +78,24 @@ watch(
     { immediate: true }
 )
 
-// The end handle lies on top of the start handle where both overlap. There it can only move right,
-// so the start handle goes on top when it has more room, or the mouse could free neither.
+// Where both handles overlap, the mouse gets only the one on top. That is the last moved one, which
+// can go back. A handle at its own end of the range has no room there, so the other one goes on top.
+const startMovedLast = ref(false)
 const startOnTop = computed(() => {
     if (!bounds.value) return false
     const [first, last] = rangeToHandles(axis.value, bounds.value.min, bounds.value.max)
-    return handles.value[0] - first > last - handles.value[1]
+    if (handles.value[0] === first) return false
+    return handles.value[1] === last || startMovedLast.value
 })
 
 // The slider keeps its own copy of the value and takes ours only when it gets a new array, so
 // each move assigns one, also when the clamped handles did not change.
 function moveHandles(next: number | number[]) {
     if (!bounds.value || !Array.isArray(next)) return
+    const [start, end] = handles.value
     handles.value = clampHandles(axis.value, bounds.value, handles.value, [next[0], next[1]])
+    if (handles.value[0] !== start) startMovedLast.value = true
+    else if (handles.value[1] !== end) startMovedLast.value = false
     range.value = handlesToRange(axis.value, handles.value)
 }
 </script>
