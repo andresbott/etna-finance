@@ -155,7 +155,8 @@ plus dev-only debug tasks) run by `internal/taskrunner`. Dev-only tasks are hidd
 via `DevOnlyTaskIDs`. External market data comes through `internal/marketdata/importer`: stock data from the
 `massive` client, with rate limiting and worker pools, and exchange rates from the source of
 `MarketDataImporters.FXProvider` (`frankfurter` by default, or `massive`), which `newFXClient` in `app/cmd` builds.
-The tasks search the text of a fetch error for `401` and `429`, so an importer keeps URLs and response data out of it.
+The tasks search the text of a fetch error for `401` and `429`, so an importer must keep URLs out of it, and any response
+text that contains one of these codes.
 
 ### Frontend
 
