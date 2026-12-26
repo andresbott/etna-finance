@@ -24,7 +24,7 @@ const { count, isLoading, isError } = usePriceDayCount(() => props.symbol, start
 const confirmVisible = ref(false)
 const confirmMessage = ref('')
 const deleteError = ref('')
-// The pending state of the mutation arrives too late to stop a second confirm of the same key press
+// The pending state of the mutation arrives too late to stop the second click of a double click
 const isDeleting = ref(false)
 
 function reset() {

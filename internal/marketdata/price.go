@@ -372,7 +372,7 @@ func endOfDay(t time.Time) time.Time {
 }
 
 // PricePointsFromImporter converts points yielded by marketdata/importer into the form
-// expected by IngestPricesBulk. Use this when writing importer results to the store.
+// expected by IngestMissingPrices and IngestPricesBulk. Use this when writing importer results to the store.
 func PricePointsFromImporter(pts []importer.PricePoint) []PricePoint {
 	if len(pts) == 0 {
 		return nil

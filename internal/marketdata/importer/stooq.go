@@ -32,7 +32,9 @@ const (
 	stooqHeader     = "<TICKER>,<PER>,<DATE>,<TIME>,<OPEN>,<HIGH>,<LOW>,<CLOSE>,<VOL>,<OPENINT>"
 	stooqColumns    = 10
 	stooqDateLayout = "20060102"
-	stooqMaxValue   = 1e18 // of a price or a volume, so that the conversion with the splits cannot overflow
+	// stooqMaxValue is the limit of a price or a volume. The conversion with real splits cannot overflow below it, but
+	// one with an absurd stored split ratio still can.
+	stooqMaxValue = 1e18
 )
 
 // ParseStooq reads a Stooq daily file. It skips a broken row and reports it. The first row of a repeated date wins, and

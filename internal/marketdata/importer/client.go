@@ -8,7 +8,7 @@ import (
 
 // PricePoint is a single OHLCV candle at a point in time.
 // Consumers (e.g. the market data import job) can convert to marketdata.PricePoint
-// and write to the store via Store.IngestPricesBulk.
+// and write to the store via Store.IngestMissingPrices or Store.IngestPricesBulk.
 type PricePoint struct {
 	Time   time.Time
 	Open   float64
