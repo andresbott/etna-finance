@@ -86,13 +86,13 @@ describe('dateRange utils', () => {
             })
         })
 
-        it('returns 10 years back for "max" range', () => {
+        it('returns no start for "max" range', () => {
             vi.useFakeTimers()
             vi.setSystemTime(new Date(2026, 2, 10, 15, 0, 0))
 
             const result = rangeToStartEnd('max')
             expect(result).toEqual({
-                start: '2016-03-10',
+                start: '',
                 end: '2026-03-10'
             })
         })

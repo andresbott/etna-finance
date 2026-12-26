@@ -47,6 +47,15 @@ Settings:
   # InvestmentInstruments: true
   # FinancialSimulator: true
 
+# How long prices, earnings per share (EPS) and exchange rates are kept, in whole years from 1 to 100. Default: 10.
+# A cleanup deletes older data. It runs after the price and FX tasks (import and backfill), and each run cleans all
+# series, EPS included. Lowering a value deletes the older data at the next cleanup.
+# MarketData:
+#   Retention:
+#     PriceYears: 10
+#     EpsYears:   10
+#     FxYears:    10
+
 # Market data importers (e.g. Massive). Prefer API keys via .env: ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0=key
 # MarketDataImporters:
 #   Massive:

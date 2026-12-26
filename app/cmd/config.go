@@ -10,11 +10,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-bumbu/config"
 	"golang.org/x/text/currency"
 
 	"github.com/andresbott/etna/app/router"
+	"github.com/andresbott/etna/internal/marketdata"
 )
 
 type AppCfg struct {
@@ -23,9 +25,48 @@ type AppCfg struct {
 	Auth                authConfig
 	Env                 Env
 	Settings            AppSettings
+	MarketData          MarketDataCfg
 	MarketDataImporters MarketDataImportersCfg
 	Msgs                []Msg
 	DataDir             string
+}
+
+// MarketDataCfg holds the settings of the stored market data.
+type MarketDataCfg struct {
+	Retention RetentionCfg
+}
+
+// RetentionCfg is how many years the market data is kept. The cleanup deletes older data.
+type RetentionCfg struct {
+	PriceYears int
+	EPSYears   int `config:"EpsYears"` // the tag keeps the config key EpsYears
+	FXYears    int `config:"FxYears"`  // the tag keeps the config key FxYears
+}
+
+// maxRetentionYears keeps the retention far below the 292 years where a time.Duration overflows. An overflow could wrap
+// to a short retention, and the next cleanup would delete data.
+const maxRetentionYears = 100
+
+// toRetention checks the years and converts them for the market data store. A year has 365 days.
+func (c RetentionCfg) toRetention() (marketdata.Retention, error) {
+	for _, v := range []struct {
+		key   string
+		years int
+	}{
+		{key: "MarketData.Retention.PriceYears (ETNA_MARKETDATA_RETENTION_PRICEYEARS)", years: c.PriceYears},
+		{key: "MarketData.Retention.EpsYears (ETNA_MARKETDATA_RETENTION_EPSYEARS)", years: c.EPSYears},
+		{key: "MarketData.Retention.FxYears (ETNA_MARKETDATA_RETENTION_FXYEARS)", years: c.FXYears},
+	} {
+		if v.years < 1 || v.years > maxRetentionYears {
+			return marketdata.Retention{}, fmt.Errorf("%s is %d: must be a whole number of years from 1 to %d", v.key, v.years, maxRetentionYears)
+		}
+	}
+	const year = 365 * 24 * time.Hour
+	return marketdata.Retention{
+		Price: time.Duration(c.PriceYears) * year,
+		EPS:   time.Duration(c.EPSYears) * year,
+		FX:    time.Duration(c.FXYears) * year,
+	}, nil
 }
 
 // MarketDataImportersCfg holds named importer configs. Supported importers: Massive.
@@ -149,6 +190,7 @@ var defaultCfg = AppCfg{
 		PaperTrading:          false,
 		PensionSimulator:      false,
 	},
+	MarketData:          MarketDataCfg{Retention: RetentionCfg{PriceYears: 10, EPSYears: 10, FXYears: 10}},
 	MarketDataImporters: MarketDataImportersCfg{}, // set Massive with ApiKeys in YAML to enable backfill
 }
 
@@ -383,6 +425,9 @@ func getAppCfg(file string) (AppCfg, error) {
 	// Validate application settings
 	if err := validateSettings(cfg.Settings); err != nil {
 		return cfg, fmt.Errorf("settings validation: %w", err)
+	}
+	if _, err := cfg.MarketData.Retention.toRetention(); err != nil {
+		return cfg, fmt.Errorf("config: %w", err)
 	}
 
 	return cfg, nil

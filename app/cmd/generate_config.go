@@ -128,6 +128,22 @@ Auth:
     TrustedProxies: []
 
 # -----------------------------------------------------------------------------
+# MarketData — stored prices, earnings per share (EPS) and exchange rates
+# -----------------------------------------------------------------------------
+MarketData:
+  # How long market data is kept, in whole years from 1 to 100. Default: 10.
+  # A cleanup deletes older data. It runs after the price and FX tasks (import and
+  # backfill), and each run cleans all series, EPS included.
+  # Lowering a value deletes the older data at the next cleanup.
+  Retention:
+    # Prices of the instruments.
+    PriceYears: 10
+    # Earnings per share of the stocks.
+    EpsYears: 10
+    # Exchange rates.
+    FxYears: 10
+
+# -----------------------------------------------------------------------------
 # MarketDataImporters — external market data sources
 # -----------------------------------------------------------------------------
 # Configure API keys for market data providers.

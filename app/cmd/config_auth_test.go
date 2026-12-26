@@ -375,6 +375,9 @@ func TestShippedConfigsLoad(t *testing.T) {
 			if got := cfg.Server.Addr(); got != tc.wantAddr {
 				t.Errorf("address = %q, want %q", got, tc.wantAddr)
 			}
+			if want := (RetentionCfg{PriceYears: 10, EPSYears: 10, FXYears: 10}); cfg.MarketData.Retention != want {
+				t.Errorf("retention = %+v, want %+v", cfg.MarketData.Retention, want)
+			}
 		})
 	}
 }
