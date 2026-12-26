@@ -188,6 +188,20 @@ func TestPreviewStooq(t *testing.T) {
 				}
 			})
 
+			t.Run("an_absurd_price_does_not_overflow", func(t *testing.T) {
+				got := previewStooq(ctx, t, store, stooqRow{"19980105", 1e308}, stooqRow{"19980106", 10}, stooqRow{"20050524", 32})
+				if len(got.Errors) != 1 || got.Errors[0].Line != 2 {
+					t.Errorf("errors = %+v, want one of line 2", got.Errors)
+				}
+				want := []StooqDay{
+					{Point: PricePoint{Time: splitDay(1998, 1, 6), Open: 80, High: 80, Low: 80, Close: 80, Volume: 100}},
+					{Point: PricePoint{Time: splitDay(2005, 5, 24), Open: 32, High: 32, Low: 32, Close: 32, Volume: 800}},
+				}
+				if diff := cmp.Diff(want, got.Days); diff != "" {
+					t.Errorf("days mismatch (-want +got):\n%s", diff)
+				}
+			})
+
 			t.Run("unknown_symbol", func(t *testing.T) {
 				_, found, err := store.PreviewStooq(ctx, "NOPE", stooqFile(stooqRows...))
 				if err != nil || found {

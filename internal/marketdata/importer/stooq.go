@@ -32,6 +32,7 @@ const (
 	stooqHeader     = "<TICKER>,<PER>,<DATE>,<TIME>,<OPEN>,<HIGH>,<LOW>,<CLOSE>,<VOL>,<OPENINT>"
 	stooqColumns    = 10
 	stooqDateLayout = "20060102"
+	stooqMaxValue   = 1e18 // of a price or a volume, so that the conversion with the splits cannot overflow
 )
 
 // ParseStooq reads a Stooq daily file. It skips a broken row and reports it. The first row of a repeated date wins, and
@@ -110,11 +111,17 @@ func parseStooqRow(text string) (ticker string, point PricePoint, err error) {
 		if err != nil || !isFinite(v) || v <= 0 {
 			return "", PricePoint{}, fmt.Errorf("the %s price is not a number above 0", name)
 		}
+		if v > stooqMaxValue {
+			return "", PricePoint{}, fmt.Errorf("the %s price is too large", name)
+		}
 		prices[i] = v
 	}
 	volume, err := strconv.ParseFloat(cols[8], 64)
 	if err != nil || !isFinite(volume) || volume < 0 {
 		return "", PricePoint{}, errors.New("the volume is not a number of 0 or more")
+	}
+	if volume > stooqMaxValue {
+		return "", PricePoint{}, errors.New("the volume is too large")
 	}
 	return cols[0], PricePoint{
 		Time: day, Open: prices[0], High: prices[1], Low: prices[2], Close: prices[3], Volume: volume,
