@@ -347,6 +347,7 @@ func TestNormalizeMarketDataImporters_refused(t *testing.T) {
 		{name: "URL with an empty query", file: `Frankfurter: {BaseUrl: "http://fx.local/?"}`, want: []string{urlKey, "query"}},
 		{name: "URL with a fragment", file: `Frankfurter: {BaseUrl: "http://fx.local/#f"}`, want: []string{urlKey, "fragment"}},
 		{name: "URL with an empty fragment", file: `Frankfurter: {BaseUrl: "http://fx.local#"}`, want: []string{urlKey, "fragment"}},
+		{name: "URL with an @ in the path", file: `Frankfurter: {BaseUrl: "http://fx.local/a@b"}`, want: []string{urlKey, "@ in the path"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := loadTestCfg(t, cfgSources{file: "MarketDataImporters: {" + tc.file + "}"})

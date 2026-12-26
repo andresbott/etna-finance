@@ -430,7 +430,7 @@ func normalizeMarketDataImporters(c *MarketDataImportersCfg) (info string, err e
 		strings.ContainsAny(f.BaseURL, "?#") || strings.Contains(u.Path, "@") {
 		// Without the value and the parse error: both can show a password.
 		return "", fmt.Errorf("MarketDataImporters.Frankfurter.BaseUrl (ETNA_MARKETDATAIMPORTERS_FRANKFURTER_BASEURL) is not valid: "+
-			"must be an http or https URL with a host and without a query or fragment, for example %s", importer.DefaultFrankfurterBaseURL)
+			"must be an http or https URL with a host and without a query, a fragment or an @ in the path, for example %s", importer.DefaultFrankfurterBaseURL)
 	}
 
 	if c.FXProvider == FXProviderMassive {
