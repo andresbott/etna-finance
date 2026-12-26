@@ -36,7 +36,7 @@ func FuzzParseStooq(f *testing.F) {
 			if p.Time.After(stooqNow) {
 				t.Errorf("point %d is in the future: %v", i, p.Time)
 			}
-			if i > 0 &&!p.Time.After(file.Points[i-1].Time) {
+			if i > 0 && !p.Time.After(file.Points[i-1].Time) {
 				t.Errorf("point %d (%v) is not after the one before", i, p.Time)
 			}
 		}
