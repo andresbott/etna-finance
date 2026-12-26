@@ -228,6 +228,17 @@ async function submit() {
 </template>
 
 <style scoped>
+.spin-icon {
+    display: inline-block;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 .broken-rows {
     max-height: 10rem;
     margin: 0.35rem 0 0;

@@ -145,6 +145,17 @@ async function confirmDelete() {
 </template>
 
 <style scoped>
+.spin-icon {
+    display: inline-block;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 .field label {
     display: block;
     font-weight: 600;
