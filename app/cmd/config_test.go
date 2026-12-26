@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -203,19 +204,21 @@ func TestConfigKeyNames(t *testing.T) {
 		src  cfgSources
 	}{
 		{name: "config file", src: cfgSources{file: "Server: {BindIp: 127.0.0.2}\nObservability: {BindIp: 127.0.0.3}\n" +
-			"MarketDataImporters: {Massive: {ApiKeys: [one, two]}}\n" +
+			"MarketDataImporters: {FXProvider: massive, Frankfurter: {BaseUrl: \"http://fx.local\", Providers: boc}, Massive: {ApiKeys: [one, two]}}\n" +
 			"MarketData: {Retention: {PriceYears: 20, EpsYears: 15, FxYears: 12}}\n"}},
 		{name: "environment", src: cfgSources{env: map[string]string{
 			"ETNA_SERVER_BINDIP": "127.0.0.2", "ETNA_OBSERVABILITY_BINDIP": "127.0.0.3",
 			"ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0": "one", "ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_1": "two",
+			"ETNA_MARKETDATAIMPORTERS_FXPROVIDER": "massive", "ETNA_MARKETDATAIMPORTERS_FRANKFURTER_BASEURL": "http://fx.local",
 			"ETNA_MARKETDATA_RETENTION_PRICEYEARS": "20", "ETNA_MARKETDATA_RETENTION_EPSYEARS": "15",
-			"ETNA_MARKETDATA_RETENTION_FXYEARS": "12",
+			"ETNA_MARKETDATA_RETENTION_FXYEARS": "12", "ETNA_MARKETDATAIMPORTERS_FRANKFURTER_PROVIDERS": "boc",
 		}}},
 		{name: ".env file", src: cfgSources{dotEnv: map[string]string{
 			"ETNA_SERVER_BINDIP": "127.0.0.2", "ETNA_OBSERVABILITY_BINDIP": "127.0.0.3",
 			"ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0": "one", "ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_1": "two",
+			"ETNA_MARKETDATAIMPORTERS_FXPROVIDER": "massive", "ETNA_MARKETDATAIMPORTERS_FRANKFURTER_BASEURL": "http://fx.local",
 			"ETNA_MARKETDATA_RETENTION_PRICEYEARS": "20", "ETNA_MARKETDATA_RETENTION_EPSYEARS": "15",
-			"ETNA_MARKETDATA_RETENTION_FXYEARS": "12",
+			"ETNA_MARKETDATA_RETENTION_FXYEARS": "12", "ETNA_MARKETDATAIMPORTERS_FRANKFURTER_PROVIDERS": "boc",
 		}}},
 	}
 	for _, tt := range tests {
@@ -231,6 +234,149 @@ func TestConfigKeyNames(t *testing.T) {
 			}
 			if want := (RetentionCfg{PriceYears: 20, EPSYears: 15, FXYears: 12}); cfg.MarketData.Retention != want {
 				t.Errorf("retention = %+v, want %+v", cfg.MarketData.Retention, want)
+			}
+			if got := cfg.MarketDataImporters.FXProvider; got != "massive" {
+				t.Errorf("FX provider = %q, want massive", got)
+			}
+			if want := (FrankfurterImporterConfig{BaseURL: "http://fx.local", Providers: "boc"}); cfg.MarketDataImporters.Frankfurter != want {
+				t.Errorf("frankfurter = %+v, want %+v", cfg.MarketDataImporters.Frankfurter, want)
+			}
+		})
+	}
+}
+
+func TestNormalizeMarketDataImporters(t *testing.T) {
+	const (
+		baseURL     = "https://api.frankfurter.dev"
+		defaultInfo = "FX rates: frankfurter (https://api.frankfurter.dev, providers: ecb)"
+		blendedInfo = "FX rates: frankfurter (https://api.frankfurter.dev, blended rates)"
+	)
+	withPassword := (&url.URL{Scheme: "https", User: url.UserPassword("etna", "test"), Host: "fx.local"}).String()
+	// Each case changes the defaults.
+	for _, tc := range []struct {
+		name     string
+		modify   func(*MarketDataImportersCfg)
+		want     FrankfurterImporterConfig
+		provider string
+		info     string
+	}{
+		{
+			name: "defaults", modify: func(*MarketDataImportersCfg) {},
+			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: baseURL, Providers: "ecb"}, info: defaultInfo,
+		},
+		{
+			name: "empty provider", modify: func(c *MarketDataImportersCfg) { c.FXProvider = " " },
+			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: baseURL, Providers: "ecb"}, info: defaultInfo,
+		},
+		{
+			name: "massive", modify: func(c *MarketDataImportersCfg) { c.FXProvider = " Massive " },
+			provider: "massive", want: FrankfurterImporterConfig{BaseURL: baseURL, Providers: "ecb"}, info: "FX rates: massive",
+		},
+		{
+			name: "own instance", modify: func(c *MarketDataImportersCfg) { c.Frankfurter.BaseURL = " http://fx.local:8080/ " },
+			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: "http://fx.local:8080", Providers: "ecb"},
+			info: "FX rates: frankfurter (http://fx.local:8080, providers: ecb)",
+		},
+		{
+			name: "own instance with a password", modify: func(c *MarketDataImportersCfg) { c.Frankfurter.BaseURL = withPassword },
+			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: withPassword, Providers: "ecb"},
+			info: "FX rates: frankfurter (https://etna:xxxxx@fx.local, providers: ecb)",
+		},
+		{
+			name: "empty base URL", modify: func(c *MarketDataImportersCfg) { c.Frankfurter.BaseURL = "" },
+			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: baseURL, Providers: "ecb"}, info: defaultInfo,
+		},
+		{
+			name: "no providers", modify: func(c *MarketDataImportersCfg) { c.Frankfurter.Providers = "" },
+			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: baseURL}, info: blendedInfo,
+		},
+		{
+			name: "blank providers", modify: func(c *MarketDataImportersCfg) { c.Frankfurter.Providers = " " },
+			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: baseURL}, info: blendedInfo,
+		},
+		{
+			name: "providers with spaces", modify: func(c *MarketDataImportersCfg) { c.Frankfurter.Providers = " ecb " },
+			provider: "frankfurter", want: FrankfurterImporterConfig{BaseURL: baseURL, Providers: "ecb"}, info: defaultInfo,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := defaultCfg.MarketDataImporters
+			tc.modify(&c)
+			info, err := normalizeMarketDataImporters(&c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.FXProvider != tc.provider {
+				t.Errorf("FX provider = %q, want %q", c.FXProvider, tc.provider)
+			}
+			if c.Frankfurter != tc.want {
+				t.Errorf("frankfurter = %+v, want %+v", c.Frankfurter, tc.want)
+			}
+			if info != tc.info {
+				t.Errorf("info = %q, want %q", info, tc.info)
+			}
+		})
+	}
+}
+
+func TestNormalizeMarketDataImporters_refused(t *testing.T) {
+	const urlKey = "MarketDataImporters.Frankfurter.BaseUrl (ETNA_MARKETDATAIMPORTERS_FRANKFURTER_BASEURL)"
+	for _, tc := range []struct {
+		name string
+		file string
+		want []string
+	}{
+		{
+			name: "unknown provider", file: "FXProvider: yahoo",
+			want: []string{"MarketDataImporters.FXProvider (ETNA_MARKETDATAIMPORTERS_FXPROVIDER)", "frankfurter, massive"},
+		},
+		{name: "URL without a scheme", file: "Frankfurter: {BaseUrl: api.frankfurter.dev}", want: []string{urlKey}},
+		{name: "URL with another scheme", file: `Frankfurter: {BaseUrl: "ftp://x"}`, want: []string{urlKey}},
+		{name: "URL without a host", file: `Frankfurter: {BaseUrl: "http://:8080"}`, want: []string{urlKey}},
+		{name: "URL that does not parse", file: `Frankfurter: {BaseUrl: "http://fx.local:port"}`, want: []string{urlKey}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := loadTestCfg(t, cfgSources{file: "MarketDataImporters: {" + tc.file + "}"})
+			if err == nil {
+				t.Fatal("the config loads, want an error")
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not contain %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+// The config library ignores an empty environment variable, so a blank one has to select the blended rates.
+func TestFrankfurterProvidersSources(t *testing.T) {
+	const key = "ETNA_MARKETDATAIMPORTERS_FRANKFURTER_PROVIDERS"
+	for _, tc := range []struct {
+		name string
+		src  cfgSources
+		want string
+	}{
+		{name: "not set", want: "ecb"},
+		{name: "empty in the file", src: cfgSources{file: `MarketDataImporters: {Frankfurter: {Providers: ""}}`}, want: ""},
+		{name: "blank in the environment", src: cfgSources{env: map[string]string{key: " "}}, want: ""},
+		{name: "empty in the environment", src: cfgSources{env: map[string]string{key: ""}}, want: "ecb"},
+		{name: "quoted blank in .env", src: cfgSources{dotEnv: map[string]string{key: `" "`}}, want: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := loadTestCfg(t, tc.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.MarketDataImporters.Frankfurter.Providers; got != tc.want {
+				t.Errorf("providers = %q, want %q", got, tc.want)
+			}
+			source := "providers: " + tc.want
+			if tc.want == "" {
+				source = "blended rates"
+			}
+			if want := (Msg{Level: "info", Msg: "FX rates: frankfurter (https://api.frankfurter.dev, " + source + ")"}); !slices.Contains(cfg.Msgs, want) {
+				t.Errorf("messages %v do not contain %v", cfg.Msgs, want)
 			}
 		})
 	}
