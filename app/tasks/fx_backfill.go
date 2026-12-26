@@ -17,7 +17,7 @@ const FXBackfillTaskName = "fx-backfill"
 const FXBackfillYearDays = 365
 
 // FXBackfillBatchSize is the max number of days per batch for the 1-year range.
-// Polygon aggregates support large ranges; using the full year per batch minimizes API calls.
+// Frankfurter and Massive support large ranges; using the full year per batch minimizes API calls.
 const FXBackfillBatchSize = 365
 
 // MaxFXBackfillTaskDuration is the maximum duration for the FX backfill task (2 hours).
@@ -41,7 +41,7 @@ func NewFXBackfillTaskFn(store *marketdata.Store, l *slog.Logger, mainCurrency s
 		taskLogInfo(ctx, l, FXBackfillTaskName, "starting currency exchange backfill (1 year)")
 
 		if client == nil {
-			return errors.New("no FX importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file")
+			return errNoFXClient
 		}
 		if mainCurrency == "" || len(currencies) == 0 {
 			return errors.New("no currency pairs configured — set mainCurrency and currencies in config")

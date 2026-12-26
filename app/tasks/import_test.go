@@ -325,7 +325,7 @@ func TestImportTasks_storeAndClient(t *testing.T) {
 	const (
 		noStore    = "market data store is required"
 		noImporter = "no market data importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file"
-		noFX       = "no FX importer configured — set API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0 or config file"
+		noFX       = `no FX importer configured — set MarketDataImporters.FXProvider to "frankfurter", or set a Massive API key via ETNA_MARKETDATAIMPORTERS_MASSIVE_APIKEYS_0`
 	)
 	store := newImportEnv(t, importCase{}).store
 	client := &importEnv{}
