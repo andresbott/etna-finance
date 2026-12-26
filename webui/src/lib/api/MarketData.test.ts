@@ -13,9 +13,13 @@ import {
     createSplit,
     updateSplit,
     deleteSplit,
+    previewStooqImport,
+    importStooq,
+    deletePriceRange,
     type PriceRecord,
     type CreatePriceDTO,
-    type EpsRecord
+    type EpsRecord,
+    type StooqPreview
 } from './MarketData'
 
 vi.mock('./client', () => ({
@@ -492,5 +496,63 @@ describe('splits', () => {
         await deleteSplit('AAPL', 5)
 
         expect(apiClient.delete).toHaveBeenCalledWith(`${BASE}/AAPL/splits/5`)
+    })
+})
+
+describe('Stooq import', () => {
+    const file = new File(['<TICKER>'], 'brk-b.us.txt', { type: 'text/plain' })
+    const multipart = { headers: { 'Content-Type': 'multipart/form-data' } }
+
+    function sentForm() {
+        const form = (apiClient.post as Mock).mock.calls[0][1] as FormData
+        return Object.fromEntries(form.entries())
+    }
+
+    it('previewStooqImport posts the file and returns the preview', async () => {
+        const preview: StooqPreview = {
+            ticker: 'BRK.B.US',
+            first: '2026-01-02',
+            last: '2026-01-05',
+            retentionStart: '2016-12-29',
+            splits: [],
+            skippedSplits: [],
+            days: [{ date: '2026-01-02', exists: false }],
+            existingOutside: [],
+            samples: [],
+            errors: [],
+            errorCount: 0
+        }
+        ;(apiClient.post as Mock).mockResolvedValue({ data: preview })
+
+        expect(await previewStooqImport('BRK/B', file)).toEqual(preview)
+        expect(apiClient.post).toHaveBeenCalledWith(
+            `${BASE}/BRK%2FB/prices/stooq/preview`,
+            expect.any(FormData),
+            multipart
+        )
+        expect(sentForm()).toEqual({ file })
+    })
+
+    it('importStooq posts the file with the range and returns the added count', async () => {
+        ;(apiClient.post as Mock).mockResolvedValue({ data: { added: 4 } })
+
+        expect(await importStooq('BRK/B', file, '2026-01-02', '2026-01-05')).toEqual({ added: 4 })
+        expect(apiClient.post).toHaveBeenCalledWith(
+            `${BASE}/BRK%2FB/prices/stooq`,
+            expect.any(FormData),
+            multipart
+        )
+        expect(sentForm()).toEqual({ file, start: '2026-01-02', end: '2026-01-05' })
+    })
+})
+
+describe('deletePriceRange', () => {
+    it('calls DELETE /prices with both dates in the query', async () => {
+        ;(apiClient.delete as Mock).mockResolvedValue({})
+
+        expect(await deletePriceRange('BRK/B', '2026-01-02', '2026-01-05')).toBeUndefined()
+        expect(apiClient.delete).toHaveBeenCalledWith(
+            `${BASE}/BRK%2FB/prices?start=2026-01-02&end=2026-01-05`
+        )
     })
 })
