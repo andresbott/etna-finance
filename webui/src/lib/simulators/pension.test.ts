@@ -8,6 +8,7 @@ import {
     computePensionPlan,
     type PensionPlan
 } from './pension'
+import { ahvMonthlyPension } from './ahv'
 
 describe('normalizePensionParams', () => {
     it('returns the defaults for an empty case', () => {
@@ -94,13 +95,13 @@ function scenario(over: Partial<PensionSimulatorParams> = {}): PensionSimulatorP
 
 function expectFinitePlan(plan: PensionPlan) {
     const numbers = [
-        plan.bucketMonthly,
-        plan.fromPensionMonthly,
+        plan.monthlyBudget,
+        plan.bucketMonthlyAt65,
         plan.ahvMonthly,
         plan.bvgMonthlyAt65,
         plan.wealthAtStop
     ]
-    if (plan.bridgeMonthly !== null) numbers.push(plan.bridgeMonthly)
+    if (plan.bucketMonthlyBridge !== null) numbers.push(plan.bucketMonthlyBridge)
     for (const y of plan.years) numbers.push(y.wealth, y.ahv, y.bvg, y.ahvContribution, y.spending)
     for (const n of numbers) expect(Number.isFinite(n)).toBe(true)
 }
@@ -113,7 +114,40 @@ describe('simulatePension', () => {
         expect(years[0].wealth).toBeCloseTo(100_000 - 6_000 - 530, 6)
         expect(years[5].age).toBe(65)
         expect(years[5].ahvContribution).toBe(0)
-        expect(years[9].wealth).toBeCloseTo(100_000 - 10 * 6_000 - 5 * 530, 6)
+        // From 65 the AHV pays part of the budget: the minimum pension for 5 of 44 years
+        const ahvYear = 13 * ahvMonthlyPension(0, 5)
+        expect(years[9].wealth).toBeCloseTo(100_000 - 10 * 6_000 - 5 * 530 + 5 * ahvYear, 6)
+    })
+
+    // One budget for all years: the pensions pay their part from 65, the buckets the rest
+    it('takes only the part the pensions do not pay from the buckets', () => {
+        const p = scenario({
+            ageToday: 64,
+            stopAge: 64,
+            bvgSavings: 100_000,
+            bvgConversionRatePct: 6
+        })
+        const years = simulatePension(p, 1000)
+        expect(years[0].wealth).toBeCloseTo(100_000 - 12_000 - 530, 6)
+        // From 65 the 2nd pillar pays 500 a month and the AHV its minimum for 1 of 44 years;
+        // the buckets give the rest
+        const ahvYear = 13 * ahvMonthlyPension(0, 1)
+        expect(years[1].wealth).toBeCloseTo(100_000 - 12_000 - 530 - (12_000 - 6_000 - ahvYear), 6)
+        expect(years[0].spending).toBeCloseTo(12_000, 6)
+        expect(years[1].spending).toBeCloseTo(12_000, 6)
+    })
+
+    it('puts what the pensions pay above the budget back into the buckets', () => {
+        const p = scenario({
+            ageToday: 64,
+            stopAge: 64,
+            bvgSavings: 100_000,
+            bvgConversionRatePct: 6
+        })
+        const years = simulatePension(p, 200)
+        const ahvYear = 13 * ahvMonthlyPension(0, 1)
+        expect(years[1].wealth - years[0].wealth).toBeCloseTo(12 * (500 - 200) + ahvYear, 6)
+        expect(years[1].spending).toBeCloseTo(2_400, 6)
     })
 
     it('keeps the spending constant in today money under inflation', () => {
@@ -160,22 +194,25 @@ describe('computePensionPlan', () => {
         const plan = computePensionPlan(p)
         expect(plan.feasible).toBe(true)
         const last = plan.years[plan.years.length - 1]
-        // the amount is floored to a whole franc, so the end wealth sits above the buffer by at
-        // most the effect of one franc a month (about 400 on the defaults), not within 50
+        // the budget is floored to a whole franc, so the end wealth sits above the buffer by at
+        // most the effect of one franc a month (about 700 on the defaults)
         expect(last.wealth).toBeGreaterThanOrEqual(p.bufferAmount)
-        expect(last.wealth - p.bufferAmount).toBeLessThan(500)
-        const more = simulatePension(p, plan.bucketMonthly + 1)
+        expect(last.wealth - p.bufferAmount).toBeLessThan(1000)
+        const more = simulatePension(p, plan.monthlyBudget + 1)
         expect(more[more.length - 1].wealth).toBeLessThan(p.bufferAmount)
         for (const y of plan.years) expect(y.wealth).toBeGreaterThanOrEqual(-0.5)
-        expect(plan.fromPensionMonthly).toBeCloseTo(
-            plan.bucketMonthly + (plan.ahvMonthly * 13) / 12 + plan.bvgMonthlyAt65,
+        expect(plan.bucketMonthlyBridge).toBe(plan.monthlyBudget)
+        expect(plan.bucketMonthlyAt65).toBeCloseTo(
+            plan.monthlyBudget - (plan.ahvMonthly * 13) / 12 - plan.bvgMonthlyAt65,
             6
         )
+        for (const y of plan.years.filter((y) => y.age >= p.stopAge))
+            expect(y.spending).toBeCloseTo(12 * plan.monthlyBudget, 6)
     })
 
     it('has no bridge when the stop age is 65', () => {
         const plan = computePensionPlan(scenario({ ageToday: 55, stopAge: 65 }))
-        expect(plan.bridgeMonthly).toBeNull()
+        expect(plan.bucketMonthlyBridge).toBeNull()
         expect(plan.years.every((y) => y.ahvContribution === 0)).toBe(true)
     })
 
@@ -188,7 +225,7 @@ describe('computePensionPlan', () => {
             })
         )
         expect(plan.feasible).toBe(false)
-        expect(plan.bucketMonthly).toBe(0)
+        expect(plan.monthlyBudget).toBe(0)
     })
 
     it('copes with no buckets', () => {
@@ -202,9 +239,11 @@ describe('computePensionPlan', () => {
         expectFinitePlan(plan)
     })
 
-    it('gives no amount with no buckets and no bridge', () => {
+    it('spends only the pensions with no buckets and no bridge', () => {
         const plan = computePensionPlan(scenario({ buckets: [], ageToday: 55, stopAge: 65 }))
-        expect(!plan.feasible || plan.bucketMonthly === 0).toBe(true)
+        expect(plan.feasible).toBe(true)
+        const pensions = (plan.ahvMonthly * 13) / 12 + plan.bvgMonthlyAt65
+        expect(plan.monthlyBudget).toBe(Math.floor(pensions))
         expectFinitePlan(plan)
     })
 

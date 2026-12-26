@@ -39,11 +39,11 @@ function storedParams(cs: CaseStudy): PensionSimulatorParams {
     return normalizePensionParams(cs.params as unknown as Partial<PensionSimulatorParams>)
 }
 
-// The monthly amount from 65, computed from the case's inputs so it can't go stale. A dash when
-// the plan can't be kept up.
-function formatFromPension(cs: CaseStudy): string {
+// The monthly budget, computed from the case's inputs so it can't go stale. A dash when the plan
+// can't be kept up.
+function formatBudget(cs: CaseStudy): string {
     const plan = computePensionPlan(storedParams(cs))
-    return plan.feasible ? formatCurrency(plan.fromPensionMonthly) : '—'
+    return plan.feasible ? formatCurrency(plan.monthlyBudget) : '—'
 }
 
 async function loadAll() {
@@ -191,9 +191,9 @@ function openAttachment(cs: CaseStudy) {
                         >
                             <Column field="name" header="Name" />
                             <Column field="description" header="Description" />
-                            <Column header="From 65 (per month)">
+                            <Column header="Monthly budget (today's CHF)">
                                 <template #body="{ data }">
-                                    {{ formatFromPension(data) }}
+                                    {{ formatBudget(data) }}
                                 </template>
                             </Column>
                             <Column header="Attachment" style="width: 6rem">

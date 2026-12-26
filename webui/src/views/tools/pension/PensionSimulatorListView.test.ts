@@ -85,7 +85,7 @@ beforeEach(() => {
 })
 
 describe('PensionSimulatorListView', () => {
-    it('lists the scenarios with name, description and the amount from 65', async () => {
+    it('lists the scenarios with name, description and the monthly budget', async () => {
         const params = defaultPensionParams()
         const plan = computePensionPlan(params)
         expect(plan.feasible).toBe(true)
@@ -95,9 +95,10 @@ describe('PensionSimulatorListView', () => {
         expect(row).toContain('Base')
         expect(row).toContain('My base case')
         expect(row).toContain(
-            new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(
-                plan.fromPensionMonthly
-            )
+            new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(plan.monthlyBudget)
+        )
+        expect(wrapper.findAll('thead th').map((th) => th.text())).toContain(
+            "Monthly budget (today's CHF)"
         )
     })
 
