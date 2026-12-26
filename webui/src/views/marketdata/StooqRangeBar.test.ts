@@ -1,0 +1,145 @@
+import { describe, it, expect, afterEach } from 'vitest'
+import { mount, enableAutoUnmount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import { createPinia } from 'pinia'
+import PrimeVue from 'primevue/config'
+import Slider from 'primevue/slider'
+import type { StooqPreview } from '@/lib/api/MarketData'
+import StooqRangeBar from './StooqRangeBar.vue'
+
+enableAutoUnmount(afterEach)
+
+// The axis has 8 days: 7 of the file and 01-14, which only has a stored price. The retention
+// starts on 01-05, so the importable days have the edges 1 to 7.
+const preview: StooqPreview = {
+    ticker: 'ADBE.US',
+    first: '2026-01-02',
+    last: '2026-01-13',
+    retentionStart: '2026-01-05',
+    splits: [],
+    skippedSplits: [],
+    days: [
+        { date: '2026-01-02', exists: false },
+        { date: '2026-01-05', exists: false },
+        { date: '2026-01-06', exists: false },
+        { date: '2026-01-07', exists: true },
+        { date: '2026-01-09', exists: false },
+        { date: '2026-01-12', exists: false },
+        { date: '2026-01-13', exists: false }
+    ],
+    existingOutside: ['2026-01-14'],
+    samples: [],
+    errors: [],
+    errorCount: 0
+}
+
+function mountBar(range: [string, string], overrides: Partial<StooqPreview> = {}) {
+    const wrapper = mount(StooqRangeBar, {
+        props: {
+            preview: { ...preview, ...overrides },
+            modelValue: range,
+            'onUpdate:modelValue': (value: [string, string]) =>
+                wrapper.setProps({ modelValue: value })
+        },
+        global: { plugins: [PrimeVue, createPinia()] }
+    })
+    return wrapper
+}
+
+type Bar = ReturnType<typeof mountBar>
+
+const lastRange = (wrapper: Bar) => wrapper.emitted('update:modelValue')?.at(-1)?.[0]
+
+/** The positions that the slider draws, which come from its own copy of the value. */
+const drawnHandles = (wrapper: Bar) =>
+    wrapper.findAll('[role="slider"]').map((h) => Number(h.attributes('aria-valuenow')))
+
+describe('StooqRangeBar', () => {
+    it('draws a block per segment, as wide as its share of the days', () => {
+        const blocks = mountBar(['2026-01-06', '2026-01-12']).findAll('.range-block')
+
+        expect(blocks.map((b) => b.attributes('data-kind'))).toEqual([
+            'blocked',
+            'skipped',
+            'import',
+            'existing',
+            'import',
+            'skipped',
+            'existing'
+        ])
+        expect(blocks.map((b) => (b.element as HTMLElement).style.width)).toEqual([
+            '12.5%',
+            '12.5%',
+            '12.5%',
+            '12.5%',
+            '25%',
+            '12.5%',
+            '12.5%'
+        ])
+    })
+
+    it('gives the slider the scale of the axis and the edges of the range', () => {
+        const slider = mountBar(['2026-01-06', '2026-01-12']).findComponent(Slider)
+
+        expect(slider.props('min')).toBe(0)
+        expect(slider.props('max')).toBe(8)
+        expect(slider.props('modelValue')).toEqual([2, 6])
+    })
+
+    it('shows the two dates and the legend', () => {
+        const text = mountBar(['2026-01-06', '2026-01-12']).text()
+
+        for (const part of [
+            '06/01/2026',
+            '12/01/2026',
+            'Skipped',
+            'To import',
+            'Already present',
+            'Older than the retention'
+        ]) {
+            expect(text).toContain(part)
+        }
+    })
+
+    it('emits the new dates when a handle moves', async () => {
+        const wrapper = mountBar(['2026-01-05', '2026-01-13'])
+
+        wrapper.findComponent(Slider).vm.$emit('update:modelValue', [2, 7])
+        await nextTick()
+        expect(lastRange(wrapper)).toEqual(['2026-01-06', '2026-01-13'])
+
+        wrapper.findComponent(Slider).vm.$emit('update:modelValue', [2, 5])
+        await nextTick()
+        expect(lastRange(wrapper)).toEqual(['2026-01-06', '2026-01-09'])
+    })
+
+    it('puts a handle back that moves into the blocked part, also twice in a row', async () => {
+        const wrapper = mountBar(['2026-01-06', '2026-01-13'])
+        const start = wrapper.findAll('[role="slider"]')[0]
+
+        for (let i = 0; i < 2; i++) {
+            await start.trigger('keydown', { code: 'Home' })
+            await nextTick()
+            expect(lastRange(wrapper)).toEqual(['2026-01-05', '2026-01-13'])
+            expect(drawnHandles(wrapper)).toEqual([1, 7])
+        }
+    })
+
+    it('follows a range that is set from outside', async () => {
+        const wrapper = mountBar(['2026-01-05', '2026-01-13'])
+        await wrapper.setProps({ modelValue: ['2026-01-06', '2026-01-09'] })
+        expect(drawnHandles(wrapper)).toEqual([2, 5])
+    })
+
+    it('has no slider when nothing can be imported', () => {
+        const wrapper = mountBar(['', ''], { retentionStart: '2026-01-14' })
+
+        expect(wrapper.findComponent(Slider).exists()).toBe(false)
+        expect(wrapper.findAll('.range-block').map((b) => b.attributes('data-kind'))).toEqual([
+            'blocked',
+            'existing',
+            'blocked',
+            'existing'
+        ])
+    })
+})

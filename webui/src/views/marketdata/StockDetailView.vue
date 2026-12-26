@@ -20,6 +20,7 @@ import InputNumber from 'primevue/inputnumber'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StockChartTab from '@/views/marketdata/StockChartTab.vue'
 import SplitsTab from '@/views/marketdata/SplitsTab.vue'
+import StooqImportDialog from '@/views/marketdata/StooqImportDialog.vue'
 import { useDateFormat } from '@/composables/useDateFormat'
 import type { AxisTooltipParam } from '@/types/chart'
 import VChart from 'vue-echarts'
@@ -244,6 +245,10 @@ async function confirmDeleteData() {
         }
     }
 }
+
+// The Stooq import exists only for stocks
+const isStock = computed(() => instrument.value?.type.toLowerCase() === 'stock')
+const stooqDialogVisible = ref(false)
 
 function formatTableDate(isoDate: string) {
     return isoDate ? formatDate(isoDate) : '-'
@@ -560,6 +565,14 @@ function goBack() {
                                                 :loading="isCreating"
                                                 @click="openAddDataDialog"
                                             />
+                                            <Button
+                                                v-if="isStock"
+                                                label="Import Stooq"
+                                                icon="ti ti-file-import"
+                                                severity="secondary"
+                                                outlined
+                                                @click="stooqDialogVisible = true"
+                                            />
                                         </div>
                                         <DataTable
                                             :value="rawDataRows"
@@ -816,6 +829,12 @@ function goBack() {
                                 @confirm="confirmDeleteData"
                             />
 
+                            <StooqImportDialog
+                                v-if="isStock"
+                                v-model:visible="stooqDialogVisible"
+                                :symbol="symbol"
+                            />
+
                             <Dialog
                                 v-model:visible="epsDialogVisible"
                                 :header="
@@ -989,6 +1008,7 @@ function goBack() {
 .raw-data-toolbar {
     display: flex;
     align-items: center;
+    gap: 0.5rem;
 }
 
 .field label {

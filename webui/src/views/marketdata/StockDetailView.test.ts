@@ -3,14 +3,17 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
+import ToastService from 'primevue/toastservice'
 import type { AxisTooltipParam } from '@/types/chart'
 import { getInstruments } from '@/lib/api/Instrument'
 import { getPriceHistory } from '@/lib/api/MarketData'
 import StockDetailView from './StockDetailView.vue'
+import StooqImportDialog from './StooqImportDialog.vue'
 
-// The page reads the instrument from its URL
+// The page reads the instrument and the tab from its URL
+const routeParams = vi.hoisted(() => ({ id: '7', tab: 'overview' }))
 vi.mock('vue-router', () => ({
-    useRoute: () => ({ params: { id: '7', tab: 'overview' } }),
+    useRoute: () => ({ params: routeParams }),
     useRouter: () => ({ push: vi.fn(), replace: vi.fn() })
 }))
 
@@ -31,6 +34,9 @@ vi.mock('@/lib/api/MarketData', () => ({
     createPrice: vi.fn(),
     updatePrice: vi.fn(),
     deletePrice: vi.fn(),
+    deletePriceRange: vi.fn(),
+    previewStooqImport: vi.fn(),
+    importStooq: vi.fn(),
     getEpsHistory: vi.fn().mockResolvedValue([]),
     createEps: vi.fn(),
     updateEps: vi.fn(),
@@ -43,60 +49,70 @@ vi.mock('@/lib/api/MarketData', () => ({
 
 enableAutoUnmount(afterEach)
 
-describe('StockDetailView price tooltip', () => {
-    afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => {
+    // jsdom has no media queries and no ResizeObserver, which the tabs and the date picker use
+    vi.stubGlobal('matchMedia', (media: string) => ({
+        media,
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {}
+    }))
+    vi.stubGlobal(
+        'ResizeObserver',
+        class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        }
+    )
+})
 
+afterEach(() => vi.unstubAllGlobals())
+
+async function mountView(type: string, tab: string) {
+    routeParams.tab = tab
+    vi.mocked(getInstruments).mockResolvedValue([
+        {
+            id: 7,
+            symbol: 'AAPL',
+            name: 'Apple',
+            currency: 'USD',
+            notes: '',
+            type,
+            exchange: 'NASDAQ'
+        }
+    ])
+    vi.mocked(getPriceHistory).mockResolvedValue([
+        {
+            symbol: 'AAPL',
+            time: '2026-01-01',
+            open: 1,
+            high: 2,
+            low: 1,
+            close: 1234.5,
+            volume: 10
+        }
+    ])
+    const wrapper = mount(StockDetailView, {
+        global: {
+            plugins: [
+                PrimeVue,
+                ToastService,
+                createPinia(),
+                [VueQueryPlugin, { queryClient: new QueryClient() }]
+            ],
+            stubs: { StockChartTab: true }
+        }
+    })
+    await flushPromises()
+    return wrapper
+}
+
+describe('StockDetailView price tooltip', () => {
     let tooltip: (params: AxisTooltipParam[]) => string
 
     beforeEach(async () => {
-        // jsdom has no media queries and no ResizeObserver, which the tabs and the date picker use
-        vi.stubGlobal('matchMedia', (media: string) => ({
-            media,
-            matches: false,
-            addEventListener: () => {},
-            removeEventListener: () => {}
-        }))
-        vi.stubGlobal(
-            'ResizeObserver',
-            class {
-                observe() {}
-                unobserve() {}
-                disconnect() {}
-            }
-        )
-        vi.mocked(getInstruments).mockResolvedValue([
-            {
-                id: 7,
-                symbol: 'AAPL',
-                name: 'Apple',
-                currency: 'USD',
-                notes: '',
-                type: 'stock',
-                exchange: 'NASDAQ'
-            }
-        ])
-        vi.mocked(getPriceHistory).mockResolvedValue([
-            {
-                symbol: 'AAPL',
-                time: '2026-01-01',
-                open: 1,
-                high: 2,
-                low: 1,
-                close: 1234.5,
-                volume: 10
-            }
-        ])
-        const wrapper = mount(StockDetailView, {
-            global: {
-                plugins: [
-                    PrimeVue,
-                    createPinia(),
-                    [VueQueryPlugin, { queryClient: new QueryClient() }]
-                ],
-                stubs: { StockChartTab: true }
-            }
-        })
-        await flushPromises()
+        const wrapper = await mountView('stock', 'overview')
         tooltip = wrapper.findComponent({ name: 'VChart' }).props('option').tooltip.formatter
     })
 
@@ -110,5 +126,34 @@ describe('StockDetailView price tooltip', () => {
         expect(tooltip([{ axisValue: '2026-01-02', value: null }])).toContain(
             'Price: <strong>-</strong> USD'
         )
+    })
+})
+
+describe('StockDetailView raw data toolbar', () => {
+    type View = Awaited<ReturnType<typeof mountView>>
+    const findButton = (wrapper: View, label: string) =>
+        wrapper.findAll('button').find((b) => b.text() === label)
+
+    it.each(['Stock', 'stock'])('offers the Stooq import for the type %s', async (type) => {
+        const wrapper = await mountView(type, 'raw-data')
+        expect(findButton(wrapper, 'Import Stooq')).toBeDefined()
+    })
+
+    it('does not offer the Stooq import for an ETF', async () => {
+        const wrapper = await mountView('ETF', 'raw-data')
+        expect(findButton(wrapper, 'Add')).toBeDefined()
+        expect(findButton(wrapper, 'Import Stooq')).toBeUndefined()
+        expect(wrapper.findComponent(StooqImportDialog).exists()).toBe(false)
+    })
+
+    it('opens the import dialog of the stock', async () => {
+        const wrapper = await mountView('Stock', 'raw-data')
+        const dialog = wrapper.findComponent(StooqImportDialog)
+        expect(dialog.props()).toEqual({ symbol: 'AAPL', visible: false })
+
+        await findButton(wrapper, 'Import Stooq')!.trigger('click')
+
+        expect(dialog.props('visible')).toBe(true)
+        expect(document.body.textContent).toContain('Import Stooq prices')
     })
 })
