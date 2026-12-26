@@ -13,6 +13,77 @@ import (
 	"github.com/andresbott/etna/internal/marketdata/importer"
 )
 
+func TestIngestMissingPrices(t *testing.T) {
+	flat := func(at time.Time, price float64) PricePoint {
+		return PricePoint{Time: at, Open: price, High: price, Low: price, Close: price, Volume: price}
+	}
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			t.Run("writes_only_unpriced_days", func(t *testing.T) {
+				ctx := t.Context()
+				store := newStooqStore(t, db, "TestIngestMissingPrices_days", 100*testYear, nil)
+				// A candle before the hour of the first point, and one after the hour of the last point
+				ingestFlatPrice(ctx, t, store, splitDay(2026, 1, 5))
+				ingestFlatPrice(ctx, t, store, splitDay(2026, 1, 7).Add(23*time.Hour))
+
+				missing := flat(splitDay(2026, 1, 6).Add(5*time.Hour), 2)
+				got, err := store.IngestMissingPrices(ctx, "ADBE", []PricePoint{
+					flat(splitDay(2026, 1, 7).Add(5*time.Hour), 3),
+					missing,
+					flat(splitDay(2026, 1, 6).Add(6*time.Hour), 4), // the same day again
+					flat(splitDay(2026, 1, 5).Add(5*time.Hour), 1),
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff([]PricePoint{missing}, got); diff != "" {
+					t.Errorf("written points mismatch (-want +got):\n%s", diff)
+				}
+				assertCloses(ctx, t, store, map[time.Time]float64{
+					splitDay(2026, 1, 5): 99, missing.Time: 2, splitDay(2026, 1, 7).Add(23 * time.Hour): 99,
+				})
+			})
+
+			t.Run("concurrent_calls_leave_one_candle_per_day", func(t *testing.T) {
+				ctx := t.Context()
+				store := newStooqStore(t, db, "TestIngestMissingPrices_race", 100*testYear, nil)
+				const days = 20
+				for i := range days {
+					at := splitDay(2026, 1, 1).AddDate(0, 0, i)
+					written := make(chan int, 2)
+					for _, hour := range []time.Duration{0, 5 * time.Hour} {
+						go func() {
+							got, err := store.IngestMissingPrices(ctx, "ADBE", []PricePoint{flat(at.Add(hour), 1)})
+							if err != nil {
+								t.Error(err)
+							}
+							written <- len(got)
+						}()
+					}
+					if n := <-written + <-written; n != 1 {
+						t.Errorf("%v: wrote %d points, want 1", at, n)
+					}
+				}
+				recs, err := store.PriceHistory(ctx, "ADBE", time.Time{}, time.Time{})
+				if err != nil || len(recs) != days {
+					t.Errorf("got %d candles (error %v), want %d", len(recs), err, days)
+				}
+			})
+
+			t.Run("empty_input", func(t *testing.T) {
+				ctx := t.Context()
+				store := newStooqStore(t, db, "TestIngestMissingPrices_empty", 100*testYear, nil)
+				if got, err := store.IngestMissingPrices(ctx, "ADBE", nil); err != nil || len(got) != 0 {
+					t.Errorf("no points: got %v, error %v", got, err)
+				}
+				if _, err := store.IngestMissingPrices(ctx, "", []PricePoint{flat(splitDay(2026, 1, 5), 1)}); err == nil {
+					t.Error("expected an error for an empty symbol")
+				}
+			})
+		})
+	}
+}
+
 func TestIngestPricesBulk(t *testing.T) {
 	for _, db := range testdbs.DBs() {
 		t.Run(db.DbType(), func(t *testing.T) {

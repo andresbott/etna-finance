@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-bumbu/timeseries"
@@ -58,6 +59,9 @@ type Store struct {
 	db        *gorm.DB
 	store     *timeseries.Store
 	retention Retention
+
+	// missingPrices lets one IngestMissingPrices run at a time. It is a pointer, because WithTx copies the store.
+	missingPrices *sync.Mutex
 }
 
 // NewStore creates a new market data store backed by the given database. Without options it uses DefaultRetention.
@@ -75,7 +79,7 @@ func NewStore(db *gorm.DB, opts ...Option) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create timeseries store: %w", err)
 	}
-	s := &Store{db: db, store: ts, retention: DefaultRetention()}
+	s := &Store{db: db, store: ts, retention: DefaultRetention(), missingPrices: &sync.Mutex{}}
 	for _, opt := range opts {
 		opt(s)
 	}

@@ -81,6 +81,48 @@ func (s *Store) IngestPricesBulk(ctx context.Context, symbol string, points []Pr
 	return nil
 }
 
+// IngestMissingPrices stores the points on UTC days that have no price yet, and returns them. It reads the days again
+// right before the write, so it keeps a day that another import has stored since the caller looked. The first point of
+// a repeated day wins.
+func (s *Store) IngestMissingPrices(ctx context.Context, symbol string, points []PricePoint) (written []PricePoint, err error) {
+	if symbol == "" {
+		return nil, errors.New("instrument symbol cannot be empty")
+	}
+	if len(points) == 0 {
+		return nil, nil
+	}
+	first, last := points[0].Time, points[0].Time
+	for _, p := range points {
+		if p.Time.Before(first) {
+			first = p.Time
+		}
+		if p.Time.After(last) {
+			last = p.Time
+		}
+	}
+
+	s.missingPrices.Lock()
+	defer s.missingPrices.Unlock()
+
+	// Whole days: the stored candle of a day can have another hour than the point.
+	priced, err := s.pricedDays(ctx, symbol, utcDay(first), endOfDay(last))
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range points {
+		day := utcDay(p.Time)
+		if priced[day] {
+			continue
+		}
+		priced[day] = true
+		written = append(written, p)
+	}
+	if err := s.IngestPricesBulk(ctx, symbol, written); err != nil {
+		return nil, err
+	}
+	return written, nil
+}
+
 // PriceHistory returns OHLCV candles in [start, end]. Zero times mean unbounded.
 // Returns nil when the series does not exist.
 func (s *Store) PriceHistory(ctx context.Context, symbol string, start, end time.Time) ([]PriceRecord, error) {

@@ -88,24 +88,18 @@ func (s *Store) ImportStooq(
 	if err != nil || !found {
 		return 0, false, err
 	}
-	// Up to the end of the last day: an existing candle can sit at 05:00 UTC.
-	existing, err := s.pricedDays(ctx, symbol, data.first(), endOfDay(data.last()))
+
+	var chosen []PricePoint
+	for _, p := range data.points {
+		if day := utcDay(p.Time); !day.Before(start) && !day.After(end) {
+			chosen = append(chosen, p)
+		}
+	}
+	written, err := s.IngestMissingPrices(ctx, symbol, chosen)
 	if err != nil {
 		return 0, false, err
 	}
-
-	var missing []PricePoint
-	for _, p := range data.points {
-		day := utcDay(p.Time)
-		if day.Before(start) || day.After(end) || existing[day] {
-			continue
-		}
-		missing = append(missing, p)
-	}
-	if err := s.IngestPricesBulk(ctx, symbol, missing); err != nil {
-		return 0, false, err
-	}
-	return len(missing), true, nil
+	return len(written), true, nil
 }
 
 // loadStooq parses a Stooq file and converts its prices with the splits of the instrument. It reports found=false when

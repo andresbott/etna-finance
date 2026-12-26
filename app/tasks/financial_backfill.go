@@ -120,20 +120,20 @@ func backfillPriceBatch(ctx context.Context, store *marketdata.Store, l *slog.Lo
 		return nil
 	}
 
-	newPoints := pricePointsNewDays(points, existingTimes)
-	if len(newPoints) == 0 {
+	// Not a plain write: a Stooq import can have stored some of the days during the fetch.
+	written, err := store.IngestMissingPrices(ctx, symbol, pricePointsNewDays(points, existingTimes))
+	if err != nil {
+		taskLogError(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: ingest %s: %v", symbol, err), slog.String("symbol", symbol), slog.String("error", err.Error()))
+		return fmt.Errorf("ingest %s: %w", symbol, err)
+	}
+	if len(written) == 0 {
 		taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: skip %s batch — no new points (fetched %d)", symbol, len(points)),
 			slog.String("symbol", symbol), slog.Int("fetched", len(points)))
 		return nil
 	}
 
-	if err := store.IngestPricesBulk(ctx, symbol, newPoints); err != nil {
-		taskLogError(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: ingest %s: %v", symbol, err), slog.String("symbol", symbol), slog.String("error", err.Error()))
-		return fmt.Errorf("ingest %s: %w", symbol, err)
-	}
-
-	first, last := newPoints[0].Time.Format(dateFmt), newPoints[len(newPoints)-1].Time.Format(dateFmt)
-	taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: %s — %d points (%s to %s)", symbol, len(newPoints), first, last),
-		slog.String("symbol", symbol), slog.Int("points", len(newPoints)), slog.String("dateRange", first+" to "+last))
+	first, last := written[0].Time.Format(dateFmt), written[len(written)-1].Time.Format(dateFmt)
+	taskLogInfo(ctx, l, FinancialBackfillTaskName, fmt.Sprintf("financial backfill: %s — %d points (%s to %s)", symbol, len(written), first, last),
+		slog.String("symbol", symbol), slog.Int("points", len(written)), slog.String("dateRange", first+" to "+last))
 	return nil
 }

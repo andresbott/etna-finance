@@ -137,17 +137,18 @@ func importPrices(ctx context.Context, store *marketdata.Store, client importer.
 		tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — fetch failed: %v", symbol, fetchErr))
 		return nil
 	}
-	newPoints := pricePointsNewDays(points, existingTimes)
-	if len(newPoints) == 0 {
-		tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — no new points (fetched %d, all already stored)", symbol, len(points)))
-		return nil
-	}
-	if err := store.IngestPricesBulk(ctx, symbol, newPoints); err != nil {
+	// Not a plain write: a Stooq import can have stored some of the days during the fetch.
+	written, err := store.IngestMissingPrices(ctx, symbol, pricePointsNewDays(points, existingTimes))
+	if err != nil {
 		tempo.Error(ctx, fmt.Sprintf("financial import: ingest %s: %v", symbol, err))
 		return fmt.Errorf("ingest %s: %w", symbol, err)
 	}
-	first, last := newPoints[0].Time.Format(dateFmt), newPoints[len(newPoints)-1].Time.Format(dateFmt)
-	tempo.Info(ctx, fmt.Sprintf("financial import: imported %s — %d points (%s to %s)", symbol, len(newPoints), first, last))
+	if len(written) == 0 {
+		tempo.Info(ctx, fmt.Sprintf("financial import: skip %s — no new points (fetched %d, all already stored)", symbol, len(points)))
+		return nil
+	}
+	first, last := written[0].Time.Format(dateFmt), written[len(written)-1].Time.Format(dateFmt)
+	tempo.Info(ctx, fmt.Sprintf("financial import: imported %s — %d points (%s to %s)", symbol, len(written), first, last))
 	return nil
 }
 
