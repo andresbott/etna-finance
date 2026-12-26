@@ -116,7 +116,7 @@ function moveHandles(next: number | number[]) {
 .range-blocks {
     display: flex;
     height: 1.5rem;
-    border-radius: var(--p-border-radius-sm);
+    border-radius: var(--c-border-radius-sm);
     overflow: hidden;
 }
 
@@ -125,22 +125,22 @@ function moveHandles(next: number | number[]) {
 }
 
 [data-kind='skipped'] {
-    background: var(--p-content-border-color);
+    background: var(--c-content-border-color);
 }
 
 [data-kind='import'] {
-    background: var(--p-primary-color);
+    background: var(--c-primary-color);
 }
 
 [data-kind='existing'] {
-    background: var(--p-orange-500);
+    background: var(--c-orange-500);
 }
 
 [data-kind='blocked'] {
     background: repeating-linear-gradient(
         45deg,
-        var(--p-text-muted-color) 0 3px,
-        var(--p-content-border-color) 3px 6px
+        var(--c-text-muted-color) 0 3px,
+        var(--c-content-border-color) 3px 6px
     );
 }
 
@@ -156,7 +156,7 @@ function moveHandles(next: number | number[]) {
     flex-wrap: wrap;
     gap: 0.25rem 1rem;
     font-size: 0.85rem;
-    color: var(--p-text-muted-color);
+    color: var(--c-text-muted-color);
 }
 
 .range-legend-item {

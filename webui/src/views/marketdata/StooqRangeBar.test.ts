@@ -6,6 +6,7 @@ import PrimeVue from 'primevue/config'
 import Slider from 'primevue/slider'
 import type { StooqPreview } from '@/lib/api/MarketData'
 import StooqRangeBar from './StooqRangeBar.vue'
+import source from './StooqRangeBar.vue?raw'
 
 enableAutoUnmount(afterEach)
 
@@ -129,6 +130,13 @@ describe('StooqRangeBar', () => {
         const wrapper = mountBar(['2026-01-05', '2026-01-13'])
         await wrapper.setProps({ modelValue: ['2026-01-06', '2026-01-09'] })
         expect(drawnHandles(wrapper)).toEqual([2, 5])
+    })
+
+    it('takes its colours from the theme variables, which main.ts prefixes with c', () => {
+        const variables = [...source.matchAll(/var\((--[a-z]+-)/g)].map((match) => match[1])
+
+        expect(variables).not.toHaveLength(0)
+        expect(new Set(variables)).toEqual(new Set(['--c-']))
     })
 
     it('has no slider when nothing can be imported', () => {
