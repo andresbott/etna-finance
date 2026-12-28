@@ -321,7 +321,7 @@ func TestCategoryRulesSubmit(t *testing.T) {
 		t.Fatalf("create expense transaction: %v", err)
 	}
 
-	handler := &ImportHandler{CsvStore: csvStore, FinStore: finStore}
+	handler := &ImportHandler{DB: db, CsvStore: csvStore, FinStore: finStore}
 
 	t.Run("successful update", func(t *testing.T) {
 		body := fmt.Sprintf(`[{"transactionId":%d,"transactionType":"expense","newCategoryId":%d}]`, txID, foodCatID)

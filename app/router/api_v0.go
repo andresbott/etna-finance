@@ -398,7 +398,7 @@ const (
 
 func (h *MainAppHandler) csvImportAPI(r *mux.Router) {
 	profileHndlr := csvimportHandler.ProfileHandler{Store: h.csvImportStore}
-	importHndlr := csvimportHandler.ImportHandler{CsvStore: h.csvImportStore, FinStore: h.finStore}
+	importHndlr := csvimportHandler.ImportHandler{DB: h.db, CsvStore: h.csvImportStore, FinStore: h.finStore}
 
 	registerCrudRoutes(r, importProfilePath, crudHandlers{
 		list:   profileHndlr.ListProfiles,

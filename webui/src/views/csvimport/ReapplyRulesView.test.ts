@@ -102,7 +102,7 @@ describe('ReapplyRulesView', () => {
         expect((await mountView([makeRow({})])).summary()).not.toContain('conflict')
     })
 
-    // The server saves row by row, so a failed update can have saved some rows
+    // When the answer is lost, the server can still have saved the rows
     it.each([
         ['an update', () => Promise.resolve({ updated: 1 })],
         ['a failed update', () => Promise.reject(new Error('row 3 failed'))]

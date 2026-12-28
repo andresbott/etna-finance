@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -70,7 +71,7 @@ func importHandler(t *testing.T) *ImportHandler {
 			t.Fatal(err)
 		}
 	}
-	return &ImportHandler{CsvStore: imports, FinStore: finance}
+	return &ImportHandler{DB: db, CsvStore: imports, FinStore: finance}
 }
 
 func checkAnswer(t *testing.T, handler http.Handler, req *http.Request, wantStatus int, wantBody string) {
@@ -187,10 +188,7 @@ func storedTransactions(t *testing.T, store *accounting.Store) []string {
 }
 
 func TestSubmitImport(t *testing.T) {
-	const (
-		good       = `{"date":"2025-03-01","description":"good","amount":5,"type":"income"}`
-		goodStored = "2025-03-01 income good 5 account 2 category 0"
-	)
+	const good = `{"date":"2025-03-01","description":"good","amount":5,"type":"income"}`
 	for _, tc := range []struct {
 		name       string
 		body       string
@@ -216,20 +214,17 @@ func TestSubmitImport(t *testing.T) {
 		{name: "no rows", body: `{"accountId":2}`, wantStatus: http.StatusOK, wantBody: `{"created":0}`},
 		{name: "broken JSON", body: `{`, wantStatus: http.StatusBadRequest, wantBody: "unable to decode json: unexpected EOF"},
 		{name: "no account", body: `{"rows":[` + good + `]}`, wantStatus: http.StatusBadRequest, wantBody: "accountId is required"},
-		// The handler stores the rows one by one, so the rows before a bad one stay.
-		// TODO: this is a known bug. Store no row when it is fixed.
+		// A bad row leaves out the good rows before it too
 		{
 			name:       "bad date",
 			body:       `{"accountId":2,"rows":[` + good + `,{"date":"01.03.2025","description":"x","amount":5,"type":"income"},` + good + `]}`,
 			wantStatus: http.StatusBadRequest,
 			wantBody:   `invalid date "01.03.2025": parsing time "01.03.2025" as "2006-01-02": cannot parse "01.03.2025" as "2006"`,
-			want:       []string{goodStored},
 		},
 		{
 			name:       "bad type",
 			body:       `{"accountId":2,"rows":[` + good + `,{"date":"2025-03-01","description":"x","amount":5,"type":"transfer"},` + good + `]}`,
 			wantStatus: http.StatusBadRequest, wantBody: "unsupported transaction type: transfer",
-			want: []string{goodStored},
 		},
 		{
 			name:       "bad date before a bad type",
@@ -240,6 +235,16 @@ func TestSubmitImport(t *testing.T) {
 			name:       "empty description",
 			body:       `{"accountId":2,"rows":[{"date":"2025-03-01","amount":5,"type":"income"}]}`,
 			wantStatus: http.StatusBadRequest, wantBody: "description cannot be empty",
+		},
+		{
+			name:       "unknown category",
+			body:       `{"accountId":2,"rows":[` + good + `,{"date":"2025-03-01","description":"x","amount":5,"type":"income","categoryId":99}]}`,
+			wantStatus: http.StatusInternalServerError, wantBody: "error creating transaction: error creating income: unable to get category: category not found",
+		},
+		{
+			name:       "category of the other type",
+			body:       `{"accountId":2,"rows":[` + good + `,{"date":"2025-03-01","description":"x","amount":5,"type":"income","categoryId":2}]}`,
+			wantStatus: http.StatusBadRequest, wantBody: "incompatible category type for Income transaction",
 		},
 		{
 			name:       "unknown account",
@@ -261,4 +266,73 @@ func TestSubmitImport(t *testing.T) {
 		req.Body = nil
 		checkAnswer(t, (&ImportHandler{}).SubmitImport(), req, http.StatusBadRequest, "request had empty body")
 	})
+}
+
+// While one request saves its rows, the others wait for the write lock instead of failing.
+func TestSubmit_Parallel(t *testing.T) {
+	h := importHandler(t)
+	// The same settings as in app/cmd/server.go
+	sqlDB, err := h.DB.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(10)
+	if err := h.DB.Exec("PRAGMA journal_mode=WAL").Error; err != nil {
+		t.Fatal(err)
+	}
+	const row = `{"date":"2025-03-01","description":"a","amount":5,"type":"income"}`
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(`{"accountId":2,"rows":[`+row+`]}`))
+	checkAnswer(t, h.SubmitImport(), req, http.StatusOK, `{"created":1}`)
+
+	const requests, rows = 10, 5
+	importBody := `{"accountId":2,"rows":[` + strings.Repeat(row+",", rows-1) + row + `]}`
+	const update = `[{"transactionId":1,"transactionType":"income","newCategoryId":1}]`
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range requests {
+		wg.Go(func() {
+			<-start
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(importBody))
+			checkAnswer(t, h.SubmitImport(), req, http.StatusOK, fmt.Sprintf(`{"created":%d}`, rows))
+		})
+		wg.Go(func() {
+			<-start
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(update))
+			checkAnswer(t, h.CategoryRulesSubmit(), req, http.StatusOK, `{"updated":1}`)
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	if got, want := len(storedTransactions(t, h.FinStore)), 1+requests*rows; got != want {
+		t.Errorf("got %d transactions, want %d", got, want)
+	}
+}
+
+func TestCategoryRulesSubmit_AllOrNothing(t *testing.T) {
+	const good = `{"transactionId":1,"transactionType":"income","newCategoryId":1}`
+	for _, tc := range []struct {
+		name       string
+		bad        string
+		wantStatus int
+		wantBody   string
+	}{
+		{"bad type", `{"transactionId":1,"transactionType":"transfer","newCategoryId":1}`, http.StatusBadRequest, "unsupported transaction type: transfer"},
+		{"category of the other type", `{"transactionId":1,"transactionType":"income","newCategoryId":2}`, http.StatusBadRequest, "incompatible category type for transaction"},
+		{"unknown transaction", `{"transactionId":99,"transactionType":"income","newCategoryId":1}`, http.StatusInternalServerError, "error updating transaction: transaction entry not found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := importHandler(t)
+			stored := accounting.Income{Description: "a", Amount: 5, AccountID: 2, Date: time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)}
+			if _, err := h.FinStore.CreateTransaction(t.Context(), stored); err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(`[`+good+`,`+tc.bad+`]`))
+			checkAnswer(t, h.CategoryRulesSubmit(), req, tc.wantStatus, tc.wantBody)
+			want := []string{"2025-03-01 income a 5 account 2 category 0"}
+			if diff := cmp.Diff(want, storedTransactions(t, h.FinStore)); diff != "" {
+				t.Errorf("unexpected transactions (-want +got):\n%s", diff)
+			}
+		})
+	}
 }

@@ -216,39 +216,47 @@ type reapplySubmitItem struct {
 	NewCategoryID   uint   `json:"newCategoryId"`
 }
 
+// update returns the change of the category, or a ValidationError.
+func (item reapplySubmitItem) update() (accounting.TransactionUpdate, error) {
+	switch item.TransactionType {
+	case "expense":
+		return accounting.ExpenseUpdate{CategoryID: &item.NewCategoryID}, nil
+	case "income":
+		return accounting.IncomeUpdate{CategoryID: &item.NewCategoryID}, nil
+	default:
+		return nil, accounting.NewValidationErr("unsupported transaction type: " + item.TransactionType)
+	}
+}
+
 // CategoryRulesSubmit returns an http.Handler that applies category changes to transactions.
 func (h *ImportHandler) CategoryRulesSubmit() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-
 		var items []reapplySubmitItem
 		if err := json.NewDecoder(r.Body).Decode(&items); err != nil {
 			http.Error(w, "invalid request body: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
-		for _, item := range items {
-			catID := item.NewCategoryID
-			var update accounting.TransactionUpdate
-			switch item.TransactionType {
-			case "expense":
-				update = accounting.ExpenseUpdate{CategoryID: &catID}
-			case "income":
-				update = accounting.IncomeUpdate{CategoryID: &catID}
-			default:
-				http.Error(w, "unsupported transaction type: "+item.TransactionType, http.StatusBadRequest)
-				return
-			}
-
-			if err := h.FinStore.UpdateTransaction(ctx, update, item.TransactionID); err != nil {
-				var valErr accounting.ValidationError
-				if errors.As(err, &valErr) {
-					http.Error(w, err.Error(), http.StatusBadRequest)
-					return
+		err := h.inTx(r.Context(), func(ctx context.Context, fin *accounting.Store) error {
+			for _, item := range items {
+				update, err := item.update()
+				if err != nil {
+					return err
 				}
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				if err := fin.UpdateTransaction(ctx, update, item.TransactionID); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			var valErr accounting.ValidationError
+			if errors.As(err, &valErr) {
+				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")

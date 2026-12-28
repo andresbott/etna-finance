@@ -2,6 +2,7 @@
 package csvimport
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,13 +11,34 @@ import (
 	"strconv"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/andresbott/etna/internal/accounting"
 	"github.com/andresbott/etna/internal/csvimport"
 )
 
 type ImportHandler struct {
+	DB       *gorm.DB
 	CsvStore *csvimport.Store
 	FinStore *accounting.Store
+}
+
+// inTx runs fn with the accounting store bound to one transaction, so that fn saves everything or nothing. Inside fn, use
+// only this store.
+func (h *ImportHandler) inTx(ctx context.Context, fn func(ctx context.Context, fin *accounting.Store) error) error {
+	return h.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// This deletes nothing, but it takes the write lock, so that another request waits. The accounting store reads
+		// first when it binds to tx, and in SQLite a transaction that starts with a read cannot write after another
+		// connection has committed.
+		if err := h.CsvStore.WithTx(tx).DeleteCategoryPatterns(ctx, nil); err != nil {
+			return err
+		}
+		fin, err := h.FinStore.WithTx(tx, nil) // incomes and expenses need no market data
+		if err != nil {
+			return err
+		}
+		return fn(ctx, fin)
+	})
 }
 
 func (h *ImportHandler) ParseCSV() http.Handler {
@@ -190,27 +212,18 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 			return
 		}
 
-		created := 0
-		for _, row := range req.Rows {
-			tx, err := row.transaction(req.AccountID)
-			if err != nil {
+		err := h.storeRows(r.Context(), req)
+		if err != nil {
+			var valErr accounting.ValidationError
+			if errors.As(err, &valErr) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-
-			if _, err := h.FinStore.CreateTransaction(r.Context(), tx); err != nil {
-				var valErr accounting.ValidationError
-				if errors.As(err, &valErr) {
-					http.Error(w, err.Error(), http.StatusBadRequest)
-					return
-				}
-				http.Error(w, "error creating transaction: "+err.Error(), http.StatusInternalServerError)
-				return
-			}
-			created++
+			http.Error(w, "error creating transaction: "+err.Error(), http.StatusInternalServerError)
+			return
 		}
 
-		resp := map[string]int{"created": created}
+		resp := map[string]int{"created": len(req.Rows)}
 		respJSON, err := json.Marshal(resp)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -222,11 +235,27 @@ func (h *ImportHandler) SubmitImport() http.Handler {
 	})
 }
 
-// transaction returns the income or expense of a row.
+// storeRows stores all rows, or nothing at all.
+func (h *ImportHandler) storeRows(ctx context.Context, req submitRequest) error {
+	return h.inTx(ctx, func(ctx context.Context, fin *accounting.Store) error {
+		for _, row := range req.Rows {
+			tx, err := row.transaction(req.AccountID)
+			if err != nil {
+				return err
+			}
+			if _, err := fin.CreateTransaction(ctx, tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// transaction returns the income or expense of a row, or a ValidationError.
 func (row submitRow) transaction(accountID uint) (accounting.Transaction, error) {
 	date, err := time.Parse("2006-01-02", row.Date)
 	if err != nil {
-		return nil, fmt.Errorf("invalid date %q: %w", row.Date, err)
+		return nil, accounting.NewValidationErr(fmt.Sprintf("invalid date %q: %s", row.Date, err))
 	}
 	switch row.Type {
 	case "income":
@@ -246,6 +275,6 @@ func (row submitRow) transaction(accountID uint) (accounting.Transaction, error)
 			Date:        date,
 		}, nil
 	default:
-		return nil, errors.New("unsupported transaction type: " + row.Type)
+		return nil, accounting.NewValidationErr("unsupported transaction type: " + row.Type)
 	}
 }

@@ -120,7 +120,7 @@ describe('ImportView', () => {
         expect(submitImport).toHaveBeenCalledWith(5, [row])
     })
 
-    // The server saves row by row, so a failed import can have saved some rows
+    // When the answer is lost, the server can still have saved the rows
     it.each([
         ['an import', () => Promise.resolve({ created: 1 })],
         ['a failed import', () => Promise.reject(new Error('row 3 failed'))]

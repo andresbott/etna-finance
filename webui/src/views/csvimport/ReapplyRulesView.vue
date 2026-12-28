@@ -129,7 +129,7 @@ const handleSubmit = async () => {
             life: 5000
         })
     } finally {
-        // After an error too: the server saves row by row, so some rows can be saved
+        // After an error too: when the answer is lost, the server can still have saved the rows
         invalidateAndRefetch(queryClient, ['entries'])
         isSubmitting.value = false
     }
