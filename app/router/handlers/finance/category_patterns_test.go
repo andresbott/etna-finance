@@ -211,9 +211,66 @@ func TestCategoryPatterns_Delete(t *testing.T) {
 	}
 }
 
+// otherType gives the other one of the two category types.
+var otherType = map[string]string{IncomeCategoryType: ExpenseCategoryType, ExpenseCategoryType: IncomeCategoryType}
+
+// A save with a category or a parent that does not fit changes nothing.
+func TestCategoryPatterns_SaveRefused(t *testing.T) {
+	const (
+		id    = 1
+		other = 2 // of the other type
+		body  = `{"name":"new","parentId":%d,"patterns":[{"pattern":"new"}]}`
+	)
+	tests := []struct {
+		name    string
+		handler func(api categoryAPI, categoryType string) http.Handler
+		parent  uint
+		want    int
+	}{
+		{
+			name: "update through the route of the other type",
+			handler: func(api categoryAPI, categoryType string) http.Handler {
+				return api.h.updateCategory(id, otherType[categoryType])
+			},
+			want: http.StatusConflict,
+		},
+		{
+			name:    "update with a parent of the other type",
+			handler: func(api categoryAPI, _ string) http.Handler { return api.update(id) },
+			parent:  other, want: http.StatusConflict,
+		},
+		{
+			name:    "create under a parent of the other type",
+			handler: func(api categoryAPI, _ string) http.Handler { return api.create },
+			parent:  other, want: http.StatusConflict,
+		},
+		{
+			name:    "create under a missing parent",
+			handler: func(api categoryAPI, _ string) http.Handler { return api.create },
+			parent:  99, want: http.StatusNotFound,
+		},
+	}
+	for _, tc := range tests {
+		for name, api := range categoryAPIs(t) {
+			t.Run(tc.name+"/"+name, func(t *testing.T) {
+				api.mustCreate(t, withPatterns)
+				call(t, api.h.createCategory(otherType[name]), `{"name":"other","patterns":[{"pattern":"keep"}]}`, http.StatusOK)
+
+				call(t, tc.handler(api, name), fmt.Sprintf(body, tc.parent), tc.want)
+				api.assertList(t, storedPatterns)
+				otherAPI := categoryAPI{h: api.h, list: api.h.listCategory(0, otherType[name])}
+				otherAPI.assertList(t, `{"id":2,"name":"other","description":"","icon":"","patterns":[{"pattern":"keep","isRegex":false}]}`)
+				api.assertPatterns(t, map[uint][]csvimport.CategoryPattern{
+					id:    {{Pattern: "x"}, {Pattern: "^y", IsRegex: true}},
+					other: {{Pattern: "keep"}},
+				})
+			})
+		}
+	}
+}
+
 // The route of the other type deletes nothing.
 func TestCategoryPatterns_DeleteOtherType(t *testing.T) {
-	otherType := map[string]string{IncomeCategoryType: ExpenseCategoryType, ExpenseCategoryType: IncomeCategoryType}
 	for name, api := range categoryAPIs(t) {
 		t.Run(name, func(t *testing.T) {
 			id := api.mustCreate(t, withPatterns)

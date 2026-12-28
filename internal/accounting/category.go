@@ -77,7 +77,7 @@ func (store *Store) RestoreCategory(ctx context.Context, cat CategoryData, paren
 		parentNode := dbCategory{}
 		err = store.categoryTree.GetNode(ctx, parent, sharedTenant, &parentNode)
 		if err != nil {
-			return 0, fmt.Errorf("unable to get parent category: %w", err)
+			return 0, fmt.Errorf("unable to get parent category: %w", handleErr(err))
 		}
 		if parentNode.Type != cat.Type {
 			return 0, ErrCategoryConstraintViolation

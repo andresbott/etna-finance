@@ -133,16 +133,23 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 		stored := patternsFromPayload(payload.Patterns)
 		catID, err := h.storeCategory(r.Context(), data, payload.ParentID, stored)
 		if err != nil {
-			if isPatternError(err) {
+			switch {
+			case isPatternError(err):
 				http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 				return
-			}
-			if isValidationError(err) {
+			case isValidationError(err):
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
+			case errors.Is(err, accounting.ErrCategoryNotFound):
+				http.Error(w, "unable to store data in DB: "+err.Error(), http.StatusNotFound)
+				return
+			case errors.Is(err, accounting.ErrCategoryConstraintViolation):
+				http.Error(w, "unable to store data in DB: "+err.Error(), http.StatusConflict)
+				return
+			default:
+				http.Error(w, "unable to store data in DB: "+err.Error(), http.StatusInternalServerError)
+				return
 			}
-			http.Error(w, "unable to store data in DB: "+err.Error(), http.StatusInternalServerError)
-			return
 		}
 		category := categoryPayload{
 			ID:          catID,
@@ -232,6 +239,9 @@ func (h *CategoryHandler) updateCategory(id uint, categoryType string) http.Hand
 				return
 			case errors.Is(err, accounting.ErrCategoryNotFound):
 				http.Error(w, "unable to update category in DB: "+err.Error(), http.StatusNotFound)
+				return
+			case errors.Is(err, accounting.ErrCategoryConstraintViolation):
+				http.Error(w, "unable to update category in DB: "+err.Error(), http.StatusConflict)
 				return
 			default:
 				http.Error(w, "unable to update category in DB: "+err.Error(), http.StatusInternalServerError)
