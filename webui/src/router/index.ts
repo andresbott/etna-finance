@@ -55,9 +55,11 @@ const router = createRouter({
             path: '/reports',
             redirect: '/reports/income-expense' // Redirect old reports to new route
         },
-        ...['/categories', '/categories/expense', '/categories/income', '/categories/rules'].map(
-            (path) => ({ path, redirect: { name: 'settings-categories' } })
-        ),
+        // The redirect keeps the tab of the old address
+        ...['/categories', '/categories/:tab(expense|income)', '/categories/rules'].map((path) => ({
+            path,
+            redirect: { name: 'settings-categories' }
+        })),
         {
             path: '/instruments',
             redirect: { name: 'stock-market' }

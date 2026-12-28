@@ -46,22 +46,21 @@ describe('router', () => {
         expect(router.currentRoute.value.path).toBe('/reports/overview')
     })
 
-    it.each([
-        '/settings/category-rules',
-        '/categories',
-        '/categories/expense',
-        '/categories/income',
-        '/categories/rules'
-    ])('%s goes to the categories in the settings', async (path) => {
-        const router = await open(path)
+    it.each(['/settings/category-rules', '/categories', '/categories/rules'])(
+        '%s goes to the categories in the settings',
+        async (path) => {
+            const router = await open(path)
 
-        expect(router.currentRoute.value.name).toBe('settings-categories')
-    })
+            expect(router.currentRoute.value.name).toBe('settings-categories')
+        }
+    )
 
     it.each([
         ['/settings/categories', ''],
         ['/settings/categories/expense', 'expense'],
-        ['/settings/categories/income', 'income']
+        ['/settings/categories/income', 'income'],
+        ['/categories/expense', 'expense'],
+        ['/categories/income', 'income']
     ])('%s opens the categories with the tab "%s"', async (path, tab) => {
         const { name, params } = (await open(path)).currentRoute.value
 
