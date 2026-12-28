@@ -77,6 +77,18 @@ describe('SettingsCategoriesView', () => {
         expect((await openPage(path)).selectedTab()).toBe(tab)
     })
 
+    it('shows the categories of the type of the tab', async () => {
+        const { selectTab, visiblePanels } = await openPage('/settings/categories')
+        const visibleRows = () =>
+            visiblePanels().map((panel) =>
+                panel.findAll('tbody .category-name').map((n) => n.text())
+            )
+        expect(visibleRows()).toEqual([['Food']])
+
+        await selectTab('Income')
+        expect(visibleRows()).toEqual([['Salary']])
+    })
+
     it('keeps the tab in the address, without a new entry in the history', async () => {
         const { router, selectedTab, selectTab } = await openPage('/settings/categories')
         await selectTab('Income')

@@ -8,7 +8,8 @@ import {
     createIncomeCategory,
     getExpenseCategories,
     getIncomeCategories,
-    updateExpenseCategory
+    updateExpenseCategory,
+    updateIncomeCategory
 } from '@/lib/api/Category'
 import { createTestQueryClient, stubBrowserApis } from '@/test/helpers'
 import type { Category } from '@/types/category'
@@ -101,6 +102,7 @@ describe('CategoryDialog', () => {
         vi.mocked(getIncomeCategories).mockResolvedValue([])
         vi.mocked(getExpenseCategories).mockResolvedValue([])
         vi.mocked(updateExpenseCategory).mockResolvedValue(shopping)
+        vi.mocked(updateIncomeCategory).mockResolvedValue(shopping)
         vi.mocked(createExpenseCategory).mockResolvedValue(shopping)
         vi.mocked(createIncomeCategory).mockResolvedValue(shopping)
     })
@@ -119,33 +121,41 @@ describe('CategoryDialog', () => {
         expect(text()).toContain(title)
     })
 
-    it('saves both tabs in one call', async () => {
-        const wrapper = await mountDialog({ category: shopping })
-        await type(nameInput(), 'Shops')
-        await type(patternInputs()[0], ' AMZN ')
-        await click(all<HTMLButtonElement>('button[aria-label="Remove pattern"]')[1])
-        await type(newPattern(), 'LIDL')
-        await click(all<HTMLInputElement>('input[aria-label="New pattern is a regex"]')[0])
-        await click(button('Add'))
-        expect(newPattern().value).toBe('')
-        await click(button('Save'))
+    it.each([
+        ['expense', 'Edit Expense Category', updateExpenseCategory, updateIncomeCategory],
+        ['income', 'Edit Income Category', updateIncomeCategory, updateExpenseCategory]
+    ] as const)(
+        'saves both tabs of an %s category in one call',
+        async (categoryType, title, update, other) => {
+            const wrapper = await mountDialog({ type: categoryType, category: shopping })
+            expect(text()).toContain(title)
+            await type(nameInput(), 'Shops')
+            await type(patternInputs()[0], ' AMZN ')
+            await click(all<HTMLButtonElement>('button[aria-label="Remove pattern"]')[1])
+            await type(newPattern(), 'LIDL')
+            await click(all<HTMLInputElement>('input[aria-label="New pattern is a regex"]')[0])
+            await click(button('Add'))
+            expect(newPattern().value).toBe('')
+            await click(button('Save'))
 
-        expect(updateExpenseCategory).toHaveBeenCalledTimes(1)
-        expect(vi.mocked(updateExpenseCategory).mock.calls[0][0]).toEqual({
-            id: 7,
-            payload: {
-                name: 'Shops',
-                description: 'things',
-                icon: 'home',
-                parentId: 3,
-                patterns: [
-                    { pattern: 'AMZN', isRegex: false },
-                    { pattern: 'LIDL', isRegex: true }
-                ]
-            }
-        })
-        expect(wrapper.props('visible')).toBe(false)
-    })
+            expect(other).not.toHaveBeenCalled()
+            expect(update).toHaveBeenCalledTimes(1)
+            expect(vi.mocked(update).mock.calls[0][0]).toEqual({
+                id: 7,
+                payload: {
+                    name: 'Shops',
+                    description: 'things',
+                    icon: 'home',
+                    parentId: 3,
+                    patterns: [
+                        { pattern: 'AMZN', isRegex: false },
+                        { pattern: 'LIDL', isRegex: true }
+                    ]
+                }
+            })
+            expect(wrapper.props('visible')).toBe(false)
+        }
+    )
 
     it('saves the text that is still in the add row', async () => {
         await mountDialog({ category: shopping })

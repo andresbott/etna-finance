@@ -107,6 +107,18 @@ describe('CategoryTreeTable', () => {
     })
 
     it.each([
+        ['expense', 'Food', food],
+        ['income', 'Salary', salary]
+    ] as const)('passes the type %s to the dialog', async (type, name, category) => {
+        const { wrapper, row, dialog } = await mountTable(type)
+        await wrapper.find('[aria-label="Add category"]').trigger('click')
+        expect(dialog().props()).toMatchObject({ visible: true, type, category: null })
+
+        await row(name).find('[aria-label="Edit category"]').trigger('click')
+        expect(dialog().props()).toMatchObject({ visible: true, type, category })
+    })
+
+    it.each([
         ['expense', 'Food', 1, deleteExpenseCategory],
         ['income', 'Salary', 3, deleteIncomeCategory]
     ] as const)('deletes an %s category after a confirmation', async (type, name, id, remove) => {
