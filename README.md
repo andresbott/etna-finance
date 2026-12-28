@@ -57,11 +57,15 @@ Etna ignores a key that it does not know, and upper and lower case matter. `meth
 
 ### From v0.11.4 or older
 
-1. **Back up `carbon.db` in the data directory before you upgrade.** Stop Etna first, and then copy the file. The first start changes how Etna stores the category rules, and an older version shows no rules after that. To go back, you need the copy.
+1. **Make a backup in Etna before you upgrade.** Open Settings > Backup/Restore and select "Create Backup". You need this backup only to go back. For the upgrade itself you do not restore anything: the first start converts your data, and an older version shows no category rules after that.
+   - To go back, install the old version again and restore this backup on the same page. The restore loses the type and the exchange of your instruments, and all EPS values. A backup of the new version does not work in v0.11.4 or older.
+   - As a second way, which keeps the instruments and EPS values complete, stop Etna before the upgrade and copy every file in the data directory whose name starts with `carbon.db`. A copy of `carbon.db` alone can lack your latest changes, because SQLite keeps them in `carbon.db-wal`. To go back, stop Etna, delete the current `carbon.db*` files, put the copies back and install the old version.
 2. **The category rules are now part of the categories.** Etna moves your patterns into their categories. To edit them, open a category under Settings > Categories and select the tab "Rules". The names and priorities of the rules are gone.
 3. **A transaction that matches two categories no longer gets a category from the rules.** Before, the priority decided. Now the preview shows an error that names both categories and their patterns. Correct the patterns so that only one category matches, and then use "Re-apply rules" under Settings > Categories.
 4. **Etna deletes the rules of categories that no longer exist.** The log of the first start names their patterns in a warning, so that you can add them to another category. The log level `error` hides this warning.
 5. **Expense categories now match only expenses, and income categories match only income.** If a rule gave an expense category to income, or the other way round, add its pattern to a category of the correct type.
+6. **You can still restore a backup of an older version.** Etna then converts its category rules in the same way. It leaves out the rules of categories that are not in the backup, and names their patterns in a warning in the log. This restore also loses the type and the exchange of your instruments, and all EPS values.
+7. **Exchange rates now come from Frankfurter by default, without an API key.** The stored rates stay. To keep Massive as the source, set `MarketDataImporters.FXProvider: massive` in the config file, or the environment variable `ETNA_MARKETDATAIMPORTERS_FXPROVIDER=massive`. Stock data still comes from Massive.
 
 ### From v0.10.3 or older
 
