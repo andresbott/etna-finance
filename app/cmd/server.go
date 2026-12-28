@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -271,25 +269,10 @@ func dropOrphanPatterns(ctx context.Context, fin *accounting.Store, patterns *cs
 	if len(deleted) > 0 {
 		l.Warn("deleted the category rules of categories that no longer exist",
 			slog.String("component", "startup"),
-			slog.Any("patterns", describePatterns(deleted)),
+			slog.Any("patterns", csvimport.DescribePatterns(deleted)),
 		)
 	}
 	return nil
-}
-
-// describePatterns returns one text per pattern, ordered by category ID.
-func describePatterns(patterns map[uint][]csvimport.CategoryPattern) []string {
-	var texts []string
-	for _, id := range slices.Sorted(maps.Keys(patterns)) {
-		for _, p := range patterns[id] {
-			text := fmt.Sprintf("category %d: %s", id, p.Pattern)
-			if p.IsRegex {
-				text += " (regex)"
-			}
-			texts = append(texts, text)
-		}
-	}
-	return texts
 }
 
 // featureAutoEnable records a feature that was turned on despite the config disabling it,

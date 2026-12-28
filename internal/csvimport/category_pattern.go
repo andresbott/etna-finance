@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 
@@ -87,6 +88,21 @@ func patternsByCategory(rows []dbCategoryPattern) map[uint][]CategoryPattern {
 		patterns[row.CategoryID] = append(patterns[row.CategoryID], CategoryPattern{Pattern: row.Pattern, IsRegex: row.IsRegex})
 	}
 	return patterns
+}
+
+// DescribePatterns returns one text per pattern for the log, ordered by category ID.
+func DescribePatterns(patterns map[uint][]CategoryPattern) []string {
+	var texts []string
+	for _, id := range slices.Sorted(maps.Keys(patterns)) {
+		for _, p := range patterns[id] {
+			text := fmt.Sprintf("category %d: %s", id, p.Pattern)
+			if p.IsRegex {
+				text += " (regex)"
+			}
+			texts = append(texts, text)
+		}
+	}
+	return texts
 }
 
 // DeleteCategoryPatterns deletes the patterns of these categories. It always runs a write, also without any category.

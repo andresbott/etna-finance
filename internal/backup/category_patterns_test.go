@@ -1,6 +1,9 @@
 package backup
 
 import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,6 +31,14 @@ func (s scheduleTestStores) patternsByCategory(t *testing.T) map[string][]csvimp
 	return named
 }
 
+// restoreLogged runs Import and returns its log.
+func (s scheduleTestStores) restoreLogged(t *testing.T, path string) (string, error) {
+	t.Helper()
+	var logs bytes.Buffer
+	err := Import(t.Context(), s.stores(), path, slog.New(slog.NewJSONHandler(&logs, nil)))
+	return logs.String(), err
+}
+
 // An older backup can have several rule groups for one category, and groups whose category is gone.
 func TestImportOldRuleGroups(t *testing.T) {
 	var category uint
@@ -47,10 +58,35 @@ func TestImportOldRuleGroups(t *testing.T) {
 		return []map[string]any{group(1, 2, category, "b"), group(2, 1, category, "a", "b"), group(3, 0, 9999, "c"), group(4, 2, category, "d")}
 	})
 
+	path := writeTestZip(t, content)
 	s := newRestoreTarget(t)
-	if err := s.restoreFile(t, writeTestZip(t, content)); err != nil {
+
+	// A restore that fails after the patterns drops nothing, so it logs nothing
+	s.mustExec(t, "CREATE TRIGGER test_fail BEFORE INSERT ON task_schedules BEGIN SELECT RAISE(ABORT, 'forced failure'); END")
+	logs, err := s.restoreLogged(t, path)
+	if err == nil || !strings.Contains(err.Error(), "forced failure") {
+		t.Fatalf("got error %v, want the forced failure", err)
+	}
+	if logs != "" {
+		t.Errorf("got the log %q of a failed restore, want none", logs)
+	}
+	s.mustExec(t, "DROP TRIGGER test_fail")
+
+	logs, err = s.restoreLogged(t, path)
+	if err != nil {
 		t.Fatal(err)
 	}
+	var line struct {
+		Level    string
+		Patterns []string
+	}
+	if err := json.Unmarshal([]byte(logs), &line); err != nil { // it also fails for a second line
+		t.Fatalf("got the log %q, want one line: %v", logs, err)
+	}
+	if diff := cmp.Diff([]string{"category 9999: c"}, line.Patterns); diff != "" || line.Level != "WARN" {
+		t.Errorf("got the level %q, want WARN; unexpected patterns in the log (-want +got):\n%s", line.Level, diff)
+	}
+
 	got := s.patternsByCategory(t)
 	if len(got) != 1 {
 		t.Fatalf("got the patterns %+v, want the ones of one category", got)
@@ -64,8 +100,12 @@ func TestImportOldRuleGroups(t *testing.T) {
 
 func TestImportOldBackup_Patterns(t *testing.T) {
 	s := newRestoreTarget(t)
-	if err := s.restoreFile(t, oldBackup); err != nil {
+	logs, err := s.restoreLogged(t, oldBackup)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if logs != "" {
+		t.Errorf("got the log %q of a restore that drops no patterns, want none", logs)
 	}
 	want := []csvimport.CategoryPattern{{Pattern: "ewz"}, {Pattern: "^power.*", IsRegex: true}}
 	got := s.patternsByCategory(t)
