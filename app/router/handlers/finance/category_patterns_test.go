@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -124,6 +125,48 @@ func TestCategoryPatterns_Create(t *testing.T) {
 				t.Errorf("the answer %q does not name the pattern", answer)
 			}
 			api.assertList(t, storedPatterns, `{"id":2,"name":"b","description":"","icon":"","patterns":[]}`)
+		})
+	}
+}
+
+// Parallel saves wait for each other. This fails with "database is locked" when a transaction reads before it writes.
+func TestCategoryPatterns_ParallelCreate(t *testing.T) {
+	for name, api := range categoryAPIs(t) {
+		t.Run(name, func(t *testing.T) {
+			// The same settings as in app/cmd/server.go
+			sqlDB, err := api.h.DB.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB.SetMaxOpenConns(10)
+			for _, pragma := range []string{"PRAGMA journal_mode=WAL", "PRAGMA busy_timeout=5000"} {
+				if err := api.h.DB.Exec(pragma).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			answers := make([]*httptest.ResponseRecorder, 20)
+			start := make(chan struct{})
+			var wg sync.WaitGroup
+			for i := range answers {
+				answers[i] = httptest.NewRecorder()
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(`{"name":"a","patterns":[{"pattern":"p"}]}`))
+				wg.Go(func() {
+					<-start
+					api.create.ServeHTTP(answers[i], req)
+				})
+			}
+			close(start)
+			wg.Wait()
+
+			want := map[uint][]csvimport.CategoryPattern{}
+			for i, answer := range answers {
+				if answer.Code != http.StatusOK {
+					t.Errorf("create %d: got status %d (%s), want %d", i, answer.Code, answer.Body.String(), http.StatusOK)
+				}
+				want[uint(i+1)] = []csvimport.CategoryPattern{{Pattern: "p"}}
+			}
+			api.assertPatterns(t, want)
 		})
 	}
 }
