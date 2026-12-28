@@ -8,6 +8,7 @@ import { categoryRulesPreview, categoryRulesSubmit } from '@/lib/api/CsvImport'
 import { createTestQueryClient, stubBrowserApis } from '@/test/helpers'
 import type { ReapplyRow } from '@/types/csvimport'
 import ReapplyRulesView from './ReapplyRulesView.vue'
+import source from './ReapplyRulesView.vue?raw'
 
 const push = vi.fn()
 const route = { query: {} as Record<string, string> }
@@ -95,6 +96,13 @@ describe('ReapplyRulesView', () => {
             { transactionId: 1, transactionType: 'expense', newCategoryId: 4 }
         ])
         expect(push).toHaveBeenCalledWith('/settings/categories')
+    })
+
+    it('takes its colors from the theme variables, which main.ts prefixes with c', () => {
+        const colors = [...source.matchAll(/var\((--[a-z-]*)(?:red|green|yellow|blue)-\d+\)/g)]
+
+        expect(colors).not.toHaveLength(0)
+        expect(new Set(colors.map((match) => match[1]))).toEqual(new Set(['--c-']))
     })
 
     it('counts the conflicts', async () => {

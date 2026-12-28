@@ -410,7 +410,7 @@ onMounted(() => {
 }
 
 .summary-changed {
-    color: var(--blue-600);
+    color: var(--c-blue-600);
 }
 
 .summary-conflict,
@@ -430,16 +430,16 @@ onMounted(() => {
 }
 
 .amount.expense {
-    color: var(--red-500);
+    color: var(--c-red-500);
 }
 
 .amount.income {
-    color: var(--green-500);
+    color: var(--c-green-500);
 }
 
 .category-changed {
     font-weight: 600;
-    color: var(--blue-600);
+    color: var(--c-blue-600);
 }
 
 .empty-state {

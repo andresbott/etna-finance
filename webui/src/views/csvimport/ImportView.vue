@@ -325,7 +325,7 @@ const checkedCount = computed(() => {
                                         v-else
                                         v-tooltip.bottom="data.importError"
                                         class="ti ti-alert-triangle"
-                                        style="color: var(--red-500)"
+                                        style="color: var(--c-red-500)"
                                     />
                                 </template>
                             </Column>
@@ -523,15 +523,15 @@ const checkedCount = computed(() => {
 }
 
 .summary-new {
-    color: var(--green-600);
+    color: var(--c-green-600);
 }
 
 .summary-duplicate {
-    color: var(--yellow-700);
+    color: var(--c-yellow-700);
 }
 
 .summary-error {
-    color: var(--red-600);
+    color: var(--c-red-600);
 }
 
 .summary-conflict,
@@ -552,11 +552,11 @@ const checkedCount = computed(() => {
 
 /* Amount styling (matches AccountEntriesTable) */
 .amount.expense {
-    color: var(--red-500);
+    color: var(--c-red-500);
 }
 
 .amount.income {
-    color: var(--green-500);
+    color: var(--c-green-500);
 }
 
 /* Status badges */
@@ -569,13 +569,13 @@ const checkedCount = computed(() => {
 }
 
 .status-new {
-    background-color: var(--green-100);
-    color: var(--green-700);
+    background-color: var(--c-green-100);
+    color: var(--c-green-700);
 }
 
 .status-duplicate {
-    background-color: var(--yellow-100);
-    color: var(--yellow-700);
+    background-color: var(--c-yellow-100);
+    color: var(--c-yellow-700);
 }
 
 .status-conflict {
@@ -584,8 +584,8 @@ const checkedCount = computed(() => {
 }
 
 .status-error {
-    background-color: var(--red-100);
-    color: var(--red-700);
+    background-color: var(--c-red-100);
+    color: var(--c-red-700);
 }
 
 :deep(.datatable-compact .p-datatable-tbody > tr > td) {
@@ -606,6 +606,6 @@ const checkedCount = computed(() => {
 }
 
 :deep(.error-row) {
-    background-color: var(--red-50) !important;
+    background-color: color-mix(in srgb, var(--c-red-500) 10%, transparent) !important;
 }
 </style>

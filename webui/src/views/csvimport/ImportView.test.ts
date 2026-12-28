@@ -9,6 +9,7 @@ import { parseCSV, submitImport } from '@/lib/api/CsvImport'
 import { createTestQueryClient, stubBrowserApis } from '@/test/helpers'
 import type { ParsedRow } from '@/types/csvimport'
 import ImportView from './ImportView.vue'
+import source from './ImportView.vue?raw'
 
 const push = vi.fn()
 vi.mock('vue-router', () => ({
@@ -102,6 +103,13 @@ describe('ImportView', () => {
         await button('Import Selected (1)').trigger('click')
         await flushPromises()
         expect(submitImport).toHaveBeenCalledWith(5, [newRow])
+    })
+
+    it('takes its colors from the theme variables, which main.ts prefixes with c', () => {
+        const colors = [...source.matchAll(/var\((--[a-z-]*)(?:red|green|yellow|blue)-\d+\)/g)]
+
+        expect(colors).not.toHaveLength(0)
+        expect(new Set(colors.map((match) => match[1]))).toEqual(new Set(['--c-']))
     })
 
     it('counts the conflicts only when there are some', async () => {
