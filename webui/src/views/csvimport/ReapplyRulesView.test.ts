@@ -125,6 +125,34 @@ describe('ReapplyRulesView', () => {
         expect(one.wrapper.find('h2').text()).toBe('Re-apply Category Rules: Food')
     })
 
+    it('says that nothing needs an update', async () => {
+        const { wrapper } = await mountView([])
+        expect(wrapper.find('tbody').text()).toBe('Nothing to update')
+    })
+
+    it('shows a failed preview in the page and tries again', async () => {
+        vi.mocked(categoryRulesPreview).mockRejectedValueOnce(new Error('no connection'))
+        const { wrapper, button } = await mountView([makeRow({})])
+        expect(wrapper.find('[role="alert"]').text()).toContain(
+            'Failed to load preview: no connection'
+        )
+        expect(wrapper.find('table').exists()).toBe(false)
+
+        await button('Retry').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+        expect(wrapper.find('tbody').text()).toContain('LIDL')
+    })
+
+    it('shows a failed preview whose answer has no text', async () => {
+        vi.mocked(categoryRulesPreview).mockRejectedValueOnce({
+            response: { status: 502, data: '' }
+        })
+        const { wrapper, button } = await mountView([])
+        expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+        expect(button('Retry').exists()).toBe(true)
+    })
+
     it('goes back to the page that opened it', async () => {
         await (await mountView([])).button('Cancel').trigger('click')
         expect(push).toHaveBeenLastCalledWith('/settings/categories')

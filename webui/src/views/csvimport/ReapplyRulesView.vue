@@ -9,6 +9,7 @@ import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Card from 'primevue/card'
 import Checkbox from 'primevue/checkbox'
+import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
 
 import { categoryRulesPreview, categoryRulesSubmit } from '@/lib/api/CsvImport'
@@ -45,6 +46,7 @@ const formatAmount = (n) =>
 /* --- State --- */
 const rows = ref(null)
 const isLoading = ref(false)
+const loadError = ref(null) // null = no error, the text of an error can be empty
 const isSubmitting = ref(false)
 const checkedRows = ref({})
 
@@ -67,6 +69,7 @@ const getRowClass = (data) => ({
 /* --- Load preview --- */
 const loadPreview = async () => {
     isLoading.value = true
+    loadError.value = null
     try {
         /** @type {import('@/types/csvimport').AdhocRule | undefined} */
         const adhocRule = history.state?.adhocRule
@@ -81,13 +84,7 @@ const loadPreview = async () => {
         }
         checkedRows.value = checked
     } catch (err) {
-        toast.add({
-            severity: 'error',
-            summary: 'Error',
-            detail: 'Failed to load preview: ' + getApiErrorMessage(err),
-            life: 5000
-        })
-        rows.value = []
+        loadError.value = getApiErrorMessage(err)
     } finally {
         isLoading.value = false
     }
@@ -174,6 +171,23 @@ onMounted(() => {
                 <p>Analyzing transactions...</p>
             </div>
 
+            <!-- Failed preview -->
+            <div v-else-if="loadError !== null" class="preview-section">
+                <Message severity="error" :closable="false">
+                    <div class="flex align-items-center gap-2 flex-wrap">
+                        <i class="ti ti-alert-triangle"></i>
+                        <span>Failed to load preview: {{ loadError }}</span>
+                        <Button
+                            label="Retry"
+                            icon="ti ti-refresh"
+                            text
+                            size="small"
+                            @click="loadPreview"
+                        />
+                    </div>
+                </Message>
+            </div>
+
             <!-- Results -->
             <div v-else-if="rows" class="preview-section">
                 <!-- Summary Bar -->
@@ -202,7 +216,7 @@ onMounted(() => {
                             <template #empty>
                                 <div class="empty-state">
                                     <i class="ti ti-circle-check"></i>
-                                    <p>No transactions match any category rules</p>
+                                    <p>Nothing to update</p>
                                 </div>
                             </template>
 
