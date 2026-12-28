@@ -168,6 +168,23 @@ func TestCategoryPatterns_Delete(t *testing.T) {
 	}
 }
 
+// The matcher uses the patterns of all levels, so the list must show all of them.
+func TestCategoryPatterns_ListAllLevels(t *testing.T) {
+	for name, api := range categoryAPIs(t) {
+		t.Run(name, func(t *testing.T) {
+			const levels = 6
+			want := []string{`{"id":1,"name":"n","description":"","icon":"","patterns":[{"pattern":"p","isRegex":false}]}`}
+			parent := api.mustCreate(t, `{"name":"n","patterns":[{"pattern":"p"}]}`)
+			for range levels - 1 {
+				id := api.mustCreate(t, fmt.Sprintf(`{"name":"n","parentId":%d,"patterns":[{"pattern":"p"}]}`, parent))
+				want = append(want, fmt.Sprintf(`{"id":%d,"parentId":%d,"name":"n","description":"","icon":"","patterns":[{"pattern":"p","isRegex":false}]}`, id, parent))
+				parent = id
+			}
+			api.assertList(t, want...)
+		})
+	}
+}
+
 // A list without the patterns would look like a category without any, and the next save would delete them.
 func TestCategoryPatterns_ListError(t *testing.T) {
 	for name, api := range categoryAPIs(t) {

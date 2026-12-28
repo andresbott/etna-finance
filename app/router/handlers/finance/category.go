@@ -369,8 +369,6 @@ func (h *CategoryHandler) ListExpense(id uint) http.Handler {
 // listCategory lists all categories of type categoryType for the given parent id.
 func (h *CategoryHandler) listCategory(id uint, categoryType string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		depth := 4 // TODO expose as parameter
-
 		type payload struct {
 			Items []categoryPayload `json:"items"`
 		}
@@ -395,7 +393,7 @@ func (h *CategoryHandler) listCategory(id uint, categoryType string) http.Handle
 
 		// TODO: an error answers 200 with "items": null, so the client cannot tell it from a missing list.
 		var outItems []categoryPayload
-		if items, err := h.Store.ListDescendantCategories(r.Context(), id, depth, category); err == nil {
+		if items, err := h.Store.ListDescendantCategories(r.Context(), id, -1, category); err == nil {
 			outItems = make([]categoryPayload, len(items))
 			for i, item := range items {
 				outItems[i] = categoryPayload{
