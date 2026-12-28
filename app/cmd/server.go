@@ -102,20 +102,17 @@ func runServer(configFile string) error {
 	if err != nil {
 		return err
 	}
-	// SQLite: limit to one open connection to prevent SQLITE_BUSY when concurrent
-	// goroutines (task runner, HTTP handlers) try to write at the same time.
-	// Also enable WAL mode for better read/write concurrency and set a busy timeout
-	// so any remaining contention blocks instead of failing immediately.
+	// The HTTP handlers and the tasks share up to 10 connections. In WAL mode, reads can run beside one write. SQLite
+	// allows only one write at a time: the driver makes each connection wait up to 5 seconds for a lock.
 	sqlDB, err := db.DB()
 	if err != nil {
 		return err
 	}
 	sqlDB.SetMaxOpenConns(10)
 	db.Exec("PRAGMA journal_mode=WAL")
-	db.Exec("PRAGMA busy_timeout=5000")
 
 	// ——— Application stores (shared by router and task runner) ———
-	marketStore, finStore, csvImportStore, attachmentStore, toolsDataStore, err := initStores(db, cfg)
+	marketStore, finStore, csvImportStore, attachmentStore, toolsDataStore, err := initStores(db, cfg, l)
 	if err != nil {
 		return err
 	}
@@ -217,7 +214,7 @@ func runServer(configFile string) error {
 }
 
 // initStores creates the application-level data stores shared by router and task runner.
-func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, *csvimport.Store, *filestore.Store, *toolsdata.Store, error) {
+func initStores(db *gorm.DB, cfg AppCfg, l *slog.Logger) (*marketdata.Store, *accounting.Store, *csvimport.Store, *filestore.Store, *toolsdata.Store, error) {
 	retention, err := cfg.MarketData.Retention.toRetention()
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("market data retention: %w", err)
@@ -234,6 +231,9 @@ func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, 
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("csv import store: %w", err)
 	}
+	if err := dropOrphanPatterns(context.Background(), finStore, csvImportStore, l); err != nil {
+		return nil, nil, nil, nil, nil, fmt.Errorf("drop the patterns without a category: %w", err)
+	}
 	maxAttachmentBytes := int64(10 * 1024 * 1024) // default 10MB
 	if cfg.Settings.MaxAttachmentSizeMB > 0 {
 		maxAttachmentBytes = int64(cfg.Settings.MaxAttachmentSizeMB * 1024 * 1024)
@@ -247,6 +247,32 @@ func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, 
 		return nil, nil, nil, nil, nil, fmt.Errorf("tools data store: %w", err)
 	}
 	return marketStore, finStore, csvImportStore, attachmentStore, toolsDataStore, nil
+}
+
+// dropOrphanPatterns deletes the patterns of categories that do not exist, and logs them so that the user can add them to
+// another category. Older versions kept the rules of a deleted category.
+func dropOrphanPatterns(ctx context.Context, fin *accounting.Store, patterns *csvimport.Store, l *slog.Logger) error {
+	var ids []uint
+	for _, categoryType := range []accounting.CategoryType{accounting.IncomeCategory, accounting.ExpenseCategory} {
+		categories, err := fin.ListDescendantCategories(ctx, 0, -1, categoryType)
+		if err != nil {
+			return err
+		}
+		for _, c := range categories {
+			ids = append(ids, c.ID)
+		}
+	}
+	deleted, err := patterns.KeepCategoryPatterns(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if len(deleted) > 0 {
+		l.Warn("deleted the category rules of categories that no longer exist",
+			slog.String("component", "startup"),
+			slog.Any("patterns", csvimport.DescribePatterns(deleted)),
+		)
+	}
+	return nil
 }
 
 // featureAutoEnable records a feature that was turned on despite the config disabling it,

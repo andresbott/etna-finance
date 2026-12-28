@@ -263,7 +263,17 @@ func (s *Store) WipeData(ctx context.Context) error {
 
 // ListPriceSymbols returns instrument symbols that have a registered price series.
 func (s *Store) ListPriceSymbols(ctx context.Context) ([]string, error) {
-	all, err := s.store.ListSeries(ctx, timeseries.MatchLabel(labelType, typePrice))
+	return s.listSymbols(ctx, typePrice)
+}
+
+// ListEPSSymbols returns the symbols that have a registered EPS series, also those of deleted instruments.
+func (s *Store) ListEPSSymbols(ctx context.Context) ([]string, error) {
+	return s.listSymbols(ctx, typeEPS)
+}
+
+// listSymbols returns the symbols of all series of a type, see labelType.
+func (s *Store) listSymbols(ctx context.Context, seriesType string) ([]string, error) {
+	all, err := s.store.ListSeries(ctx, timeseries.MatchLabel(labelType, seriesType))
 	if err != nil {
 		return nil, fmt.Errorf("failed to list series: %w", err)
 	}

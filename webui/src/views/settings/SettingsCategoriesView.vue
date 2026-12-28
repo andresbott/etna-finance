@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Tabs from 'primevue/tabs'
 import TabList from 'primevue/tablist'
 import Tab from 'primevue/tab'
 import TabPanels from 'primevue/tabpanels'
 import TabPanel from 'primevue/tabpanel'
-import ExpenseCategoriesView from '@/views/categories/ExpenseCategoriesView.vue'
-import IncomeCategoriesView from '@/views/categories/IncomeCategoriesView.vue'
+import Button from 'primevue/button'
+import CategoryTreeTable from '@/views/categories/CategoryTreeTable.vue'
 
-const activeTab = ref('expense')
+const route = useRoute()
+const router = useRouter()
+
+/** The tab lives in the address, so that a return to this page opens it again. */
+const activeTab = computed({
+    get: () => (route.params.tab === 'income' ? 'income' : 'expense'),
+    set: (tab) => router.replace({ name: 'settings-categories', params: { tab } })
+})
 </script>
 
 <template>
@@ -20,6 +28,13 @@ const activeTab = ref('expense')
                     Manage expense and income categories to organize your transactions
                 </p>
             </div>
+            <Button
+                label="Re-apply rules"
+                icon="ti ti-refresh"
+                severity="secondary"
+                class="flex-shrink-0"
+                @click="router.push({ name: 'reapply-rules', query: { redirect: route.fullPath } })"
+            />
         </div>
         <Tabs v-model:value="activeTab">
             <TabList>
@@ -28,10 +43,10 @@ const activeTab = ref('expense')
             </TabList>
             <TabPanels>
                 <TabPanel value="expense">
-                    <ExpenseCategoriesView />
+                    <CategoryTreeTable type="expense" />
                 </TabPanel>
                 <TabPanel value="income">
-                    <IncomeCategoriesView />
+                    <CategoryTreeTable type="income" />
                 </TabPanel>
             </TabPanels>
         </Tabs>

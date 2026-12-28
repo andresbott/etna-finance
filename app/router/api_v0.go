@@ -2,7 +2,6 @@ package router
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strconv"
 
@@ -32,9 +31,7 @@ func (h *MainAppHandler) attachAPIV0(r *mux.Router) {
 	h.marketDataAPI(r)
 	h.backupAPI(r)
 	h.tasksAPI(r)
-	if h.csvImportStore != nil {
-		h.csvImportAPI(r)
-	}
+	h.csvImportAPI(r)
 	h.toolsDataAPI(r)
 	h.paperTradingAPI(r)
 
@@ -96,7 +93,7 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	// Entry Category
 	// ==========================================================================
 
-	catHandler := finHandler.CategoryHandler{Store: h.finStore}
+	catHandler := finHandler.CategoryHandler{DB: h.db, Store: h.finStore, Patterns: h.csvImportStore}
 
 	// list income categories
 	r.Path(finCategoryIncome).Methods(http.MethodGet).Handler(catHandler.ListIncome(0))
@@ -392,7 +389,6 @@ func (h *MainAppHandler) tasksAPI(r *mux.Router) {
 
 const (
 	importProfilePath              = "/import/profiles"
-	importCategoryRuleGroupPath    = "/import/category-rule-groups"
 	importParsePath                = "/import/parse"
 	importSubmitPath               = "/import/submit"
 	importPreviewPath              = "/import/preview"
@@ -402,8 +398,7 @@ const (
 
 func (h *MainAppHandler) csvImportAPI(r *mux.Router) {
 	profileHndlr := csvimportHandler.ProfileHandler{Store: h.csvImportStore}
-	ruleGroupHndlr := csvimportHandler.CategoryRuleGroupHandler{Store: h.csvImportStore}
-	importHndlr := csvimportHandler.ImportHandler{CsvStore: h.csvImportStore, FinStore: h.finStore}
+	importHndlr := csvimportHandler.ImportHandler{DB: h.db, CsvStore: h.csvImportStore, FinStore: h.finStore}
 
 	registerCrudRoutes(r, importProfilePath, crudHandlers{
 		list:   profileHndlr.ListProfiles,
@@ -412,14 +407,6 @@ func (h *MainAppHandler) csvImportAPI(r *mux.Router) {
 		delete: profileHndlr.DeleteProfile,
 	})
 
-	registerCrudRoutes(r, importCategoryRuleGroupPath, crudHandlers{
-		list:   ruleGroupHndlr.ListCategoryRuleGroups,
-		create: ruleGroupHndlr.CreateCategoryRuleGroup,
-		update: ruleGroupHndlr.UpdateCategoryRuleGroup,
-		delete: ruleGroupHndlr.DeleteCategoryRuleGroup,
-	})
-
-	h.csvImportRulePatternRoutes(r, ruleGroupHndlr)
 	h.csvImportParseRoutes(r, importHndlr)
 	h.csvImportReapplyRoutes(r, importHndlr)
 }
@@ -452,45 +439,6 @@ func registerCrudRoutes(r *mux.Router, basePath string, h crudHandlers) {
 			return
 		}
 		h.delete(itemID).ServeHTTP(w, r)
-	})
-}
-
-func (h *MainAppHandler) csvImportRulePatternRoutes(r *mux.Router, ruleGroupHndlr csvimportHandler.CategoryRuleGroupHandler) {
-	r.Path(importCategoryRuleGroupPath + "/{groupId}/patterns").Methods(http.MethodPost).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		groupID, httpErr := getVarID(r, "groupId")
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-		ruleGroupHndlr.CreateCategoryRulePattern(groupID).ServeHTTP(w, r)
-	})
-
-	r.Path(importCategoryRuleGroupPath + "/{groupId}/patterns/{id}").Methods(http.MethodPut).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		groupID, httpErr := getVarID(r, "groupId")
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-		patternID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-		ruleGroupHndlr.UpdateCategoryRulePattern(groupID, patternID).ServeHTTP(w, r)
-	})
-
-	r.Path(importCategoryRuleGroupPath + "/{groupId}/patterns/{id}").Methods(http.MethodDelete).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		groupID, httpErr := getVarID(r, "groupId")
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-		patternID, httpErr := getID(r)
-		if httpErr != nil {
-			http.Error(w, httpErr.Error, httpErr.Code)
-			return
-		}
-		ruleGroupHndlr.DeleteCategoryRulePattern(groupID, patternID).ServeHTTP(w, r)
 	})
 }
 
@@ -606,31 +554,6 @@ func getID(r *http.Request) (uint, *httpError) {
 	if err != nil {
 		return 0, &httpError{
 			Error: "unable to convert id to number",
-			Code:  http.StatusBadRequest,
-		}
-	}
-	return uint(u64), nil
-}
-
-func getVarID(r *http.Request, name string) (uint, *httpError) {
-	vars := mux.Vars(r)
-	val, ok := vars[name]
-	if !ok {
-		return 0, &httpError{
-			Error: fmt.Sprintf("could not extract %s from request context", name),
-			Code:  http.StatusInternalServerError,
-		}
-	}
-	if val == "" {
-		return 0, &httpError{
-			Error: fmt.Sprintf("no %s provided", name),
-			Code:  http.StatusBadRequest,
-		}
-	}
-	u64, err := strconv.ParseUint(val, 10, 64)
-	if err != nil {
-		return 0, &httpError{
-			Error: fmt.Sprintf("unable to convert %s to number", name),
 			Code:  http.StatusBadRequest,
 		}
 	}

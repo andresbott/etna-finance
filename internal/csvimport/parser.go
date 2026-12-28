@@ -25,8 +25,10 @@ type ParsedRow struct {
 	Amount      float64 `json:"amount"`
 	Type        string  `json:"type"`
 	CategoryID  uint    `json:"categoryId"`
-	IsDuplicate bool    `json:"isDuplicate"`
-	Error       string  `json:"error,omitempty"`
+	// CategoryConflict tells the user why the row has no category, when the patterns of several categories match.
+	CategoryConflict string `json:"categoryConflict,omitempty"`
+	IsDuplicate      bool   `json:"isDuplicate"`
+	Error            string `json:"error,omitempty"`
 }
 
 // ExistingTx holds minimal info for duplicate detection.
@@ -813,8 +815,11 @@ func parseRow(row []string, rowNumber int, cols columns, profile ImportProfile) 
 
 // Parse reads a CSV from r using the given profile's column mappings, applies
 // category matching rules, and detects duplicates against existing transactions.
-// It is a pure function with no DB access.
-func Parse(r io.Reader, profile ImportProfile, groups []CategoryRuleGroup, existing []ExistingTx) ([]ParsedRow, error) {
+// It is a pure function with no DB access. Without a matcher the rows get no category.
+func Parse(r io.Reader, profile ImportProfile, matcher *Matcher, existing []ExistingTx) ([]ParsedRow, error) {
+	if matcher == nil {
+		matcher = NewMatcher(nil)
+	}
 	_, dataRows, skip, colIndex, err := readCSV(r, profile)
 	if err != nil {
 		return nil, err
@@ -839,7 +844,8 @@ func Parse(r io.Reader, profile ImportProfile, groups []CategoryRuleGroup, exist
 		// 1-based, accounting for skipped rows and header
 		parsed := parseRow(row, skip+1+i+1, cols, profile)
 		if parsed.Error == "" {
-			parsed.CategoryID = MatchCategory(parsed.Description, groups)
+			match := matcher.Match(parsed.Description, parsed.Type)
+			parsed.CategoryID, parsed.CategoryConflict = match.CategoryID, match.Conflict
 			_, parsed.IsDuplicate = dupSet[dupKey(parsed.Date, parsed.Amount)]
 		}
 		result = append(result, parsed)
@@ -852,25 +858,6 @@ func Parse(r io.Reader, profile ImportProfile, groups []CategoryRuleGroup, exist
 // formatted to 2 decimal places.
 func dupKey(date string, amount float64) string {
 	return fmt.Sprintf("%s|%.2f", date, amount)
-}
-
-// MatchCategory iterates groups in order and returns the categoryID of the first
-// group where any pattern matches, or 0 if none match.
-func MatchCategory(description string, groups []CategoryRuleGroup) uint {
-	descLower := strings.ToLower(description)
-	for _, group := range groups {
-		for _, pattern := range group.Patterns {
-			if pattern.IsRegex {
-				matched, err := regexp.MatchString(pattern.Pattern, description)
-				if err == nil && matched {
-					return group.CategoryID
-				}
-			} else if strings.Contains(descLower, strings.ToLower(pattern.Pattern)) {
-				return group.CategoryID
-			}
-		}
-	}
-	return 0
 }
 
 // maxAmount is the limit for the size of an amount. Below it an amount has at most 15 significant digits with its cents,

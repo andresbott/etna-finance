@@ -1,8 +1,6 @@
 import { apiClient } from './client'
 import type {
     ImportProfile,
-    CategoryRuleGroup,
-    CategoryRulePattern,
     ParsedRow,
     PreviewResult,
     ReapplyRow,
@@ -19,34 +17,6 @@ export const updateProfile = (id: number, p: Partial<ImportProfile>) =>
     apiClient.put(`/import/profiles/${id}`, p).then((r) => r.data)
 export const deleteProfile = (id: number) =>
     apiClient.delete(`/import/profiles/${id}`).then((r) => r.data)
-
-// Category Rule Groups
-export const getCategoryRuleGroups = () =>
-    apiClient.get<CategoryRuleGroup[]>('/import/category-rule-groups').then((r) => r.data)
-export const createCategoryRuleGroup = (g: Omit<CategoryRuleGroup, 'id'>) =>
-    apiClient.post<CategoryRuleGroup>('/import/category-rule-groups', g).then((r) => r.data)
-export const updateCategoryRuleGroup = (id: number, g: Partial<CategoryRuleGroup>) =>
-    apiClient.put(`/import/category-rule-groups/${id}`, g).then((r) => r.data)
-export const deleteCategoryRuleGroup = (id: number) =>
-    apiClient.delete(`/import/category-rule-groups/${id}`).then((r) => r.data)
-
-// Category Rule Patterns
-export const createCategoryRulePattern = (groupId: number, p: Omit<CategoryRulePattern, 'id'>) =>
-    apiClient
-        .post<CategoryRulePattern>(`/import/category-rule-groups/${groupId}/patterns`, p)
-        .then((r) => r.data)
-export const updateCategoryRulePattern = (
-    groupId: number,
-    patternId: number,
-    p: Partial<CategoryRulePattern>
-) =>
-    apiClient
-        .put(`/import/category-rule-groups/${groupId}/patterns/${patternId}`, p)
-        .then((r) => r.data)
-export const deleteCategoryRulePattern = (groupId: number, patternId: number) =>
-    apiClient
-        .delete(`/import/category-rule-groups/${groupId}/patterns/${patternId}`)
-        .then((r) => r.data)
 
 // Import
 export const parseCSV = (accountId: number, file: File) => {
@@ -96,10 +66,9 @@ export const previewCSV = (
 }
 
 // Category rules preview / submit
-export const categoryRulesPreview = (adhocRule?: AdhocRule) =>
-    apiClient
-        .post<ReapplyRow[]>('/import/category-rules-preview', adhocRule ? { adhocRule } : {})
-        .then((r) => r.data)
+/** Previews all rules, only the ad-hoc rule, or only the transactions that match the rules of one category. */
+export const categoryRulesPreview = (scope: { adhocRule?: AdhocRule; categoryId?: number } = {}) =>
+    apiClient.post<ReapplyRow[]>('/import/category-rules-preview', scope).then((r) => r.data)
 
 export const categoryRulesSubmit = (items: ReapplySubmitItem[]) =>
     apiClient.post<{ updated: number }>('/import/category-rules-submit', items).then((r) => r.data)

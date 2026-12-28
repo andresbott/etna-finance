@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -142,6 +144,11 @@ func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) (IncompleteE
 		return IncompleteError{}, err
 	}
 
+	err = writeEPSHistory(ctx, zw, stores.MarketData)
+	if err != nil {
+		return IncompleteError{}, err
+	}
+
 	err = writeFXRates(ctx, zw, stores.MarketData)
 	if err != nil {
 		return IncompleteError{}, err
@@ -152,7 +159,7 @@ func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) (IncompleteE
 		return IncompleteError{}, err
 	}
 
-	err = writeCategoryRules(ctx, zw, stores.CSVImport)
+	err = writeCategoryPatterns(ctx, zw, stores.CSVImport)
 	if err != nil {
 		return IncompleteError{}, err
 	}
@@ -449,6 +456,8 @@ func writeInstruments(ctx context.Context, zw *zipWriter, mdStore *marketdata.St
 			Name:                 inst.Name,
 			Currency:             inst.Currency.String(),
 			Notes:                inst.Notes,
+			Type:                 inst.Type,
+			Exchange:             inst.Exchange,
 		}
 	}
 	return zw.writeJSONFile(instrumentsFile, jsonData)
@@ -553,28 +562,18 @@ func writeImportProfiles(ctx context.Context, zw *zipWriter, csvStore *csvimport
 	return zw.writeJSONFile(importProfilesFile, jsonData)
 }
 
-func writeCategoryRules(ctx context.Context, zw *zipWriter, csvStore *csvimport.Store) error {
-	groups, err := csvStore.ListCategoryRuleGroups(ctx)
+func writeCategoryPatterns(ctx context.Context, zw *zipWriter, csvStore *csvimport.Store) error {
+	patterns, err := csvStore.ListCategoryPatterns(ctx)
 	if err != nil {
 		return err
 	}
-	jsonData := make([]categoryRuleGroupV1, len(groups))
-	for i, g := range groups {
-		patterns := make([]categoryRulePatternV1, len(g.Patterns))
-		for j, p := range g.Patterns {
-			patterns[j] = categoryRulePatternV1{
-				ID:      p.ID,
-				Pattern: p.Pattern,
-				IsRegex: p.IsRegex,
-			}
+	jsonData := make([]categoryPatternsV1, 0, len(patterns))
+	for _, id := range slices.Sorted(maps.Keys(patterns)) {
+		item := categoryPatternsV1{CategoryID: id}
+		for _, p := range patterns[id] {
+			item.Patterns = append(item.Patterns, categoryPatternV1(p))
 		}
-		jsonData[i] = categoryRuleGroupV1{
-			ID:         g.ID,
-			Name:       g.Name,
-			CategoryID: g.CategoryID,
-			Priority:   g.Priority,
-			Patterns:   patterns,
-		}
+		jsonData = append(jsonData, item)
 	}
 	return zw.writeJSONFile(categoryRulesFile, jsonData)
 }

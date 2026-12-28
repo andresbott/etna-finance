@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
 import { useToast } from 'primevue/usetoast'
 
 import Button from 'primevue/button'
@@ -8,20 +9,34 @@ import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Card from 'primevue/card'
 import Checkbox from 'primevue/checkbox'
+import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
 
 import { categoryRulesPreview, categoryRulesSubmit } from '@/lib/api/CsvImport'
+import { useCategories } from '@/composables/useCategories'
 import { useDateFormat } from '@/composables/useDateFormat'
+import { invalidateAndRefetch } from '@/composables/queryUtils'
 import { getEntryTypeIcon } from '@/utils/entryDisplay'
 import { getApiErrorMessage } from '@/utils/apiError'
 
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const queryClient = useQueryClient()
 const returnPath = computed(() =>
-    typeof route.query.redirect === 'string' ? route.query.redirect : '/settings/category-rules'
+    typeof route.query.redirect === 'string' ? route.query.redirect : '/settings/categories'
 )
 const { formatDate } = useDateFormat()
+const { incomeCategories, expenseCategories } = useCategories()
+
+/* --- The category in the address limits the preview to its rules --- */
+const categoryId = computed(() => Number(route.query.categoryId) || 0)
+const categoryName = computed(
+    () =>
+        [...(incomeCategories.data.value ?? []), ...(expenseCategories.data.value ?? [])].find(
+            (c) => c.id === categoryId.value
+        )?.name
+)
 
 const formatAmount = (n) =>
     n != null && !Number.isNaN(n)
@@ -31,14 +46,13 @@ const formatAmount = (n) =>
 /* --- State --- */
 const rows = ref(null)
 const isLoading = ref(false)
+const loadError = ref('')
 const isSubmitting = ref(false)
 const checkedRows = ref({})
 
 /* --- Summary --- */
-const totalCount = computed(() => {
-    if (!rows.value) return 0
-    return rows.value.length
-})
+const conflictCount = computed(() => (rows.value ?? []).filter((r) => r.conflict).length)
+const totalCount = computed(() => (rows.value ?? []).length - conflictCount.value)
 
 /* --- Checked count --- */
 const checkedCount = computed(() => {
@@ -55,10 +69,14 @@ const getRowClass = (data) => ({
 /* --- Load preview --- */
 const loadPreview = async () => {
     isLoading.value = true
+    loadError.value = ''
     try {
         /** @type {import('@/types/csvimport').AdhocRule | undefined} */
         const adhocRule = history.state?.adhocRule
-        const result = await categoryRulesPreview(adhocRule)
+        const result = await categoryRulesPreview({
+            ...(adhocRule && { adhocRule }),
+            ...(categoryId.value && { categoryId: categoryId.value })
+        })
         rows.value = result
         const checked = {}
         for (const row of result) {
@@ -66,13 +84,7 @@ const loadPreview = async () => {
         }
         checkedRows.value = checked
     } catch (err) {
-        toast.add({
-            severity: 'error',
-            summary: 'Error',
-            detail: 'Failed to load preview: ' + getApiErrorMessage(err),
-            life: 5000
-        })
-        rows.value = []
+        loadError.value = getApiErrorMessage(err)
     } finally {
         isLoading.value = false
     }
@@ -117,6 +129,8 @@ const handleSubmit = async () => {
             life: 5000
         })
     } finally {
+        // After an error too: when the answer is lost, the server can still have saved the rows
+        invalidateAndRefetch(queryClient, ['entries'])
         isSubmitting.value = false
     }
 }
@@ -138,14 +152,16 @@ onMounted(() => {
             <div class="toolbar">
                 <div class="toolbar-left">
                     <Button
-                        v-tooltip.bottom="'Back to rules'"
+                        v-tooltip.bottom="'Back'"
                         icon="ti ti-arrow-left"
                         text
                         rounded
                         class="mr-2"
                         @click="handleBack"
                     />
-                    <h2 class="page-title">Re-apply Category Rules</h2>
+                    <h2 class="page-title">
+                        Re-apply Category Rules{{ categoryName ? `: ${categoryName}` : '' }}
+                    </h2>
                 </div>
             </div>
 
@@ -155,12 +171,33 @@ onMounted(() => {
                 <p>Analyzing transactions...</p>
             </div>
 
+            <!-- Failed preview -->
+            <div v-else-if="loadError" class="preview-section">
+                <Message severity="error" :closable="false">
+                    <div class="flex align-items-center gap-2 flex-wrap">
+                        <i class="ti ti-alert-triangle"></i>
+                        <span>Failed to load preview: {{ loadError }}</span>
+                        <Button
+                            label="Retry"
+                            icon="ti ti-refresh"
+                            text
+                            size="small"
+                            @click="loadPreview"
+                        />
+                    </div>
+                </Message>
+            </div>
+
             <!-- Results -->
             <div v-else-if="rows" class="preview-section">
                 <!-- Summary Bar -->
                 <div class="summary-bar">
                     <span class="summary-item summary-changed">
                         <i class="ti ti-refresh"></i> {{ totalCount }} to update
+                    </span>
+                    <span v-if="conflictCount > 0" class="summary-item summary-conflict">
+                        <i class="ti ti-alert-triangle"></i> {{ conflictCount }}
+                        {{ conflictCount === 1 ? 'conflict' : 'conflicts' }}
                     </span>
                 </div>
 
@@ -179,14 +216,20 @@ onMounted(() => {
                             <template #empty>
                                 <div class="empty-state">
                                     <i class="ti ti-circle-check"></i>
-                                    <p>No transactions match any category rules</p>
+                                    <p>Nothing to update</p>
                                 </div>
                             </template>
 
                             <!-- Checkbox column -->
                             <Column header="" style="width: 2.5rem">
                                 <template #body="{ data }">
+                                    <i
+                                        v-if="data.conflict"
+                                        v-tooltip.bottom="data.conflict"
+                                        class="ti ti-alert-triangle category-conflict"
+                                    />
                                     <Checkbox
+                                        v-else
                                         v-model="checkedRows[data.transactionId]"
                                         :binary="true"
                                     />
@@ -208,7 +251,17 @@ onMounted(() => {
                                 field="description"
                                 header="Description"
                                 body-class="description-cell"
-                            />
+                            >
+                                <template #body="{ data }">
+                                    {{ data.description }}
+                                    <div
+                                        v-if="data.conflict"
+                                        class="category-conflict conflict-text"
+                                    >
+                                        {{ data.conflict }}
+                                    </div>
+                                </template>
+                            </Column>
 
                             <!-- Date -->
                             <Column field="date" header="Date" style="width: 7rem">
@@ -357,7 +410,17 @@ onMounted(() => {
 }
 
 .summary-changed {
-    color: var(--blue-600);
+    color: var(--c-blue-600);
+}
+
+.summary-conflict,
+.category-conflict {
+    color: var(--c-red-500);
+}
+
+.conflict-text {
+    font-size: 0.875rem;
+    white-space: normal;
 }
 
 .preview-actions {
@@ -367,16 +430,16 @@ onMounted(() => {
 }
 
 .amount.expense {
-    color: var(--red-500);
+    color: var(--c-red-500);
 }
 
 .amount.income {
-    color: var(--green-500);
+    color: var(--c-green-500);
 }
 
 .category-changed {
     font-weight: 600;
-    color: var(--blue-600);
+    color: var(--c-blue-600);
 }
 
 .empty-state {

@@ -5,13 +5,6 @@ import {
     createProfile,
     updateProfile,
     deleteProfile,
-    getCategoryRuleGroups,
-    createCategoryRuleGroup,
-    updateCategoryRuleGroup,
-    deleteCategoryRuleGroup,
-    createCategoryRulePattern,
-    updateCategoryRulePattern,
-    deleteCategoryRulePattern,
     parseCSV,
     submitImport,
     previewCSV,
@@ -20,8 +13,6 @@ import {
 } from './CsvImport'
 import type {
     ImportProfile,
-    CategoryRuleGroup,
-    CategoryRulePattern,
     ParsedRow,
     PreviewResult,
     ReapplyRow,
@@ -47,20 +38,6 @@ const profilePayload: Omit<ImportProfile, 'id'> = {
     debitColumn: ''
 }
 const mockProfile: ImportProfile = { id: 1, ...profilePayload }
-
-const groupPayload: Omit<CategoryRuleGroup, 'id'> = {
-    name: 'Grocery',
-    categoryId: 5,
-    priority: 0,
-    patterns: [{ id: 1, pattern: 'grocery', isRegex: false }]
-}
-const mockCategoryRuleGroup: CategoryRuleGroup = { id: 1, ...groupPayload }
-
-const patternPayload: Omit<CategoryRulePattern, 'id'> = {
-    pattern: 'grocery',
-    isRegex: false
-}
-const mockCategoryRulePattern: CategoryRulePattern = { id: 1, ...patternPayload }
 
 const mockParsedRow: ParsedRow = {
     rowNumber: 1,
@@ -141,107 +118,6 @@ describe('deleteProfile', () => {
         await deleteProfile(1)
 
         expect(apiClient.delete).toHaveBeenCalledWith('/import/profiles/1')
-        expect(apiClient.delete).toHaveBeenCalledTimes(1)
-    })
-})
-
-// --- Category Rule Groups ---
-
-describe('getCategoryRuleGroups', () => {
-    it('calls GET /import/category-rule-groups and returns data', async () => {
-        const groups = [mockCategoryRuleGroup]
-        ;(apiClient.get as Mock).mockResolvedValue({ data: groups })
-
-        const result = await getCategoryRuleGroups()
-
-        expect(apiClient.get).toHaveBeenCalledWith('/import/category-rule-groups')
-        expect(apiClient.get).toHaveBeenCalledTimes(1)
-        expect(result).toEqual(groups)
-    })
-})
-
-describe('createCategoryRuleGroup', () => {
-    it('calls POST /import/category-rule-groups with payload and returns created group', async () => {
-        const payload = groupPayload
-        ;(apiClient.post as Mock).mockResolvedValue({ data: mockCategoryRuleGroup })
-
-        const result = await createCategoryRuleGroup(payload)
-
-        expect(apiClient.post).toHaveBeenCalledWith('/import/category-rule-groups', payload)
-        expect(apiClient.post).toHaveBeenCalledTimes(1)
-        expect(result).toEqual(mockCategoryRuleGroup)
-    })
-})
-
-describe('updateCategoryRuleGroup', () => {
-    it('calls PUT /import/category-rule-groups/:id with partial payload', async () => {
-        const payload: Partial<CategoryRuleGroup> = { name: 'Supermarket' }
-        ;(apiClient.put as Mock).mockResolvedValue({
-            data: { ...mockCategoryRuleGroup, ...payload }
-        })
-
-        const result = await updateCategoryRuleGroup(1, payload)
-
-        expect(apiClient.put).toHaveBeenCalledWith('/import/category-rule-groups/1', payload)
-        expect(apiClient.put).toHaveBeenCalledTimes(1)
-        expect(result).toEqual({ ...mockCategoryRuleGroup, ...payload })
-    })
-})
-
-describe('deleteCategoryRuleGroup', () => {
-    it('calls DELETE /import/category-rule-groups/:id', async () => {
-        ;(apiClient.delete as Mock).mockResolvedValue({ data: {} })
-
-        await deleteCategoryRuleGroup(1)
-
-        expect(apiClient.delete).toHaveBeenCalledWith('/import/category-rule-groups/1')
-        expect(apiClient.delete).toHaveBeenCalledTimes(1)
-    })
-})
-
-// --- Category Rule Patterns ---
-
-describe('createCategoryRulePattern', () => {
-    it('calls POST /import/category-rule-groups/:groupId/patterns with payload', async () => {
-        const payload = patternPayload
-        ;(apiClient.post as Mock).mockResolvedValue({ data: mockCategoryRulePattern })
-
-        const result = await createCategoryRulePattern(1, payload)
-
-        expect(apiClient.post).toHaveBeenCalledWith(
-            '/import/category-rule-groups/1/patterns',
-            payload
-        )
-        expect(apiClient.post).toHaveBeenCalledTimes(1)
-        expect(result).toEqual(mockCategoryRulePattern)
-    })
-})
-
-describe('updateCategoryRulePattern', () => {
-    it('calls PUT /import/category-rule-groups/:groupId/patterns/:id with partial payload', async () => {
-        const payload: Partial<CategoryRulePattern> = { pattern: 'supermarket' }
-        ;(apiClient.put as Mock).mockResolvedValue({
-            data: { ...mockCategoryRulePattern, ...payload }
-        })
-
-        const result = await updateCategoryRulePattern(1, 1, payload)
-
-        expect(apiClient.put).toHaveBeenCalledWith(
-            '/import/category-rule-groups/1/patterns/1',
-            payload
-        )
-        expect(apiClient.put).toHaveBeenCalledTimes(1)
-        expect(result).toEqual({ ...mockCategoryRulePattern, ...payload })
-    })
-})
-
-describe('deleteCategoryRulePattern', () => {
-    it('calls DELETE /import/category-rule-groups/:groupId/patterns/:id', async () => {
-        ;(apiClient.delete as Mock).mockResolvedValue({ data: {} })
-
-        await deleteCategoryRulePattern(1, 2)
-
-        expect(apiClient.delete).toHaveBeenCalledWith('/import/category-rule-groups/1/patterns/2')
         expect(apiClient.delete).toHaveBeenCalledTimes(1)
     })
 })
@@ -401,11 +277,19 @@ describe('categoryRulesPreview', () => {
         ;(apiClient.post as Mock).mockResolvedValue({ data: mockReapplyRows })
 
         const adhocRule = { categoryId: 5, pattern: 'grocery', isRegex: false }
-        const result = await categoryRulesPreview(adhocRule)
+        const result = await categoryRulesPreview({ adhocRule })
 
         expect(apiClient.post).toHaveBeenCalledWith('/import/category-rules-preview', { adhocRule })
         expect(apiClient.post).toHaveBeenCalledTimes(1)
         expect(result).toEqual(mockReapplyRows)
+    })
+
+    it('sends the category when only its rules apply', async () => {
+        ;(apiClient.post as Mock).mockResolvedValue({ data: [] })
+        await categoryRulesPreview({ categoryId: 5 })
+        expect(apiClient.post).toHaveBeenCalledWith('/import/category-rules-preview', {
+            categoryId: 5
+        })
     })
 })
 

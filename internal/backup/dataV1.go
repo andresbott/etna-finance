@@ -138,6 +138,8 @@ type instrumentV1 struct {
 	Name                 string `json:"name"`
 	Currency             string `json:"currency"`
 	Notes                string `json:"notes,omitempty"`
+	Type                 string `json:"type,omitempty"`     // backups of v0.11.4 and older lack it
+	Exchange             string `json:"exchange,omitempty"` // backups of v0.11.4 and older lack it
 }
 
 // splitsFile holds all splits, deleted ones included. A backup of an older etna lacks it and has no splits.
@@ -195,16 +197,15 @@ type importProfileV1 struct {
 	DebitColumn       string `json:"debitColumn"`
 }
 
-type categoryRuleGroupV1 struct {
-	ID         uint                    `json:"id"`
-	Name       string                  `json:"name"`
-	CategoryID uint                    `json:"categoryId"`
-	Priority   int                     `json:"position"`
-	Patterns   []categoryRulePatternV1 `json:"patterns"`
+// categoryPatternsV1 holds the patterns of a category. In an older backup it is a rule group: a category can have several.
+type categoryPatternsV1 struct {
+	ID         uint                `json:"id,omitempty"`       // only in older backups
+	Priority   int                 `json:"position,omitempty"` // only in older backups
+	CategoryID uint                `json:"categoryId"`
+	Patterns   []categoryPatternV1 `json:"patterns"`
 }
 
-type categoryRulePatternV1 struct {
-	ID      uint   `json:"id"`
+type categoryPatternV1 struct {
 	Pattern string `json:"pattern"`
 	IsRegex bool   `json:"isRegex"`
 }

@@ -13,7 +13,6 @@ import (
 	"golang.org/x/text/currency"
 
 	"github.com/andresbott/etna/internal/accounting"
-	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/marketdata"
 )
 
@@ -358,16 +357,16 @@ func (s scheduleTestStores) readState(t *testing.T) bookState {
 
 func (s scheduleTestStores) readRules(t *testing.T, categories labels) (lines []string) {
 	t.Helper()
-	rules, err := s.csvimport.ListCategoryRuleGroups(t.Context())
+	patterns, err := s.csvimport.ListCategoryPatterns(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, rule := range rules {
+	for id, list := range patterns {
 		category := "none"
-		if name, ok := categories.known[rule.CategoryID]; ok {
+		if name, ok := categories.known[id]; ok {
 			category = name
 		}
-		lines = append(lines, fmt.Sprintf("%q: %s, %d patterns", rule.Name, category, len(rule.Patterns)))
+		lines = append(lines, fmt.Sprintf("%s: %+v", category, list))
 	}
 	return lines
 }
@@ -491,12 +490,6 @@ func TestRestoreKeepsStoredState(t *testing.T) {
 			b.vest("2024-02-01")
 			b.deleteCategory()
 		}, wantCategories: []string{`"unclassified": map[USD:{0 0}]`, `"unclassified": map[USD:{70 1}]`}},
-		{name: "category deleted: rule", setup: func(b *book) {
-			b.id(b.s.csvimport.CreateCategoryRuleGroup(b.t.Context(), csvimport.CategoryRuleGroup{
-				Name: "rule", CategoryID: b.category, Patterns: []csvimport.CategoryRulePattern{{Pattern: "x"}},
-			}))
-			b.deleteCategory()
-		}},
 		{name: "sell dated before its buy", setup: func(b *book) {
 			b.buy("buy", "2024-02-01", 10, 100)
 			b.sell("sell", "2024-01-01", 10, 120)

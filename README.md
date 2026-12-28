@@ -55,7 +55,30 @@ Etna ignores a key that it does not know, and upper and lower case matter. `meth
 
 ## Upgrading
 
+### From v0.11.4 or older
+
+1. **Make a backup in Etna before you upgrade.** You need it only to go back. For the upgrade itself you do not restore anything (v0.9.3 or older: see step 10). The first start converts the category rules, and an older version shows no rules after that.
+   1. Open Settings > Backup/Restore and select "Create Backup".
+   2. Wait for the message "Backup created successfully!". If a message says that the backup failed or is incomplete, do not rely on this backup. The Tasks page shows the reason.
+   3. Download the backup from the list on the same page, and keep the file outside the data directory.
+2. **Copy the data directory too, if you track instruments or EPS values, or if you have v0.11.0 or older.** The backup does not contain everything about instruments (see step 3). In v0.11.0 or older, a restore that fails can leave your data incomplete, so use the copy to go back.
+   1. Find the data directory. The key `DataDir` in the config file names it. The Debian package uses `/usr/share/etna-finance/data`.
+   2. Stop Etna.
+   3. Copy the whole directory, with all files and subdirectories, and keep the owner of the files (`cp -a` as root does this). The file `carbon.db` alone is not enough: other files hold your attachments and can hold your latest changes.
+3. **To go back to the old version, use the backup or the copy.** Both ways lose everything that you entered after you made them.
+   - With the backup: install the old version, open Settings > Backup/Restore, select "Upload & Restore" and choose the file. This also loses the type and the exchange of your instruments, and all EPS values, because backups of v0.11.4 or older do not contain them. A backup of the new version does not work in v0.11.4 or older.
+   - With the copy: stop Etna, move the current data directory away, and put the whole copy in its place with the same owner of the files. Then install the old version.
+4. **The category rules are now part of the categories.** Etna moves your patterns into their categories. To edit them, open a category under Settings > Categories and select the tab "Rules". The names and priorities of the rules are gone.
+5. **A transaction that matches two categories no longer gets a category from the rules.** Before, the priority decided. Now the import preview marks the row with "Conflict", names both categories and their patterns, and does not select the row. Etna imports it only if you select it, and then without a category. Correct the patterns so that only one category matches. For transactions that are already in Etna, then use "Re-apply rules" under Settings > Categories.
+6. **Etna deletes the rules of categories that no longer exist.** The log of the first start names their patterns in a warning, so that you can add them to another category. The log level `error` hides this warning.
+7. **Expense categories now match only expenses, and income categories match only income.** If a rule gave an expense category to income, or the other way round, add its pattern to a category of the correct type.
+8. **You can still restore a backup of an older version.** Etna then converts its category rules in the same way. It leaves out the rules of categories that are not in the backup, and names their patterns in a warning in the log. This restore also loses the type and the exchange of your instruments, and all EPS values, because the older backup does not contain them. A backup of v0.9.3 or older also loses the price history. Backups of the new version keep all of these, so make a new backup after the upgrade.
+9. **Exchange rates now come from Frankfurter by default, without an API key.** The stored rates stay, unless you have v0.9.3 or older (see step 10). To keep Massive as the source, set `MarketDataImporters.FXProvider: massive` in the config file, or the environment variable `ETNA_MARKETDATAIMPORTERS_FXPROVIDER=massive`. Stock data still comes from Massive.
+10. **From v0.9.3 or older, Etna no longer shows your stored stock prices and exchange rates.** Version v0.10.0 changed how Etna stores them, and it does not convert the old ones. To get the exchange rates back, restore your backup in the new version before you enter anything new. The backup does not bring the prices back: the task "Financial backfill (1 year)" on the Tasks page downloads the prices of the last year again.
+
 ### From v0.10.3 or older
+
+The section above also applies to you.
 
 1. **Other devices can no longer reach Etna if `Server.BindIp` is not set.** The main server now listens on `127.0.0.1` only. To reach it from other devices, set `Server.BindIp` to one specific IP address of the server, or use `Auth.Method: proxy`. Etna starts without an error in this case, so check this first. The server for metrics and health checks does not change: it still listens on all network interfaces on port 9090, unless you set `Observability.BindIp`.
 2. **Etna does not start with `Auth.Enabled: true`.** The login with user name and password is gone. Delete the key. Then set `Auth.Method` to `proxy` behind a reverse proxy that checks the user, or to `none` for no login. This also applies to the environment variable `ETNA_AUTH_ENABLED`.
@@ -64,7 +87,7 @@ Etna ignores a key that it does not know, and upper and lower case matter. `meth
 5. **You can delete the keys `DefaultUser`, `HashKey`, `BlockKey` and `UserStore`.** Etna ignores them.
 6. **The Debian package now keeps your edited `/etc/etna-finance/config.yaml`.** During this upgrade, `dpkg` may ask which version of the file you want. Choose your own version to keep your settings, and check it against this list.
 
-Your accounts, entries and all other data stay as they are.
+The changes in this list leave your accounts, entries and all other data as they are. Only the section above changes data: your category rules and, from v0.9.3 or older, the stock prices and exchange rates.
 
 ## DEV
 

@@ -377,6 +377,12 @@ func TestGetCategory(t *testing.T) {
 				CategoryData: CategoryData{Name: "Groceries", Icon: "pi-shopping-cart", Type: ExpenseCategory},
 			},
 		},
+		{
+			name:    "a missing category",
+			tenant:  tenant1,
+			id:      9999,
+			wantErr: "unable to get category: " + ErrCategoryNotFound.Error(),
+		},
 	}
 
 	for _, db := range testdbs.DBs() {

@@ -2,11 +2,13 @@ package backup
 
 import (
 	"archive/zip"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,9 +84,10 @@ func restore(ctx context.Context, stores Stores, files []*zip.File, data backupD
 	}
 
 	var oldFiles []string
+	var dropped map[uint][]csvimport.CategoryPattern
 	err = inTransaction(ctx, stores.DB, func(tx *gorm.DB) error {
 		var err error
-		oldFiles, err = replaceData(ctx, tx, stores, data, staged)
+		oldFiles, dropped, err = replaceData(ctx, tx, stores, data, staged)
 		return err
 	})
 	if err != nil {
@@ -92,6 +95,12 @@ func restore(ctx context.Context, stores Stores, files []*zip.File, data backupD
 	}
 	committed = true
 
+	if len(dropped) > 0 {
+		logger.Warn("the restore left out the category rules of categories that are not in the backup",
+			slog.String("component", "backup"),
+			slog.Any("patterns", csvimport.DescribePatterns(dropped)),
+		)
+	}
 	if err := removeOldFiles(stores.Files, oldFiles, stagedPaths(staged)); err != nil {
 		logger.Warn("the restore is complete, but some old attachment files could not be removed",
 			slog.String("component", "backup"),
@@ -121,22 +130,23 @@ func inTransaction(ctx context.Context, db *gorm.DB, fn func(tx *gorm.DB) error)
 }
 
 // replaceData deletes the rows of all stores and creates those of the backup, all in tx. It returns the
-// storage paths of the old attachment files, which it does not touch.
-func replaceData(ctx context.Context, tx *gorm.DB, stores Stores, data backupData, staged []stagedAttachment) ([]string, error) {
+// storage paths of the old attachment files, which it does not touch, and the patterns that importData dropped.
+func replaceData(ctx context.Context, tx *gorm.DB, stores Stores, data backupData, staged []stagedAttachment) (oldFiles []string, dropped map[uint][]csvimport.CategoryPattern, err error) {
 	// The first statement must be a write, so this wipe comes before withTx, which reads. In SQLite, a
 	// transaction that starts with a read fails at its first write after another connection has committed.
 	if err := stores.CSVImport.WithTx(tx).WipeData(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	bound, err := stores.withTx(tx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	oldFiles, err := wipeOtherStores(ctx, bound)
+	oldFiles, err = wipeOtherStores(ctx, bound)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return oldFiles, contentError(importData(ctx, bound, data, staged))
+	dropped, err = importData(ctx, bound, data, staged)
+	return oldFiles, dropped, contentError(err)
 }
 
 // wipeOtherStores deletes the rows of all stores but the csv import store. It returns the storage paths of
@@ -169,64 +179,69 @@ func wipeOtherStores(ctx context.Context, stores Stores) ([]string, error) {
 	return stores.Files.WipeRows(ctx)
 }
 
-// importData creates the rows of the backup in the empty stores.
-func importData(ctx context.Context, stores Stores, data backupData, staged []stagedAttachment) error {
+// importData creates the rows of the backup in the empty stores. It returns the patterns that importCategoryPatterns
+// dropped.
+func importData(ctx context.Context, stores Stores, data backupData, staged []stagedAttachment) (map[uint][]csvimport.CategoryPattern, error) {
 	profilesMap, err := importProfiles(ctx, stores.CSVImport, data.importProfiles)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	providersMap, err := importAccountProviders(ctx, stores.Accounting, data.providers)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	m := importMaps{}
 	m.accounts, err = importAccounts(ctx, stores.Accounting, data.accounts, providersMap, profilesMap)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	m.income, err = importCategories(ctx, stores.Accounting, data.incomeCategories, accounting.IncomeCategory)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	m.expense, err = importCategories(ctx, stores.Accounting, data.expenseCategories, accounting.ExpenseCategory)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	m.instruments, err = importInstruments(ctx, stores.MarketData, data.instruments)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	m.attachments, err = importAttachments(ctx, stores.Files, staged)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	m.deletedAccounts, m.deletedInstruments, err = importPlaceholders(ctx, stores, data.transactions, data.scenarios, m)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The store converts the shares of the stock transactions with the splits, so they come first
 	if err := importSplits(ctx, stores.MarketData, data.splits, m); err != nil {
-		return err
+		return nil, err
 	}
 	if err := importTransactions(ctx, stores.Accounting, data.transactions, splitTable(data.splits), m); err != nil {
-		return err
+		return nil, err
 	}
 	if err := importPriceHistory(ctx, stores.MarketData, data.priceHistory); err != nil {
-		return err
+		return nil, err
+	}
+	if err := importEPSHistory(ctx, stores.MarketData, data.epsHistory); err != nil {
+		return nil, err
 	}
 	if err := importFXRates(ctx, stores.MarketData, data.fxRates); err != nil {
-		return err
+		return nil, err
 	}
-	if err := importCategoryRules(ctx, stores.CSVImport, data.categoryRules, m.income, m.expense); err != nil {
-		return err
+	dropped, err := importCategoryPatterns(ctx, stores.CSVImport, data.categoryRules, m.income, m.expense)
+	if err != nil {
+		return nil, err
 	}
 	if err := importCaseStudies(ctx, stores.ToolsData, data.caseStudies, m.attachments, m.accounts); err != nil {
-		return err
+		return nil, err
 	}
 	if err := importPaperTrading(ctx, stores.PaperTrading, data.scenarios, m); err != nil {
-		return err
+		return nil, err
 	}
-	return importSchedules(ctx, stores.Schedules, data.schedules)
+	return dropped, importSchedules(ctx, stores.Schedules, data.schedules)
 }
 
 func importSchedules(ctx context.Context, schStore *taskrunner.ScheduleStore, schedules []scheduleV1) error {
@@ -579,6 +594,8 @@ func importInstruments(ctx context.Context, mdStore *marketdata.Store, instrumen
 			Name:                 inst.Name,
 			Currency:             cur,
 			Notes:                inst.Notes,
+			Type:                 inst.Type,
+			Exchange:             inst.Exchange,
 		}
 		newID, err := mdStore.RestoreInstrument(ctx, item)
 		if err != nil {
@@ -765,29 +782,28 @@ func remapTaxAccountIDs(params json.RawMessage, accountsMap map[uint]uint) json.
 	return out
 }
 
-func importCategoryRules(ctx context.Context, csvStore *csvimport.Store, groups []categoryRuleGroupV1, incomeMap, expenseMap map[uint]uint) error {
-	for _, g := range groups {
-		catID := incomeMap[g.CategoryID]
-		if catID == 0 {
-			catID = expenseMap[g.CategoryID]
+// importCategoryPatterns restores the patterns of the categories that the backup has. It merges the rule groups of an older
+// backup by their priority. It returns the patterns of all other categories, by the category ID in the backup.
+func importCategoryPatterns(ctx context.Context, csvStore *csvimport.Store, items []categoryPatternsV1, incomeMap, expenseMap map[uint]uint) (map[uint][]csvimport.CategoryPattern, error) {
+	slices.SortStableFunc(items, func(a, b categoryPatternsV1) int {
+		return cmp.Or(cmp.Compare(a.Priority, b.Priority), cmp.Compare(a.ID, b.ID))
+	})
+	patterns, dropped := map[uint][]csvimport.CategoryPattern{}, map[uint][]csvimport.CategoryPattern{}
+	for _, item := range items {
+		target, id := patterns, cmp.Or(incomeMap[item.CategoryID], expenseMap[item.CategoryID])
+		if id == 0 {
+			target, id = dropped, item.CategoryID
 		}
-		item := csvimport.CategoryRuleGroup{
-			Name:       g.Name,
-			CategoryID: catID,
-			Priority:   g.Priority,
-		}
-		for _, p := range g.Patterns {
-			item.Patterns = append(item.Patterns, csvimport.CategoryRulePattern{
-				Pattern: p.Pattern,
-				IsRegex: p.IsRegex,
-			})
-		}
-		_, err := csvStore.RestoreCategoryRuleGroup(ctx, item)
-		if err != nil {
-			return fmt.Errorf("failed to create category rule group: %w", err)
+		for _, p := range item.Patterns {
+			target[id] = append(target[id], csvimport.CategoryPattern(p))
 		}
 	}
-	return nil
+	for _, id := range slices.Sorted(maps.Keys(patterns)) {
+		if err := csvStore.SetCategoryPatterns(ctx, id, patterns[id]); err != nil {
+			return nil, fmt.Errorf("failed to restore category patterns: %w", err)
+		}
+	}
+	return dropped, nil
 }
 
 // stagedAttachment is an attachment of the backup whose file is written, but not yet in the database.

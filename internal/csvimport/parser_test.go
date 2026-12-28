@@ -119,11 +119,11 @@ func TestParse_CategoryMatchSubstring(t *testing.T) {
 01/03/2026,GROCERY store purchase,-25.00
 `
 	profile := defaultProfile()
-	groups := []CategoryRuleGroup{
-		{CategoryID: 10, Priority: 1, Patterns: []CategoryRulePattern{{Pattern: "grocery", IsRegex: false}}},
-	}
+	matcher := NewMatcher([]CategoryRule{
+		{CategoryID: 10, Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "grocery"}}},
+	})
 
-	rows, err := Parse(strings.NewReader(csv), profile, groups, nil)
+	rows, err := Parse(strings.NewReader(csv), profile, matcher, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -137,11 +137,11 @@ func TestParse_CategoryMatchRegex(t *testing.T) {
 01/03/2026,Payment REF-12345,-100.00
 `
 	profile := defaultProfile()
-	groups := []CategoryRuleGroup{
-		{CategoryID: 20, Priority: 1, Patterns: []CategoryRulePattern{{Pattern: `REF-\d+`, IsRegex: true}}},
-	}
+	matcher := NewMatcher([]CategoryRule{
+		{CategoryID: 20, Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: `REF-\d+`, IsRegex: true}}},
+	})
 
-	rows, err := Parse(strings.NewReader(csv), profile, groups, nil)
+	rows, err := Parse(strings.NewReader(csv), profile, matcher, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -150,22 +150,30 @@ func TestParse_CategoryMatchRegex(t *testing.T) {
 	}
 }
 
-func TestParse_CategoryFirstMatchWins(t *testing.T) {
+// A conflict only affects its own row, and it is no parse error: the user can still import the row.
+func TestParse_CategoryConflict(t *testing.T) {
 	csv := `Date,Description,Amount
 01/03/2026,Grocery Store payment,-30.00
+02/03/2026,Book store,-10.00
 `
-	profile := defaultProfile()
-	groups := []CategoryRuleGroup{
-		{CategoryID: 10, Priority: 1, Patterns: []CategoryRulePattern{{Pattern: "grocery", IsRegex: false}}},
-		{CategoryID: 20, Priority: 2, Patterns: []CategoryRulePattern{{Pattern: "store", IsRegex: false}}},
-	}
+	matcher := NewMatcher([]CategoryRule{
+		{CategoryID: 10, CategoryPath: "Food", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "grocery"}}},
+		{CategoryID: 20, CategoryPath: "Shopping", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "store"}}},
+	})
 
-	rows, err := Parse(strings.NewReader(csv), profile, groups, nil)
+	rows, err := Parse(strings.NewReader(csv), defaultProfile(), matcher, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if rows[0].CategoryID != 10 {
-		t.Errorf("expected first match CategoryID=10, got %d", rows[0].CategoryID)
+	if len(rows) != 2 {
+		t.Fatalf("got %d rows, want 2", len(rows))
+	}
+	const want = "Matches Food (grocery) and Shopping (store)"
+	if rows[0].CategoryID != 0 || rows[0].CategoryConflict != want || rows[0].Error != "" {
+		t.Errorf("got %+v, want no category, no error and the conflict %q", rows[0], want)
+	}
+	if rows[1].CategoryID != 20 || rows[1].CategoryConflict != "" {
+		t.Errorf("got %+v, want category 20 and no conflict", rows[1])
 	}
 }
 
@@ -174,11 +182,11 @@ func TestParse_CategoryNoMatch(t *testing.T) {
 01/03/2026,Random purchase,-15.00
 `
 	profile := defaultProfile()
-	groups := []CategoryRuleGroup{
-		{CategoryID: 10, Priority: 1, Patterns: []CategoryRulePattern{{Pattern: "grocery", IsRegex: false}}},
-	}
+	matcher := NewMatcher([]CategoryRule{
+		{CategoryID: 10, Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "grocery"}}},
+	})
 
-	rows, err := Parse(strings.NewReader(csv), profile, groups, nil)
+	rows, err := Parse(strings.NewReader(csv), profile, matcher, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1080,13 +1088,13 @@ func TestParse_BankExport_BlankAndFooterRowsAreErrors(t *testing.T) {
 
 func TestParse_BankExport_CategoryMatching(t *testing.T) {
 	profile := bankExportProfile()
-	groups := []CategoryRuleGroup{
-		{CategoryID: 10, Priority: 1, Patterns: []CategoryRulePattern{{Pattern: "grocery", IsRegex: false}}},
-		{CategoryID: 20, Priority: 2, Patterns: []CategoryRulePattern{{Pattern: "salary", IsRegex: false}}},
-		{CategoryID: 30, Priority: 3, Patterns: []CategoryRulePattern{{Pattern: "Insurance", IsRegex: false}}},
-	}
+	matcher := NewMatcher([]CategoryRule{
+		{CategoryID: 10, Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "grocery"}}},
+		{CategoryID: 20, Type: TypeIncome, Patterns: []CategoryPattern{{Pattern: "salary"}}},
+		{CategoryID: 30, Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "Insurance"}}},
+	})
 
-	rows, err := Parse(strings.NewReader(bankExportCSV), profile, groups, nil)
+	rows, err := Parse(strings.NewReader(bankExportCSV), profile, matcher, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1701,12 +1709,15 @@ func TestParse_RowValues(t *testing.T) {
 		{name: "bad credit", profile: split, header: "Date,Description,Credit,Debit", row: "01/03/2026,shop,x1,", want: ParsedRow{Date: "2026-03-01", Description: "shop", Error: `invalid credit amount "x1": unsupported number format`}},
 		{name: "bad debit", profile: split, header: "Date,Description,Credit,Debit", row: "01/03/2026,shop,,x1", want: ParsedRow{Date: "2026-03-01", Description: "shop", Error: `invalid debit amount "x1": unsupported number format`}},
 	}
-	groups := []CategoryRuleGroup{{CategoryID: 7, Patterns: []CategoryRulePattern{{Pattern: "shop"}}}}
+	shop := []CategoryPattern{{Pattern: "shop"}}
+	matcher := NewMatcher([]CategoryRule{
+		{CategoryID: 7, Type: TypeExpense, Patterns: shop}, {CategoryID: 7, Type: TypeIncome, Patterns: shop},
+	})
 	existing := []ExistingTx{{Date: "2026-03-01", Amount: 0}}
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			file := "title\n" + tc.header + "\n" + tc.row + "\n"
-			rows, err := Parse(strings.NewReader(file), tc.profile, groups, existing)
+			rows, err := Parse(strings.NewReader(file), tc.profile, matcher, existing)
 			want := tc.want
 			want.RowNumber = 3
 			if err != nil || len(rows) != 1 || rows[0] != want {

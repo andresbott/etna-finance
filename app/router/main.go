@@ -103,8 +103,8 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 		referenceClient:   cfg.ReferenceClient,
 	}
 
-	if cfg.MarketStore == nil || cfg.FinStore == nil {
-		return nil, errors.New("router Cfg: MarketStore and FinStore are required")
+	if cfg.MarketStore == nil || cfg.FinStore == nil || cfg.CsvImportStore == nil {
+		return nil, errors.New("router Cfg: MarketStore, FinStore and CsvImportStore are required")
 	}
 	app.marketStore = cfg.MarketStore
 	app.finStore = cfg.FinStore

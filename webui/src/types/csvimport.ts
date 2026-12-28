@@ -12,20 +12,6 @@ export interface ImportProfile {
     debitColumn: string
 }
 
-export interface CategoryRuleGroup {
-    id: number
-    name: string
-    categoryId: number
-    priority: number
-    patterns: CategoryRulePattern[]
-}
-
-export interface CategoryRulePattern {
-    id: number
-    pattern: string
-    isRegex: boolean
-}
-
 export interface DetectedColumns {
     dateColumn?: string
     descriptionColumn?: string
@@ -52,6 +38,8 @@ export interface ParsedRow {
     amount: number
     type: 'income' | 'expense'
     categoryId: number
+    /** Why the row has no category: the patterns of several categories match. */
+    categoryConflict?: string
     isDuplicate: boolean
     error?: string
 }
@@ -69,6 +57,8 @@ export interface ReapplyRow {
     newCategoryId: number
     newCategoryName: string
     changed: boolean
+    /** Why the rules cannot settle the category: the patterns of several categories match. */
+    conflict?: string
 }
 
 export interface ReapplySubmitItem {

@@ -208,10 +208,10 @@ func TestImportDamagedBackup(t *testing.T) {
 		damagedBackup{
 			name: "attachment list with a wrong path",
 			// With all entries, so that the file of the attachment is no unknown entry that can be a damaged splits.json
-			content: withEntry(t, withEntry(t, editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
+			content: withEntry(t, withEntry(t, withEntry(t, editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
 				list[1].ZipPath = "attachments/9.pdf"
 				return list
-			}), zipEntry{name: splitsFile, content: []byte("[]")}), zipEntry{name: paperTradingFile, content: []byte("[]")}),
+			}), zipEntry{name: splitsFile, content: []byte("[]")}), zipEntry{name: paperTradingFile, content: []byte("[]")}), zipEntry{name: epsHistoryFile, content: []byte("[]")}),
 			wantText: "attachments/9.pdf: " + errNotInZip.Error(),
 		},
 		// Errors that only the import finds, after the wipe
@@ -258,12 +258,12 @@ func TestImportDamagedBackup(t *testing.T) {
 			wantText: "not enough lots",
 		},
 		damagedBackup{
-			name: "category rule without a name",
-			content: editJSON(t, oldBackup, categoryRulesFile, func(list []categoryRuleGroupV1) []categoryRuleGroupV1 {
-				list[0].Name = ""
+			name: "category pattern with an invalid regex",
+			content: editJSON(t, oldBackup, categoryRulesFile, func(list []categoryPatternsV1) []categoryPatternsV1 {
+				list[0].Patterns[0] = categoryPatternV1{Pattern: "[", IsRegex: true}
 				return list
 			}),
-			wantText: "failed to create category rule group: ",
+			wantText: "failed to restore category patterns: ",
 		},
 		damagedBackup{
 			name: "case study without a name",
@@ -280,6 +280,14 @@ func TestImportDamagedBackup(t *testing.T) {
 				return list
 			}),
 			wantText: "failed to create instrument: ",
+		},
+		damagedBackup{
+			name: "instrument type that is no text",
+			content: editJSON(t, oldBackup, instrumentsFile, func(list []map[string]any) []map[string]any {
+				list[0]["type"] = 5
+				return list
+			}),
+			wantText: "failed to decode " + instrumentsFile,
 		},
 		damagedBackup{
 			name: "unknown account type",
@@ -549,6 +557,9 @@ func namedEntries(t *testing.T, path string) map[string][]string {
 					}
 					delete(pattern, "id")
 				}
+				// An older backup has rule groups with a name and a priority
+				delete(item, "name")
+				delete(item, "position")
 			}
 			delete(item, "id")
 			delete(item, "zipPath")

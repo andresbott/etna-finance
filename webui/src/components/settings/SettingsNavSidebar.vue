@@ -22,10 +22,7 @@ const sections = computed(() => {
         },
         {
             title: 'Categories',
-            items: [
-                { label: 'Categories', icon: 'ti ti-tags', route: '/settings/categories' },
-                { label: 'Category Rules', icon: 'ti ti-bolt', route: '/settings/category-rules' }
-            ]
+            items: [{ label: 'Categories', icon: 'ti ti-tags', route: '/settings/categories' }]
         }
     ]
 

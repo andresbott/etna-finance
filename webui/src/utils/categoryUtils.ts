@@ -51,7 +51,8 @@ export function buildCategoryPath(nodes: CategoryNode[], id: number | string): s
         }
     }
 
-    return path.join(' > ')
+    // The conflict texts of the server and CategorySelect use the same separator
+    return path.join(' / ')
 }
 
 export function useCategoryUtils() {

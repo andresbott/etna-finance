@@ -1,140 +1,166 @@
-<script setup>
+<script setup lang="ts">
 /**
- * Category add/edit dialog. Uses local state + emit (parent persists) rather than
- * PrimeVue Form + Zod like AccountDialog/AccountProviderDialog. Intentional for
- * simpler category CRUD; align with Form+Zod if validation/consistency is needed.
+ * Category add/edit dialog, with the patterns of the category in a second tab. It saves both in one request, and stays
+ * open with the input when the request fails.
  */
-import { ref, watch, computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
-import Button from 'primevue/button'
+import Message from 'primevue/message'
+import Tab from 'primevue/tab'
+import TabList from 'primevue/tablist'
+import TabPanel from 'primevue/tabpanel'
+import TabPanels from 'primevue/tabpanels'
+import Tabs from 'primevue/tabs'
 import CategorySelect from '@/components/common/CategorySelect.vue'
 import IconSelect from '@/components/common/IconSelect.vue'
+import { useCategories } from '@/composables/useCategories'
+import type { Category, CategoryPattern } from '@/types/category'
+import { getApiErrorMessage } from '@/utils/apiError'
+import PatternList from './PatternList.vue'
 
-const props = defineProps({
-    visible: Boolean,
-    categoryData: { type: Object, default: undefined },
-    expenseTreeData: { type: Array, default: () => [] },
-    incomeTreeData: { type: Array, default: () => [] }
-})
+const props = withDefaults(
+    defineProps<{
+        type: 'income' | 'expense'
+        /** The category to edit. Without it, the dialog creates one. */
+        category?: Category | null
+        /** The parent of a new category. */
+        parentId?: number
+    }>(),
+    { category: null, parentId: 0 }
+)
+const visible = defineModel<boolean>('visible', { required: true })
 
-const emit = defineEmits(['update:visible', 'save', 'reset', 'update:categoryData'])
+/** The server answers with this status when a pattern is invalid. */
+const INVALID_PATTERN = 422
 
-const localCategory = ref({
-    id: null,
-    name: '',
-    description: '',
-    parentId: 0,
-    type: 'expense',
-    action: null,
-    icon: 'tag',
-    ...props.categoryData
+const { createIncomeCategory, updateIncomeMutation, createExpenseMutation, updateExpenseMutation } =
+    useCategories()
+
+const emptyPattern = (): CategoryPattern => ({ pattern: '', isRegex: false })
+
+const activeTab = ref('basic')
+const form = ref({ name: '', description: '', icon: 'tag', parentId: 0 })
+const patterns = ref<CategoryPattern[]>([])
+const draft = ref(emptyPattern())
+const error = ref('')
+const isSaving = ref(false)
+
+const title = computed(() => {
+    const action = props.category ? 'Edit' : 'Add New'
+    return `${action} ${props.type === 'income' ? 'Income' : 'Expense'} Category`
 })
 
 watch(
-    () => props.categoryData,
-    (newVal) => {
-        if (newVal) {
-            localCategory.value = {
-                id: null,
-                name: '',
-                description: '',
-                parentId: 0,
-                type: 'expense',
-                action: null,
-                icon: 'tag',
-                ...newVal
-            }
+    visible,
+    (isVisible) => {
+        if (!isVisible) return
+        const { category } = props
+        form.value = {
+            name: category?.name ?? '',
+            description: category?.description ?? '',
+            icon: category?.icon || 'tag',
+            parentId: (category ? category.parentId : props.parentId) ?? 0
         }
+        patterns.value = (category?.patterns ?? []).map((p) => ({ ...p }))
+        draft.value = emptyPattern()
+        activeTab.value = 'basic'
+        error.value = ''
     },
-    { immediate: true, deep: true }
+    { immediate: true }
 )
 
-// Get dialog header title
-const titleMap = {
-    income: 'Income Category',
-    expense: 'Expense Category'
-}
-const dialogHeaderTitle = computed(() => {
-    const action = props.categoryData.action === 'edit' ? 'Edit' : 'Add New'
-    const type = titleMap[props.categoryData.type]
-    return `${action} ${type}`
-})
-
-/* ---------------------------
-   Actions
----------------------------- */
-const save = () => {
-    emit('update:categoryData', localCategory.value)
-    emit('save')
-    emit('update:visible', false)
-}
-
-const reset = () => {
-    localCategory.value = {
-        id: null,
-        name: '',
-        description: '',
-        parentId: 0,
-        type: 'expense',
-        action: null,
-        icon: 'tag'
+function send() {
+    const payload = {
+        name: form.value.name,
+        description: form.value.description || undefined,
+        icon: form.value.icon || 'tag',
+        parentId: form.value.parentId,
+        // The text of the add row counts too, and a cleared pattern is a removed one
+        patterns: [...patterns.value, draft.value]
+            .map((p) => ({ ...p, pattern: p.pattern.trim() }))
+            .filter((p) => p.pattern !== '')
     }
-
-    emit('reset')
+    const isIncome = props.type === 'income'
+    if (props.category) {
+        const update = isIncome ? updateIncomeMutation : updateExpenseMutation
+        return update.mutateAsync({ id: props.category.id, payload })
+    }
+    const create = isIncome ? createIncomeCategory : createExpenseMutation
+    return create.mutateAsync(payload)
 }
 
-const cancel = () => {
-    reset()
-    emit('update:visible', false)
+async function save() {
+    error.value = ''
+    isSaving.value = true
+    try {
+        await send()
+        visible.value = false
+    } catch (err) {
+        error.value = getApiErrorMessage(err)
+        const status = (err as { response?: { status?: number } }).response?.status
+        if (status === INVALID_PATTERN) activeTab.value = 'rules'
+    } finally {
+        isSaving.value = false
+    }
 }
-
-// Show parent selector only when editing
-const showParentSelector = computed(() => {
-    return localCategory.value && localCategory.value.action !== 'add'
-})
 </script>
 
 <template>
     <Dialog
-        :visible="visible"
+        v-model:visible="visible"
         modal
-        :header="dialogHeaderTitle"
+        :header="title"
         :draggable="false"
-        class="entry-dialog"
-        @update:visible="emit('update:visible', $event)"
-        @hide="cancel"
+        :closable="!isSaving"
+        :close-on-escape="!isSaving"
+        class="entry-dialog entry-dialog--wide"
     >
-        <div>
-            <!-- Name -->
-            <div class="field">
-                <label for="category-name" class="form-label">Name</label>
-                <InputText id="category-name" v-model="localCategory.name" />
-            </div>
+        <Tabs v-model:value="activeTab">
+            <TabList>
+                <Tab value="basic">Basic</Tab>
+                <Tab value="rules">Rules</Tab>
+            </TabList>
+            <TabPanels class="px-0">
+                <TabPanel value="basic">
+                    <div class="field">
+                        <label for="category-name" class="form-label">Name</label>
+                        <InputText id="category-name" v-model="form.name" />
+                    </div>
+                    <div class="field">
+                        <label for="category-description" class="form-label">Description</label>
+                        <InputText id="category-description" v-model="form.description" />
+                    </div>
+                    <div class="field">
+                        <label for="category-icon" class="form-label">Icon</label>
+                        <IconSelect v-model="form.icon" />
+                    </div>
+                    <CategorySelect v-if="category" v-model="form.parentId" :type="type" />
+                </TabPanel>
+                <TabPanel value="rules">
+                    <PatternList v-model="patterns" v-model:draft="draft" />
+                </TabPanel>
+            </TabPanels>
+        </Tabs>
 
-            <!-- Description -->
-            <div class="field">
-                <label for="category-description" class="form-label">Description</label>
-                <InputText id="category-description" v-model="localCategory.description" />
-            </div>
-
-            <!-- Icon -->
-            <div class="field">
-                <label for="category-icon" class="form-label">Icon</label>
-                <IconSelect v-model="localCategory.icon" />
-            </div>
-
-            <!-- Parent selector -->
-            <CategorySelect
-                v-if="showParentSelector"
-                v-model="localCategory.parentId"
-                :type="localCategory.type"
-            />
-        </div>
+        <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
 
         <template #footer>
-            <Button label="Save" icon="ti ti-check" :disabled="!localCategory.name" @click="save" />
-            <Button label="Cancel" icon="ti ti-x" text @click="cancel" />
+            <Button
+                label="Save"
+                icon="ti ti-check"
+                :disabled="!form.name || isSaving"
+                :loading="isSaving"
+                @click="save"
+            />
+            <Button
+                label="Cancel"
+                icon="ti ti-x"
+                text
+                :disabled="isSaving"
+                @click="visible = false"
+            />
         </template>
     </Dialog>
 </template>

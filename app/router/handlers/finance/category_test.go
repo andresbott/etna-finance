@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/csvimport"
 )
 
 func TestCreateCategory(t *testing.T) {
@@ -324,6 +325,7 @@ func TestDeleteRecurseCategory(t *testing.T) {
 		name         string
 		userID       string
 		categoryType string
+		categoryID   uint
 		expectErr    string
 		expectCode   int
 	}{
@@ -331,18 +333,21 @@ func TestDeleteRecurseCategory(t *testing.T) {
 			name:         "successful income category delete",
 			userID:       tenant1,
 			categoryType: IncomeCategoryType,
+			categoryID:   1,
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "successful expense category delete",
 			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
+			categoryID:   3,
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "invalid category type",
 			userID:       tenant1,
 			categoryType: "invalid",
+			categoryID:   1,
 			expectErr:    "invalid category type: invalid",
 			expectCode:   http.StatusBadRequest,
 		},
@@ -353,11 +358,9 @@ func TestDeleteRecurseCategory(t *testing.T) {
 			h, end := SampleCategoryHandler(t)
 			defer end()
 
-			var categoryID uint = 1
-
-			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/category/"+strconv.FormatUint(uint64(categoryID), 10), nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/category/"+strconv.FormatUint(uint64(tc.categoryID), 10), nil)
 			recorder := httptest.NewRecorder()
-			handler := h.deleteRecurseCategory(categoryID, tc.categoryType)
+			handler := h.deleteRecurseCategory(tc.categoryID, tc.categoryType)
 			handler.ServeHTTP(recorder, req)
 
 			if tc.expectErr != "" {
@@ -397,7 +400,7 @@ func TestListCategory(t *testing.T) {
 			categoryType: ExpenseCategoryType,
 			parentID:     0,
 			expectCode:   http.StatusOK,
-			expectBody:   `{"items":[{"id":3,"name":"Food","description":"","icon":"food-icon"},{"id":4,"name":"Transportation","description":"","icon":"transport-icon"},{"id":5,"parentId":3,"name":"Groceries","description":"","icon":"groceries-icon"}]}`,
+			expectBody:   `{"items":[{"id":3,"name":"Food","description":"","icon":"food-icon","patterns":[]},{"id":4,"name":"Transportation","description":"","icon":"transport-icon","patterns":[]},{"id":5,"parentId":3,"name":"Groceries","description":"","icon":"groceries-icon","patterns":[]}]}`,
 		},
 		{
 			name:         "list child level expenses categories",
@@ -405,7 +408,7 @@ func TestListCategory(t *testing.T) {
 			categoryType: ExpenseCategoryType,
 			parentID:     3,
 			expectCode:   http.StatusOK,
-			expectBody:   `{"items":[{"id":5,"parentId":3,"name":"Groceries","description":"","icon":"groceries-icon"}]}`,
+			expectBody:   `{"items":[{"id":5,"parentId":3,"name":"Groceries","description":"","icon":"groceries-icon","patterns":[]}]}`,
 		},
 		{
 			name:         "list top level income categories",
@@ -413,7 +416,7 @@ func TestListCategory(t *testing.T) {
 			categoryType: IncomeCategoryType,
 			parentID:     0,
 			expectCode:   http.StatusOK,
-			expectBody:   `{"items":[{"id":1,"name":"Salary","description":"","icon":"salary-icon"},{"id":2,"name":"Investments","description":"","icon":"investments-icon"}]}`,
+			expectBody:   `{"items":[{"id":1,"name":"Salary","description":"","icon":"salary-icon","patterns":[]},{"id":2,"name":"Investments","description":"","icon":"investments-icon","patterns":[]}]}`,
 		},
 		{
 			name:         "error on wrong category type",
@@ -467,8 +470,12 @@ func TestListCategoryFields(t *testing.T) {
 		ExpenseCategoryType: accounting.ExpenseCategory,
 	} {
 		t.Run(name, func(t *testing.T) {
-			handler, _ := newTestHandler(t)
-			h := CategoryHandler{Store: handler.Store}
+			handler, db := newTestHandler(t)
+			patterns, err := csvimport.NewStore(db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := CategoryHandler{DB: db, Store: handler.Store, Patterns: patterns}
 			list := map[string]http.Handler{IncomeCategoryType: h.ListIncome(0), ExpenseCategoryType: h.ListExpense(0)}
 			request := func() *http.Request { return httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil) }
 
@@ -481,7 +488,7 @@ func TestListCategoryFields(t *testing.T) {
 			for other := range list {
 				want := `{"items":[]}`
 				if other == name {
-					want = `{"items":[{"id":1,"name":"n","description":"d","icon":"i"}]}`
+					want = `{"items":[{"id":1,"name":"n","description":"d","icon":"i","patterns":[]}]}`
 				}
 				checkAnswer(t, list[other], request(), http.StatusOK, want)
 			}
@@ -506,9 +513,11 @@ func SampleCategoryHandler(t *testing.T) (*CategoryHandler, func()) {
 
 	createTestCategories(t, store)
 
-	ch := CategoryHandler{
-		Store: store,
+	patterns, err := csvimport.NewStore(db)
+	if err != nil {
+		t.Fatalf("unable to create the csv import store: %v", err)
 	}
+	ch := CategoryHandler{DB: db, Store: store, Patterns: patterns}
 
 	closeFn := func() {
 		uDb, err := db.DB()

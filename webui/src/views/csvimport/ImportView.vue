@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
 import { useToast } from 'primevue/usetoast'
 
 import Button from 'primevue/button'
@@ -15,6 +16,7 @@ import { parseCSV, submitImport } from '@/lib/api/CsvImport'
 import { useAccounts } from '@/composables/useAccounts'
 import { useCategoryUtils } from '@/utils/categoryUtils'
 import { useDateFormat } from '@/composables/useDateFormat'
+import { invalidateAndRefetch } from '@/composables/queryUtils'
 import { getEntryTypeIcon } from '@/utils/entryDisplay'
 import { getApiErrorMessage } from '@/utils/apiError'
 
@@ -22,6 +24,7 @@ import { getApiErrorMessage } from '@/utils/apiError'
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const queryClient = useQueryClient()
 const accountId = computed(() => route.params.accountId)
 
 /* --- Accounts --- */
@@ -69,18 +72,27 @@ const checkedRows = ref({}) // rowNumber -> boolean
 
 const isPreview = computed(() => parsedRows.value !== null)
 
+/* --- Row status: each row has one, for its badge, the summary and its first tick --- */
+const rowStatus = (row) => {
+    if (row.error) return 'error'
+    if (row.isDuplicate) return 'duplicate'
+    if (row.categoryConflict) return 'conflict'
+    return 'new'
+}
+
+/* --- Show the preview with only the new rows ticked --- */
+const showPreview = (rows) => {
+    parsedRows.value = rows
+    checkedRows.value = Object.fromEntries(
+        rows.map((row) => [row.rowNumber, rowStatus(row) === 'new'])
+    )
+}
+
 /* --- Summary --- */
 const summary = computed(() => {
-    if (!parsedRows.value) return { newCount: 0, duplicateCount: 0, errorCount: 0 }
-    let newCount = 0
-    let duplicateCount = 0
-    let errorCount = 0
-    for (const row of parsedRows.value) {
-        if (row.error) errorCount++
-        else if (row.isDuplicate) duplicateCount++
-        else newCount++
-    }
-    return { newCount, duplicateCount, errorCount }
+    const counts = { new: 0, duplicate: 0, conflict: 0, error: 0 }
+    for (const row of parsedRows.value ?? []) counts[rowStatus(row)]++
+    return counts
 })
 
 /* --- Transformed entries for the table --- */
@@ -97,7 +109,9 @@ const tableEntries = computed(() => {
         categoryId: row.categoryId || null,
         isImportRow: true,
         isDuplicate: row.isDuplicate,
-        importError: row.error
+        importError: row.error,
+        status: rowStatus(row),
+        categoryConflict: row.categoryConflict
     }))
 })
 
@@ -118,13 +132,7 @@ const handleParse = async () => {
     parseError.value = ''
     try {
         const result = await parseCSV(Number(accountId.value), selectedFile.value)
-        parsedRows.value = result.rows
-        // Initialize checked state: checked by default, unchecked for duplicates and errors
-        const checked = {}
-        for (const row of result.rows) {
-            checked[row.rowNumber] = !row.isDuplicate && !row.error
-        }
-        checkedRows.value = checked
+        showPreview(result.rows)
     } catch (err) {
         parseError.value = getApiErrorMessage(err)
     } finally {
@@ -134,6 +142,19 @@ const handleParse = async () => {
 
 /* --- Import --- */
 const isSubmitting = ref(false)
+
+// New entries change the balances and the tax previews too
+const invalidateEntries = () => {
+    const keys = [
+        ['entries'],
+        ['entries-count'],
+        ['account-balances'],
+        ['balanceReport'],
+        ['tax-preview'],
+        ['tax-entry-preview']
+    ]
+    for (const key of keys) invalidateAndRefetch(queryClient, key)
+}
 
 const handleImport = async () => {
     if (!parsedRows.value) return
@@ -167,6 +188,8 @@ const handleImport = async () => {
             life: 5000
         })
     } finally {
+        // After an error too: when the answer is lost, the server can still have saved the rows
+        invalidateEntries()
         isSubmitting.value = false
     }
 }
@@ -176,13 +199,7 @@ onMounted(() => {
     const state = history.state
     if (state?.parsedRows) {
         try {
-            const rows = JSON.parse(state.parsedRows)
-            parsedRows.value = rows
-            const checked = {}
-            for (const row of rows) {
-                checked[row.rowNumber] = !row.isDuplicate && !row.error
-            }
-            checkedRows.value = checked
+            showPreview(JSON.parse(state.parsedRows))
         } catch {
             // Ignore invalid state
         }
@@ -272,13 +289,17 @@ const checkedCount = computed(() => {
                 <!-- Summary Bar -->
                 <div class="summary-bar">
                     <span class="summary-item summary-new">
-                        <i class="ti ti-circle-check"></i> {{ summary.newCount }} new
+                        <i class="ti ti-circle-check"></i> {{ summary.new }} new
                     </span>
                     <span class="summary-item summary-duplicate">
-                        <i class="ti ti-copy"></i> {{ summary.duplicateCount }} duplicates
+                        <i class="ti ti-copy"></i> {{ summary.duplicate }} duplicates
+                    </span>
+                    <span v-if="summary.conflict > 0" class="summary-item summary-conflict">
+                        <i class="ti ti-alert-triangle"></i> {{ summary.conflict }}
+                        {{ summary.conflict === 1 ? 'conflict' : 'conflicts' }}
                     </span>
                     <span class="summary-item summary-error">
-                        <i class="ti ti-alert-triangle"></i> {{ summary.errorCount }} errors
+                        <i class="ti ti-alert-triangle"></i> {{ summary.error }} errors
                     </span>
                 </div>
 
@@ -304,7 +325,7 @@ const checkedCount = computed(() => {
                                         v-else
                                         v-tooltip.bottom="data.importError"
                                         class="ti ti-alert-triangle"
-                                        style="color: var(--red-500)"
+                                        style="color: var(--c-red-500)"
                                     />
                                 </template>
                             </Column>
@@ -335,6 +356,9 @@ const checkedCount = computed(() => {
                                     >
                                         {{ data.description }}
                                     </span>
+                                    <div v-if="data.categoryConflict" class="conflict-text">
+                                        {{ data.categoryConflict }}
+                                    </div>
                                 </template>
                             </Column>
 
@@ -379,17 +403,23 @@ const checkedCount = computed(() => {
                             <Column header="Status" style="width: 5rem">
                                 <template #body="{ data }">
                                     <span
-                                        v-if="data.importError"
+                                        v-if="data.status === 'error'"
                                         v-tooltip.bottom="data.importError"
                                         class="status-badge status-error"
                                     >
                                         Error
                                     </span>
                                     <span
-                                        v-else-if="data.isDuplicate"
+                                        v-else-if="data.status === 'duplicate'"
                                         class="status-badge status-duplicate"
                                     >
                                         Duplicate
+                                    </span>
+                                    <span
+                                        v-else-if="data.status === 'conflict'"
+                                        class="status-badge status-conflict"
+                                    >
+                                        Conflict
                                     </span>
                                     <span v-else class="status-badge status-new"> New </span>
                                 </template>
@@ -493,15 +523,25 @@ const checkedCount = computed(() => {
 }
 
 .summary-new {
-    color: var(--green-600);
+    color: var(--c-green-600);
 }
 
 .summary-duplicate {
-    color: var(--yellow-700);
+    color: var(--c-yellow-700);
 }
 
 .summary-error {
-    color: var(--red-600);
+    color: var(--c-red-600);
+}
+
+.summary-conflict,
+.conflict-text {
+    color: var(--c-red-500);
+}
+
+.conflict-text {
+    font-size: 0.875rem;
+    white-space: normal;
 }
 
 .preview-actions {
@@ -512,11 +552,11 @@ const checkedCount = computed(() => {
 
 /* Amount styling (matches AccountEntriesTable) */
 .amount.expense {
-    color: var(--red-500);
+    color: var(--c-red-500);
 }
 
 .amount.income {
-    color: var(--green-500);
+    color: var(--c-green-500);
 }
 
 /* Status badges */
@@ -529,18 +569,23 @@ const checkedCount = computed(() => {
 }
 
 .status-new {
-    background-color: var(--green-100);
-    color: var(--green-700);
+    background-color: var(--c-green-100);
+    color: var(--c-green-700);
 }
 
 .status-duplicate {
-    background-color: var(--yellow-100);
-    color: var(--yellow-700);
+    background-color: var(--c-yellow-100);
+    color: var(--c-yellow-700);
+}
+
+.status-conflict {
+    background-color: var(--c-red-100);
+    color: var(--c-red-700);
 }
 
 .status-error {
-    background-color: var(--red-100);
-    color: var(--red-700);
+    background-color: var(--c-red-100);
+    color: var(--c-red-700);
 }
 
 :deep(.datatable-compact .p-datatable-tbody > tr > td) {
@@ -561,6 +606,6 @@ const checkedCount = computed(() => {
 }
 
 :deep(.error-row) {
-    background-color: var(--red-50) !important;
+    background-color: color-mix(in srgb, var(--c-red-500) 10%, transparent) !important;
 }
 </style>

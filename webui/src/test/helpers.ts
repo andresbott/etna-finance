@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import { createApp, type App } from 'vue'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
@@ -30,4 +31,22 @@ export function renderComposable<T>(
     app.mount(document.createElement('div'))
 
     return { result: result!, unmount: () => app.unmount(), app }
+}
+
+/** Stubs the media queries and the ResizeObserver that jsdom lacks. Undo it with vi.unstubAllGlobals(). */
+export function stubBrowserApis() {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+        media,
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {}
+    }))
+    vi.stubGlobal(
+        'ResizeObserver',
+        class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        }
+    )
 }

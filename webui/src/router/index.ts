@@ -55,16 +55,11 @@ const router = createRouter({
             path: '/reports',
             redirect: '/reports/income-expense' // Redirect old reports to new route
         },
-        {
-            path: '/categories',
-            component: () => import('@/views/categories/CategoriesView.vue'),
-            children: [
-                { path: '', name: 'categories', redirect: { name: 'settings-categories' } },
-                { path: 'expense', redirect: { name: 'settings-categories' } },
-                { path: 'income', redirect: { name: 'settings-categories' } },
-                { path: 'rules', redirect: { name: 'settings-category-rules' } }
-            ]
-        },
+        // The redirect keeps the tab of the old address
+        ...['/categories', '/categories/:tab(expense|income)', '/categories/rules'].map((path) => ({
+            path,
+            redirect: { name: 'settings-categories' }
+        })),
         {
             path: '/instruments',
             redirect: { name: 'stock-market' }
@@ -283,14 +278,13 @@ const router = createRouter({
                     component: () => import('@/views/settings/ConfigurationView.vue')
                 },
                 {
-                    path: 'categories',
+                    path: 'categories/:tab?', // expense (also without a tab) or income
                     name: 'settings-categories',
                     component: () => import('@/views/settings/SettingsCategoriesView.vue')
                 },
                 {
                     path: 'category-rules',
-                    name: 'settings-category-rules',
-                    component: () => import('@/views/categories/CategoryRulesView.vue')
+                    redirect: { name: 'settings-categories' } // The categories hold their rules now
                 },
                 {
                     path: 'backup-restore',

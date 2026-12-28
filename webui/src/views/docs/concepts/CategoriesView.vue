@@ -59,10 +59,10 @@ import Card from 'primevue/card'
                     <section>
                         <h3>Category rules</h3>
                         <p>
-                            Categories can be automatically assigned to transactions based on their
-                            description using
+                            Each category can have patterns that assign it automatically to
+                            transactions based on their description. See
                             <router-link to="/docs/concepts/category-rules"
-                                >category rules</router-link
+                                >Category Rules</router-link
                             >. This is especially useful when importing transactions from CSV files.
                         </p>
                     </section>

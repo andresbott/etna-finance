@@ -1,9 +1,15 @@
+export interface CategoryPattern {
+    pattern: string
+    isRegex: boolean
+}
+
 export interface Category {
     id: number
     parentId?: number
     name: string
     description?: string
     icon?: string
+    patterns: CategoryPattern[]
 }
 
 export interface CreateIncomeCategoryDTO {
@@ -11,6 +17,7 @@ export interface CreateIncomeCategoryDTO {
     description?: string
     parentId?: number | null
     icon?: string
+    patterns?: CategoryPattern[]
 }
 
 export interface UpdateIncomeCategoryDTO {
@@ -18,6 +25,7 @@ export interface UpdateIncomeCategoryDTO {
     description?: string
     parentId?: number | null
     icon?: string
+    patterns?: CategoryPattern[]
 }
 
 export interface ExpenseCategory {
@@ -26,6 +34,7 @@ export interface ExpenseCategory {
     name: string
     description?: string
     icon?: string
+    patterns: CategoryPattern[]
 }
 
 export interface CreateExpenseCategoryDTO {
@@ -33,6 +42,7 @@ export interface CreateExpenseCategoryDTO {
     description?: string
     parentId?: number | null
     icon?: string
+    patterns?: CategoryPattern[]
 }
 
 export interface UpdateExpenseCategoryDTO {
@@ -40,4 +50,5 @@ export interface UpdateExpenseCategoryDTO {
     description?: string
     parentId?: number | null
     icon?: string
+    patterns?: CategoryPattern[]
 }
