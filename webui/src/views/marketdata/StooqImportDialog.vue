@@ -141,11 +141,11 @@ async function submit() {
                     severity="warn"
                     :closable="false"
                 >
-                    The file is for {{ preview.ticker }}, but this stock is {{ symbol }}.
+                    The file is for {{ preview.ticker }}, but this instrument is {{ symbol }}.
                 </Message>
                 <Message v-if="hasNoSplits" severity="warn" :closable="false">
-                    No splits are stored for this stock. If it had splits, add them first, or the
-                    old prices can be wrong.
+                    No splits are stored for this instrument. If it had splits, add them first, or
+                    the old prices can be wrong.
                 </Message>
                 <Message v-if="preview.skippedSplits.length > 0" severity="warn" :closable="false">
                     The file ends before these splits, so the import leaves them out:

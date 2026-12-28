@@ -135,7 +135,7 @@ describe('StockDetailView raw data toolbar', () => {
     const findButton = (wrapper: View, label: string) =>
         wrapper.findAll('button').find((b) => b.text() === label)
 
-    it.each(['Stock', 'stock'])(
+    it.each(['Stock', 'stock', 'ETF', 'REIT'])(
         'offers the Stooq import and the range delete for the type %s',
         async (type) => {
             const wrapper = await mountView(type, 'raw-data')
@@ -144,8 +144,8 @@ describe('StockDetailView raw data toolbar', () => {
         }
     )
 
-    it('offers neither the Stooq import nor the range delete for an ETF', async () => {
-        const wrapper = await mountView('ETF', 'raw-data')
+    it('offers neither the Stooq import nor the range delete for a bond', async () => {
+        const wrapper = await mountView('Bond', 'raw-data')
         expect(findButton(wrapper, 'Add')).toBeDefined()
         expect(findButton(wrapper, 'Import Stooq')).toBeUndefined()
         expect(findButton(wrapper, 'Delete range')).toBeUndefined()

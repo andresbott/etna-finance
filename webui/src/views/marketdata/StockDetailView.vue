@@ -247,8 +247,11 @@ async function confirmDeleteData() {
     }
 }
 
-// The Stooq import and the range delete exist only for stocks
-const isStock = computed(() => instrument.value?.type.toLowerCase() === 'stock')
+// The Stooq import and the range delete exist only for the types that Stooq has price files for, so not for bonds
+const STOOQ_TYPES = ['stock', 'etf', 'reit']
+const hasStooqData = computed(() =>
+    STOOQ_TYPES.includes(instrument.value?.type.toLowerCase() ?? '')
+)
 const stooqDialogVisible = ref(false)
 const deleteRangeDialogVisible = ref(false)
 
@@ -568,7 +571,7 @@ function goBack() {
                                                 @click="openAddDataDialog"
                                             />
                                             <Button
-                                                v-if="isStock"
+                                                v-if="hasStooqData"
                                                 label="Import Stooq"
                                                 icon="ti ti-file-import"
                                                 severity="secondary"
@@ -576,7 +579,7 @@ function goBack() {
                                                 @click="stooqDialogVisible = true"
                                             />
                                             <Button
-                                                v-if="isStock"
+                                                v-if="hasStooqData"
                                                 label="Delete range"
                                                 icon="ti ti-trash"
                                                 severity="danger"
@@ -840,13 +843,13 @@ function goBack() {
                             />
 
                             <StooqImportDialog
-                                v-if="isStock"
+                                v-if="hasStooqData"
                                 v-model:visible="stooqDialogVisible"
                                 :symbol="symbol"
                             />
 
                             <DeletePriceRangeDialog
-                                v-if="isStock"
+                                v-if="hasStooqData"
                                 v-model:visible="deleteRangeDialogVisible"
                                 :symbol="symbol"
                             />
