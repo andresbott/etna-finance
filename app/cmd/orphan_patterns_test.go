@@ -59,6 +59,15 @@ func TestInitStoresDropsOrphanPatterns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A restore of v0.11.1 to v0.11.4 could leave a rule without a category, which the next start converts.
+	for _, statement := range []string{
+		"CREATE TABLE db_category_rules (id INTEGER PRIMARY KEY, pattern TEXT, is_regex NUMERIC, category_id INTEGER, priority INTEGER)",
+		"INSERT INTO db_category_rules (pattern, is_regex, category_id, priority) VALUES ('none', 0, 0, 1)",
+	} {
+		if err := db.Exec(statement).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	if logs.Len() > 0 {
 		t.Errorf("got the log %q of a start without patterns, want none", logs.String())
 	}
@@ -74,7 +83,7 @@ func TestInitStoresDropsOrphanPatterns(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("unexpected patterns (-want +got):\n%s", diff)
 	}
-	assertOrphanWarning(t, logs.Bytes(), []string{"category 98: gone", "category 99: lost", `category 99: ^UBER\s (regex)`})
+	assertOrphanWarning(t, logs.Bytes(), []string{"category 0: none", "category 98: gone", "category 99: lost", `category 99: ^UBER\s (regex)`})
 
 	logs.Reset()
 	if _, _, _, _, _, err = initStores(db, cfg, l); err != nil {

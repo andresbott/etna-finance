@@ -23,7 +23,8 @@ type oldPattern struct {
 }
 
 // migrateOldRules moves the patterns of the older tables to their categories, ordered by the old priority, and drops the
-// tables. It leaves out the rules without a category.
+// tables. The patterns of a rule without a category get the category 0, so that the caller finds them with
+// KeepCategoryPatterns and can log them.
 func migrateOldRules(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		old, err := readOldPatterns(tx)
@@ -32,9 +33,7 @@ func migrateOldRules(db *gorm.DB) error {
 		}
 		patterns := make(map[uint][]CategoryPattern)
 		for _, p := range old {
-			if p.CategoryID != 0 {
-				patterns[p.CategoryID] = append(patterns[p.CategoryID], CategoryPattern{Pattern: p.Pattern, IsRegex: p.IsRegex})
-			}
+			patterns[p.CategoryID] = append(patterns[p.CategoryID], CategoryPattern{Pattern: p.Pattern, IsRegex: p.IsRegex})
 		}
 		for _, id := range slices.Sorted(maps.Keys(patterns)) {
 			if err := insertPatterns(tx, id, patterns[id]); err != nil {

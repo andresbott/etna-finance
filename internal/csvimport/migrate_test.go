@@ -52,6 +52,8 @@ func TestMigrateRules(t *testing.T) {
 	fromGroups := []CategoryPattern{{Pattern: "a"}, {Pattern: "b"}, {Pattern: "b", IsRegex: true}, {Pattern: "d"}}
 	fromOldRules := []CategoryPattern{{Pattern: "y", IsRegex: true}, {Pattern: "x"}, {Pattern: "z"}}
 	invalid := []CategoryPattern{{Pattern: "[", IsRegex: true}} // kept as it is: the user can correct it
+	// Rules without a category move too: the app deletes them after the migration and logs their patterns.
+	groupWithout, oldRuleWithout := CategoryPattern{Pattern: "c"}, CategoryPattern{Pattern: "w"}
 
 	for _, tc := range []struct {
 		name       string
@@ -59,9 +61,9 @@ func TestMigrateRules(t *testing.T) {
 		want       map[uint][]CategoryPattern
 	}{
 		{"new database", nil, map[uint][]CategoryPattern{}},
-		{"rule groups", groups, map[uint][]CategoryPattern{5: fromGroups, 6: invalid}},
-		{"oldest rules", oldRules, map[uint][]CategoryPattern{5: fromOldRules}},
-		{"both", append(append([]string{}, groups...), oldRules...), map[uint][]CategoryPattern{5: append(append([]CategoryPattern{}, fromGroups...), fromOldRules...), 6: invalid}},
+		{"rule groups", groups, map[uint][]CategoryPattern{0: {groupWithout}, 5: fromGroups, 6: invalid}},
+		{"oldest rules", oldRules, map[uint][]CategoryPattern{0: {oldRuleWithout}, 5: fromOldRules}},
+		{"both", append(append([]string{}, groups...), oldRules...), map[uint][]CategoryPattern{0: {groupWithout, oldRuleWithout}, 5: append(append([]CategoryPattern{}, fromGroups...), fromOldRules...), 6: invalid}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := migrationDB(t, tc.statements...)
