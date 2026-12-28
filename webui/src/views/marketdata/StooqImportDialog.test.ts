@@ -140,14 +140,14 @@ describe('StooqImportDialog', () => {
     it('warns when the ticker of the file is another one, without blocking', async () => {
         await mountWithPreview({ ticker: 'MSFT.US' })
 
-        expect(text()).toContain('The file is for MSFT.US, but this stock is ADBE')
+        expect(text()).toContain('The file is for MSFT.US, but this instrument is ADBE')
         expect(button('OK').disabled).toBe(false)
     })
 
     it('warns when no splits are stored, without blocking', async () => {
         await mountWithPreview({ splits: [] })
 
-        expect(text()).toContain('No splits are stored for this stock')
+        expect(text()).toContain('No splits are stored for this instrument')
         expect(button('OK').disabled).toBe(false)
     })
 
