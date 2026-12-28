@@ -55,7 +55,17 @@ Etna ignores a key that it does not know, and upper and lower case matter. `meth
 
 ## Upgrading
 
+### From v0.11.4 or older
+
+1. **Back up `carbon.db` in the data directory before you upgrade.** Stop Etna first, and then copy the file. The first start changes how Etna stores the category rules, and an older version shows no rules after that. To go back, you need the copy.
+2. **The category rules are now part of the categories.** Etna moves your patterns into their categories. To edit them, open a category under Settings > Categories and select the tab "Rules". The names and priorities of the rules are gone.
+3. **A transaction that matches two categories no longer gets a category from the rules.** Before, the priority decided. Now the preview shows an error that names both categories and their patterns. Correct the patterns so that only one category matches, and then use "Re-apply rules" under Settings > Categories.
+4. **Etna deletes the rules of categories that no longer exist.** The log of the first start names their patterns in a warning, so that you can add them to another category. The log level `error` hides this warning.
+5. **Expense categories now match only expenses, and income categories match only income.** If a rule gave an expense category to income, or the other way round, add its pattern to a category of the correct type.
+
 ### From v0.10.3 or older
+
+The section above also applies to you.
 
 1. **Other devices can no longer reach Etna if `Server.BindIp` is not set.** The main server now listens on `127.0.0.1` only. To reach it from other devices, set `Server.BindIp` to one specific IP address of the server, or use `Auth.Method: proxy`. Etna starts without an error in this case, so check this first. The server for metrics and health checks does not change: it still listens on all network interfaces on port 9090, unless you set `Observability.BindIp`.
 2. **Etna does not start with `Auth.Enabled: true`.** The login with user name and password is gone. Delete the key. Then set `Auth.Method` to `proxy` behind a reverse proxy that checks the user, or to `none` for no login. This also applies to the environment variable `ETNA_AUTH_ENABLED`.
@@ -64,7 +74,7 @@ Etna ignores a key that it does not know, and upper and lower case matter. `meth
 5. **You can delete the keys `DefaultUser`, `HashKey`, `BlockKey` and `UserStore`.** Etna ignores them.
 6. **The Debian package now keeps your edited `/etc/etna-finance/config.yaml`.** During this upgrade, `dpkg` may ask which version of the file you want. Choose your own version to keep your settings, and check it against this list.
 
-Your accounts, entries and all other data stay as they are.
+The changes in this list leave your accounts, entries and all other data as they are. Only the section above changes data: your category rules.
 
 ## DEV
 
