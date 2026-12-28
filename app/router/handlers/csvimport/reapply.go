@@ -70,7 +70,7 @@ type rulesPreview struct {
 	matcher    *csvimport.Matcher
 	only       *csvimport.Matcher // when set, the preview leaves out the transactions without a match here
 	accounts   map[uint]accounting.Account
-	categories map[uint]string // the names by ID
+	categories map[uint]string // the paths by ID, such as "Food / Other"
 }
 
 // newRulesPreview loads what a preview needs, for the ad-hoc rule or for all stored patterns. With an error it returns the
@@ -82,7 +82,7 @@ func (h *ImportHandler) newRulesPreview(ctx context.Context, req categoryRulesPr
 	}
 	categories := make(map[uint]string, len(rules))
 	for _, rule := range rules {
-		categories[rule.CategoryID] = rule.CategoryName
+		categories[rule.CategoryID] = rule.CategoryPath
 	}
 	if req.AdhocRule != nil {
 		rule, err := req.AdhocRule.rule(rules)

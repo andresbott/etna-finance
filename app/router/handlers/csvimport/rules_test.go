@@ -119,10 +119,12 @@ func TestCategoryRulesPreview_NestedCategory(t *testing.T) {
 	date := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	addTx(t, h, accounting.Expense{Description: "KIOSK", Amount: 1, AccountID: 1, Date: date})
 	addTx(t, h, accounting.Expense{Description: "KIOSK TICKET", Amount: 1, AccountID: 1, Date: date})
+	addTx(t, h, accounting.Expense{Description: "KIOSK", Amount: 1, AccountID: 1, CategoryID: catTransportOther, Date: date.AddDate(0, 0, -1)})
 
 	want := []string{ // only the path tells the two categories apart
 		`expense KIOSK TICKET: "" -> 0 "", changed false, conflict "Matches Transport / Other (TICKET) and Food / Snacks / Other (KIOSK)"`,
-		`expense KIOSK: "" -> 5 "Other", changed true, conflict ""`,
+		`expense KIOSK: "" -> 5 "Food / Snacks / Other", changed true, conflict ""`,
+		`expense KIOSK: "Transport / Other" -> 5 "Food / Snacks / Other", changed true, conflict ""`,
 	}
 	if diff := cmp.Diff(want, previewRules(t, h, "")); diff != "" {
 		t.Errorf("unexpected rows (-want +got):\n%s", diff)

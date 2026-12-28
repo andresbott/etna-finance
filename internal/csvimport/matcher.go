@@ -15,8 +15,7 @@ const (
 // CategoryRule holds the patterns of a category, with what the Matcher needs to know about the category.
 type CategoryRule struct {
 	CategoryID   uint
-	CategoryName string
-	CategoryPath string // the names from the top level down, such as "Food / Other", for the text of a conflict
+	CategoryPath string // the names from the top level down, such as "Food / Other", as the user sees them
 	Type         string // TypeIncome or TypeExpense
 	Patterns     []CategoryPattern
 }

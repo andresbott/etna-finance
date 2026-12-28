@@ -7,7 +7,7 @@ func TestMatcher(t *testing.T) {
 		{CategoryID: 1, CategoryPath: "Shopping", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "AMAZON"}}},
 		{CategoryID: 2, CategoryPath: "Subscriptions", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "AMAZON PRIME"}, {Pattern: "NETFLIX"}}},
 		{CategoryID: 3, CategoryPath: "Refunds", Type: TypeIncome, Patterns: []CategoryPattern{{Pattern: "amazon"}}},
-		{CategoryID: 4, CategoryName: "Taxi", CategoryPath: "Transport / Taxi", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "^UBER", IsRegex: true}, {Pattern: "UBER TRIP"}}},
+		{CategoryID: 4, CategoryPath: "Transport / Taxi", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "^UBER", IsRegex: true}, {Pattern: "UBER TRIP"}}},
 		{CategoryID: 5, CategoryPath: "Broken", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "[", IsRegex: true}}},
 		{CategoryID: 6, CategoryPath: "Travel", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "trip"}}},
 	})

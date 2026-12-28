@@ -29,7 +29,7 @@ func (h *ImportHandler) loadCategoryRules(ctx context.Context) ([]csvimport.Cate
 		paths := categoryPaths(categories)
 		for _, c := range categories {
 			rules = append(rules, csvimport.CategoryRule{
-				CategoryID: c.ID, CategoryName: c.Name, CategoryPath: paths[c.ID], Type: kind.name, Patterns: patterns[c.ID],
+				CategoryID: c.ID, CategoryPath: paths[c.ID], Type: kind.name, Patterns: patterns[c.ID],
 			})
 		}
 	}
