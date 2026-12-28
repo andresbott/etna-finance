@@ -53,20 +53,16 @@ const conflict = (transactionId: number) =>
 
 async function mountView(rows: ReapplyRow[]) {
     vi.mocked(categoryRulesPreview).mockResolvedValue(rows)
+    const queryClient = createTestQueryClient()
     const wrapper = mount(ReapplyRulesView, {
         global: {
-            plugins: [
-                PrimeVue,
-                ToastService,
-                createPinia(),
-                [VueQueryPlugin, { queryClient: createTestQueryClient() }]
-            ],
+            plugins: [PrimeVue, ToastService, createPinia(), [VueQueryPlugin, { queryClient }]],
             directives: { tooltip: {} }
         }
     })
     await flushPromises()
     const button = (label: string) => wrapper.findAll('button').find((b) => b.text() === label)!
-    return { wrapper, button, summary: () => wrapper.find('.summary-bar').text() }
+    return { wrapper, button, queryClient, summary: () => wrapper.find('.summary-bar').text() }
 }
 
 describe('ReapplyRulesView', () => {
@@ -101,6 +97,21 @@ describe('ReapplyRulesView', () => {
     it('counts the conflicts', async () => {
         expect((await mountView([conflict(1), conflict(2)])).summary()).toContain('2 conflicts')
         expect((await mountView([makeRow({})])).summary()).not.toContain('conflict')
+    })
+
+    // The server saves row by row, so a failed update can have saved some rows
+    it.each([
+        ['an update', () => Promise.resolve({ updated: 1 })],
+        ['a failed update', () => Promise.reject(new Error('row 3 failed'))]
+    ])('reads the entries again after %s', async (_, answer) => {
+        vi.mocked(categoryRulesSubmit).mockImplementation(answer)
+        const { button, queryClient } = await mountView([makeRow({})])
+        const key = ['entries', '2026-01-01', '2026-01-31']
+        queryClient.setQueryData(key, {})
+
+        await button('Apply Selected (1)').trigger('click')
+        await flushPromises()
+        expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
     })
 
     it('previews all rules, or only those of the category in the address', async () => {

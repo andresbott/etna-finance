@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
 import { useToast } from 'primevue/usetoast'
 
 import Button from 'primevue/button'
@@ -13,12 +14,14 @@ import ProgressSpinner from 'primevue/progressspinner'
 import { categoryRulesPreview, categoryRulesSubmit } from '@/lib/api/CsvImport'
 import { useCategories } from '@/composables/useCategories'
 import { useDateFormat } from '@/composables/useDateFormat'
+import { invalidateAndRefetch } from '@/composables/queryUtils'
 import { getEntryTypeIcon } from '@/utils/entryDisplay'
 import { getApiErrorMessage } from '@/utils/apiError'
 
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const queryClient = useQueryClient()
 const returnPath = computed(() =>
     typeof route.query.redirect === 'string' ? route.query.redirect : '/settings/categories'
 )
@@ -129,6 +132,8 @@ const handleSubmit = async () => {
             life: 5000
         })
     } finally {
+        // After an error too: the server saves row by row, so some rows can be saved
+        invalidateAndRefetch(queryClient, ['entries'])
         isSubmitting.value = false
     }
 }

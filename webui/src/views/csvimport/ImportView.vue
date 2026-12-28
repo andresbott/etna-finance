@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
 import { useToast } from 'primevue/usetoast'
 
 import Button from 'primevue/button'
@@ -15,6 +16,7 @@ import { parseCSV, submitImport } from '@/lib/api/CsvImport'
 import { useAccounts } from '@/composables/useAccounts'
 import { useCategoryUtils } from '@/utils/categoryUtils'
 import { useDateFormat } from '@/composables/useDateFormat'
+import { invalidateAndRefetch } from '@/composables/queryUtils'
 import { getEntryTypeIcon } from '@/utils/entryDisplay'
 import { getApiErrorMessage } from '@/utils/apiError'
 
@@ -22,6 +24,7 @@ import { getApiErrorMessage } from '@/utils/apiError'
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const queryClient = useQueryClient()
 const accountId = computed(() => route.params.accountId)
 
 /* --- Accounts --- */
@@ -140,6 +143,19 @@ const handleParse = async () => {
 /* --- Import --- */
 const isSubmitting = ref(false)
 
+// New entries change the balances and the tax previews too
+const invalidateEntries = () => {
+    const keys = [
+        ['entries'],
+        ['entries-count'],
+        ['account-balances'],
+        ['balanceReport'],
+        ['tax-preview'],
+        ['tax-entry-preview']
+    ]
+    for (const key of keys) invalidateAndRefetch(queryClient, key)
+}
+
 const handleImport = async () => {
     if (!parsedRows.value) return
     const selectedRows = parsedRows.value.filter(
@@ -172,6 +188,8 @@ const handleImport = async () => {
             life: 5000
         })
     } finally {
+        // After an error too: the server saves row by row, so some rows can be saved
+        invalidateEntries()
         isSubmitting.value = false
     }
 }

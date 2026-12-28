@@ -51,21 +51,17 @@ const isTicked = (tr: DOMWrapper<Element>) => {
 /** Mounts the page with the rows that the upload dialog passes, or without rows to start with the upload. */
 async function mountView(rows?: ParsedRow[]) {
     window.history.replaceState(rows ? { parsedRows: JSON.stringify(rows) } : null, '')
+    const queryClient = createTestQueryClient()
     const wrapper = mount(ImportView, {
         global: {
-            plugins: [
-                PrimeVue,
-                ToastService,
-                createPinia(),
-                [VueQueryPlugin, { queryClient: createTestQueryClient() }]
-            ],
+            plugins: [PrimeVue, ToastService, createPinia(), [VueQueryPlugin, { queryClient }]],
             directives: { tooltip: {} }
         }
     })
     await flushPromises()
     const button = (label: string) => wrapper.findAll('button').find((b) => b.text() === label)!
     const summary = () => wrapper.findAll('.summary-item').map((item) => item.text())
-    return { wrapper, button, summary }
+    return { wrapper, button, summary, queryClient }
 }
 
 describe('ImportView', () => {
@@ -122,6 +118,29 @@ describe('ImportView', () => {
         await button('Import Selected (1)').trigger('click')
         await flushPromises()
         expect(submitImport).toHaveBeenCalledWith(5, [row])
+    })
+
+    // The server saves row by row, so a failed import can have saved some rows
+    it.each([
+        ['an import', () => Promise.resolve({ created: 1 })],
+        ['a failed import', () => Promise.reject(new Error('row 3 failed'))]
+    ])('reads the entries and the balances again after %s', async (_, answer) => {
+        vi.mocked(submitImport).mockImplementation(answer)
+        const { button, queryClient } = await mountView([newRow])
+        const keys = [
+            ['entries', '2026-01-01', '2026-01-31'],
+            ['entries-count'],
+            ['account-balances', [5]],
+            ['balanceReport', 5],
+            ['tax-preview', 1],
+            ['tax-entry-preview', 'wealth']
+        ]
+        for (const key of keys) queryClient.setQueryData(key, {})
+
+        await button('Import Selected (1)').trigger('click')
+        await flushPromises()
+        const stale = keys.filter((key) => queryClient.getQueryState(key)?.isInvalidated)
+        expect(stale).toEqual(keys)
     })
 
     it('leaves a conflict unticked after an upload in the page', async () => {
