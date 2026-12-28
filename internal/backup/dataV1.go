@@ -138,6 +138,8 @@ type instrumentV1 struct {
 	Name                 string `json:"name"`
 	Currency             string `json:"currency"`
 	Notes                string `json:"notes,omitempty"`
+	Type                 string `json:"type,omitempty"`     // backups of v0.11.4 and older lack it
+	Exchange             string `json:"exchange,omitempty"` // backups of v0.11.4 and older lack it
 }
 
 // splitsFile holds all splits, deleted ones included. A backup of an older etna lacks it and has no splits.

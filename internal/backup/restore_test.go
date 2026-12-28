@@ -282,6 +282,14 @@ func TestImportDamagedBackup(t *testing.T) {
 			wantText: "failed to create instrument: ",
 		},
 		damagedBackup{
+			name: "instrument type that is no text",
+			content: editJSON(t, oldBackup, instrumentsFile, func(list []map[string]any) []map[string]any {
+				list[0]["type"] = 5
+				return list
+			}),
+			wantText: "failed to decode " + instrumentsFile,
+		},
+		damagedBackup{
 			name: "unknown account type",
 			content: editJSON(t, oldBackup, accountsFile, func(list []accountV1) []accountV1 {
 				list[0].Type = "Gold"

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"golang.org/x/text/currency"
 
 	"github.com/andresbott/etna/internal/marketdata"
@@ -40,6 +41,42 @@ func TestInstrumentNotesRoundTrip(t *testing.T) {
 	}
 	if instruments[0].Notes != "long-term hold" {
 		t.Errorf("expected notes %q, got %q", "long-term hold", instruments[0].Notes)
+	}
+}
+
+// The type decides whether an instrument has EPS values: a restored stock must take them without another step.
+func TestInstrumentTypeAndExchangeRoundTrip(t *testing.T) {
+	b := newBook(t) // with the instrument AAA, which has neither a type nor an exchange
+	b.id(b.s.marketdata.CreateInstrument(t.Context(), marketdata.Instrument{
+		Symbol: "MSFT", Name: "Microsoft", Currency: currency.USD, Type: "Stock", Exchange: "XNAS",
+	}))
+	b.id(b.s.marketdata.CreateInstrument(t.Context(), marketdata.Instrument{
+		Symbol: "VT", Name: "World", Currency: currency.USD, Type: "etf", Exchange: "ARCX",
+	}))
+
+	target := newRestoreTarget(t)
+	if err := target.restoreFile(t, b.s.backup(t)); err != nil {
+		t.Fatal(err)
+	}
+	instruments, err := target.marketdata.ListInstruments(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][2]string{}
+	for _, inst := range instruments {
+		got[inst.Symbol] = [2]string{inst.Type, inst.Exchange}
+	}
+	want := map[string][2]string{"AAA": {"", ""}, "MSFT": {"Stock", "XNAS"}, "VT": {"etf", "ARCX"}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("unexpected types and exchanges (-want +got):\n%s", diff)
+	}
+
+	point := marketdata.EPSPoint{Time: getDate("2024-03-31"), Basic: 2, Diluted: 1.9}
+	if err := target.marketdata.IngestEPS(t.Context(), "MSFT", point); err != nil {
+		t.Errorf("the restored stock takes no EPS value: %v", err)
+	}
+	if err := target.marketdata.IngestEPS(t.Context(), "VT", point); err == nil {
+		t.Error("the restored ETF has an EPS series, want none")
 	}
 }
 

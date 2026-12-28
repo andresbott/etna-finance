@@ -451,6 +451,8 @@ func writeInstruments(ctx context.Context, zw *zipWriter, mdStore *marketdata.St
 			Name:                 inst.Name,
 			Currency:             inst.Currency.String(),
 			Notes:                inst.Notes,
+			Type:                 inst.Type,
+			Exchange:             inst.Exchange,
 		}
 	}
 	return zw.writeJSONFile(instrumentsFile, jsonData)

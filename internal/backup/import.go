@@ -591,6 +591,8 @@ func importInstruments(ctx context.Context, mdStore *marketdata.Store, instrumen
 			Name:                 inst.Name,
 			Currency:             cur,
 			Notes:                inst.Notes,
+			Type:                 inst.Type,
+			Exchange:             inst.Exchange,
 		}
 		newID, err := mdStore.RestoreInstrument(ctx, item)
 		if err != nil {

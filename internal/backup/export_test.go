@@ -108,7 +108,7 @@ func TestExport(t *testing.T) {
 			{ID: 8, Description: "bs1", Amount: 500.0, AccountID: 1, Date: getDate("2022-01-09"), Type: txTypeBalanceStatus},
 		},
 		Instruments: []instrumentV1{
-			{ID: 1, Symbol: "AAPL", Name: "Apple Inc", Currency: "USD"},
+			{ID: 1, Symbol: "AAPL", Name: "Apple Inc", Currency: "USD", Type: "stock", Exchange: "NASDAQ"},
 		},
 		Splits: []splitV1{
 			{InstrumentID: 1, Date: "2021-01-04", From: 1, To: 4, Source: "manual"},
@@ -434,7 +434,7 @@ func sampleExtraData(t *testing.T, store *accounting.Store, mdStore *marketdata.
 	t.Helper()
 
 	_, err := mdStore.CreateInstrument(t.Context(), marketdata.Instrument{
-		Symbol: "AAPL", Name: "Apple Inc", Currency: currency.USD,
+		Symbol: "AAPL", Name: "Apple Inc", Currency: currency.USD, Type: "stock", Exchange: "NASDAQ",
 	})
 	if err != nil {
 		t.Fatalf("error creating instrument: %v", err)
