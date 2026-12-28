@@ -325,6 +325,7 @@ func TestDeleteRecurseCategory(t *testing.T) {
 		name         string
 		userID       string
 		categoryType string
+		categoryID   uint
 		expectErr    string
 		expectCode   int
 	}{
@@ -332,18 +333,21 @@ func TestDeleteRecurseCategory(t *testing.T) {
 			name:         "successful income category delete",
 			userID:       tenant1,
 			categoryType: IncomeCategoryType,
+			categoryID:   1,
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "successful expense category delete",
 			userID:       tenant1,
 			categoryType: ExpenseCategoryType,
+			categoryID:   3,
 			expectCode:   http.StatusOK,
 		},
 		{
 			name:         "invalid category type",
 			userID:       tenant1,
 			categoryType: "invalid",
+			categoryID:   1,
 			expectErr:    "invalid category type: invalid",
 			expectCode:   http.StatusBadRequest,
 		},
@@ -354,11 +358,9 @@ func TestDeleteRecurseCategory(t *testing.T) {
 			h, end := SampleCategoryHandler(t)
 			defer end()
 
-			var categoryID uint = 1
-
-			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/category/"+strconv.FormatUint(uint64(categoryID), 10), nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/category/"+strconv.FormatUint(uint64(tc.categoryID), 10), nil)
 			recorder := httptest.NewRecorder()
-			handler := h.deleteRecurseCategory(categoryID, tc.categoryType)
+			handler := h.deleteRecurseCategory(tc.categoryID, tc.categoryType)
 			handler.ServeHTTP(recorder, req)
 
 			if tc.expectErr != "" {

@@ -327,20 +327,7 @@ func (h *CategoryHandler) deleteRecurseCategory(id uint, categoryType string) ht
 			return
 		}
 
-		err := h.inTx(r.Context(), func(ctx context.Context, fin *accounting.Store, patterns *csvimport.Store) error {
-			children, err := fin.ListDescendantCategories(ctx, id, -1, storedCategoryType(categoryType))
-			if err != nil {
-				return err
-			}
-			if err := fin.DeleteCategoryRecursive(ctx, id); err != nil {
-				return err
-			}
-			ids := []uint{id}
-			for _, child := range children {
-				ids = append(ids, child.ID)
-			}
-			return patterns.DeleteCategoryPatterns(ctx, ids)
-		})
+		err := h.deleteCategoryTree(r.Context(), id, storedCategoryType(categoryType))
 		if err != nil {
 			switch {
 			case errors.Is(err, accounting.ErrCategoryNotFound):
@@ -355,6 +342,31 @@ func (h *CategoryHandler) deleteRecurseCategory(id uint, categoryType string) ht
 			}
 		}
 		w.WriteHeader(http.StatusOK)
+	})
+}
+
+// deleteCategoryTree deletes a category of the given type and its descendants, all with their patterns, or nothing at all.
+func (h *CategoryHandler) deleteCategoryTree(ctx context.Context, id uint, categoryType accounting.CategoryType) error {
+	return h.inTx(ctx, func(ctx context.Context, fin *accounting.Store, patterns *csvimport.Store) error {
+		category, err := fin.GetCategory(ctx, id)
+		if err != nil {
+			return err
+		}
+		if category.Type != categoryType {
+			return accounting.ErrCategoryConstraintViolation
+		}
+		children, err := fin.ListDescendantCategories(ctx, id, -1, categoryType)
+		if err != nil {
+			return err
+		}
+		if err := fin.DeleteCategoryRecursive(ctx, id); err != nil {
+			return err
+		}
+		ids := []uint{id}
+		for _, child := range children {
+			ids = append(ids, child.ID)
+		}
+		return patterns.DeleteCategoryPatterns(ctx, ids)
 	})
 }
 

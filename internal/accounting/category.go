@@ -172,7 +172,7 @@ func (store *Store) GetCategory(ctx context.Context, id uint) (Category, error) 
 	node := dbCategory{}
 	err = store.categoryTree.GetNode(ctx, id, sharedTenant, &node)
 	if err != nil {
-		return Category{}, fmt.Errorf("unable to get category: %w", err)
+		return Category{}, fmt.Errorf("unable to get category: %w", handleErr(err))
 	}
 	category := Category{
 		CategoryData: CategoryData{

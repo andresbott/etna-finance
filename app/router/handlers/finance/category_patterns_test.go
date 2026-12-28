@@ -168,6 +168,26 @@ func TestCategoryPatterns_Delete(t *testing.T) {
 	}
 }
 
+// The route of the other type deletes nothing.
+func TestCategoryPatterns_DeleteOtherType(t *testing.T) {
+	otherType := map[string]string{IncomeCategoryType: ExpenseCategoryType, ExpenseCategoryType: IncomeCategoryType}
+	for name, api := range categoryAPIs(t) {
+		t.Run(name, func(t *testing.T) {
+			id := api.mustCreate(t, withPatterns)
+			child := api.mustCreate(t, fmt.Sprintf(`{"name":"c","parentId":%d,"patterns":[{"pattern":"p"}]}`, id))
+
+			call(t, api.h.deleteRecurseCategory(id, otherType[name]), "", http.StatusConflict)
+			api.assertList(t, storedPatterns, `{"id":2,"parentId":1,"name":"c","description":"","icon":"","patterns":[{"pattern":"p","isRegex":false}]}`)
+			api.assertPatterns(t, map[uint][]csvimport.CategoryPattern{
+				id:    {{Pattern: "x"}, {Pattern: "^y", IsRegex: true}},
+				child: {{Pattern: "p"}},
+			})
+
+			call(t, api.delete(99), "", http.StatusNotFound)
+		})
+	}
+}
+
 // The matcher uses the patterns of all levels, so the list must show all of them.
 func TestCategoryPatterns_ListAllLevels(t *testing.T) {
 	for name, api := range categoryAPIs(t) {
