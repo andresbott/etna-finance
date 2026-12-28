@@ -167,7 +167,9 @@ describe('ReapplyRulesView', () => {
             response: { status: 502, data: '' }
         })
         const { wrapper, button } = await mountView([])
-        expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+        expect(wrapper.find('[role="alert"]').text()).toContain(
+            'Failed to load preview: Server error. Please try again later.'
+        )
         expect(button('Retry').exists()).toBe(true)
     })
 

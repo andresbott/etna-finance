@@ -51,6 +51,27 @@ describe('getApiErrorMessage', () => {
         expect(getApiErrorMessage(err)).toBe('Invalid request. Please check your input.')
     })
 
+    it.each([
+        ['an empty body', ''],
+        ['a blank body', ' \n'],
+        ['an empty message', { message: '' }],
+        ['a blank error', { error: ' ' }]
+    ])('falls through to the status code for %s', (_, data) => {
+        expect(getApiErrorMessage({ response: { data, status: 502 } })).toBe(
+            'Server error. Please try again later.'
+        )
+    })
+
+    it('skips an empty data.message for data.error', () => {
+        const err = { response: { data: { message: '', error: 'Bad gateway' }, status: 502 } }
+        expect(getApiErrorMessage(err)).toBe('Bad gateway')
+    })
+
+    it('returns the generic message for an empty body and an empty err.message', () => {
+        const err = { response: { data: '', status: 418 }, message: '' }
+        expect(getApiErrorMessage(err)).toBe('An error occurred')
+    })
+
     // --- status code mappings ---
     it('maps status 400', () => {
         const err = { response: { status: 400 } }

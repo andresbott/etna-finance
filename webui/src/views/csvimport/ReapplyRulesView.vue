@@ -46,7 +46,7 @@ const formatAmount = (n) =>
 /* --- State --- */
 const rows = ref(null)
 const isLoading = ref(false)
-const loadError = ref(null) // null = no error, the text of an error can be empty
+const loadError = ref('')
 const isSubmitting = ref(false)
 const checkedRows = ref({})
 
@@ -69,7 +69,7 @@ const getRowClass = (data) => ({
 /* --- Load preview --- */
 const loadPreview = async () => {
     isLoading.value = true
-    loadError.value = null
+    loadError.value = ''
     try {
         /** @type {import('@/types/csvimport').AdhocRule | undefined} */
         const adhocRule = history.state?.adhocRule
@@ -172,7 +172,7 @@ onMounted(() => {
             </div>
 
             <!-- Failed preview -->
-            <div v-else-if="loadError !== null" class="preview-section">
+            <div v-else-if="loadError" class="preview-section">
                 <Message severity="error" :closable="false">
                     <div class="flex align-items-center gap-2 flex-wrap">
                         <i class="ti ti-alert-triangle"></i>
