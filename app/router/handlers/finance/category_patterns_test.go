@@ -185,15 +185,18 @@ func TestCategoryPatterns_ListAllLevels(t *testing.T) {
 	}
 }
 
-// A list without the patterns would look like a category without any, and the next save would delete them.
+// A list without the patterns would look like a category without any, and the next save would delete them. A list without
+// the categories would look like there are none.
 func TestCategoryPatterns_ListError(t *testing.T) {
-	for name, api := range categoryAPIs(t) {
-		t.Run(name, func(t *testing.T) {
-			api.mustCreate(t, withPatterns)
-			if err := api.h.DB.Exec("DROP TABLE db_category_patterns").Error; err != nil {
-				t.Fatal(err)
-			}
-			call(t, api.list, "", http.StatusInternalServerError)
-		})
+	for _, table := range []string{"db_category_patterns", "db_categories"} {
+		for name, api := range categoryAPIs(t) {
+			t.Run(table+"/"+name, func(t *testing.T) {
+				api.mustCreate(t, withPatterns)
+				if err := api.h.DB.Exec("DROP TABLE " + table).Error; err != nil {
+					t.Fatal(err)
+				}
+				call(t, api.list, "", http.StatusInternalServerError)
+			})
+		}
 	}
 }

@@ -391,19 +391,20 @@ func (h *CategoryHandler) listCategory(id uint, categoryType string) http.Handle
 			return
 		}
 
-		// TODO: an error answers 200 with "items": null, so the client cannot tell it from a missing list.
-		var outItems []categoryPayload
-		if items, err := h.Store.ListDescendantCategories(r.Context(), id, -1, category); err == nil {
-			outItems = make([]categoryPayload, len(items))
-			for i, item := range items {
-				outItems[i] = categoryPayload{
-					ID:          item.ID,
-					Name:        item.Name,
-					Description: item.Description,
-					Icon:        item.Icon,
-					ParentID:    item.ParentID,
-					Patterns:    patternsToPayload(patterns[item.ID]),
-				}
+		items, err := h.Store.ListDescendantCategories(r.Context(), id, -1, category)
+		if err != nil {
+			http.Error(w, "unable to list categories: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		outItems := make([]categoryPayload, len(items))
+		for i, item := range items {
+			outItems[i] = categoryPayload{
+				ID:          item.ID,
+				Name:        item.Name,
+				Description: item.Description,
+				Icon:        item.Icon,
+				ParentID:    item.ParentID,
+				Patterns:    patternsToPayload(patterns[item.ID]),
 			}
 		}
 
