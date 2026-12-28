@@ -4,12 +4,12 @@ import "testing"
 
 func TestMatcher(t *testing.T) {
 	matcher := NewMatcher([]CategoryRule{
-		{CategoryID: 1, CategoryName: "Shopping", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "AMAZON"}}},
-		{CategoryID: 2, CategoryName: "Subscriptions", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "AMAZON PRIME"}, {Pattern: "NETFLIX"}}},
-		{CategoryID: 3, CategoryName: "Refunds", Type: TypeIncome, Patterns: []CategoryPattern{{Pattern: "amazon"}}},
-		{CategoryID: 4, CategoryName: "Taxi", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "^UBER", IsRegex: true}, {Pattern: "UBER TRIP"}}},
-		{CategoryID: 5, CategoryName: "Broken", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "[", IsRegex: true}}},
-		{CategoryID: 6, CategoryName: "Travel", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "trip"}}},
+		{CategoryID: 1, CategoryPath: "Shopping", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "AMAZON"}}},
+		{CategoryID: 2, CategoryPath: "Subscriptions", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "AMAZON PRIME"}, {Pattern: "NETFLIX"}}},
+		{CategoryID: 3, CategoryPath: "Refunds", Type: TypeIncome, Patterns: []CategoryPattern{{Pattern: "amazon"}}},
+		{CategoryID: 4, CategoryName: "Taxi", CategoryPath: "Transport / Taxi", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "^UBER", IsRegex: true}, {Pattern: "UBER TRIP"}}},
+		{CategoryID: 5, CategoryPath: "Broken", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "[", IsRegex: true}}},
+		{CategoryID: 6, CategoryPath: "Travel", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "trip"}}},
 	})
 
 	for _, tc := range []struct {
@@ -28,7 +28,7 @@ func TestMatcher(t *testing.T) {
 			Conflict: "Matches Shopping (AMAZON) and Subscriptions (AMAZON PRIME)",
 		}},
 		{"two patterns in a conflict", "UBER TRIP", TypeExpense, CategoryMatch{
-			Conflict: "Matches Taxi (^UBER, UBER TRIP) and Travel (trip)",
+			Conflict: "Matches Transport / Taxi (^UBER, UBER TRIP) and Travel (trip)",
 		}},
 		{"three categories", "AMAZON PRIME trip", TypeExpense, CategoryMatch{
 			Conflict: "Matches Shopping (AMAZON), Subscriptions (AMAZON PRIME) and Travel (trip)",
@@ -45,7 +45,7 @@ func TestMatcher(t *testing.T) {
 // Two patterns of one category are no conflict.
 func TestMatcher_TwoPatternsOfOneCategory(t *testing.T) {
 	matcher := NewMatcher([]CategoryRule{{
-		CategoryID: 4, CategoryName: "Taxi", Type: TypeExpense,
+		CategoryID: 4, CategoryPath: "Taxi", Type: TypeExpense,
 		Patterns: []CategoryPattern{{Pattern: "^UBER", IsRegex: true}, {Pattern: "UBER TRIP"}},
 	}})
 	if got, want := matcher.Match("UBER TRIP", TypeExpense), (CategoryMatch{CategoryID: 4}); got != want {

@@ -17,14 +17,16 @@ import (
 
 // The categories of rulesHandler. importHandler creates the first two.
 const (
-	catRefunds   uint = 1
-	catFood      uint = 2
-	catTransport uint = 3
-	catSnacks    uint = 4 // below Food
-	catFoodOther uint = 5 // below Snacks
+	catRefunds        uint = 1
+	catFood           uint = 2
+	catTransport      uint = 3
+	catSnacks         uint = 4 // below Food
+	catFoodOther      uint = 5 // below Snacks
+	catTransportOther uint = 6 // below Transport
 )
 
-// rulesHandler returns a handler with patterns that collide for "GROCERY MARKET". "KIOSK" matches a nested category.
+// rulesHandler returns a handler with patterns that collide for "GROCERY MARKET", and for "KIOSK TICKET" in two nested
+// categories with the same name.
 func rulesHandler(t *testing.T) *ImportHandler {
 	t.Helper()
 	h := importHandler(t)
@@ -44,13 +46,16 @@ func rulesHandler(t *testing.T) *ImportHandler {
 		{catTransport, 0, "Transport"},
 		{catSnacks, catFood, "Snacks"},
 		{catFoodOther, catSnacks, "Other"},
+		{catTransportOther, catTransport, "Other"},
 	} {
 		id, err := h.FinStore.CreateCategory(ctx, accounting.CategoryData{Name: c.name, Type: accounting.ExpenseCategory}, c.parent)
 		if err != nil || id != c.id {
 			t.Fatalf("got category %d (error %v), want %d", id, err, c.id)
 		}
 	}
-	for id, pattern := range map[uint]string{catFood: "GROCERY", catTransport: "GROCERY MARKET", catFoodOther: "KIOSK"} {
+	for id, pattern := range map[uint]string{
+		catFood: "GROCERY", catTransport: "GROCERY MARKET", catFoodOther: "KIOSK", catTransportOther: "TICKET",
+	} {
 		if err := h.CsvStore.SetCategoryPatterns(ctx, id, []csvimport.CategoryPattern{{Pattern: pattern}}); err != nil {
 			t.Fatal(err)
 		}
@@ -113,8 +118,12 @@ func TestCategoryRulesPreview_NestedCategory(t *testing.T) {
 	h := rulesHandler(t)
 	date := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	addTx(t, h, accounting.Expense{Description: "KIOSK", Amount: 1, AccountID: 1, Date: date})
+	addTx(t, h, accounting.Expense{Description: "KIOSK TICKET", Amount: 1, AccountID: 1, Date: date})
 
-	want := []string{`expense KIOSK: "" -> 5 "Other", changed true, conflict ""`}
+	want := []string{ // only the path tells the two categories apart
+		`expense KIOSK TICKET: "" -> 0 "", changed false, conflict "Matches Transport / Other (TICKET) and Food / Snacks / Other (KIOSK)"`,
+		`expense KIOSK: "" -> 5 "Other", changed true, conflict ""`,
+	}
 	if diff := cmp.Diff(want, previewRules(t, h, "")); diff != "" {
 		t.Errorf("unexpected rows (-want +got):\n%s", diff)
 	}

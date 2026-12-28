@@ -157,8 +157,8 @@ func TestParse_CategoryConflict(t *testing.T) {
 02/03/2026,Book store,-10.00
 `
 	matcher := NewMatcher([]CategoryRule{
-		{CategoryID: 10, CategoryName: "Food", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "grocery"}}},
-		{CategoryID: 20, CategoryName: "Shopping", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "store"}}},
+		{CategoryID: 10, CategoryPath: "Food", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "grocery"}}},
+		{CategoryID: 20, CategoryPath: "Shopping", Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "store"}}},
 	})
 
 	rows, err := Parse(strings.NewReader(csv), defaultProfile(), matcher, nil)

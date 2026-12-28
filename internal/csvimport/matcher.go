@@ -16,6 +16,7 @@ const (
 type CategoryRule struct {
 	CategoryID   uint
 	CategoryName string
+	CategoryPath string // the names from the top level down, such as "Food / Other", for the text of a conflict
 	Type         string // TypeIncome or TypeExpense
 	Patterns     []CategoryPattern
 }
@@ -78,7 +79,7 @@ func (m *Matcher) Match(description, txType string) CategoryMatch {
 		}
 		if len(patterns) > 0 {
 			categoryID = rule.CategoryID
-			hits = append(hits, fmt.Sprintf("%s (%s)", rule.CategoryName, strings.Join(patterns, ", ")))
+			hits = append(hits, fmt.Sprintf("%s (%s)", rule.CategoryPath, strings.Join(patterns, ", ")))
 		}
 	}
 	if len(hits) < 2 {
