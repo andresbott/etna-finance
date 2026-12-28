@@ -11,7 +11,7 @@ const sampleTree: CategoryNode[] = [
             {
                 key: '2',
                 label: 'Groceries',
-                data: { id: 2, parentId: 1, name: 'Groceries', path: 'Food > Groceries' },
+                data: { id: 2, parentId: 1, name: 'Groceries', path: 'Food / Groceries' },
                 children: [
                     {
                         key: '5',
@@ -20,7 +20,7 @@ const sampleTree: CategoryNode[] = [
                             id: 5,
                             parentId: 2,
                             name: 'Vegetables',
-                            path: 'Food > Groceries > Vegetables'
+                            path: 'Food / Groceries / Vegetables'
                         }
                     }
                 ]
@@ -28,7 +28,7 @@ const sampleTree: CategoryNode[] = [
             {
                 key: '3',
                 label: 'Restaurants',
-                data: { id: 3, parentId: 1, name: 'Restaurants', path: 'Food > Restaurants' }
+                data: { id: 3, parentId: 1, name: 'Restaurants', path: 'Food / Restaurants' }
             }
         ]
     },
@@ -114,12 +114,12 @@ describe('findNodeById', () => {
 describe('buildCategoryPath', () => {
     it('returns the data.path when available', () => {
         const path = buildCategoryPath(sampleTree, 2)
-        expect(path).toBe('Food > Groceries')
+        expect(path).toBe('Food / Groceries')
     })
 
     it('returns the data.path for a deeply nested node', () => {
         const path = buildCategoryPath(sampleTree, 5)
-        expect(path).toBe('Food > Groceries > Vegetables')
+        expect(path).toBe('Food / Groceries / Vegetables')
     })
 
     it('returns the data.path for a root node', () => {
@@ -153,7 +153,7 @@ describe('buildCategoryPath', () => {
             }
         ]
         const path = buildCategoryPath(tree, 20)
-        expect(path).toBe('Root > Child')
+        expect(path).toBe('Root / Child')
     })
 
     it('builds path by traversal for three-level deep tree with empty paths', () => {
@@ -179,7 +179,7 @@ describe('buildCategoryPath', () => {
             }
         ]
         const path = buildCategoryPath(tree, 30)
-        expect(path).toBe('Root > Mid > Leaf')
+        expect(path).toBe('Root / Mid / Leaf')
     })
 
     it('uses label as fallback when data.name is missing during traversal', () => {
@@ -198,7 +198,7 @@ describe('buildCategoryPath', () => {
         ]
         // Parent node (key=10) has no data.name, so label 'RootLabel' should be used
         const path = buildCategoryPath(tree, 20)
-        expect(path).toBe('RootLabel > ChildName')
+        expect(path).toBe('RootLabel / ChildName')
     })
 
     it('builds the path of nodes without label and path, as useCategoryTree returns them', () => {
@@ -209,7 +209,7 @@ describe('buildCategoryPath', () => {
                 children: [{ key: '20', data: { id: 20, parentId: 10, name: 'Child' } }]
             }
         ]
-        expect(buildCategoryPath(tree, 20)).toBe('Root > Child')
+        expect(buildCategoryPath(tree, 20)).toBe('Root / Child')
     })
 
     it('leaves the place of a category without a name empty', () => {
@@ -220,7 +220,7 @@ describe('buildCategoryPath', () => {
                 children: [{ key: '20', data: { id: 20, parentId: 10, name: 'Child' } }]
             }
         ]
-        expect(buildCategoryPath(tree, 20)).toBe(' > Child')
+        expect(buildCategoryPath(tree, 20)).toBe(' / Child')
     })
 
     it('handles single node with no parent (no data.path)', () => {
@@ -238,7 +238,7 @@ describe('buildCategoryPath', () => {
 
     it('works with string id parameter', () => {
         const path = buildCategoryPath(sampleTree, '3')
-        expect(path).toBe('Food > Restaurants')
+        expect(path).toBe('Food / Restaurants')
     })
 
     it('does not loop infinitely on circular parentId references', () => {
