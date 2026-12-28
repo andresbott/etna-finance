@@ -276,7 +276,7 @@ const router = createRouter({
                     component: () => import('@/views/settings/ConfigurationView.vue')
                 },
                 {
-                    path: 'categories',
+                    path: 'categories/:tab?', // expense (also without a tab) or income
                     name: 'settings-categories',
                     component: () => import('@/views/settings/SettingsCategoriesView.vue')
                 },

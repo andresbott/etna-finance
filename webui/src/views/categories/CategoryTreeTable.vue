@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import Message from 'primevue/message'
@@ -16,6 +16,7 @@ import CategoryDialog from './dialogs/CategoryDialog.vue'
 
 const props = defineProps<{ type: 'income' | 'expense' }>()
 
+const route = useRoute()
 const router = useRouter()
 const { incomeCategories, expenseCategories, deleteIncomeMutation, deleteExpenseMutation } =
     useCategories()
@@ -169,7 +170,10 @@ async function confirmDelete() {
                             @click="
                                 router.push({
                                     name: 'reapply-rules',
-                                    query: { categoryId: node.data.id }
+                                    query: {
+                                        categoryId: node.data.id,
+                                        redirect: route.fullPath
+                                    }
                                 })
                             "
                         />

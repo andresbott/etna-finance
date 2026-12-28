@@ -16,7 +16,10 @@ import CategoryDialog from './dialogs/CategoryDialog.vue'
 import CategoryTreeTable from './CategoryTreeTable.vue'
 
 const push = vi.fn()
-vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+vi.mock('vue-router', () => ({
+    useRouter: () => ({ push }),
+    useRoute: () => ({ fullPath: '/settings/categories/expense' })
+}))
 vi.mock('@/lib/api/Category', () => ({
     getIncomeCategories: vi.fn(),
     createIncomeCategory: vi.fn(),
@@ -125,7 +128,10 @@ describe('CategoryTreeTable', () => {
             row(name).find('[aria-label="Re-apply rules of this category"]')
         expect(button('Lunch').attributes('disabled')).toBeDefined()
         await button('Food').trigger('click')
-        expect(push).toHaveBeenCalledWith({ name: 'reapply-rules', query: { categoryId: 1 } })
+        expect(push).toHaveBeenCalledWith({
+            name: 'reapply-rules',
+            query: { categoryId: 1, redirect: '/settings/categories/expense' }
+        })
     })
 
     it.each([

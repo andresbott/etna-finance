@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Tabs from 'primevue/tabs'
 import TabList from 'primevue/tablist'
 import Tab from 'primevue/tab'
@@ -9,8 +9,14 @@ import TabPanel from 'primevue/tabpanel'
 import Button from 'primevue/button'
 import CategoryTreeTable from '@/views/categories/CategoryTreeTable.vue'
 
+const route = useRoute()
 const router = useRouter()
-const activeTab = ref('expense')
+
+/** The tab lives in the address, so that a return to this page opens it again. */
+const activeTab = computed({
+    get: () => (route.params.tab === 'income' ? 'income' : 'expense'),
+    set: (tab) => router.replace({ name: 'settings-categories', params: { tab } })
+})
 </script>
 
 <template>
@@ -27,7 +33,7 @@ const activeTab = ref('expense')
                 icon="ti ti-refresh"
                 severity="secondary"
                 class="flex-shrink-0"
-                @click="router.push({ name: 'reapply-rules' })"
+                @click="router.push({ name: 'reapply-rules', query: { redirect: route.fullPath } })"
             />
         </div>
         <Tabs v-model:value="activeTab">

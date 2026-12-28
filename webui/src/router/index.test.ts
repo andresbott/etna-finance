@@ -59,6 +59,17 @@ describe('router', () => {
     })
 
     it.each([
+        ['/settings/categories', ''],
+        ['/settings/categories/expense', 'expense'],
+        ['/settings/categories/income', 'income']
+    ])('%s opens the categories with the tab "%s"', async (path, tab) => {
+        const { name, params } = (await open(path)).currentRoute.value
+
+        expect(name).toBe('settings-categories')
+        expect(params.tab ?? '').toBe(tab)
+    })
+
+    it.each([
         ['/reports/investment', 'investmentInstruments'],
         ['/financial-simulator', 'financialSimulator']
     ])('opens %s only if the settings enable %s', async (path, flag) => {
