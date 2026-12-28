@@ -139,10 +139,8 @@ func TestCategoryPatterns_ParallelCreate(t *testing.T) {
 				t.Fatal(err)
 			}
 			sqlDB.SetMaxOpenConns(10)
-			for _, pragma := range []string{"PRAGMA journal_mode=WAL", "PRAGMA busy_timeout=5000"} {
-				if err := api.h.DB.Exec(pragma).Error; err != nil {
-					t.Fatal(err)
-				}
+			if err := api.h.DB.Exec("PRAGMA journal_mode=WAL").Error; err != nil {
+				t.Fatal(err)
 			}
 
 			answers := make([]*httptest.ResponseRecorder, 20)

@@ -104,17 +104,14 @@ func runServer(configFile string) error {
 	if err != nil {
 		return err
 	}
-	// SQLite: limit to one open connection to prevent SQLITE_BUSY when concurrent
-	// goroutines (task runner, HTTP handlers) try to write at the same time.
-	// Also enable WAL mode for better read/write concurrency and set a busy timeout
-	// so any remaining contention blocks instead of failing immediately.
+	// The HTTP handlers and the tasks share up to 10 connections. In WAL mode, reads can run beside one write. SQLite
+	// allows only one write at a time: the driver makes each connection wait up to 5 seconds for a lock.
 	sqlDB, err := db.DB()
 	if err != nil {
 		return err
 	}
 	sqlDB.SetMaxOpenConns(10)
 	db.Exec("PRAGMA journal_mode=WAL")
-	db.Exec("PRAGMA busy_timeout=5000")
 
 	// ——— Application stores (shared by router and task runner) ———
 	marketStore, finStore, csvImportStore, attachmentStore, toolsDataStore, err := initStores(db, cfg, l)
