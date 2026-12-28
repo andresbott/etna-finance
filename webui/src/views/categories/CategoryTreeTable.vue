@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
+import Message from 'primevue/message'
 import Tag from 'primevue/tag'
 import TreeTable, { type TreeTableExpandedKeys } from 'primevue/treetable'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -16,8 +17,16 @@ import CategoryDialog from './dialogs/CategoryDialog.vue'
 const props = defineProps<{ type: 'income' | 'expense' }>()
 
 const router = useRouter()
-const { deleteIncomeMutation, deleteExpenseMutation } = useCategories()
+const { incomeCategories, expenseCategories, deleteIncomeMutation, deleteExpenseMutation } =
+    useCategories()
 const { IncomeTreeData, ExpenseTreeData } = useCategoryTree()
+
+/* --- State of the list --- */
+const query = computed(() => (props.type === 'income' ? incomeCategories : expenseCategories))
+const isPending = computed(() => query.value.isPending.value)
+const loadError = computed(() => query.value.error.value)
+// After a failed refetch, the table keeps the categories of the last answer
+const hasTable = computed(() => !loadError.value || query.value.data.value !== undefined)
 
 const nodes = computed(() =>
     props.type === 'income' ? IncomeTreeData.value : ExpenseTreeData.value
@@ -83,7 +92,26 @@ async function confirmDelete() {
 
 <template>
     <div>
-        <TreeTable :value="nodes" :expanded-keys="expandedKeys">
+        <Message v-if="loadError" severity="error" :closable="false" class="mb-3">
+            <div class="flex align-items-center gap-2 flex-wrap">
+                <i class="ti ti-alert-triangle"></i>
+                <span>Failed to load categories: {{ getApiErrorMessage(loadError) }}</span>
+                <Button
+                    label="Retry"
+                    icon="ti ti-refresh"
+                    text
+                    size="small"
+                    @click="query.refetch()"
+                />
+            </div>
+        </Message>
+
+        <TreeTable
+            v-if="hasTable"
+            :value="nodes"
+            :expanded-keys="expandedKeys"
+            :loading="isPending"
+        >
             <Column field="name" header="Name" expander>
                 <template #body="{ node }">
                     <span class="inline-flex align-items-center gap-2">

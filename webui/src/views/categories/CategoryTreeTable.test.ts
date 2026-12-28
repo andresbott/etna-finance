@@ -41,14 +41,11 @@ const lunch: Category = { id: 2, parentId: 1, name: 'Lunch', patterns: [] }
 const salary: Category = { id: 3, name: 'Salary', patterns: [] }
 
 async function mountTable(type: 'income' | 'expense' = 'expense') {
+    const queryClient = createTestQueryClient()
     const wrapper = mount(CategoryTreeTable, {
         props: { type },
         global: {
-            plugins: [
-                PrimeVue,
-                createPinia(),
-                [VueQueryPlugin, { queryClient: createTestQueryClient() }]
-            ],
+            plugins: [PrimeVue, createPinia(), [VueQueryPlugin, { queryClient }]],
             directives: {
                 tooltip: (el: HTMLElement, { value }) => {
                     el.dataset.tooltip = value ?? ''
@@ -59,7 +56,7 @@ async function mountTable(type: 'income' | 'expense' = 'expense') {
     })
     await flushPromises()
     const row = (name: string) => wrapper.findAll('tbody tr').find((r) => r.text().includes(name))!
-    return { wrapper, row, dialog: () => wrapper.findComponent(CategoryDialog) }
+    return { wrapper, row, queryClient, dialog: () => wrapper.findComponent(CategoryDialog) }
 }
 
 describe('CategoryTreeTable', () => {
@@ -129,6 +126,60 @@ describe('CategoryTreeTable', () => {
         expect(button('Lunch').attributes('disabled')).toBeDefined()
         await button('Food').trigger('click')
         expect(push).toHaveBeenCalledWith({ name: 'reapply-rules', query: { categoryId: 1 } })
+    })
+
+    it.each([
+        ['expense', 'Food', getExpenseCategories],
+        ['income', 'Salary', getIncomeCategories]
+    ] as const)('shows that the %s categories load', async (type, name, list) => {
+        const { promise, resolve: finish } = Promise.withResolvers<Category[]>()
+        vi.mocked(list).mockReturnValue(promise)
+        const { wrapper } = await mountTable(type)
+        expect(wrapper.find('.p-treetable-loading').exists()).toBe(true)
+
+        finish(type === 'income' ? [salary] : [food])
+        await flushPromises()
+        expect(wrapper.find('.p-treetable-loading').exists()).toBe(false)
+        expect(wrapper.text()).toContain(name)
+    })
+
+    it.each([
+        ['expense', 'Food', getExpenseCategories],
+        ['income', 'Salary', getIncomeCategories]
+    ] as const)(
+        'shows an error instead of an empty table when the %s categories fail to load, and tries again',
+        async (type, name, list) => {
+            vi.mocked(list).mockRejectedValueOnce({
+                response: { status: 500, data: 'the database is gone' }
+            })
+            const { wrapper } = await mountTable(type)
+            expect(wrapper.find('[role="alert"]').text()).toContain(
+                'Failed to load categories: the database is gone'
+            )
+            expect(wrapper.find('table').exists()).toBe(false)
+
+            const retry = wrapper.findAll('button').find((b) => b.text() === 'Retry')!
+            await retry.trigger('click')
+            await flushPromises()
+            expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+            expect(wrapper.find('tbody').text()).toContain(name)
+        }
+    )
+
+    it('keeps the categories when only a later refetch fails', async () => {
+        const { wrapper, queryClient } = await mountTable()
+        vi.mocked(getExpenseCategories).mockRejectedValueOnce(new Error('no connection'))
+        await queryClient.invalidateQueries({ queryKey: ['expenseCategory'] })
+        await flushPromises()
+        expect(wrapper.find('[role="alert"]').text()).toContain('no connection')
+        expect(wrapper.find('tbody').text()).toContain('Food')
+    })
+
+    it('shows no error for the other type', async () => {
+        vi.mocked(getIncomeCategories).mockRejectedValue(new Error('no connection'))
+        const { wrapper } = await mountTable('expense')
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+        expect(wrapper.find('tbody').text()).toContain('Food')
     })
 
     it('shows why a delete failed', async () => {
