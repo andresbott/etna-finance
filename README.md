@@ -57,7 +57,7 @@ Etna ignores a key that it does not know, and upper and lower case matter. `meth
 
 ### From v0.11.4 or older
 
-1. **Make a backup in Etna before you upgrade.** You need it only to go back. For the upgrade itself you do not restore anything: the first start converts your data, and an older version shows no category rules after that.
+1. **Make a backup in Etna before you upgrade.** You need it only to go back. For the upgrade itself you do not restore anything (v0.9.3 or older: see step 10). The first start converts the category rules, and an older version shows no rules after that.
    1. Open Settings > Backup/Restore and select "Create Backup".
    2. Wait for the message "Backup created successfully!". If a message says that the backup failed or is incomplete, do not rely on this backup. The Tasks page shows the reason.
    3. Download the backup from the list on the same page, and keep the file outside the data directory.
@@ -73,7 +73,8 @@ Etna ignores a key that it does not know, and upper and lower case matter. `meth
 6. **Etna deletes the rules of categories that no longer exist.** The log of the first start names their patterns in a warning, so that you can add them to another category. The log level `error` hides this warning.
 7. **Expense categories now match only expenses, and income categories match only income.** If a rule gave an expense category to income, or the other way round, add its pattern to a category of the correct type.
 8. **You can still restore a backup of an older version.** Etna then converts its category rules in the same way. It leaves out the rules of categories that are not in the backup, and names their patterns in a warning in the log. This restore also loses the type and the exchange of your instruments, and all EPS values, because the older backup does not contain them. A backup of v0.9.3 or older also loses the price history. Backups of the new version keep all of these, so make a new backup after the upgrade.
-9. **Exchange rates now come from Frankfurter by default, without an API key.** The stored rates stay. To keep Massive as the source, set `MarketDataImporters.FXProvider: massive` in the config file, or the environment variable `ETNA_MARKETDATAIMPORTERS_FXPROVIDER=massive`. Stock data still comes from Massive.
+9. **Exchange rates now come from Frankfurter by default, without an API key.** The stored rates stay, unless you have v0.9.3 or older (see step 10). To keep Massive as the source, set `MarketDataImporters.FXProvider: massive` in the config file, or the environment variable `ETNA_MARKETDATAIMPORTERS_FXPROVIDER=massive`. Stock data still comes from Massive.
+10. **From v0.9.3 or older, Etna no longer shows your stored stock prices and exchange rates.** Version v0.10.0 changed how Etna stores them, and it does not convert the old ones. To get the exchange rates back, restore your backup in the new version before you enter anything new. The backup does not bring the prices back: the task "Financial backfill (1 year)" on the Tasks page downloads the prices of the last year again.
 
 ### From v0.10.3 or older
 
@@ -86,7 +87,7 @@ The section above also applies to you.
 5. **You can delete the keys `DefaultUser`, `HashKey`, `BlockKey` and `UserStore`.** Etna ignores them.
 6. **The Debian package now keeps your edited `/etc/etna-finance/config.yaml`.** During this upgrade, `dpkg` may ask which version of the file you want. Choose your own version to keep your settings, and check it against this list.
 
-The changes in this list leave your accounts, entries and all other data as they are. Only the section above changes data: your category rules.
+The changes in this list leave your accounts, entries and all other data as they are. Only the section above changes data: your category rules and, from v0.9.3 or older, the stock prices and exchange rates.
 
 ## DEV
 
