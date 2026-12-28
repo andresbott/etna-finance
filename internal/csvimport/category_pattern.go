@@ -1,11 +1,14 @@
 package csvimport
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type dbCategoryPattern struct {
@@ -75,11 +78,15 @@ func (s *Store) ListCategoryPatterns(ctx context.Context) (map[uint][]CategoryPa
 	if err := s.db.WithContext(ctx).Order("id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	return patternsByCategory(rows), nil
+}
+
+func patternsByCategory(rows []dbCategoryPattern) map[uint][]CategoryPattern {
 	patterns := make(map[uint][]CategoryPattern)
 	for _, row := range rows {
 		patterns[row.CategoryID] = append(patterns[row.CategoryID], CategoryPattern{Pattern: row.Pattern, IsRegex: row.IsRegex})
 	}
-	return patterns, nil
+	return patterns
 }
 
 // DeleteCategoryPatterns deletes the patterns of these categories. It always runs a write, also without any category.
@@ -87,8 +94,8 @@ func (s *Store) DeleteCategoryPatterns(ctx context.Context, categoryIDs []uint) 
 	return s.db.WithContext(ctx).Where("category_id IN ?", categoryIDs).Delete(&dbCategoryPattern{}).Error
 }
 
-// KeepCategoryPatterns deletes the patterns of all categories but these.
-func (s *Store) KeepCategoryPatterns(ctx context.Context, categoryIDs []uint) error {
+// KeepCategoryPatterns deletes the patterns of all categories but these. It returns the deleted patterns by category ID.
+func (s *Store) KeepCategoryPatterns(ctx context.Context, categoryIDs []uint) (map[uint][]CategoryPattern, error) {
 	query := s.db.WithContext(ctx)
 	if len(categoryIDs) == 0 {
 		// NOT IN with an empty list becomes NOT IN (NULL), which matches no row.
@@ -96,5 +103,11 @@ func (s *Store) KeepCategoryPatterns(ctx context.Context, categoryIDs []uint) er
 	} else {
 		query = query.Where("category_id NOT IN ?", categoryIDs)
 	}
-	return query.Delete(&dbCategoryPattern{}).Error
+	// RETURNING makes the delete itself list its rows, so the two always agree. It gives them in no fixed order.
+	var deleted []dbCategoryPattern
+	if err := query.Clauses(clause.Returning{}).Delete(&deleted).Error; err != nil {
+		return nil, err
+	}
+	slices.SortFunc(deleted, func(a, b dbCategoryPattern) int { return cmp.Compare(a.ID, b.ID) })
+	return patternsByCategory(deleted), nil
 }

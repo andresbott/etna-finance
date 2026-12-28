@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -115,7 +117,7 @@ func runServer(configFile string) error {
 	db.Exec("PRAGMA busy_timeout=5000")
 
 	// ——— Application stores (shared by router and task runner) ———
-	marketStore, finStore, csvImportStore, attachmentStore, toolsDataStore, err := initStores(db, cfg)
+	marketStore, finStore, csvImportStore, attachmentStore, toolsDataStore, err := initStores(db, cfg, l)
 	if err != nil {
 		return err
 	}
@@ -217,7 +219,7 @@ func runServer(configFile string) error {
 }
 
 // initStores creates the application-level data stores shared by router and task runner.
-func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, *csvimport.Store, *filestore.Store, *toolsdata.Store, error) {
+func initStores(db *gorm.DB, cfg AppCfg, l *slog.Logger) (*marketdata.Store, *accounting.Store, *csvimport.Store, *filestore.Store, *toolsdata.Store, error) {
 	retention, err := cfg.MarketData.Retention.toRetention()
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("market data retention: %w", err)
@@ -234,7 +236,7 @@ func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, 
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("csv import store: %w", err)
 	}
-	if err := dropOrphanPatterns(context.Background(), finStore, csvImportStore); err != nil {
+	if err := dropOrphanPatterns(context.Background(), finStore, csvImportStore, l); err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("drop the patterns without a category: %w", err)
 	}
 	maxAttachmentBytes := int64(10 * 1024 * 1024) // default 10MB
@@ -252,8 +254,9 @@ func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, 
 	return marketStore, finStore, csvImportStore, attachmentStore, toolsDataStore, nil
 }
 
-// dropOrphanPatterns deletes the patterns of categories that do not exist. Older versions kept the rules of a deleted category.
-func dropOrphanPatterns(ctx context.Context, fin *accounting.Store, patterns *csvimport.Store) error {
+// dropOrphanPatterns deletes the patterns of categories that do not exist, and logs them so that the user can add them to
+// another category. Older versions kept the rules of a deleted category.
+func dropOrphanPatterns(ctx context.Context, fin *accounting.Store, patterns *csvimport.Store, l *slog.Logger) error {
 	var ids []uint
 	for _, categoryType := range []accounting.CategoryType{accounting.IncomeCategory, accounting.ExpenseCategory} {
 		categories, err := fin.ListDescendantCategories(ctx, 0, -1, categoryType)
@@ -264,7 +267,32 @@ func dropOrphanPatterns(ctx context.Context, fin *accounting.Store, patterns *cs
 			ids = append(ids, c.ID)
 		}
 	}
-	return patterns.KeepCategoryPatterns(ctx, ids)
+	deleted, err := patterns.KeepCategoryPatterns(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if len(deleted) > 0 {
+		l.Warn("deleted the category rules of categories that no longer exist",
+			slog.String("component", "startup"),
+			slog.Any("patterns", describePatterns(deleted)),
+		)
+	}
+	return nil
+}
+
+// describePatterns returns one text per pattern, ordered by category ID.
+func describePatterns(patterns map[uint][]csvimport.CategoryPattern) []string {
+	var texts []string
+	for _, id := range slices.Sorted(maps.Keys(patterns)) {
+		for _, p := range patterns[id] {
+			text := fmt.Sprintf("category %d: %s", id, p.Pattern)
+			if p.IsRegex {
+				text += " (regex)"
+			}
+			texts = append(texts, text)
+		}
+	}
+	return texts
 }
 
 // featureAutoEnable records a feature that was turned on despite the config disabling it,

@@ -92,18 +92,26 @@ func TestDeleteCategoryPatterns(t *testing.T) {
 
 func TestKeepCategoryPatterns(t *testing.T) {
 	store := newTestStore(t)
-	a := []CategoryPattern{{Pattern: "A"}}
+	a, b := []CategoryPattern{{Pattern: "A"}}, []CategoryPattern{{Pattern: "Z"}, {Pattern: `^B\s`, IsRegex: true}}
 	setPatterns(t, store, 5, a...)
-	setPatterns(t, store, 6, CategoryPattern{Pattern: "B"})
+	setPatterns(t, store, 6, b...)
 
-	if err := store.KeepCategoryPatterns(t.Context(), []uint{5}); err != nil {
-		t.Fatal(err)
+	for _, step := range []struct {
+		name                    string
+		keep                    []uint
+		wantDeleted, wantStored map[uint][]CategoryPattern
+	}{
+		{"one category", []uint{5}, map[uint][]CategoryPattern{6: b}, map[uint][]CategoryPattern{5: a}},
+		{"nothing to delete", []uint{5}, map[uint][]CategoryPattern{}, map[uint][]CategoryPattern{5: a}},
+		{"without any category, no pattern can stay", nil, map[uint][]CategoryPattern{5: a}, map[uint][]CategoryPattern{}},
+	} {
+		deleted, err := store.KeepCategoryPatterns(t.Context(), step.keep)
+		if err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if diff := cmp.Diff(step.wantDeleted, deleted); diff != "" {
+			t.Errorf("%s: unexpected deleted patterns (-want +got):\n%s", step.name, diff)
+		}
+		assertPatterns(t, store, step.wantStored)
 	}
-	assertPatterns(t, store, map[uint][]CategoryPattern{5: a})
-
-	// Without any category, no pattern can stay.
-	if err := store.KeepCategoryPatterns(t.Context(), nil); err != nil {
-		t.Fatal(err)
-	}
-	assertPatterns(t, store, map[uint][]CategoryPattern{})
 }
