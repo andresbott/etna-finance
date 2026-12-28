@@ -16,6 +16,7 @@ import type {
     UpdateExpenseCategoryDTO
 } from '@/types/category'
 
+/** Each mutation ends after the refetch of the list, so that the next edit starts from the saved data. */
 export function useCategories() {
     const queryClient = useQueryClient()
 
@@ -29,9 +30,7 @@ export function useCategories() {
     // CREATE category
     const createIncomeMutation = useMutation({
         mutationFn: (payload: CreateIncomeCategoryDTO) => createIncomeCategory(payload),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['incomeCategories'] })
-        }
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['incomeCategories'] })
     })
 
     // UPDATE category
@@ -42,17 +41,13 @@ export function useCategories() {
     const updateIncomeMutation = useMutation({
         mutationFn: ({ id, payload }: updateIncomeCategoryArgs) =>
             updateIncomeCategory({ id: id, payload: payload }),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['incomeCategories'] })
-        }
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['incomeCategories'] })
     })
 
     // DELETE category
     const deleteIncomeMutation = useMutation({
         mutationFn: (id: number) => deleteIncomeCategory(id),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['incomeCategories'] })
-        }
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['incomeCategories'] })
     })
 
     //* ================  Expense  ================*//
@@ -65,9 +60,7 @@ export function useCategories() {
     // CREATE category
     const createExpenseMutation = useMutation({
         mutationFn: (payload: CreateExpenseCategoryDTO) => createExpenseCategory(payload),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['expenseCategory'] })
-        }
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['expenseCategory'] })
     })
 
     // UPDATE category
@@ -79,17 +72,13 @@ export function useCategories() {
     const updateExpenseMutation = useMutation({
         mutationFn: ({ id, payload }: updateExpenseCategoryArgs) =>
             updateExpenseCategory({ id: id, payload: payload }),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['expenseCategory'] })
-        }
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['expenseCategory'] })
     })
 
     // DELETE category
     const deleteExpenseMutation = useMutation({
         mutationFn: (id: number) => deleteExpenseCategory(id),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['expenseCategory'] })
-        }
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['expenseCategory'] })
     })
 
     return {

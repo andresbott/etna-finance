@@ -2,11 +2,13 @@ package backup
 
 import (
 	"archive/zip"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -217,7 +219,7 @@ func importData(ctx context.Context, stores Stores, data backupData, staged []st
 	if err := importFXRates(ctx, stores.MarketData, data.fxRates); err != nil {
 		return err
 	}
-	if err := importCategoryRules(ctx, stores.CSVImport, data.categoryRules, m.income, m.expense); err != nil {
+	if err := importCategoryPatterns(ctx, stores.CSVImport, data.categoryRules, m.income, m.expense); err != nil {
 		return err
 	}
 	if err := importCaseStudies(ctx, stores.ToolsData, data.caseStudies, m.attachments, m.accounts); err != nil {
@@ -765,26 +767,25 @@ func remapTaxAccountIDs(params json.RawMessage, accountsMap map[uint]uint) json.
 	return out
 }
 
-func importCategoryRules(ctx context.Context, csvStore *csvimport.Store, groups []categoryRuleGroupV1, incomeMap, expenseMap map[uint]uint) error {
-	for _, g := range groups {
-		catID := incomeMap[g.CategoryID]
+// importCategoryPatterns restores the patterns of the categories that the backup has. It merges the rule groups of an older
+// backup by their priority.
+func importCategoryPatterns(ctx context.Context, csvStore *csvimport.Store, items []categoryPatternsV1, incomeMap, expenseMap map[uint]uint) error {
+	slices.SortStableFunc(items, func(a, b categoryPatternsV1) int {
+		return cmp.Or(cmp.Compare(a.Priority, b.Priority), cmp.Compare(a.ID, b.ID))
+	})
+	patterns := map[uint][]csvimport.CategoryPattern{}
+	for _, item := range items {
+		catID := cmp.Or(incomeMap[item.CategoryID], expenseMap[item.CategoryID])
 		if catID == 0 {
-			catID = expenseMap[g.CategoryID]
+			continue
 		}
-		item := csvimport.CategoryRuleGroup{
-			Name:       g.Name,
-			CategoryID: catID,
-			Priority:   g.Priority,
+		for _, p := range item.Patterns {
+			patterns[catID] = append(patterns[catID], csvimport.CategoryPattern(p))
 		}
-		for _, p := range g.Patterns {
-			item.Patterns = append(item.Patterns, csvimport.CategoryRulePattern{
-				Pattern: p.Pattern,
-				IsRegex: p.IsRegex,
-			})
-		}
-		_, err := csvStore.RestoreCategoryRuleGroup(ctx, item)
-		if err != nil {
-			return fmt.Errorf("failed to create category rule group: %w", err)
+	}
+	for _, id := range slices.Sorted(maps.Keys(patterns)) {
+		if err := csvStore.SetCategoryPatterns(ctx, id, patterns[id]); err != nil {
+			return fmt.Errorf("failed to restore category patterns: %w", err)
 		}
 	}
 	return nil

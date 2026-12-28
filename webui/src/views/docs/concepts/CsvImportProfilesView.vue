@@ -100,9 +100,11 @@ import Card from 'primevue/card'
                                 are applied automatically during this step.
                             </li>
                             <li>
-                                <strong>Review</strong> — Check the parsed rows, adjust categories
-                                if needed, and exclude any rows you don't want to import. Duplicate
-                                transactions are flagged automatically.
+                                <strong>Review</strong> — Check the parsed rows and exclude any rows
+                                you don't want to import. Duplicate transactions are flagged
+                                automatically. A row that matches the rules of two categories shows
+                                an error, and is imported without a category unless you correct the
+                                rules first.
                             </li>
                             <li>
                                 <strong>Confirm</strong> — Submit the selected rows to create the

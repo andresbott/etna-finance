@@ -1,0 +1,125 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { VueQueryPlugin } from '@tanstack/vue-query'
+import PrimeVue from 'primevue/config'
+import ToastService from 'primevue/toastservice'
+import { categoryRulesPreview, categoryRulesSubmit } from '@/lib/api/CsvImport'
+import { createTestQueryClient, stubBrowserApis } from '@/test/helpers'
+import type { ReapplyRow } from '@/types/csvimport'
+import ReapplyRulesView from './ReapplyRulesView.vue'
+
+const push = vi.fn()
+const route = { query: {} as Record<string, string> }
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }), useRoute: () => route }))
+vi.mock('@/lib/api/CsvImport', () => ({
+    categoryRulesPreview: vi.fn(),
+    categoryRulesSubmit: vi.fn()
+}))
+
+vi.mock('@/lib/api/Category', () => ({
+    getIncomeCategories: () => Promise.resolve([]),
+    getExpenseCategories: () => Promise.resolve([{ id: 4, name: 'Food', patterns: [] }])
+}))
+
+enableAutoUnmount(afterEach)
+
+const conflictText = 'Matches Shopping (AMAZON) and Subscriptions (AMAZON PRIME)'
+
+const makeRow = (overrides: Partial<ReapplyRow>): ReapplyRow => ({
+    transactionId: 1,
+    transactionType: 'expense',
+    description: 'LIDL',
+    date: '2026-01-02',
+    amount: 5,
+    accountId: 1,
+    accountName: 'Bank',
+    currentCategoryId: 0,
+    currentCategoryName: '',
+    newCategoryId: 4,
+    newCategoryName: 'Food',
+    changed: true,
+    ...overrides
+})
+const conflict = (transactionId: number) =>
+    makeRow({
+        transactionId,
+        description: 'AMAZON PRIME',
+        newCategoryId: 0,
+        newCategoryName: '',
+        changed: false,
+        conflict: conflictText
+    })
+
+async function mountView(rows: ReapplyRow[]) {
+    vi.mocked(categoryRulesPreview).mockResolvedValue(rows)
+    const wrapper = mount(ReapplyRulesView, {
+        global: {
+            plugins: [
+                PrimeVue,
+                ToastService,
+                createPinia(),
+                [VueQueryPlugin, { queryClient: createTestQueryClient() }]
+            ],
+            directives: { tooltip: {} }
+        }
+    })
+    await flushPromises()
+    const button = (label: string) => wrapper.findAll('button').find((b) => b.text() === label)!
+    return { wrapper, button, summary: () => wrapper.find('.summary-bar').text() }
+}
+
+describe('ReapplyRulesView', () => {
+    beforeEach(() => {
+        vi.resetAllMocks()
+        stubBrowserApis()
+        route.query = {}
+        vi.mocked(categoryRulesSubmit).mockResolvedValue({ updated: 1 })
+    })
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('shows a conflict that cannot be selected', async () => {
+        const { wrapper, button, summary } = await mountView([
+            conflict(2),
+            makeRow({ transactionId: 1 })
+        ])
+        const [first, second] = wrapper.findAll('tbody tr')
+        expect(first.text()).toContain(conflictText)
+        expect(first.find('input[type="checkbox"]').exists()).toBe(false)
+        expect(second.find('input[type="checkbox"]').exists()).toBe(true)
+        expect(summary()).toContain('1 to update')
+        expect(summary()).toMatch(/1 conflict$/)
+
+        await button('Apply Selected (1)').trigger('click')
+        await flushPromises()
+        expect(categoryRulesSubmit).toHaveBeenCalledWith([
+            { transactionId: 1, transactionType: 'expense', newCategoryId: 4 }
+        ])
+        expect(push).toHaveBeenCalledWith('/settings/categories')
+    })
+
+    it('counts the conflicts', async () => {
+        expect((await mountView([conflict(1), conflict(2)])).summary()).toContain('2 conflicts')
+        expect((await mountView([makeRow({})])).summary()).not.toContain('conflict')
+    })
+
+    it('previews all rules, or only those of the category in the address', async () => {
+        const all = await mountView([])
+        expect(categoryRulesPreview).toHaveBeenLastCalledWith({})
+        expect(all.wrapper.find('h2').text()).toBe('Re-apply Category Rules')
+
+        route.query = { categoryId: '4' }
+        const one = await mountView([])
+        expect(categoryRulesPreview).toHaveBeenLastCalledWith({ categoryId: 4 })
+        expect(one.wrapper.find('h2').text()).toBe('Re-apply Category Rules: Food')
+    })
+
+    it('goes back to the page that opened it', async () => {
+        await (await mountView([])).button('Cancel').trigger('click')
+        expect(push).toHaveBeenLastCalledWith('/settings/categories')
+
+        route.query = { redirect: '/entries/5' }
+        await (await mountView([])).button('Cancel').trigger('click')
+        expect(push).toHaveBeenLastCalledWith('/entries/5')
+    })
+})

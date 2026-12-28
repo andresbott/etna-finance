@@ -62,17 +62,9 @@ func TestCategoryRulesPreview(t *testing.T) {
 		t.Fatalf("create Transport category: %v", err)
 	}
 
-	// Create a category rule group: pattern "GROCERY" -> Food category
-	_, err = csvStore.CreateCategoryRuleGroup(ctx, csvimport.CategoryRuleGroup{
-		Name:       "Grocery",
-		CategoryID: foodCatID,
-		Priority:   1,
-		Patterns: []csvimport.CategoryRulePattern{
-			{Pattern: "GROCERY"},
-		},
-	})
-	if err != nil {
-		t.Fatalf("create category rule group: %v", err)
+	// Pattern "GROCERY" -> Food category
+	if err := csvStore.SetCategoryPatterns(ctx, foodCatID, []csvimport.CategoryPattern{{Pattern: "GROCERY"}}); err != nil {
+		t.Fatalf("set category patterns: %v", err)
 	}
 
 	baseDate := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)

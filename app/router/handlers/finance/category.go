@@ -6,11 +6,34 @@ import (
 	"errors"
 	"net/http"
 
+	"gorm.io/gorm"
+
 	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/csvimport"
 )
 
+// CategoryHandler serves the categories together with their patterns, which another store holds in the same database.
 type CategoryHandler struct {
-	Store *accounting.Store
+	DB       *gorm.DB
+	Store    *accounting.Store
+	Patterns *csvimport.Store
+}
+
+// inTx runs fn with both stores bound to one transaction. Inside fn, use only these stores.
+func (h *CategoryHandler) inTx(ctx context.Context, fn func(ctx context.Context, fin *accounting.Store, patterns *csvimport.Store) error) error {
+	return h.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		patterns := h.Patterns.WithTx(tx)
+		// This deletes nothing, but it takes the write lock. The accounting store reads first when it binds to tx, and in
+		// SQLite a transaction that starts with a read cannot write after another connection has committed.
+		if err := patterns.DeleteCategoryPatterns(ctx, nil); err != nil {
+			return err
+		}
+		fin, err := h.Store.WithTx(tx, nil) // the categories need no market data
+		if err != nil {
+			return err
+		}
+		return fn(ctx, fin, patterns)
+	})
 }
 
 // Category types.
@@ -21,18 +44,49 @@ const (
 
 // Common category payloads.
 type categoryPayload struct {
-	ID          uint   `json:"id"`
-	ParentID    uint   `json:"parentId,omitempty"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Icon        string `json:"icon"`
+	ID          uint             `json:"id"`
+	ParentID    uint             `json:"parentId,omitempty"`
+	Name        string           `json:"name"`
+	Description string           `json:"description"`
+	Icon        string           `json:"icon"`
+	Patterns    []patternPayload `json:"patterns"`
+}
+
+type patternPayload struct {
+	Pattern string `json:"pattern"`
+	IsRegex bool   `json:"isRegex"`
+}
+
+func patternsFromPayload(in []patternPayload) []csvimport.CategoryPattern {
+	out := make([]csvimport.CategoryPattern, len(in))
+	for i, p := range in {
+		out[i] = csvimport.CategoryPattern(p)
+	}
+	return out
+}
+
+// patternsToPayload returns an empty list for no patterns, so that the JSON has no null.
+func patternsToPayload(in []csvimport.CategoryPattern) []patternPayload {
+	out := make([]patternPayload, len(in))
+	for i, p := range in {
+		out[i] = patternPayload(p)
+	}
+	return out
+}
+
+// isPatternError reports whether a pattern of the user is invalid. It gets its own status, 422, so that the UI can show
+// the patterns.
+func isPatternError(err error) bool {
+	var target csvimport.ValidationError
+	return errors.As(err, &target)
 }
 
 type categoryUpdatePayload struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Icon        string `json:"icon"`
-	ParentID    *uint  `json:"parentId,omitempty"`
+	Name        string            `json:"name"`
+	Description string            `json:"description"`
+	Icon        string            `json:"icon"`
+	ParentID    *uint             `json:"parentId,omitempty"`
+	Patterns    *[]patternPayload `json:"patterns,omitempty"` // nil keeps the patterns
 }
 
 type categoryMovePayload struct {
@@ -70,21 +124,19 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 			return
 		}
 
-		var catID uint
 		data := accounting.CategoryData{
 			Name:        payload.Name,
 			Description: payload.Description,
 			Icon:        payload.Icon,
+			Type:        storedCategoryType(categoryType),
 		}
-		switch categoryType {
-		case IncomeCategoryType:
-			data.Type = accounting.IncomeCategory
-		case ExpenseCategoryType:
-			data.Type = accounting.ExpenseCategory
-		}
-
-		catID, err = h.Store.CreateCategory(r.Context(), data, payload.ParentID)
+		stored := patternsFromPayload(payload.Patterns)
+		catID, err := h.storeCategory(r.Context(), data, payload.ParentID, stored)
 		if err != nil {
+			if isPatternError(err) {
+				http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+				return
+			}
 			if isValidationError(err) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
@@ -98,6 +150,7 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 			Name:        data.Name,
 			Description: data.Description,
 			Icon:        data.Icon,
+			Patterns:    patternsToPayload(stored),
 		}
 
 		var respJSON []byte
@@ -111,6 +164,26 @@ func (h *CategoryHandler) createCategory(categoryType string) http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(respJSON)
 	})
+}
+
+// storedCategoryType returns the type of the store for one of the two category types of the API.
+func storedCategoryType(categoryType string) accounting.CategoryType {
+	if categoryType == IncomeCategoryType {
+		return accounting.IncomeCategory
+	}
+	return accounting.ExpenseCategory
+}
+
+// storeCategory creates a category with its patterns, or nothing at all.
+func (h *CategoryHandler) storeCategory(ctx context.Context, data accounting.CategoryData, parent uint, items []csvimport.CategoryPattern) (id uint, err error) {
+	err = h.inTx(ctx, func(ctx context.Context, fin *accounting.Store, patterns *csvimport.Store) error {
+		id, err = fin.CreateCategory(ctx, data, parent)
+		if err != nil {
+			return err
+		}
+		return patterns.SetCategoryPatterns(ctx, id, items)
+	})
+	return id, err
 }
 
 func (h *CategoryHandler) UpdateIncome(id uint) http.Handler {
@@ -140,9 +213,20 @@ func (h *CategoryHandler) updateCategory(id uint, categoryType string) http.Hand
 			return
 		}
 
-		err = updateCategory(r.Context(), id, categoryType, payload, h.Store)
+		err = h.inTx(r.Context(), func(ctx context.Context, fin *accounting.Store, patterns *csvimport.Store) error {
+			if err := updateCategory(ctx, id, categoryType, payload, fin); err != nil {
+				return err
+			}
+			if payload.Patterns == nil {
+				return nil
+			}
+			return patterns.SetCategoryPatterns(ctx, id, patternsFromPayload(*payload.Patterns))
+		})
 		if err != nil {
 			switch {
+			case isPatternError(err):
+				http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+				return
 			case isValidationError(err):
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
@@ -166,13 +250,7 @@ func updateCategory(ctx context.Context, id uint, categoryType string, payload c
 		Name:        payload.Name,
 		Description: payload.Description,
 		Icon:        payload.Icon,
-	}
-
-	switch categoryType {
-	case IncomeCategoryType:
-		data.Type = accounting.IncomeCategory
-	case ExpenseCategoryType:
-		data.Type = accounting.ExpenseCategory
+		Type:        storedCategoryType(categoryType),
 	}
 
 	err = store.UpdateCategory(ctx, id, data)
@@ -249,7 +327,20 @@ func (h *CategoryHandler) deleteRecurseCategory(id uint, categoryType string) ht
 			return
 		}
 
-		err := h.Store.DeleteCategoryRecursive(r.Context(), id)
+		err := h.inTx(r.Context(), func(ctx context.Context, fin *accounting.Store, patterns *csvimport.Store) error {
+			children, err := fin.ListDescendantCategories(ctx, id, -1, storedCategoryType(categoryType))
+			if err != nil {
+				return err
+			}
+			if err := fin.DeleteCategoryRecursive(ctx, id); err != nil {
+				return err
+			}
+			ids := []uint{id}
+			for _, child := range children {
+				ids = append(ids, child.ID)
+			}
+			return patterns.DeleteCategoryPatterns(ctx, ids)
+		})
 		if err != nil {
 			switch {
 			case errors.Is(err, accounting.ErrCategoryNotFound):
@@ -295,6 +386,13 @@ func (h *CategoryHandler) listCategory(id uint, categoryType string) http.Handle
 			return
 		}
 
+		// Without this error the categories would look like they have no patterns, and the next save would delete them.
+		patterns, err := h.Patterns.ListCategoryPatterns(r.Context())
+		if err != nil {
+			http.Error(w, "unable to list category patterns: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
 		// TODO: an error answers 200 with "items": null, so the client cannot tell it from a missing list.
 		var outItems []categoryPayload
 		if items, err := h.Store.ListDescendantCategories(r.Context(), id, depth, category); err == nil {
@@ -306,6 +404,7 @@ func (h *CategoryHandler) listCategory(id uint, categoryType string) http.Handle
 					Description: item.Description,
 					Icon:        item.Icon,
 					ParentID:    item.ParentID,
+					Patterns:    patternsToPayload(patterns[item.ID]),
 				}
 			}
 		}

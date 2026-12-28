@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import Tabs from 'primevue/tabs'
 import TabList from 'primevue/tablist'
 import Tab from 'primevue/tab'
 import TabPanels from 'primevue/tabpanels'
 import TabPanel from 'primevue/tabpanel'
-import ExpenseCategoriesView from '@/views/categories/ExpenseCategoriesView.vue'
-import IncomeCategoriesView from '@/views/categories/IncomeCategoriesView.vue'
+import Button from 'primevue/button'
+import CategoryTreeTable from '@/views/categories/CategoryTreeTable.vue'
 
+const router = useRouter()
 const activeTab = ref('expense')
 </script>
 
@@ -20,6 +22,13 @@ const activeTab = ref('expense')
                     Manage expense and income categories to organize your transactions
                 </p>
             </div>
+            <Button
+                label="Re-apply rules"
+                icon="ti ti-refresh"
+                severity="secondary"
+                class="flex-shrink-0"
+                @click="router.push({ name: 'reapply-rules' })"
+            />
         </div>
         <Tabs v-model:value="activeTab">
             <TabList>
@@ -28,10 +37,10 @@ const activeTab = ref('expense')
             </TabList>
             <TabPanels>
                 <TabPanel value="expense">
-                    <ExpenseCategoriesView />
+                    <CategoryTreeTable type="expense" />
                 </TabPanel>
                 <TabPanel value="income">
-                    <IncomeCategoriesView />
+                    <CategoryTreeTable type="income" />
                 </TabPanel>
             </TabPanels>
         </Tabs>

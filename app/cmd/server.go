@@ -234,6 +234,9 @@ func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, 
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("csv import store: %w", err)
 	}
+	if err := dropOrphanPatterns(context.Background(), finStore, csvImportStore); err != nil {
+		return nil, nil, nil, nil, nil, fmt.Errorf("drop the patterns without a category: %w", err)
+	}
 	maxAttachmentBytes := int64(10 * 1024 * 1024) // default 10MB
 	if cfg.Settings.MaxAttachmentSizeMB > 0 {
 		maxAttachmentBytes = int64(cfg.Settings.MaxAttachmentSizeMB * 1024 * 1024)
@@ -247,6 +250,21 @@ func initStores(db *gorm.DB, cfg AppCfg) (*marketdata.Store, *accounting.Store, 
 		return nil, nil, nil, nil, nil, fmt.Errorf("tools data store: %w", err)
 	}
 	return marketStore, finStore, csvImportStore, attachmentStore, toolsDataStore, nil
+}
+
+// dropOrphanPatterns deletes the patterns of categories that do not exist. Older versions kept the rules of a deleted category.
+func dropOrphanPatterns(ctx context.Context, fin *accounting.Store, patterns *csvimport.Store) error {
+	var ids []uint
+	for _, categoryType := range []accounting.CategoryType{accounting.IncomeCategory, accounting.ExpenseCategory} {
+		categories, err := fin.ListDescendantCategories(ctx, 0, -1, categoryType)
+		if err != nil {
+			return err
+		}
+		for _, c := range categories {
+			ids = append(ids, c.ID)
+		}
+	}
+	return patterns.KeepCategoryPatterns(ctx, ids)
 }
 
 // featureAutoEnable records a feature that was turned on despite the config disabling it,

@@ -11,6 +11,7 @@ import Checkbox from 'primevue/checkbox'
 import ProgressSpinner from 'primevue/progressspinner'
 
 import { categoryRulesPreview, categoryRulesSubmit } from '@/lib/api/CsvImport'
+import { useCategories } from '@/composables/useCategories'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { getEntryTypeIcon } from '@/utils/entryDisplay'
 import { getApiErrorMessage } from '@/utils/apiError'
@@ -19,9 +20,19 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const returnPath = computed(() =>
-    typeof route.query.redirect === 'string' ? route.query.redirect : '/settings/category-rules'
+    typeof route.query.redirect === 'string' ? route.query.redirect : '/settings/categories'
 )
 const { formatDate } = useDateFormat()
+const { incomeCategories, expenseCategories } = useCategories()
+
+/* --- The category in the address limits the preview to its rules --- */
+const categoryId = computed(() => Number(route.query.categoryId) || 0)
+const categoryName = computed(
+    () =>
+        [...(incomeCategories.data.value ?? []), ...(expenseCategories.data.value ?? [])].find(
+            (c) => c.id === categoryId.value
+        )?.name
+)
 
 const formatAmount = (n) =>
     n != null && !Number.isNaN(n)
@@ -35,10 +46,8 @@ const isSubmitting = ref(false)
 const checkedRows = ref({})
 
 /* --- Summary --- */
-const totalCount = computed(() => {
-    if (!rows.value) return 0
-    return rows.value.length
-})
+const conflictCount = computed(() => (rows.value ?? []).filter((r) => r.conflict).length)
+const totalCount = computed(() => (rows.value ?? []).length - conflictCount.value)
 
 /* --- Checked count --- */
 const checkedCount = computed(() => {
@@ -58,7 +67,10 @@ const loadPreview = async () => {
     try {
         /** @type {import('@/types/csvimport').AdhocRule | undefined} */
         const adhocRule = history.state?.adhocRule
-        const result = await categoryRulesPreview(adhocRule)
+        const result = await categoryRulesPreview({
+            ...(adhocRule && { adhocRule }),
+            ...(categoryId.value && { categoryId: categoryId.value })
+        })
         rows.value = result
         const checked = {}
         for (const row of result) {
@@ -138,14 +150,16 @@ onMounted(() => {
             <div class="toolbar">
                 <div class="toolbar-left">
                     <Button
-                        v-tooltip.bottom="'Back to rules'"
+                        v-tooltip.bottom="'Back'"
                         icon="ti ti-arrow-left"
                         text
                         rounded
                         class="mr-2"
                         @click="handleBack"
                     />
-                    <h2 class="page-title">Re-apply Category Rules</h2>
+                    <h2 class="page-title">
+                        Re-apply Category Rules{{ categoryName ? `: ${categoryName}` : '' }}
+                    </h2>
                 </div>
             </div>
 
@@ -161,6 +175,10 @@ onMounted(() => {
                 <div class="summary-bar">
                     <span class="summary-item summary-changed">
                         <i class="ti ti-refresh"></i> {{ totalCount }} to update
+                    </span>
+                    <span v-if="conflictCount > 0" class="summary-item summary-conflict">
+                        <i class="ti ti-alert-triangle"></i> {{ conflictCount }}
+                        {{ conflictCount === 1 ? 'conflict' : 'conflicts' }}
                     </span>
                 </div>
 
@@ -186,7 +204,13 @@ onMounted(() => {
                             <!-- Checkbox column -->
                             <Column header="" style="width: 2.5rem">
                                 <template #body="{ data }">
+                                    <i
+                                        v-if="data.conflict"
+                                        v-tooltip.bottom="data.conflict"
+                                        class="ti ti-alert-triangle category-conflict"
+                                    />
                                     <Checkbox
+                                        v-else
                                         v-model="checkedRows[data.transactionId]"
                                         :binary="true"
                                     />
@@ -208,7 +232,17 @@ onMounted(() => {
                                 field="description"
                                 header="Description"
                                 body-class="description-cell"
-                            />
+                            >
+                                <template #body="{ data }">
+                                    {{ data.description }}
+                                    <div
+                                        v-if="data.conflict"
+                                        class="category-conflict conflict-text"
+                                    >
+                                        {{ data.conflict }}
+                                    </div>
+                                </template>
+                            </Column>
 
                             <!-- Date -->
                             <Column field="date" header="Date" style="width: 7rem">
@@ -358,6 +392,16 @@ onMounted(() => {
 
 .summary-changed {
     color: var(--blue-600);
+}
+
+.summary-conflict,
+.category-conflict {
+    color: var(--c-red-500);
+}
+
+.conflict-text {
+    font-size: 0.875rem;
+    white-space: normal;
 }
 
 .preview-actions {

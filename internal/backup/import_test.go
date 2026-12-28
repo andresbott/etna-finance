@@ -2,7 +2,9 @@ package backup
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -263,18 +265,13 @@ func assertImportedProfiles(t *testing.T, csvStore *csvimport.Store) {
 
 func assertImportedCategoryRules(t *testing.T, csvStore *csvimport.Store) {
 	t.Helper()
-	groups, err := csvStore.ListCategoryRuleGroups(t.Context())
+	patterns, err := csvStore.ListCategoryPatterns(t.Context())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(groups) != 1 {
-		t.Fatalf("expected 1 group, got %d", len(groups))
-	}
-	if len(groups[0].Patterns) != 1 {
-		t.Fatalf("expected 1 pattern, got %d", len(groups[0].Patterns))
-	}
-	if groups[0].Patterns[0].Pattern != "grocery" {
-		t.Errorf("expected pattern grocery, got %s", groups[0].Patterns[0].Pattern)
+	want := [][]csvimport.CategoryPattern{{{Pattern: "grocery"}}}
+	if diff := cmp.Diff(want, slices.Collect(maps.Values(patterns))); diff != "" {
+		t.Errorf("unexpected patterns (-want +got):\n%s", diff)
 	}
 }
 

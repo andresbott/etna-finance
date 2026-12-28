@@ -24,6 +24,7 @@ import (
 	"github.com/andresbott/etna/app/adapter"
 	handlrs "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
 )
@@ -116,12 +117,16 @@ func financeAPI(t *testing.T) *mux.Router {
 	if err != nil {
 		t.Fatal(err)
 	}
+	imports, err := csvimport.NewStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
 	files, err := filestore.New(db, filepath.Join(dir, "attachments"), 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
 	app := &MainAppHandler{
-		authGuard: allowAll, db: db, finStore: finance, marketStore: market, attachmentStore: files,
+		authGuard: allowAll, db: db, finStore: finance, marketStore: market, csvImportStore: imports, attachmentStore: files,
 		appSettings: handlrs.AppSettings{InvestmentInstruments: true},
 	}
 	root := mux.NewRouter()

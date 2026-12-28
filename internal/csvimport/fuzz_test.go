@@ -83,10 +83,10 @@ func FuzzParse(f *testing.F) {
 	f.Add([]byte(fuzzFiles[0]), ",", -1, "02/01/2006", false)
 	f.Add([]byte(fuzzFiles[0]), "", 0, "", false)
 
-	groups := []CategoryRuleGroup{
-		{CategoryID: 10, Patterns: []CategoryRulePattern{{Pattern: "grocery"}}},
-		{CategoryID: 20, Patterns: []CategoryRulePattern{{Pattern: `^Sal\w+`, IsRegex: true}}},
-	}
+	matcher := NewMatcher([]CategoryRule{
+		{CategoryID: 10, Type: TypeExpense, Patterns: []CategoryPattern{{Pattern: "grocery"}}},
+		{CategoryID: 20, Type: TypeIncome, Patterns: []CategoryPattern{{Pattern: `^Sal\w+`, IsRegex: true}}},
+	})
 	existing := []ExistingTx{{Date: "2026-03-01", Amount: 1500}}
 
 	f.Fuzz(func(t *testing.T, data []byte, separator string, skipRows int, dateFormat string, split bool) {
@@ -103,7 +103,7 @@ func FuzzParse(f *testing.F) {
 		if split {
 			profile.AmountMode = "split"
 		}
-		rows, err := Parse(bytes.NewReader(data), profile, groups, existing)
+		rows, err := Parse(bytes.NewReader(data), profile, matcher, existing)
 		if err != nil {
 			return
 		}

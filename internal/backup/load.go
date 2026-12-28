@@ -37,7 +37,7 @@ type backupData struct {
 	priceHistory      []priceRecordV1
 	fxRates           []fxRateRecordV1
 	importProfiles    []importProfileV1
-	categoryRules     []categoryRuleGroupV1
+	categoryRules     []categoryPatternsV1
 	caseStudies       []caseStudyV1
 	schedules         []scheduleV1
 	attachments       []attachmentV1

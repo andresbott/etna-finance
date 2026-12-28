@@ -123,10 +123,8 @@ func TestExport(t *testing.T) {
 		ImportProfiles: []importProfileV1{
 			{ID: 1, Name: "bank-csv", CsvSeparator: ",", DateColumn: "Date", DateFormat: "2006-01-02", DescriptionColumn: "Description", AmountColumn: "Amount", AmountMode: "single"},
 		},
-		CategoryRules: []categoryRuleGroupV1{
-			{ID: 1, Name: "grocery", CategoryID: 3, Priority: 0, Patterns: []categoryRulePatternV1{
-				{ID: 1, Pattern: "grocery"},
-			}},
+		CategoryRules: []categoryPatternsV1{
+			{CategoryID: 3, Patterns: []categoryPatternV1{{Pattern: "grocery"}}},
 		},
 		CaseStudies: []caseStudyV1{
 			{ID: 1, ToolType: "buy_vs_rent", Name: "test-case", Description: "test desc", ExpectedAnnualReturn: 7.5, Params: json.RawMessage(`{"key":"value"}`)},
@@ -144,7 +142,7 @@ func TestExport(t *testing.T) {
 		cmpopts.SortSlices(func(a, b priceRecordV1) bool { return a.Time.Before(b.Time) }),
 		cmpopts.SortSlices(func(a, b fxRateRecordV1) bool { return a.Main < b.Main }),
 		cmpopts.SortSlices(func(a, b importProfileV1) bool { return a.ID < b.ID }),
-		cmpopts.SortSlices(func(a, b categoryRuleGroupV1) bool { return a.ID < b.ID }),
+		cmpopts.SortSlices(func(a, b categoryPatternsV1) bool { return a.CategoryID < b.CategoryID }),
 		cmpopts.SortSlices(func(a, b caseStudyV1) bool { return a.ID < b.ID }),
 		cmpopts.IgnoreFields(caseStudyV1{}, "Params"),
 		cmpopts.SortSlices(func(a, b attachmentV1) bool { return a.ID < b.ID }),
@@ -186,7 +184,7 @@ type backupPayload struct {
 	PriceHistory      []priceRecordV1
 	FXRates           []fxRateRecordV1
 	ImportProfiles    []importProfileV1
-	CategoryRules     []categoryRuleGroupV1
+	CategoryRules     []categoryPatternsV1
 	CaseStudies       []caseStudyV1
 	Attachments       []attachmentV1
 }
@@ -254,7 +252,7 @@ func readFromZip(zipPath string) (backupPayload, error) {
 		case importProfilesFile:
 			payload.ImportProfiles, err = unmarshalJSON[[]importProfileV1](data)
 		case categoryRulesFile:
-			payload.CategoryRules, err = unmarshalJSON[[]categoryRuleGroupV1](data)
+			payload.CategoryRules, err = unmarshalJSON[[]categoryPatternsV1](data)
 		case caseStudiesFile:
 			payload.CaseStudies, err = unmarshalJSON[[]caseStudyV1](data)
 		case attachmentsFile:
@@ -473,12 +471,9 @@ func sampleExtraData(t *testing.T, store *accounting.Store, mdStore *marketdata.
 		t.Fatalf("error creating import profile: %v", err)
 	}
 
-	_, err = csvStore.CreateCategoryRuleGroup(t.Context(), csvimport.CategoryRuleGroup{
-		Name: "grocery", CategoryID: expenseCategoryID, Priority: 0,
-		Patterns: []csvimport.CategoryRulePattern{{Pattern: "grocery"}},
-	})
+	err = csvStore.SetCategoryPatterns(t.Context(), expenseCategoryID, []csvimport.CategoryPattern{{Pattern: "grocery"}})
 	if err != nil {
-		t.Fatalf("error creating category rule group: %v", err)
+		t.Fatalf("error setting category patterns: %v", err)
 	}
 
 	_, err = tdStore.Create(t.Context(), toolsdata.CaseStudy{
@@ -603,8 +598,7 @@ func TestRoundTrip(t *testing.T) {
 		cmpopts.IgnoreFields(instrumentV1{}, "ID", "InstrumentProviderID"),
 		cmpopts.IgnoreFields(splitV1{}, "InstrumentID"),
 		cmpopts.IgnoreFields(importProfileV1{}, "ID"),
-		cmpopts.IgnoreFields(categoryRuleGroupV1{}, "ID", "CategoryID"),
-		cmpopts.IgnoreFields(categoryRulePatternV1{}, "ID"),
+		cmpopts.IgnoreFields(categoryPatternsV1{}, "CategoryID"),
 		cmpopts.SortSlices(func(a, b accountProviderV1) bool { return a.Name < b.Name }),
 		cmpopts.SortSlices(func(a, b accountV1) bool { return a.Name < b.Name }),
 		cmpopts.SortSlices(func(a, b categoryV1) bool { return a.Name < b.Name }),
@@ -613,7 +607,6 @@ func TestRoundTrip(t *testing.T) {
 		cmpopts.SortSlices(func(a, b priceRecordV1) bool { return a.Time.Before(b.Time) }),
 		cmpopts.SortSlices(func(a, b fxRateRecordV1) bool { return a.Main < b.Main }),
 		cmpopts.SortSlices(func(a, b importProfileV1) bool { return a.Name < b.Name }),
-		cmpopts.SortSlices(func(a, b categoryRuleGroupV1) bool { return a.Name < b.Name }),
 		cmpopts.IgnoreFields(caseStudyV1{}, "ID"),
 		cmpopts.SortSlices(func(a, b caseStudyV1) bool { return a.Name < b.Name }),
 		cmpopts.IgnoreFields(attachmentV1{}, "ID", "ZipPath"),

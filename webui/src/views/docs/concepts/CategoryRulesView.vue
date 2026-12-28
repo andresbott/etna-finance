@@ -20,19 +20,25 @@ import Card from 'primevue/card'
                     </section>
 
                     <section>
-                        <h3>Rule groups</h3>
+                        <h3>Rules of a category</h3>
                         <p>
-                            A rule group targets a specific category and contains one or more
-                            <strong>patterns</strong>. If any pattern in the group matches a
-                            transaction's description, that transaction is assigned the group's
-                            category.
+                            The rules belong to a category. Each category has a list of
+                            <strong>patterns</strong>, which you edit in the
+                            <strong>Rules</strong> tab of the category dialog under
+                            <router-link to="/settings/categories"
+                                >Settings &gt; Categories</router-link
+                            >. If any pattern of a category matches the description of a
+                            transaction, the transaction gets that category.
                         </p>
                         <p>
-                            For example, you could create a rule group targeting the
-                            <em>Groceries</em> category with patterns like <em>whole foods</em>,
-                            <em>lidl</em>, and <em>aldi</em>. Any imported transaction whose
-                            description contains one of those strings would be automatically
+                            For example, you could give the <em>Groceries</em> category the patterns
+                            <em>whole foods</em>, <em>lidl</em>, and <em>aldi</em>. Any imported
+                            expense whose description contains one of those strings is then
                             categorized as Groceries.
+                        </p>
+                        <p>
+                            Expense categories match only expenses, and income categories match only
+                            income.
                         </p>
                     </section>
 
@@ -53,41 +59,33 @@ import Card from 'primevue/card'
                                 boundaries.
                             </li>
                         </ul>
-                        <p>
-                            A rule group can contain as many patterns as needed. A transaction
-                            matches the group if <strong>any</strong> of its patterns match.
-                        </p>
                     </section>
 
                     <section>
-                        <h3>Priority</h3>
+                        <h3>Conflicts</h3>
                         <p>
-                            Rule groups have a priority that controls the order they are evaluated.
-                            When multiple groups could match a transaction, the group with the
-                            highest priority (lowest number) wins.
+                            When the patterns of two categories match the same transaction, the
+                            preview shows an error that names both categories and their patterns.
+                            The rules give no category to that transaction.
                         </p>
                         <p>
-                            This lets you create specific rules that take precedence over broader
-                            catch-all patterns. For example, a rule matching
-                            <em>amazon web services</em> with priority 0 would win over a broader
-                            <em>amazon</em> rule with priority 10, so cloud charges get their own
-                            category instead of being lumped in with general Amazon purchases.
+                            To solve a conflict, correct the patterns so that only one category
+                            matches. For example, <em>amazon</em> and <em>amazon prime</em> both
+                            match the description "AMAZON PRIME". Replace the broader pattern with a
+                            more specific one, such as <em>amazon marketplace</em>.
                         </p>
                     </section>
 
                     <section>
                         <h3>Re-applying rules</h3>
                         <p>
-                            If you add or update rules after importing transactions, you can
-                            re-apply rules to existing transactions. This re-runs all rule groups
-                            against your transaction history and shows which categories would
-                            change, letting you review and apply the updates selectively.
-                        </p>
-                        <p>
-                            Rules can be managed under
-                            <router-link to="/settings/category-rules"
-                                >Settings &gt; Category Rules</router-link
-                            >.
+                            After you add or change patterns, you can apply them to the transactions
+                            that you already have. Click <strong>Re-apply rules</strong> under
+                            <router-link to="/settings/categories"
+                                >Settings &gt; Categories</router-link
+                            >. The preview shows which categories would change, and you select the
+                            changes to apply. The refresh button of a category does the same for the
+                            rules of that category only.
                         </p>
                     </section>
                 </div>

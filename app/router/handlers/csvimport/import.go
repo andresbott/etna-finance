@@ -59,10 +59,9 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 			return
 		}
 
-		// Load category rule groups
-		groups, err := h.CsvStore.ListCategoryRuleGroups(r.Context())
+		rules, err := h.loadCategoryRules(r.Context())
 		if err != nil {
-			http.Error(w, "unable to list category rule groups: "+err.Error(), http.StatusInternalServerError)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -74,7 +73,7 @@ func (h *ImportHandler) ParseCSV() http.Handler {
 		}
 
 		// Parse CSV
-		rows, err := csvimport.Parse(file, profile, groups, existing)
+		rows, err := csvimport.Parse(file, profile, csvimport.NewMatcher(rules), existing)
 		if err != nil {
 			http.Error(w, "unable to parse CSV: "+err.Error(), http.StatusBadRequest)
 			return

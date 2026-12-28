@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/andresbott/etna/internal/accounting"
@@ -28,10 +29,12 @@ type ReapplyRow struct {
 	NewCategoryID       uint    `json:"newCategoryId"`
 	NewCategoryName     string  `json:"newCategoryName"`
 	Changed             bool    `json:"changed"`
+	Conflict            string  `json:"conflict,omitempty"` // why the rules cannot settle the category, for the user
 }
 
 type categoryRulesPreviewRequest struct {
-	AdhocRule *adhocRuleInput `json:"adhocRule"`
+	AdhocRule  *adhocRuleInput `json:"adhocRule"`
+	CategoryID uint            `json:"categoryId"` // keeps only the transactions that match this category, 0 keeps all
 }
 
 type adhocRuleInput struct {
@@ -40,63 +43,106 @@ type adhocRuleInput struct {
 	IsRegex    bool   `json:"isRegex"`
 }
 
-// resolveRuleGroupsForPreview returns rule groups to use for preview.
-// For adhoc rules it validates and returns a synthetic group.
-// For stored rules it loads them from the database.
-// Returns a non-zero HTTP status code alongside the error on failure.
-func (h *ImportHandler) resolveRuleGroupsForPreview(ctx context.Context, req categoryRulesPreviewRequest) ([]csvimport.CategoryRuleGroup, int, error) {
-	if req.AdhocRule == nil {
-		groups, err := h.CsvStore.ListCategoryRuleGroups(ctx)
+// rule checks the input and returns the rule of its category with only the ad-hoc pattern.
+func (in adhocRuleInput) rule(categories []csvimport.CategoryRule) (csvimport.CategoryRule, error) {
+	if in.CategoryID == 0 {
+		return csvimport.CategoryRule{}, errors.New("adhocRule.categoryId must be non-zero")
+	}
+	if in.Pattern == "" {
+		return csvimport.CategoryRule{}, errors.New("adhocRule.pattern must not be empty")
+	}
+	if in.IsRegex {
+		if _, err := regexp.Compile(in.Pattern); err != nil {
+			return csvimport.CategoryRule{}, fmt.Errorf("adhocRule.pattern is not a valid regex: %w", err)
+		}
+	}
+	for _, rule := range categories {
+		if rule.CategoryID == in.CategoryID {
+			rule.Patterns = []csvimport.CategoryPattern{{Pattern: in.Pattern, IsRegex: in.IsRegex}}
+			return rule, nil
+		}
+	}
+	return csvimport.CategoryRule{}, errors.New("adhocRule.categoryId does not exist")
+}
+
+// rulesPreview finds the transactions that the category rules change or cannot settle.
+type rulesPreview struct {
+	matcher    *csvimport.Matcher
+	only       *csvimport.Matcher // when set, the preview leaves out the transactions without a match here
+	accounts   map[uint]accounting.Account
+	categories map[uint]string // the names by ID
+}
+
+// newRulesPreview loads what a preview needs, for the ad-hoc rule or for all stored patterns. With an error it returns the
+// HTTP status for it.
+func (h *ImportHandler) newRulesPreview(ctx context.Context, req categoryRulesPreviewRequest) (rulesPreview, int, error) {
+	rules, err := h.loadCategoryRules(ctx)
+	if err != nil {
+		return rulesPreview{}, http.StatusInternalServerError, err
+	}
+	categories := make(map[uint]string, len(rules))
+	for _, rule := range rules {
+		categories[rule.CategoryID] = rule.CategoryName
+	}
+	if req.AdhocRule != nil {
+		rule, err := req.AdhocRule.rule(rules)
 		if err != nil {
-			return nil, http.StatusInternalServerError, fmt.Errorf("unable to list category rule groups: %w", err)
+			return rulesPreview{}, http.StatusBadRequest, err
 		}
-		return groups, 0, nil
+		rules = []csvimport.CategoryRule{rule}
 	}
-	if req.AdhocRule.CategoryID == 0 {
-		return nil, http.StatusBadRequest, errors.New("adhocRule.categoryId must be non-zero")
-	}
-	if req.AdhocRule.Pattern == "" {
-		return nil, http.StatusBadRequest, errors.New("adhocRule.pattern must not be empty")
-	}
-	if req.AdhocRule.IsRegex {
-		if _, err := regexp.Compile(req.AdhocRule.Pattern); err != nil {
-			return nil, http.StatusBadRequest, fmt.Errorf("adhocRule.pattern is not a valid regex: %w", err)
+	var only *csvimport.Matcher
+	if req.CategoryID != 0 {
+		i := slices.IndexFunc(rules, func(rule csvimport.CategoryRule) bool { return rule.CategoryID == req.CategoryID })
+		if i < 0 {
+			return rulesPreview{}, http.StatusBadRequest, errors.New("categoryId does not exist")
 		}
+		only = csvimport.NewMatcher(rules[i : i+1])
 	}
-	return []csvimport.CategoryRuleGroup{{
-		CategoryID: req.AdhocRule.CategoryID,
-		Priority:   0,
-		Patterns: []csvimport.CategoryRulePattern{{
-			Pattern: req.AdhocRule.Pattern,
-			IsRegex: req.AdhocRule.IsRegex,
-		}},
-	}}, 0, nil
+	accounts, err := h.FinStore.ListAccountsMap(ctx)
+	if err != nil {
+		return rulesPreview{}, http.StatusInternalServerError, fmt.Errorf("unable to list accounts: %w", err)
+	}
+	return rulesPreview{matcher: csvimport.NewMatcher(rules), only: only, accounts: accounts, categories: categories}, 0, nil
 }
 
-// buildCategoryNamesMap returns a map of category ID to name for all income and expense categories.
-func (h *ImportHandler) buildCategoryNamesMap(ctx context.Context) (map[uint]string, error) {
-	catNames := make(map[uint]string)
-	incomeCats, err := h.FinStore.ListDescendantCategories(ctx, 0, -1, accounting.IncomeCategory)
-	if err != nil {
-		return nil, fmt.Errorf("unable to list income categories: %w", err)
+// row returns the preview of an income or expense, and false when the rules leave the transaction as it is.
+func (p rulesPreview) row(tx accounting.Transaction) (ReapplyRow, bool) {
+	var row ReapplyRow
+	switch item := tx.(type) {
+	case accounting.Income:
+		row = ReapplyRow{
+			TransactionID: item.ID, TransactionType: csvimport.TypeIncome, Description: item.Description,
+			Date: item.Date.Format("2006-01-02"), Amount: item.Amount, AccountID: item.AccountID, CurrentCategoryID: item.CategoryID,
+		}
+	case accounting.Expense:
+		row = ReapplyRow{
+			TransactionID: item.ID, TransactionType: csvimport.TypeExpense, Description: item.Description,
+			Date: item.Date.Format("2006-01-02"), Amount: item.Amount, AccountID: item.AccountID, CurrentCategoryID: item.CategoryID,
+		}
+	default:
+		return ReapplyRow{}, false
 	}
-	for _, c := range incomeCats {
-		catNames[c.ID] = c.Name
+
+	if p.only != nil && p.only.Match(row.Description, row.TransactionType).CategoryID == 0 {
+		return ReapplyRow{}, false
 	}
-	expenseCats, err := h.FinStore.ListDescendantCategories(ctx, 0, -1, accounting.ExpenseCategory)
-	if err != nil {
-		return nil, fmt.Errorf("unable to list expense categories: %w", err)
+	match := p.matcher.Match(row.Description, row.TransactionType)
+	row.Conflict = match.Conflict
+	row.Changed = match.CategoryID != 0 && match.CategoryID != row.CurrentCategoryID
+	if !row.Changed && row.Conflict == "" {
+		return ReapplyRow{}, false
 	}
-	for _, c := range expenseCats {
-		catNames[c.ID] = c.Name
-	}
-	return catNames, nil
+	row.AccountName = p.accounts[row.AccountID].Name
+	row.CurrentCategoryName = p.categories[row.CurrentCategoryID]
+	row.NewCategoryID = match.CategoryID
+	row.NewCategoryName = p.categories[match.CategoryID]
+	return row, true
 }
 
-// collectPreviewRows paginates through all income and expense transactions and returns
-// rows where the given rule groups would assign a different category.
-func (h *ImportHandler) collectPreviewRows(ctx context.Context, groups []csvimport.CategoryRuleGroup, accountMap map[uint]accounting.Account, catNames map[uint]string) ([]ReapplyRow, error) {
-	var rows []ReapplyRow
+// collectPreviewRows goes through all income and expense transactions. It returns the conflicts before the changes.
+func (h *ImportHandler) collectPreviewRows(ctx context.Context, preview rulesPreview) ([]ReapplyRow, error) {
+	conflicts, changes := []ReapplyRow{}, []ReapplyRow{}
 	for page := 1; ; page++ {
 		opts := accounting.ListOpts{
 			StartDate: time.Date(1900, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -113,33 +159,17 @@ func (h *ImportHandler) collectPreviewRows(ctx context.Context, groups []csvimpo
 			break
 		}
 		for _, tx := range txs {
-			switch item := tx.(type) {
-			case accounting.Income:
-				newCatID := csvimport.MatchCategory(item.Description, groups)
-				if newCatID != 0 && newCatID != item.CategoryID {
-					rows = append(rows, ReapplyRow{
-						TransactionID: item.ID, TransactionType: "income",
-						Description: item.Description, Date: item.Date.Format("2006-01-02"),
-						Amount: item.Amount, AccountID: item.AccountID, AccountName: accountMap[item.AccountID].Name,
-						CurrentCategoryID: item.CategoryID, CurrentCategoryName: catNames[item.CategoryID],
-						NewCategoryID: newCatID, NewCategoryName: catNames[newCatID], Changed: true,
-					})
-				}
-			case accounting.Expense:
-				newCatID := csvimport.MatchCategory(item.Description, groups)
-				if newCatID != 0 && newCatID != item.CategoryID {
-					rows = append(rows, ReapplyRow{
-						TransactionID: item.ID, TransactionType: "expense",
-						Description: item.Description, Date: item.Date.Format("2006-01-02"),
-						Amount: item.Amount, AccountID: item.AccountID, AccountName: accountMap[item.AccountID].Name,
-						CurrentCategoryID: item.CategoryID, CurrentCategoryName: catNames[item.CategoryID],
-						NewCategoryID: newCatID, NewCategoryName: catNames[newCatID], Changed: true,
-					})
-				}
+			row, ok := preview.row(tx)
+			switch {
+			case !ok:
+			case row.Conflict != "":
+				conflicts = append(conflicts, row)
+			default:
+				changes = append(changes, row)
 			}
 		}
 	}
-	return rows, nil
+	return append(conflicts, changes...), nil
 }
 
 // CategoryRulesPreview returns an http.Handler that previews the effect of re-applying
@@ -156,37 +186,16 @@ func (h *ImportHandler) CategoryRulesPreview() http.Handler {
 			}
 		}
 
-		groups, httpStatus, err := h.resolveRuleGroupsForPreview(ctx, req)
+		preview, status, err := h.newRulesPreview(ctx, req)
 		if err != nil {
-			http.Error(w, err.Error(), httpStatus)
-			return
-		}
-		if len(groups) == 0 {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("[]"))
+			http.Error(w, err.Error(), status)
 			return
 		}
 
-		accountMap, err := h.FinStore.ListAccountsMap(ctx)
-		if err != nil {
-			http.Error(w, "unable to list accounts: "+err.Error(), http.StatusInternalServerError)
-			return
-		}
-
-		catNames, err := h.buildCategoryNamesMap(ctx)
+		rows, err := h.collectPreviewRows(ctx, preview)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
-		}
-
-		rows, err := h.collectPreviewRows(ctx, groups, accountMap, catNames)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if rows == nil {
-			rows = []ReapplyRow{}
 		}
 
 		respJSON, err := json.Marshal(rows)

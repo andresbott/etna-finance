@@ -97,7 +97,8 @@ const tableEntries = computed(() => {
         categoryId: row.categoryId || null,
         isImportRow: true,
         isDuplicate: row.isDuplicate,
-        importError: row.error
+        importError: row.error,
+        categoryConflict: row.categoryConflict
     }))
 })
 
@@ -335,6 +336,9 @@ const checkedCount = computed(() => {
                                     >
                                         {{ data.description }}
                                     </span>
+                                    <div v-if="data.categoryConflict" class="conflict-text">
+                                        {{ data.categoryConflict }}
+                                    </div>
                                 </template>
                             </Column>
 
@@ -502,6 +506,12 @@ const checkedCount = computed(() => {
 
 .summary-error {
     color: var(--red-600);
+}
+
+.conflict-text {
+    color: var(--c-red-500);
+    font-size: 0.875rem;
+    white-space: normal;
 }
 
 .preview-actions {

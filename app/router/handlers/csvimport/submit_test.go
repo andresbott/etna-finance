@@ -119,8 +119,7 @@ func parseRequest(t *testing.T, accountID, csv string) *http.Request {
 
 func TestParseCSV(t *testing.T) {
 	h := importHandler(t)
-	group := csvimport.CategoryRuleGroup{Name: "g", CategoryID: 2, Patterns: []csvimport.CategoryRulePattern{{Pattern: "Shop"}}}
-	if _, err := h.CsvStore.CreateCategoryRuleGroup(t.Context(), group); err != nil {
+	if err := h.CsvStore.SetCategoryPatterns(t.Context(), 2, []csvimport.CategoryPattern{{Pattern: "Shop"}}); err != nil {
 		t.Fatal(err)
 	}
 	stored := accounting.Expense{Description: "old", Amount: 12.5, AccountID: 1, Date: time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)}

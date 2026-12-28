@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/glebarez/sqlite"
+	"github.com/google/go-cmp/cmp"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -37,12 +38,9 @@ func TestWithTx(t *testing.T) {
 		if _, err := s.CreateProfile(ctx, profile); err != nil {
 			return err
 		}
-		group := validCategoryRuleGroup()
-		group.Name = name
-		_, err := s.CreateCategoryRuleGroup(ctx, group)
-		return err
+		return s.SetCategoryPatterns(ctx, 5, []CategoryPattern{{Pattern: name}})
 	}
-	// assertOnly checks that the original store holds one profile and one rule group with this name.
+	// assertOnly checks that the original store holds one profile and one pattern with this name.
 	assertOnly := func(name string) {
 		t.Helper()
 		profiles, err := store.ListProfiles(ctx)
@@ -52,12 +50,12 @@ func TestWithTx(t *testing.T) {
 		if len(profiles) != 1 || profiles[0].Name != name {
 			t.Errorf("got profiles %+v, want only %q", profiles, name)
 		}
-		groups, err := store.ListCategoryRuleGroups(ctx)
+		patterns, err := store.ListCategoryPatterns(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(groups) != 1 || groups[0].Name != name {
-			t.Errorf("got rule groups %+v, want only %q", groups, name)
+		if diff := cmp.Diff(map[uint][]CategoryPattern{5: {{Pattern: name}}}, patterns); diff != "" {
+			t.Errorf("unexpected patterns (-want +got):\n%s", diff)
 		}
 	}
 

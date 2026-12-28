@@ -11,6 +11,8 @@ vi.mock('@/views/tools/paper/PaperTradingView.vue', () => page)
 vi.mock('@/views/tools/pension/PensionSimulatorListView.vue', () => page)
 vi.mock('@/views/tools/pension/PensionSimulatorView.vue', () => page)
 vi.mock('@/views/entries/EntriesView.vue', () => page)
+vi.mock('@/views/settings/SettingsView.vue', () => page)
+vi.mock('@/views/settings/SettingsCategoriesView.vue', () => page)
 
 vi.mock('@/lib/api/client', () => ({ apiClient: { get: vi.fn() } }))
 const get = vi.mocked(apiClient.get)
@@ -42,6 +44,18 @@ describe('router', () => {
         const router = await open(path)
 
         expect(router.currentRoute.value.path).toBe('/reports/overview')
+    })
+
+    it.each([
+        '/settings/category-rules',
+        '/categories',
+        '/categories/expense',
+        '/categories/income',
+        '/categories/rules'
+    ])('%s goes to the categories in the settings', async (path) => {
+        const router = await open(path)
+
+        expect(router.currentRoute.value.name).toBe('settings-categories')
     })
 
     it.each([

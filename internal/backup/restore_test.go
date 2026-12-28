@@ -258,12 +258,12 @@ func TestImportDamagedBackup(t *testing.T) {
 			wantText: "not enough lots",
 		},
 		damagedBackup{
-			name: "category rule without a name",
-			content: editJSON(t, oldBackup, categoryRulesFile, func(list []categoryRuleGroupV1) []categoryRuleGroupV1 {
-				list[0].Name = ""
+			name: "category pattern with an invalid regex",
+			content: editJSON(t, oldBackup, categoryRulesFile, func(list []categoryPatternsV1) []categoryPatternsV1 {
+				list[0].Patterns[0] = categoryPatternV1{Pattern: "[", IsRegex: true}
 				return list
 			}),
-			wantText: "failed to create category rule group: ",
+			wantText: "failed to restore category patterns: ",
 		},
 		damagedBackup{
 			name: "case study without a name",
@@ -549,6 +549,9 @@ func namedEntries(t *testing.T, path string) map[string][]string {
 					}
 					delete(pattern, "id")
 				}
+				// An older backup has rule groups with a name and a priority
+				delete(item, "name")
+				delete(item, "position")
 			}
 			delete(item, "id")
 			delete(item, "zipPath")
