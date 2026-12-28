@@ -11,6 +11,7 @@ import {
     updateExpenseCategory,
     updateIncomeCategory
 } from '@/lib/api/Category'
+import CategorySelect from '@/components/common/CategorySelect.vue'
 import { createTestQueryClient, stubBrowserApis } from '@/test/helpers'
 import type { Category } from '@/types/category'
 import CategoryDialog from './CategoryDialog.vue'
@@ -129,6 +130,7 @@ describe('CategoryDialog', () => {
         async (categoryType, title, update, other) => {
             const wrapper = await mountDialog({ type: categoryType, category: shopping })
             expect(text()).toContain(title)
+            expect(wrapper.getComponent(CategorySelect).props('type')).toBe(categoryType)
             await type(nameInput(), 'Shops')
             await type(patternInputs()[0], ' AMZN ')
             await click(all<HTMLButtonElement>('button[aria-label="Remove pattern"]')[1])
