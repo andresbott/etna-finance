@@ -43,11 +43,12 @@ type backupData struct {
 	attachments       []attachmentV1
 	splits            []splitV1
 	scenarios         []scenarioV1
+	epsHistory        []epsRecordV1
 }
 
 // loadBackup decodes all JSON entries of a backup and checks them, without any change to the data of the
-// app. Old backups have no attachments, case studies, schedules, splits or paper trading scenarios, so only these
-// entries may be absent, and only if the zip has no unknown entry. It does not read the attachment files.
+// app. Old backups have no attachments, case studies, schedules, splits, paper trading scenarios or EPS values, so only
+// these entries may be absent, and only if the zip has no unknown entry. It does not read the attachment files.
 func loadBackup(files []*zip.File) (backupData, error) {
 	var meta metaInfoV1
 	if err := decodeEntry(files, metaInfoFile, &meta); err != nil {
@@ -80,6 +81,7 @@ func loadBackup(files []*zip.File) (backupData, error) {
 		{attachmentsFile, &data.attachments, true},
 		{splitsFile, &data.splits, true},
 		{paperTradingFile, &data.scenarios, true},
+		{epsHistoryFile, &data.epsHistory, true},
 	} {
 		known = append(known, entry.name)
 		err := decodeEntry(files, entry.name, entry.target)
@@ -121,6 +123,9 @@ func checkContent(data backupData) error {
 		return err
 	}
 	if err := checkScenarios(data.scenarios); err != nil {
+		return err
+	}
+	if err := checkEPSHistory(data.epsHistory); err != nil {
 		return err
 	}
 	if _, missing := orderTransactions(data.transactions, splitTable(data.splits)); len(missing) > 0 {

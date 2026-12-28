@@ -208,10 +208,10 @@ func TestImportDamagedBackup(t *testing.T) {
 		damagedBackup{
 			name: "attachment list with a wrong path",
 			// With all entries, so that the file of the attachment is no unknown entry that can be a damaged splits.json
-			content: withEntry(t, withEntry(t, editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
+			content: withEntry(t, withEntry(t, withEntry(t, editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
 				list[1].ZipPath = "attachments/9.pdf"
 				return list
-			}), zipEntry{name: splitsFile, content: []byte("[]")}), zipEntry{name: paperTradingFile, content: []byte("[]")}),
+			}), zipEntry{name: splitsFile, content: []byte("[]")}), zipEntry{name: paperTradingFile, content: []byte("[]")}), zipEntry{name: epsHistoryFile, content: []byte("[]")}),
 			wantText: "attachments/9.pdf: " + errNotInZip.Error(),
 		},
 		// Errors that only the import finds, after the wipe

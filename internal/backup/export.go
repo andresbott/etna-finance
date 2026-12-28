@@ -144,6 +144,11 @@ func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) (IncompleteE
 		return IncompleteError{}, err
 	}
 
+	err = writeEPSHistory(ctx, zw, stores.MarketData)
+	if err != nil {
+		return IncompleteError{}, err
+	}
+
 	err = writeFXRates(ctx, zw, stores.MarketData)
 	if err != nil {
 		return IncompleteError{}, err

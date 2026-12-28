@@ -117,6 +117,9 @@ func TestExport(t *testing.T) {
 			{Symbol: "AAPL", Time: getDate("2024-01-15"), Open: 184.0, High: 187.0, Low: 183.5, Close: 185.5, Volume: 1000000},
 			{Symbol: "AAPL", Time: getDate("2024-01-16"), Open: 185.0, High: 188.0, Low: 184.5, Close: 186.0, Volume: 1100000},
 		},
+		EPSHistory: []epsRecordV1{
+			{Symbol: "AAPL", Time: getDate("2020-12-31"), Basic: ptr(1.68), Diluted: ptr(1.65)}, // not adjusted for the split
+		},
 		FXRates: []fxRateRecordV1{
 			{Main: "USD", Secondary: "EUR", Time: getDate("2024-01-15"), Rate: 0.92},
 		},
@@ -182,6 +185,7 @@ type backupPayload struct {
 	Instruments       []instrumentV1
 	Splits            []splitV1
 	PriceHistory      []priceRecordV1
+	EPSHistory        []epsRecordV1
 	FXRates           []fxRateRecordV1
 	ImportProfiles    []importProfileV1
 	CategoryRules     []categoryPatternsV1
@@ -247,6 +251,8 @@ func readFromZip(zipPath string) (backupPayload, error) {
 			payload.Splits, err = unmarshalJSON[[]splitV1](data)
 		case priceHistoryFile:
 			payload.PriceHistory, err = unmarshalJSON[[]priceRecordV1](data)
+		case epsHistoryFile:
+			payload.EPSHistory, err = unmarshalJSON[[]epsRecordV1](data)
 		case fxRatesFile:
 			payload.FXRates, err = unmarshalJSON[[]fxRateRecordV1](data)
 		case importProfilesFile:
@@ -452,6 +458,11 @@ func sampleExtraData(t *testing.T, store *accounting.Store, mdStore *marketdata.
 	err = mdStore.IngestPrice(t.Context(), "AAPL", marketdata.PricePoint{Time: getDate("2024-01-16"), Open: 185.0, High: 188.0, Low: 184.5, Close: 186.0, Volume: 1100000})
 	if err != nil {
 		t.Fatalf("error ingesting price: %v", err)
+	}
+
+	err = mdStore.IngestEPS(t.Context(), "AAPL", marketdata.EPSPoint{Time: getDate("2020-12-31"), Basic: 1.68, Diluted: 1.65})
+	if err != nil {
+		t.Fatalf("error ingesting EPS: %v", err)
 	}
 
 	if err := mdStore.RegisterPair(t.Context(), "USD", "EUR"); err != nil {

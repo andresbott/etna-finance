@@ -2,6 +2,7 @@ package marketdata
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/go-bumbu/testdbs"
@@ -32,6 +33,37 @@ func TestCreateDeletedInstrument(t *testing.T) {
 			}
 			if list, err := store.ListInstruments(ctx); err != nil || len(list) != 0 {
 				t.Errorf("got the instruments %v and error %v, want none", list, err)
+			}
+		})
+	}
+}
+
+// The backup needs the EPS values of a deleted stock too, but no symbol that has only prices.
+func TestListEPSSymbols(t *testing.T) {
+	for _, db := range testdbs.DBs() {
+		t.Run(db.DbType(), func(t *testing.T) {
+			ctx := t.Context()
+			store, err := NewStore(db.ConnDbName("TestListEPSSymbols"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids := map[string]uint{}
+			for symbol, instrumentType := range map[string]string{"GONE": "stock", "STK": "stock", "FND": "etf"} {
+				ids[symbol], err = store.CreateInstrument(ctx, Instrument{Symbol: symbol, Currency: currency.USD, Type: instrumentType})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := store.DeleteInstrument(ctx, ids["GONE"]); err != nil {
+				t.Fatal(err)
+			}
+			got, err := store.ListEPSSymbols(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			slices.Sort(got)
+			if want := []string{"GONE", "STK"}; !slices.Equal(got, want) {
+				t.Errorf("got the symbols %v, want %v", got, want)
 			}
 		})
 	}

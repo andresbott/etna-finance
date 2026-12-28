@@ -225,6 +225,9 @@ func importData(ctx context.Context, stores Stores, data backupData, staged []st
 	if err := importPriceHistory(ctx, stores.MarketData, data.priceHistory); err != nil {
 		return nil, err
 	}
+	if err := importEPSHistory(ctx, stores.MarketData, data.epsHistory); err != nil {
+		return nil, err
+	}
 	if err := importFXRates(ctx, stores.MarketData, data.fxRates); err != nil {
 		return nil, err
 	}
