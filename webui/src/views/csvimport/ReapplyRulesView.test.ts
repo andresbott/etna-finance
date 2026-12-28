@@ -72,7 +72,10 @@ describe('ReapplyRulesView', () => {
         route.query = {}
         vi.mocked(categoryRulesSubmit).mockResolvedValue({ updated: 1 })
     })
-    afterEach(() => vi.unstubAllGlobals())
+    afterEach(() => {
+        vi.unstubAllGlobals()
+        window.history.replaceState(null, '')
+    })
 
     it('shows a conflict that cannot be selected', async () => {
         const { wrapper, button, summary } = await mountView([
@@ -123,6 +126,13 @@ describe('ReapplyRulesView', () => {
         const one = await mountView([])
         expect(categoryRulesPreview).toHaveBeenLastCalledWith({ categoryId: 4 })
         expect(one.wrapper.find('h2').text()).toBe('Re-apply Category Rules: Food')
+    })
+
+    it('previews only the ad-hoc rule that the dialog passes', async () => {
+        const adhocRule = { categoryId: 4, pattern: 'lidl', isRegex: false }
+        window.history.replaceState({ adhocRule }, '')
+        await mountView([])
+        expect(categoryRulesPreview).toHaveBeenCalledExactlyOnceWith({ adhocRule })
     })
 
     it('says that nothing needs an update', async () => {
