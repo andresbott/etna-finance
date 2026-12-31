@@ -37,6 +37,7 @@ All targets are in the `Makefile` (`make help` lists them). Common ones:
 | High and critical advisories of the production npm packages | `make ui-audit` (`npm audit`) |
 | Fuzz the parsers of untrusted input | `make fuzz` (10 seconds per target, `FUZZTIME=5m` for more) |
 | Download the pinned tools into `bin/` | `make tools` (optional: each target fetches the tool it needs) |
+| Build the container image `etna-finance:dev`, or build it and check that it works | `make docker-build`, `make docker-test` (need Docker) |
 | Seed sample data into a running instance | `make sampledata` |
 | Publish a release | `make tag version=v1.2.3` (on a clean `main`) |
 
@@ -70,6 +71,13 @@ the branch and a clean tree, untracked files included. Then it runs `make verify
 check leaves all tags as they were. The tag points to the commit that was `HEAD` at the start. Do not edit or commit while it
 runs, because the gates read the working tree. To retry a failed release, run it again with the same version: it deletes the
 tag and pushes it again.
+
+The release also pushes the container image `ghcr.io/andresbott/etna-finance` (`dockers_v2` in `.goreleaser.yaml`, files in
+`zarf/docker/`). The image has its own GoReleaser build, `docker`, without cgo, because Alpine has no glibc: a dependency that
+needs cgo breaks it. Keep `RUN` out of the last stage of the `Dockerfile`, so that the arm64 image needs no emulation.
+`make docker-test` is not in `make verify`, because it needs Docker; `ci.yml` runs it on every pull request as `ci / docker`.
+GitHub creates the package as private: after the first release, the owner makes it public once in the package settings.
+A new config key with an unsafe default in a container needs a value in `zarf/docker/config.yaml`.
 
 `make fuzz` is not in `make verify`, because fuzzing is random; `.github/workflows/fuzz.yml` runs it daily. `make test`
 runs the seeds. Fuzzing writes a failing input to `testdata/fuzz/` of its package, and the workflow uploads it as an
