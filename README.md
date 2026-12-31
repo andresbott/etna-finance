@@ -53,6 +53,39 @@ Etna ignores a key that it does not know, and upper and lower case matter. `meth
 - Etna does not start if `TrustedProxies` is set and `Auth.Method` is not. With an explicit `Method: none`, it starts and logs a warning.
 - With `Env.LogLevel` set to `info` (default) or `debug`, the log shows the method in use at every start, for example `auth method "proxy"`. The levels `warn` and `error` hide this line.
 
+## Container image
+
+Each release after v0.12.1 publishes `ghcr.io/andresbott/etna-finance` for amd64 and arm64. The tag is the version without the `v`, for example `1.2.3`. `1.2` and `latest` follow the newest full release.
+
+The image uses the method `proxy` and does not start until you name the addresses of your reverse proxy:
+
+```
+docker run -d --name etna -p 127.0.0.1:8085:8085 \
+  -e ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0=172.17.0.1 \
+  -v etna-data:/var/lib/etna-finance \
+  ghcr.io/andresbott/etna-finance:latest
+```
+
+`172.17.0.1` is the usual address of a proxy that runs on the Docker host. To try Etna on your own Linux machine without a proxy and without a login, use the host network:
+
+```
+docker run --rm --network host -e ETNA_AUTH_METHOD=none -e ETNA_SERVER_BINDIP=127.0.0.1 \
+  -v etna-data:/var/lib/etna-finance ghcr.io/andresbott/etna-finance:latest
+```
+
+- **Data:** the volume `/var/lib/etna-finance` holds the database, the attachments, the backups and the task logs.
+- **Settings:** override single values with `ETNA_*` variables, for example `ETNA_SETTINGS_MAINCURRENCY=EUR`, or mount your own file over `/etc/etna-finance/config.yaml`. The defaults are in [zarf/docker/config.yaml](zarf/docker/config.yaml), and [zarf/pkg/deb-config.yaml](zarf/pkg/deb-config.yaml) describes every key.
+- **Metrics:** port 9090 listens only inside the container. Set `ETNA_OBSERVABILITY_BINDIP=0.0.0.0` to let Prometheus reach it. It has no login.
+
+For Kubernetes:
+
+1. Run one replica with the strategy `Recreate`. Two pods must not use the same SQLite database.
+2. Put a persistent volume on `/var/lib/etna-finance`, on block or local storage and not on NFS. Set `fsGroup: 1000`, because the image runs with the user and group ID 1000.
+3. Set `ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0` to the addresses that your proxy connects from, usually the network range of the pods. Every pod in that range can then choose its user name, so allow only the proxy to reach port 8085 with a NetworkPolicy.
+4. Use `GET /` on port 8085 for the probes. It needs no user.
+5. Set `enableServiceLinks: false`. Kubernetes otherwise adds variables for each Service, and with a Service named `etna-server`, Etna does not start: it reads `ETNA_SERVER_PORT` as its own setting.
+6. `runAsNonRoot: true`, `readOnlyRootFilesystem: true` and dropping all capabilities work. With a read-only root file system, mount an `emptyDir` on `/tmp`.
+
 ## Upgrading
 
 ### From v0.11.4 or older

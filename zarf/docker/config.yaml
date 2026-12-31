@@ -1,0 +1,27 @@
+# The config of the container image. zarf/pkg/deb-config.yaml describes every key.
+# Override single values with ETNA_* environment variables, such as ETNA_SETTINGS_MAINCURRENCY=EUR, or mount your own file
+# over /etc/etna-finance/config.yaml.
+
+Server:
+  Port:   8085
+  # All interfaces: the loopback address of a container cannot be reached from outside of it.
+  BindIp: "0.0.0.0"
+
+# Metrics at /metrics, without a login. To let Prometheus reach them, set ETNA_OBSERVABILITY_BINDIP=0.0.0.0.
+Observability:
+  Port:   9090
+  BindIp: "127.0.0.1"
+
+# Mount a volume here. It holds the database, the attachments, the backups and the task logs.
+DataDir: "/var/lib/etna-finance"
+
+# Etna has no login of its own, so a reverse proxy must authenticate the user. Etna does not start until you name the
+# addresses of that proxy, as IPs or CIDRs: ETNA_AUTH_PROXYHEADER_TRUSTEDPROXIES_0=10.42.0.0/16 (then _1, _2, ...).
+Auth:
+  Method: proxy
+  ProxyHeader:
+    UserHeader: "Remote-User" # the proxy must remove it from client requests
+
+Env:
+  LogLevel:   "info"
+  Production: true

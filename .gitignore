@@ -43,6 +43,8 @@ zarf/appData/session
 # local env (secrets, API keys)
 .env
 config.yaml
+# the config of the container image holds no secrets
+!zarf/docker/config.yaml
 
 # Local dev config + data dir used by `make run`; only the config is tracked
 zarf/localdata/*

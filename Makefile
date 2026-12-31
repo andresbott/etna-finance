@@ -1,6 +1,3 @@
-COMMIT_SHA_SHORT ?= $(shell git rev-parse --short=12 HEAD)
-PWD_DIR := ${CURDIR}
-
 #==========================================================================================
 #  Tool versions: the one place the pins of the release binaries live
 #==========================================================================================
@@ -247,8 +244,8 @@ license-check: webui/node_modules/.installed ## check the licenses of the Go mod
 # The platforms the release ships, which make vuln scans one by one, as GOOS/GOARCH/CGO_ENABLED. Keep them in sync with
 # the goos/goarch of .goreleaser.yaml. The release builds with CGO_ENABLED=1 (release.yml), so linux/amd64 is scanned
 # like that, which covers the files that need cgo; it needs a C compiler. The others would need a cross compiler and are
-# scanned with 0.
-VULN_PLATFORMS := linux/amd64/1 linux/arm64/0 windows/amd64/0 windows/arm64/0
+# scanned with 0. The container image has builds without cgo, so linux/amd64 is scanned with 0 too.
+VULN_PLATFORMS := linux/amd64/1 linux/amd64/0 linux/arm64/0 windows/amd64/0 windows/arm64/0
 
 # govulncheck (https://go.dev/doc/security/vuln) is pinned in tools/go.mod. It fails only on a vulnerability that the
 # code can reach, in a module or in the standard library of the Go it finds on PATH. That must be the Go that CI and the
@@ -407,37 +404,30 @@ print-%:
 #==========================================================================================
 ##@ Docker
 #==========================================================================================
-docker-base: ## build the base docker image used to build the project
-	@docker build ./ -t bumbu-todo-builder:latest -f zarf/Docker/base.Dockerfile
+# The image of the release comes from dockers_v2 in .goreleaser.yaml. These targets build the same Dockerfile with the same
+# GoReleaser build, for one platform and without publishing it. The build context has the layout that GoReleaser makes.
+# Another architecture builds without emulation (DOCKER_ARCH=arm64), but docker-test can only run the one of this machine.
+DOCKER_IMAGE ?= etna-finance:dev
+DOCKER_ARCH ?= $(TOOLS_ARCH)
+DOCKER_CONTEXT := dist/docker-context
 
-docker-test: docker-base ## run tests in docker
-	@docker build ./ -f zarf/Docker/test.Dockerfile
+.PHONY: docker-build
+docker-build: package-ui $(GORELEASER) ## build the container image DOCKER_IMAGE (etna-finance:dev) from the working tree
+	@GOOS=linux GOARCH=$(DOCKER_ARCH) GOAMD64=v1 $(GORELEASER) build --snapshot --clean --single-target --id docker \
+		-o dist/etna-finance-docker
+	@mkdir -p $(DOCKER_CONTEXT)/linux/$(DOCKER_ARCH) $(DOCKER_CONTEXT)/zarf/docker
+	@mv dist/etna-finance-docker $(DOCKER_CONTEXT)/linux/$(DOCKER_ARCH)/etna-finance
+	@cp zarf/docker/config.yaml $(DOCKER_CONTEXT)/zarf/docker/
+	@docker buildx build --load --platform linux/$(DOCKER_ARCH) -t $(DOCKER_IMAGE) -f zarf/docker/Dockerfile $(DOCKER_CONTEXT)
 
-docker-build: docker-base ## build a snapshot release within docker
-	@docker build ./ -t bumbu-todo-build:${COMMIT_SHA_SHORT} -f zarf/Docker/build.Dockerfile
-	@./zarf/Docker/dockerCP.sh bumbu-todo-build:${COMMIT_SHA_SHORT} /project/dist/ ${PWD_DIR}
-
+# Not part of verify, because it needs Docker. ci.yml runs it on every pull request.
+.PHONY: docker-test
+docker-test: docker-build ## build the container image, then start it and check that it works
+	@./zarf/docker/smoke-test.sh $(DOCKER_IMAGE)
 
 #==========================================================================================
 ##@ Release
 #==========================================================================================
-
-#check_env: # check for needed envs
-#ifndef GITHUB_TOKEN
-#	$(error GITHUB_TOKEN is undefined, create one with repo permissions here: https://github.com/settings/tokens/new?scopes=repo,write:packages)
-#endif
-#	@[ "${version}" ] || ( echo ">> version is not set, usage: make release version=\"v1.2.3\" "; exit 1 )
-#
-#release: clean check_env check-branch check-git-clean docker-test ## release a new version
-#	@git diff --quiet || ( echo 'git is in dirty state' ; exit 1 )
-#	@[ "${version}" ] || ( echo ">> version is not set, usage: make release version=\"v1.2.3\" "; exit 1 )
-#	@git tag -d $(version) || true
-#	@git tag -a $(version) -m "Release version: $(version)"
-#	@git push --delete origin $(version) || true
-#	@git push origin $(version) || true
-#	@GITHUB_TOKEN=${GITHUB_TOKEN} docker build -t etna-finance:${COMMIT_SHA_SHORT} --secret id=GITHUB_TOKEN ./ -f zarf/Docker/release.Dockerfile
-#	@ echo "using goreleaser config in zarf/.goreleaser-all.yaml"
-#	@./zarf/Docker/dockerCP.sh bumbu-todo-release:${COMMIT_SHA_SHORT} /project/dist/ ${PWD_DIR}
 
 .PHONY: check-branch
 check-branch:

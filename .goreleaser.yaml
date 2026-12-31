@@ -28,6 +28,30 @@ builds:
         {{- if eq .Arch "arm" }}CC=arm-linux-gnueabi-gcc{{- end }}    
 
   # =====================================================================================
+  # Linux build of the container image
+  # Without cgo the binary is static, so it runs on Alpine, which has no glibc. The SQLite driver is pure Go. GOAMD64 v1
+  # runs on every amd64 CPU. The archives and the deb packages do not use this build.
+  # =====================================================================================
+  - id: docker
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    goamd64:
+      - v1
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/andresbott/etna/app/metainfo.Version={{.Version}}
+      - -X github.com/andresbott/etna/app/metainfo.BuildTime={{.Date}}
+      - -X github.com/andresbott/etna/app/metainfo.ShaVer={{.Commit}}
+    binary: etna-finance
+    env:
+      - CGO_ENABLED=0
+
+  # =====================================================================================
   # Windows build
   # =====================================================================================
   - id: windows
@@ -51,6 +75,10 @@ builds:
 
 archives:
   - formats: [zip]
+    # not the build "docker": its archives would have the same names
+    ids:
+      - linux
+      - windows
     # this name template makes the OS and Arch compatible with the results of uname.
     name_template: >-
       etna-finance_
@@ -71,6 +99,9 @@ nfpms:
   -
     id: etna-finance
     package_name: etna-finance
+    # not the build "docker": its packages would have the same names
+    ids:
+      - linux
 
     maintainer: "Andres Bott <contact@andresbott.com>"
     homepage: https://github.com/go-bumbu/todo-app
@@ -105,6 +136,36 @@ nfpms:
     #package classification
     section: default
     priority: optional
+
+# The container image, for amd64 and arm64. A prerelease such as v1.2.3-rc.1 gets only its exact version as a tag: "latest"
+# and "1.2" stay on the last full release. GoReleaser skips an empty tag.
+dockers_v2:
+  - id: etna-finance
+    ids:
+      - docker
+    dockerfile: zarf/docker/Dockerfile
+    extra_files:
+      - zarf/docker/config.yaml
+    images:
+      - "ghcr.io/andresbott/etna-finance"
+    tags:
+      - "{{ .Version }}"
+      - "{{ if not .Prerelease }}{{ .Major }}.{{ .Minor }}{{ end }}"
+      - "{{ if not .Prerelease }}latest{{ end }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    labels:
+      # links the package on GitHub to this repository
+      "org.opencontainers.image.source": "https://github.com/andresbott/etna-finance"
+    annotations:
+      "org.opencontainers.image.title": "etna-finance"
+      "org.opencontainers.image.description": "Personal finance app to track expenses and investments."
+      "org.opencontainers.image.source": "https://github.com/andresbott/etna-finance"
+      "org.opencontainers.image.licenses": "AGPL-3.0"
+      "org.opencontainers.image.version": "{{ .Version }}"
+      "org.opencontainers.image.revision": "{{ .FullCommit }}"
+      "org.opencontainers.image.created": "{{ .Date }}"
 
 checksum:
   name_template: 'checksums.txt'

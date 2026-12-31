@@ -1,7 +1,7 @@
-# The check of every pull request: one job that runs `make verify`, the same target as a local run, so a gate added to
+# The checks of every pull request. The job verify runs `make verify`, the same target as a local run, so a gate added to
 # VERIFY_TARGETS runs here too. It shows on a pull request as `ci / verify`; the rules of main list it by its job name,
-# `verify`. Only on pull requests, because main takes changes only through them. The tool versions come from the Makefile,
-# tools/go.mod, go.mod and .nvmrc.
+# `verify`. The job docker builds and tests the container image. Only on pull requests, because main takes changes only
+# through them. The tool versions come from the Makefile, tools/go.mod, go.mod and .nvmrc.
 name: ci
 
 on:
@@ -57,3 +57,29 @@ jobs:
       - name: Scan the commits of the pull request for secrets
         if: ${{ !cancelled() }}
         run: make secrets-range BASE=HEAD^1
+
+  # Builds the container image and starts it, without publishing it: release.yml does that. It shows as `ci / docker`.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The whole history with its tags: GoReleaser takes the version from the last tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Build and test the container image
+        run: make docker-test
