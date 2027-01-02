@@ -106,6 +106,7 @@ type AppSettings struct {
 	TaxSimulator          bool
 	PaperTrading          bool
 	PensionSimulator      bool
+	MortgageSimulator     bool
 	MaxAttachmentSizeMB   float64 // max upload size in MB; 0 = default (10 MB)
 }
 
@@ -206,6 +207,7 @@ var defaultCfg = AppCfg{
 		TaxSimulator:          false,
 		PaperTrading:          false,
 		PensionSimulator:      false,
+		MortgageSimulator:     false,
 	},
 	MarketData: MarketDataCfg{Retention: RetentionCfg{PriceYears: 10, EPSYears: 10, FXYears: 10}},
 	MarketDataImporters: MarketDataImportersCfg{

@@ -133,6 +133,11 @@ import Message from 'primevue/message'
                                 <code>false</code>.
                             </li>
                             <li>
+                                <code>MortgageSimulator</code> — Enable mortgage simulator: the
+                                monthly payments of a mortgage or a private loan. Default:
+                                <code>false</code>.
+                            </li>
+                            <li>
                                 <code>MaxAttachmentSizeMB</code> — Maximum upload size for
                                 attachments in MB. Default: <code>10</code>.
                             </li>

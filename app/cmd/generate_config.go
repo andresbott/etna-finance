@@ -102,6 +102,9 @@ Settings:
   # Enable pension simulator (AHV, 2nd pillar and spending plan for early retirement).
   PensionSimulator: false
 
+  # Enable mortgage simulator (monthly payments of a mortgage or a private loan).
+  MortgageSimulator: false
+
   # Maximum file upload size for transaction attachments, in MB.
   # 0 or omitted = default (10 MB).
   # MaxAttachmentSizeMB: 10

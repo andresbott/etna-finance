@@ -116,6 +116,16 @@ describe('SidebarMenu', () => {
         }
     )
 
+    it('shows the Mortgage Simulator with its flag alone', () => {
+        useSettingsStore().mortgageSimulator = true
+        const wrapper = mountMenu()
+
+        expect(wrapper.findAll('.menu-section-label').map((s) => s.text())).toContain('Tools')
+        expect(wrapper.find('a[href="/mortgage-simulator"]').text()).toBe('Mortgage Simulator')
+        useSettingsStore().mortgageSimulator = false
+        expect(mountMenu().find('a[href="/mortgage-simulator"]').exists()).toBe(false)
+    })
+
     it('shows Paper Trading with its flag alone', () => {
         useSettingsStore().paperTrading = true
         const wrapper = mountMenu()

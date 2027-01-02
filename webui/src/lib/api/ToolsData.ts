@@ -46,6 +46,20 @@ export interface PensionSimulatorParams {
     inflationPct: number
 }
 
+export interface MortgageSimulatorParams {
+    // annuity: the same payment each month; linear: the same principal each month; simple: the
+    // interest on the full loan until the end
+    method: 'annuity' | 'linear' | 'simple'
+    loanAmount: number
+    interestRatePct: number // the rate of the contract
+    termYears: number
+    startDate: string // YYYY-MM-DD, the day the loan is paid out; the first payment is a month later
+    // fixed: the same premium each month; percent: a yearly % of what is still owed
+    lifeInsurance: 'none' | 'fixed' | 'percent'
+    lifeInsuranceMonthly: number // used by fixed
+    lifeInsurancePct: number // used by percent
+}
+
 export interface RealEstateSimulatorParams {
     purchasePrice: number
     marketValue: number

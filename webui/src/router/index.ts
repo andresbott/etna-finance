@@ -150,6 +150,23 @@ const router = createRouter({
             component: () => import('@/views/tools/pension/PensionSimulatorView.vue')
         },
         {
+            path: '/mortgage-simulator',
+            name: 'mortgage-simulator',
+            meta: {
+                requiresMortgageSimulator: true
+            },
+            component: () => import('@/views/tools/mortgage/MortgageSimulatorListView.vue')
+        },
+        {
+            path: '/mortgage-simulator/:id',
+            name: 'mortgage-simulator-scenario',
+            meta: {
+                requiresMortgageSimulator: true
+            },
+            props: (route) => ({ caseId: Number(route.params.id) }),
+            component: () => import('@/views/tools/mortgage/MortgageSimulatorView.vue')
+        },
+        {
             path: '/tasks',
             redirect: { name: 'settings-tasks' }
         },
@@ -347,6 +364,9 @@ router.beforeEach(async (to) => {
     const needsTaxSimulator = to.matched.some((record) => record.meta.requiresTaxSimulator)
     const needsPaperTrading = to.matched.some((record) => record.meta.requiresPaperTrading)
     const needsPensionSimulator = to.matched.some((record) => record.meta.requiresPensionSimulator)
+    const needsMortgageSimulator = to.matched.some(
+        (record) => record.meta.requiresMortgageSimulator
+    )
 
     if (!settings.isLoaded) {
         const loading = settings.fetchSettings()
@@ -356,7 +376,8 @@ router.beforeEach(async (to) => {
             needsTools ||
             needsTaxSimulator ||
             needsPaperTrading ||
-            needsPensionSimulator
+            needsPensionSimulator ||
+            needsMortgageSimulator
         ) {
             await loading
         }
@@ -367,7 +388,8 @@ router.beforeEach(async (to) => {
         (needsTools && !settings.financialSimulator) ||
         (needsTaxSimulator && !settings.taxSimulator) ||
         (needsPaperTrading && !settings.paperTrading) ||
-        (needsPensionSimulator && !settings.pensionSimulator)
+        (needsPensionSimulator && !settings.pensionSimulator) ||
+        (needsMortgageSimulator && !settings.mortgageSimulator)
     ) {
         return { name: 'reports-overview' }
     }

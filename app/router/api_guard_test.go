@@ -90,17 +90,23 @@ func TestToolsAPIGateByFlag(t *testing.T) {
 	const portfolioPath = "/api/v0/tools/portfolio-simulator/cases"
 
 	const pensionPath = "/api/v0/tools/pension-simulator/cases"
+	const mortgagePath = "/api/v0/tools/mortgage-simulator/cases"
 
 	tests := []struct {
-		name                                string
-		financial, tax, pension             bool
-		wantTax, wantPortfolio, wantPension int
+		name     string
+		settings handlrs.AppSettings
+		open     []string // the paths that answer; the others are forbidden
 	}{
-		{"all off", false, false, false, http.StatusForbidden, http.StatusForbidden, http.StatusForbidden},
-		{"financial only", true, false, false, http.StatusForbidden, http.StatusOK, http.StatusForbidden},
-		{"tax only", false, true, false, http.StatusOK, http.StatusForbidden, http.StatusForbidden},
-		{"pension only", false, false, true, http.StatusForbidden, http.StatusForbidden, http.StatusOK},
-		{"all on", true, true, true, http.StatusOK, http.StatusOK, http.StatusOK},
+		{"all off", handlrs.AppSettings{}, nil},
+		{"financial only", handlrs.AppSettings{FinancialSimulator: true}, []string{portfolioPath}},
+		{"tax only", handlrs.AppSettings{TaxSimulator: true}, []string{taxPath}},
+		{"pension only", handlrs.AppSettings{PensionSimulator: true}, []string{pensionPath}},
+		{"mortgage only", handlrs.AppSettings{MortgageSimulator: true}, []string{mortgagePath}},
+		{
+			"all on",
+			handlrs.AppSettings{FinancialSimulator: true, TaxSimulator: true, PensionSimulator: true, MortgageSimulator: true},
+			[]string{portfolioPath, taxPath, pensionPath, mortgagePath},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -110,13 +116,17 @@ func TestToolsAPIGateByFlag(t *testing.T) {
 			}
 			app := &MainAppHandler{
 				authGuard:      func(next http.Handler) http.Handler { return next },
-				appSettings:    handlrs.AppSettings{FinancialSimulator: tc.financial, TaxSimulator: tc.tax, PensionSimulator: tc.pension},
+				appSettings:    tc.settings,
 				toolsDataStore: store,
 			}
 			root := mux.NewRouter()
 			app.attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
 
-			for path, want := range map[string]int{taxPath: tc.wantTax, portfolioPath: tc.wantPortfolio, pensionPath: tc.wantPension} {
+			for _, path := range []string{taxPath, portfolioPath, pensionPath, mortgagePath} {
+				want := http.StatusForbidden
+				if slices.Contains(tc.open, path) {
+					want = http.StatusOK
+				}
 				rec := httptest.NewRecorder()
 				root.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 				if rec.Code != want {
