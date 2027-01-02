@@ -3,7 +3,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { apiClient } from '@/lib/api/client'
 
 vi.mock('@/lib/api/client', () => ({
-    apiClient: { get: vi.fn() }
+    apiClient: { get: vi.fn(), patch: vi.fn() }
 }))
 
 const mockedClient = vi.mocked(apiClient, true)
@@ -38,7 +38,7 @@ describe('settingsStore', () => {
             expect(store.currencies).toEqual([])
             expect(store.investmentInstruments).toBe(false)
             expect(store.rsu).toBe(false)
-            expect(store.autoEnabled).toEqual([])
+            expect(store.required).toEqual({})
             expect(store.marketDataSymbols).toEqual([])
             expect(store.version).toBe('')
         })
@@ -57,7 +57,7 @@ describe('settingsStore', () => {
                 currencies: ['USD', 'EUR', 'GBP'],
                 investmentInstruments: true,
                 rsu: true,
-                autoEnabled: ['rsu', 'investmentInstruments'],
+                required: { investmentInstruments: 'RSU needs it' },
                 marketDataSymbols: ['AAPL', 'GOOGL'],
                 version: '1.2.3'
             }
@@ -77,12 +77,12 @@ describe('settingsStore', () => {
             expect(store.currencies).toEqual(['USD', 'EUR', 'GBP'])
             expect(store.investmentInstruments).toBe(true)
             expect(store.rsu).toBe(true)
-            expect(store.autoEnabled).toEqual(['rsu', 'investmentInstruments'])
+            expect(store.required).toEqual({ investmentInstruments: 'RSU needs it' })
             expect(store.marketDataSymbols).toEqual(['AAPL', 'GOOGL'])
             expect(store.version).toBe('1.2.3')
         })
 
-        it('defaults autoEnabled to empty array when not provided', async () => {
+        it('defaults required to an empty object when not provided', async () => {
             mockedClient.get.mockResolvedValue({
                 data: {
                     dateFormat: 'DD/MM/YYYY',
@@ -96,7 +96,7 @@ describe('settingsStore', () => {
 
             await store.fetchSettings()
 
-            expect(store.autoEnabled).toEqual([])
+            expect(store.required).toEqual({})
         })
 
         it('calls the correct endpoint', async () => {
@@ -234,6 +234,40 @@ describe('settingsStore', () => {
                 'Failed to fetch application settings:',
                 err
             )
+        })
+    })
+
+    describe('updateSettings', () => {
+        it('sends only the changes and takes over the answer', async () => {
+            mockedClient.patch.mockResolvedValue({
+                data: {
+                    dateFormat: 'DD.MM.YYYY',
+                    mainCurrency: 'CHF',
+                    currencies: ['CHF'],
+                    investmentInstruments: true,
+                    rsu: true,
+                    required: { investmentInstruments: 'RSU needs it' }
+                }
+            })
+            const store = await importStore()
+
+            await store.updateSettings({ rsu: true })
+
+            expect(mockedClient.patch).toHaveBeenCalledWith('/settings', { rsu: true })
+            expect(store.rsu).toBe(true)
+            expect(store.investmentInstruments).toBe(true)
+            expect(store.dateFormat).toBe('DD.MM.YYYY')
+            expect(store.required).toEqual({ investmentInstruments: 'RSU needs it' })
+        })
+
+        it('passes the error on and keeps the settings', async () => {
+            mockedClient.patch.mockRejectedValue(new Error('refused'))
+            const store = await importStore()
+
+            await expect(store.updateSettings({ rsu: true })).rejects.toThrow('refused')
+
+            expect(store.rsu).toBe(false)
+            expect(store.error).toBeNull()
         })
     })
 

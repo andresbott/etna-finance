@@ -208,10 +208,10 @@ func TestImportDamagedBackup(t *testing.T) {
 		damagedBackup{
 			name: "attachment list with a wrong path",
 			// With all entries, so that the file of the attachment is no unknown entry that can be a damaged splits.json
-			content: withEntry(t, withEntry(t, withEntry(t, editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
+			content: withEntry(t, withEntry(t, withEntry(t, withEntry(t, editJSON(t, oldBackup, attachmentsFile, func(list []attachmentV1) []attachmentV1 {
 				list[1].ZipPath = "attachments/9.pdf"
 				return list
-			}), zipEntry{name: splitsFile, content: []byte("[]")}), zipEntry{name: paperTradingFile, content: []byte("[]")}), zipEntry{name: epsHistoryFile, content: []byte("[]")}),
+			}), zipEntry{name: splitsFile, content: []byte("[]")}), zipEntry{name: paperTradingFile, content: []byte("[]")}), zipEntry{name: epsHistoryFile, content: []byte("[]")}), zipEntry{name: settingsFile, content: []byte("null")}),
 			wantText: "attachments/9.pdf: " + errNotInZip.Error(),
 		},
 		// Errors that only the import finds, after the wipe
@@ -398,6 +398,9 @@ func TestImportDatabaseError(t *testing.T) {
 		if table == "schema" || strings.HasPrefix(table, "sqlite_") {
 			continue
 		}
+		if table == "app_settings" { // the old backup has no settings, see TestRestoreSettingsDatabaseError
+			continue
+		}
 		if len(after[table]) > 0 {
 			failures = append(failures, failure{"INSERT", table})
 		}
@@ -494,7 +497,7 @@ func TestImportPanic(t *testing.T) {
 	s.checkUnchanged(t, before)
 }
 
-// namedEntries returns the items of all entries of a backup but the meta info, one line per item. Names
+// namedEntries returns the items of all entries of a backup but the meta info and the settings, one line per item. Names
 // replace the IDs, and the content replaces an attachment, so that two backups of the same data are equal. It leaves
 // out how the stock transactions got their shares, because older backups do not tell.
 func namedEntries(t *testing.T, path string) map[string][]string {
@@ -503,7 +506,7 @@ func namedEntries(t *testing.T, path string) map[string][]string {
 	contents := map[string]string{}
 	for _, e := range readZipEntries(t, path) {
 		contents[e.name] = string(e.content)
-		if e.name == metaInfoFile || strings.HasPrefix(e.name, attachmentsDir) {
+		if e.name == metaInfoFile || e.name == settingsFile || strings.HasPrefix(e.name, attachmentsDir) {
 			continue
 		}
 		var list []map[string]any

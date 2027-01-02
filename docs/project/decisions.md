@@ -53,3 +53,12 @@
 1. ~~Keep both figures~~ — rejected because one figure was wanted, and the two could differ by 20 points
 2. ~~Keep only the actual cost~~ — rejected because it counts an annuity's whole principal, which builds equity, as a cost, where the bank's check counts only the amortization the rules require
 3. **The bank's check with the case's own rates and costs** — chosen. One figure, in the shape banks check, from the numbers the case already has. Trade-off: banks charge about 5% and their own upkeep estimate, so a case below 33% here can still fail at a bank; the help text says so.
+
+## Features and the Date Format Are Runtime Settings
+**Date:** 2027-01-02
+**Context:** The config file turned the tools, the investment instruments and RSU on, and set the date format. A change needed access to the server and a restart.
+**Decision:** The user changes them in the UI, and the database holds them. Currencies, the attachment size, auth and everything else stay in the config file. The old config keys are only initial values: Etna copies them on the first start, ignores them after that, and warns while they are set.
+**Rationale:** Three approaches were considered for the old keys:
+1. ~~Remove the keys~~ — rejected because an upgrade would turn off the features of every install, and a new install could not start with features on
+2. ~~A key in the config file wins over the database~~ — rejected because a switch in the UI would then do nothing, or need a locked state
+3. **Initial values only** — chosen. Existing installs keep their features, and only one place decides afterwards. Trade-off: a later change of a key has no effect, so Etna logs a warning.

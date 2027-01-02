@@ -103,6 +103,8 @@ linters:
           allow:
             - github.com/andresbott/etna/internal/accounting$
             - github.com/andresbott/etna/internal/accounting/
+            - github.com/andresbott/etna/internal/appsettings$
+            - github.com/andresbott/etna/internal/appsettings/
             - github.com/andresbott/etna/internal/csvimport$
             - github.com/andresbott/etna/internal/csvimport/
             - github.com/andresbott/etna/internal/filestore$

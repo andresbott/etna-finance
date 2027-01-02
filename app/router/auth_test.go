@@ -11,6 +11,7 @@ import (
 	"github.com/gorilla/mux"
 
 	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/appsettings"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/marketdata"
 )
@@ -37,7 +38,7 @@ func guardedAPI(t *testing.T, cfg AuthCfg) http.Handler {
 		t.Fatal(err)
 	}
 	root := mux.NewRouter()
-	guardedApp(guard).attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
+	guardedApp(t, guard).attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
 	return root
 }
 
@@ -148,7 +149,7 @@ func TestNewAuthGuardRefusesIncompleteConfig(t *testing.T) {
 			if guard, err := newAuthGuard(tc.cfg, slog.New(slog.DiscardHandler)); err == nil || guard != nil {
 				t.Errorf("got guard set: %t, err: %v, want only an error", guard != nil, err)
 			}
-			if _, err := New(Cfg{Auth: tc.cfg, FinStore: &accounting.Store{}, MarketStore: &marketdata.Store{}, CsvImportStore: &csvimport.Store{}}); err == nil {
+			if _, err := New(Cfg{Auth: tc.cfg, FinStore: &accounting.Store{}, MarketStore: &marketdata.Store{}, CsvImportStore: &csvimport.Store{}, SettingsStore: &appsettings.Store{}}); err == nil {
 				t.Error("New accepted the config")
 			}
 		})
@@ -164,6 +165,7 @@ func TestFullRouter(t *testing.T) {
 		FinStore:       &accounting.Store{},
 		MarketStore:    &marketdata.Store{},
 		CsvImportStore: &csvimport.Store{},
+		SettingsStore:  &appsettings.Store{},
 	})
 	if err != nil {
 		t.Fatal(err)

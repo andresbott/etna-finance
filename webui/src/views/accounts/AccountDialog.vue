@@ -60,12 +60,13 @@ const allAccountTypeOptions = [
     }
 ]
 
-const instrumentAccountTypes = [ACCOUNT_TYPES.INVESTMENT, ACCOUNT_TYPES.RESTRICTED_STOCK]
-
-const accountTypeOptions = computed(() => {
-    if (settingsStore.instruments) return allAccountTypeOptions
-    return allAccountTypeOptions.filter((opt) => !instrumentAccountTypes.includes(opt.value))
-})
+const accountTypeOptions = computed(() =>
+    allAccountTypeOptions.filter(({ value }) => {
+        if (value === ACCOUNT_TYPES.INVESTMENT) return settingsStore.investmentInstruments
+        if (value === ACCOUNT_TYPES.RESTRICTED_STOCK) return settingsStore.rsu
+        return true
+    })
+)
 
 // Provider selection (edit mode only)
 const selectedProviderId = ref(props.providerId)

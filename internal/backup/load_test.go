@@ -191,8 +191,8 @@ func damagedBackups(t *testing.T) []damagedBackup {
 				e.name = "x" + e.name[1:]
 				return true
 			}),
-			// The old backup has no splits, no paper trading scenarios and no EPS values
-			wantText: name + ", " + splitsFile + ", " + paperTradingFile + ", " + epsHistoryFile + `: not found in zip, but the zip has the unknown entry "x` + name[1:] + `"`,
+			// The old backup has no splits, no paper trading scenarios, no EPS values and no settings
+			wantText: name + ", " + splitsFile + ", " + paperTradingFile + ", " + epsHistoryFile + ", " + settingsFile + `: not found in zip, but the zip has the unknown entry "x` + name[1:] + `"`,
 		})
 	}
 
@@ -342,10 +342,11 @@ func TestLoadBackupOptionalEntries(t *testing.T) {
 		if err := os.WriteFile(path, txs, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		// The old backup has no splits, scenarios and EPS values, so add empty lists: then each case lacks only the
+		// The old backup has no splits, scenarios, EPS values and settings, so add empty ones: then each case lacks only the
 		// entries it removes
 		return append(readZipEntries(t, path), zipEntry{name: splitsFile, content: []byte("[]")},
-			zipEntry{name: paperTradingFile, content: []byte("[]")}, zipEntry{name: epsHistoryFile, content: []byte("[]")})
+			zipEntry{name: paperTradingFile, content: []byte("[]")}, zipEntry{name: epsHistoryFile, content: []byte("[]")},
+			zipEntry{name: settingsFile, content: []byte("null")})
 	}()
 	tcs := []struct {
 		name     string
@@ -358,7 +359,8 @@ func TestLoadBackupOptionalEntries(t *testing.T) {
 		{name: "no splits", remove: []string{splitsFile}},
 		{name: "no scenarios", remove: []string{paperTradingFile}},
 		{name: "no EPS values", remove: []string{epsHistoryFile}},
-		{name: "no optional entry", remove: []string{schedulesFile, caseStudiesFile, attachmentsFile, splitsFile, paperTradingFile, epsHistoryFile, "attachments/1.jpg", "attachments/3.pdf"}},
+		{name: "no settings", remove: []string{settingsFile}},
+		{name: "no optional entry", remove: []string{schedulesFile, caseStudiesFile, attachmentsFile, splitsFile, paperTradingFile, epsHistoryFile, settingsFile, "attachments/1.jpg", "attachments/3.pdf"}},
 		{
 			name:     "no EPS values, but an unknown entry",
 			remove:   []string{epsHistoryFile},

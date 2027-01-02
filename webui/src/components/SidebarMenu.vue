@@ -118,7 +118,8 @@
                         settings.financialSimulator ||
                         settings.taxSimulator ||
                         settings.paperTrading ||
-                        settings.pensionSimulator
+                        settings.pensionSimulator ||
+                        settings.mortgageSimulator
                     "
                 >
                     <li class="menu-spacer"></li>
@@ -165,6 +166,16 @@
                         >
                             <i class="ti ti-beach menu-icon"></i>
                             <span class="menu-label">Pension Simulator</span>
+                        </router-link>
+                    </li>
+                    <li v-if="settings.mortgageSimulator">
+                        <router-link
+                            v-tooltip.right="entryTooltip('Mortgage Simulator')"
+                            to="/mortgage-simulator"
+                            class="menu-item"
+                        >
+                            <i class="ti ti-home-dollar menu-icon"></i>
+                            <span class="menu-label">Mortgage Simulator</span>
                         </router-link>
                     </li>
                 </template>

@@ -97,7 +97,7 @@ The frontend `npm test` does not check types: run `make ui-type-check` too.
 The backend has a strict three-layer structure:
 
 1. **`internal/*`** — domain logic and persistence ("stores"). Each domain package
-   (`accounting`, `marketdata`, `csvimport`, `toolsdata`, `papertrading`, `filestore`, `backup`,
+   (`accounting`, `appsettings`, `marketdata`, `csvimport`, `toolsdata`, `papertrading`, `filestore`, `backup`,
    `taskrunner`)
    exposes a `Store` struct created with `NewStore(db, ...)`. Stores own their GORM models
    (`dbXxx` structs, unexported) and run `db.AutoMigrate(...)` plus inline data migrations in
@@ -120,6 +120,15 @@ the module itself, needs a rule like `module-marketdata` too, and its path exclu
 
 `app/cmd` is the Cobra CLI entrypoint (`main.go` → `cmd.Execute()`). The single SQLite DB file is
 `carbon.db`. The SPA is embedded via `go:embed` in `app/spa` and served from `files/ui`.
+
+### Settings
+
+The user changes the date format and the optional features (instruments, RSU, paper trading and each simulator) at runtime:
+`internal/appsettings` stores them in one row, and `PATCH /api/v0/settings` changes them. Their config keys
+(`initialSettingsKeys` in `app/cmd/config.go`) are only the values of the first start. All other settings stay in the config
+file. `featureGate` in `app/router/api_v0.go` checks a feature for each request, so never read a feature at startup. The
+store turns a feature on while the data or another feature needs it, and gives the reason in `State.Required`. A new feature
+needs a field in the store, the handler, the backup (`internal/backup/settings.go`), the config keys and the UI.
 
 ### Auth
 

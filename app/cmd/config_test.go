@@ -52,67 +52,6 @@ func TestValidateSettings(t *testing.T) {
 			modify:  func(s AppSettings) AppSettings { return s },
 			wantErr: false,
 		},
-		// Date format
-		{
-			name:    "valid date DD/MM/YYYY",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "DD/MM/YYYY"; return s },
-			wantErr: false,
-		},
-		{
-			name:    "valid date MM.DD.YYYY",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "MM.DD.YYYY"; return s },
-			wantErr: false,
-		},
-		{
-			name:    "valid date DD-MM-YY",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "DD-MM-YY"; return s },
-			wantErr: false,
-		},
-		{
-			name:    "valid date YY/MM/DD",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "YY/MM/DD"; return s },
-			wantErr: false,
-		},
-		{
-			name:    "invalid date format empty",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = ""; return s },
-			wantErr: true,
-		},
-		{
-			name:    "invalid date format go style",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "2006-01-02"; return s },
-			wantErr: true,
-		},
-		{
-			name:    "invalid date format lowercase",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "yyyy-mm-dd"; return s },
-			wantErr: true,
-		},
-		{
-			name:    "invalid date format missing day",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "YYYY-MM"; return s },
-			wantErr: true,
-		},
-		{
-			name:    "invalid date format missing month",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "YYYY-DD-DD"; return s },
-			wantErr: true,
-		},
-		{
-			name:    "invalid date format missing year",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "DD-MM-DD"; return s },
-			wantErr: true,
-		},
-		{
-			name:    "invalid date format bad separator",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "YYYY_MM_DD"; return s },
-			wantErr: true,
-		},
-		{
-			name:    "invalid date format random string",
-			modify:  func(s AppSettings) AppSettings { s.DateFormat = "hello"; return s },
-			wantErr: true,
-		},
 		// Currencies (MainCurrency is implicit; AdditionalCurrencies must not repeat it)
 		{
 			name:    "valid multiple additional currencies",

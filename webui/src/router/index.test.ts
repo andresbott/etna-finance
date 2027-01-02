@@ -114,6 +114,19 @@ describe('router', () => {
         expect((await open('/pension-simulator')).currentRoute.value.path).toBe('/reports/overview')
     })
 
+    it('opens /mortgage-simulator only if mortgageSimulator is on', async () => {
+        settings = async () => ({ data: { mortgageSimulator: true, financialSimulator: false } })
+        expect((await open('/mortgage-simulator')).currentRoute.value.path).toBe(
+            '/mortgage-simulator'
+        )
+
+        setActivePinia(createPinia())
+        settings = async () => ({ data: { mortgageSimulator: false, financialSimulator: true } })
+        expect((await open('/mortgage-simulator/3')).currentRoute.value.path).toBe(
+            '/reports/overview'
+        )
+    })
+
     it('loads the identity and the settings once', async () => {
         const router = await open('/reports/overview')
         await router.push('/entries')

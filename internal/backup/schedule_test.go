@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/appsettings"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
@@ -29,6 +30,7 @@ type scheduleTestStores struct {
 	toolsdata  *toolsdata.Store
 	schedules  *taskrunner.ScheduleStore
 	paper      *papertrading.Store
+	settings   *appsettings.Store
 	fileDir    string // base directory of the file store
 }
 
@@ -37,7 +39,7 @@ func (s scheduleTestStores) stores() Stores {
 	return Stores{
 		DB: s.db, Accounting: s.accounting, MarketData: s.marketdata, AccountingMarketData: testMarketData, CSVImport: s.csvimport,
 		Files: s.filestore, ToolsData: s.toolsdata, Schedules: s.schedules,
-		PaperTrading: s.paper,
+		PaperTrading: s.paper, Settings: s.settings,
 	}
 }
 
@@ -76,11 +78,18 @@ func newScheduleTestStores(t *testing.T, dsn string) scheduleTestStores {
 	if err != nil {
 		t.Fatalf("unable to create paper trading store: %v", err)
 	}
+	settings, err := appsettings.NewStore(db, noFeatureData{})
+	if err != nil {
+		t.Fatalf("unable to create settings store: %v", err)
+	}
+	if _, err := settings.Init(t.Context(), appsettings.Settings{DateFormat: "YYYY-MM-DD"}); err != nil {
+		t.Fatalf("unable to store the initial settings: %v", err)
+	}
 	return scheduleTestStores{
 		db:         db,
 		accounting: store, marketdata: mdStore, csvimport: csvStore,
 		filestore: fileStore, toolsdata: tdStore, schedules: schStore,
-		paper: paperStore, fileDir: fileDir,
+		paper: paperStore, settings: settings, fileDir: fileDir,
 	}
 }
 

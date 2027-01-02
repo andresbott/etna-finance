@@ -6,12 +6,14 @@ import {
     restoreBackupFromExisting,
     downloadBackupFile
 } from '@/lib/api/Backup'
+import { useSettingsStore } from '@/store/settingsStore'
 
 /** Shared so other modules (e.g. useBackupTask) can invalidate the backup file list. */
 export const BACKUP_FILES_QUERY_KEY = ['backupFiles'] as const
 
 export function useBackups() {
     const queryClient = useQueryClient()
+    const settings = useSettingsStore()
     const QUERY_KEY = BACKUP_FILES_QUERY_KEY
 
     // Query to get list of backup files
@@ -34,22 +36,22 @@ export function useBackups() {
             downloadBackupFile(id, filename)
     })
 
+    // A restore replaces all data. The settings are in their own store, not in a query.
+    const reloadAll = () => {
+        queryClient.invalidateQueries()
+        settings.fetchSettings()
+    }
+
     // Mutation to restore from a backup file
     const restoreBackupMutation = useMutation({
         mutationFn: (file: File) => restoreBackup(file),
-        onSuccess: () => {
-            // Optionally invalidate all queries since data is being restored
-            queryClient.invalidateQueries()
-        }
+        onSuccess: reloadAll
     })
 
     // Mutation to restore from an existing backup by ID
     const restoreBackupFromExistingMutation = useMutation({
         mutationFn: (id: string) => restoreBackupFromExisting(id),
-        onSuccess: () => {
-            // Optionally invalidate all queries since data is being restored
-            queryClient.invalidateQueries()
-        }
+        onSuccess: reloadAll
     })
 
     return {

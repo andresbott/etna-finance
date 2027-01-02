@@ -24,17 +24,20 @@ Env:
   LogLevel: "debug"
   Production: false
 
-# All feature flags are on in dev so every page and account type is reachable.
 Settings:
-  DateFormat: "YYYY-MM-DD"
   MainCurrency: "CHF"
   # AdditionalCurrencies: ["EUR", "USD"]
+
+  # A new dev database starts with all features on, so every page and account type is
+  # reachable. Etna reads these keys only on the first start. Each later start warns that
+  # it ignores them: change the features under Settings > Configuration.
   InvestmentInstruments: true
   Rsu: true
   FinancialSimulator: true
   TaxSimulator: true
   PaperTrading: true
   PensionSimulator: true
+  MortgageSimulator: true
 
 # Etna has no login. "none": every request is the user "admin", and the empty
 # Server.BindIp above means 127.0.0.1. To test the method "proxy", where a trusted

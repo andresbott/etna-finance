@@ -14,6 +14,7 @@ import (
 	handlrs "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/app/spa"
 	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/appsettings"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
@@ -30,8 +31,10 @@ type Cfg struct {
 	LogLevel          string // human-readable log level, surfaced on the about page
 	BackupDestination string
 	ProductionMode    bool
-	AppSettings       handlrs.AppSettings
-	TaskRunner        *taskrunner.Runner
+	// AppSettings are the settings of the config file, and SettingsStore has the ones that the user can change.
+	AppSettings   handlrs.AppSettings
+	SettingsStore *appsettings.Store
+	TaskRunner    *taskrunner.Runner
 	// ScheduleStore and Scheduler: when set, used by the tasks API. Must be created and started by the caller (e.g. server).
 	ScheduleStore *taskrunner.ScheduleStore
 	Scheduler     *taskrunner.Scheduler
@@ -61,6 +64,7 @@ type MainAppHandler struct {
 	backupDestination string
 	productionMode    bool
 	appSettings       handlrs.AppSettings
+	settings          *appsettings.Store
 	taskRunner        *taskrunner.Runner
 	scheduler         *taskrunner.Scheduler
 	scheduleStore     *taskrunner.ScheduleStore
@@ -92,6 +96,7 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 		backupDestination: cfg.BackupDestination,
 		productionMode:    cfg.ProductionMode,
 		appSettings:       cfg.AppSettings,
+		settings:          cfg.SettingsStore,
 		taskRunner:        cfg.TaskRunner,
 		scheduleStore:     cfg.ScheduleStore,
 		scheduler:         cfg.Scheduler,
@@ -103,8 +108,8 @@ func New(cfg Cfg) (*MainAppHandler, error) {
 		referenceClient:   cfg.ReferenceClient,
 	}
 
-	if cfg.MarketStore == nil || cfg.FinStore == nil || cfg.CsvImportStore == nil {
-		return nil, errors.New("router Cfg: MarketStore, FinStore and CsvImportStore are required")
+	if cfg.MarketStore == nil || cfg.FinStore == nil || cfg.CsvImportStore == nil || cfg.SettingsStore == nil {
+		return nil, errors.New("router Cfg: MarketStore, FinStore, CsvImportStore and SettingsStore are required")
 	}
 	app.marketStore = cfg.MarketStore
 	app.finStore = cfg.FinStore
