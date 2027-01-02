@@ -29,24 +29,21 @@ Env:
   Production: true
   # For development: Production: false
 
-# App settings (date format, currencies) — exposed to frontend
+# App settings — exposed to frontend
 Settings:
-  DateFormat:           "YYYY-MM-DD"  # tokens: YYYY, YY, MM, DD; separators: - / .
-  MainCurrency:         "CHF"         # main currency is implicit; do not repeat in AdditionalCurrencies
-  AdditionalCurrencies: []             # extra currencies to track, e.g. ["USD", "EUR"]
-  InvestmentInstruments: false
-  Rsu:                  false
-  FinancialSimulator:   false
-  TaxSimulator:         false
-  PaperTrading:         false
-  PensionSimulator:     false
-  MortgageSimulator:    false
+  MainCurrency:         "CHF"  # main currency is implicit; do not repeat in AdditionalCurrencies
+  AdditionalCurrencies: []     # extra currencies to track, e.g. ["USD", "EUR"]
   # MaxAttachmentSizeMB: 10   # max file upload size in MB; 0 or omitted = default (10 MB)
-  # Alternatives:
-  # DateFormat: "DD/MM/YYYY"
-  # AdditionalCurrencies: ["USD", "EUR"]
-  # InvestmentInstruments: true
-  # FinancialSimulator: true
+  # Initial values of the settings that you change in Etna, under Settings > Configuration. Etna reads these keys only on
+  # the first start, and ignores them after that.
+  # DateFormat: "YYYY-MM-DD"  # tokens: YYYY, YY, MM, DD; separators: - / .
+  # InvestmentInstruments: false
+  # Rsu: false
+  # FinancialSimulator: false
+  # TaxSimulator: false
+  # PaperTrading: false
+  # PensionSimulator: false
+  # MortgageSimulator: false
 
 # How long prices, earnings per share (EPS) and exchange rates are kept, in whole years from 1 to 100. Default: 10.
 # A cleanup deletes older data. It runs after the price and FX tasks (import and backfill), and each run cleans all

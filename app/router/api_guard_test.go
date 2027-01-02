@@ -1,6 +1,7 @@
 package router
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -13,7 +14,7 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/andresbott/etna/app/adapter"
-	handlrs "github.com/andresbott/etna/app/router/handlers"
+	"github.com/andresbott/etna/internal/appsettings"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/papertrading"
@@ -30,10 +31,11 @@ func refuseAll(http.Handler) http.Handler {
 
 // guardedApp returns an app with every optional API enabled. The stores are empty: a
 // request that gets past the guard panics or answers something other than 401.
-func guardedApp(guard mux.MiddlewareFunc) *MainAppHandler {
+func guardedApp(t *testing.T, guard mux.MiddlewareFunc) *MainAppHandler {
+	t.Helper()
 	return &MainAppHandler{
 		authGuard:      guard,
-		appSettings:    handlrs.AppSettings{InvestmentInstruments: true, FinancialSimulator: true, PaperTrading: true},
+		settings:       newSettings(t, newTestDB(t), appsettings.Settings{InvestmentInstruments: true, FinancialSimulator: true, PaperTrading: true}),
 		taskRunner:     &taskrunner.Runner{},
 		csvImportStore: &csvimport.Store{},
 		toolsDataStore: &toolsdata.Store{},
@@ -85,6 +87,27 @@ func newTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
+// noFeatureData says that no data needs a feature.
+type noFeatureData struct{}
+
+func (noFeatureData) DataUsage(context.Context) (appsettings.DataUsage, error) {
+	return appsettings.DataUsage{}, nil
+}
+
+// newSettings returns a settings store with the features.
+func newSettings(t *testing.T, db *gorm.DB, in appsettings.Settings) *appsettings.Store {
+	t.Helper()
+	store, err := appsettings.NewStore(db, noFeatureData{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.DateFormat = "YYYY-MM-DD"
+	if err := store.Restore(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
 func TestToolsAPIGateByFlag(t *testing.T) {
 	const taxPath = "/api/v0/tools/tax-simulator/cases"
 	const portfolioPath = "/api/v0/tools/portfolio-simulator/cases"
@@ -94,17 +117,17 @@ func TestToolsAPIGateByFlag(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		settings handlrs.AppSettings
+		settings appsettings.Settings
 		open     []string // the paths that answer; the others are forbidden
 	}{
-		{"all off", handlrs.AppSettings{}, nil},
-		{"financial only", handlrs.AppSettings{FinancialSimulator: true}, []string{portfolioPath}},
-		{"tax only", handlrs.AppSettings{TaxSimulator: true}, []string{taxPath}},
-		{"pension only", handlrs.AppSettings{PensionSimulator: true}, []string{pensionPath}},
-		{"mortgage only", handlrs.AppSettings{MortgageSimulator: true}, []string{mortgagePath}},
+		{"all off", appsettings.Settings{}, nil},
+		{"financial only", appsettings.Settings{FinancialSimulator: true}, []string{portfolioPath}},
+		{"tax only", appsettings.Settings{TaxSimulator: true}, []string{taxPath}},
+		{"pension only", appsettings.Settings{PensionSimulator: true}, []string{pensionPath}},
+		{"mortgage only", appsettings.Settings{MortgageSimulator: true}, []string{mortgagePath}},
 		{
 			"all on",
-			handlrs.AppSettings{FinancialSimulator: true, TaxSimulator: true, PensionSimulator: true, MortgageSimulator: true},
+			appsettings.Settings{FinancialSimulator: true, TaxSimulator: true, PensionSimulator: true, MortgageSimulator: true},
 			[]string{portfolioPath, taxPath, pensionPath, mortgagePath},
 		},
 	}
@@ -116,7 +139,7 @@ func TestToolsAPIGateByFlag(t *testing.T) {
 			}
 			app := &MainAppHandler{
 				authGuard:      func(next http.Handler) http.Handler { return next },
-				appSettings:    tc.settings,
+				settings:       newSettings(t, newTestDB(t), tc.settings),
 				toolsDataStore: store,
 			}
 			root := mux.NewRouter()
@@ -157,7 +180,7 @@ func TestPaperTradingGateByFlag(t *testing.T) {
 		}
 		app := &MainAppHandler{
 			authGuard:    func(next http.Handler) http.Handler { return next },
-			appSettings:  handlrs.AppSettings{PaperTrading: tc.enabled},
+			settings:     newSettings(t, db, appsettings.Settings{PaperTrading: tc.enabled}),
 			paperTrading: store,
 		}
 		root := mux.NewRouter()
@@ -174,7 +197,7 @@ func TestPaperTradingGateByFlag(t *testing.T) {
 
 func TestApiGuardCoversEveryRoute(t *testing.T) {
 	root := mux.NewRouter()
-	guardedApp(refuseAll).attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
+	guardedApp(t, refuseAll).attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
 
 	routes := routeRequests(t, root)
 	// one route per group, so the test fails if the walk misses an optional group

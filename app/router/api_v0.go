@@ -1,7 +1,7 @@
 package router
 
 import (
-	"context"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -16,6 +16,7 @@ import (
 	statsHandler "github.com/andresbott/etna/app/router/handlers/stats"
 	taskHandler "github.com/andresbott/etna/app/router/handlers/tasks"
 	toolsDataHandler "github.com/andresbott/etna/app/router/handlers/toolsdata"
+	"github.com/andresbott/etna/internal/appsettings"
 )
 
 // attachAPIV0 attaches every API route behind the one guard. A route needs no check of its
@@ -42,8 +43,39 @@ func (h *MainAppHandler) attachAPIV0(r *mux.Router) {
 const settingsPath = "/settings"
 
 func (h *MainAppHandler) settingsAPI(r *mux.Router) {
-	getSymbols := func() ([]string, error) { return h.marketStore.ListPriceSymbols(context.Background()) }
-	r.Path(settingsPath).Methods(http.MethodGet).Handler(handlrs.SettingsHandlerWithMarketData(h.appSettings, getSymbols))
+	settingsHndlr := handlrs.SettingsHandler{Config: h.appSettings, Store: h.settings, Symbols: h.marketStore.ListPriceSymbols, Logger: h.logger}
+	r.Path(settingsPath).Methods(http.MethodGet).Handler(settingsHndlr.Get())
+	r.Path(settingsPath).Methods(http.MethodPatch).Handler(settingsHndlr.Patch())
+}
+
+// featureGate refuses a request while its feature is off. It reads the settings for each request, because the user can
+// change them at any time. The feature can depend on the request.
+func (h *MainAppHandler) featureGate(check func(r *http.Request, s appsettings.Settings) (enabled bool, disabledText string)) mux.MiddlewareFunc {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			state, err := h.settings.Get(r.Context())
+			if err != nil {
+				if h.logger != nil {
+					h.logger.ErrorContext(r.Context(), "failed to read the settings", slog.String("component", "settings"), slog.String("error", err.Error()))
+				}
+				http.Error(w, "failed to read the settings", http.StatusInternalServerError)
+				return
+			}
+			if enabled, text := check(r, state.Settings); !enabled {
+				http.Error(w, text, http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func instrumentsFeature(_ *http.Request, s appsettings.Settings) (enabled bool, disabledText string) {
+	return s.InvestmentInstruments, "financial instruments are disabled"
+}
+
+func paperTradingFeature(_ *http.Request, s appsettings.Settings) (enabled bool, disabledText string) {
+	return s.PaperTrading, "paper trading is disabled"
 }
 
 const statsPath = "/stats"
@@ -146,33 +178,25 @@ func (h *MainAppHandler) accountingAPI(r *mux.Router) {
 	r.Path(finEntries + "/{id}/attachment").Methods(http.MethodDelete).HandlerFunc(byID(finHndlr.DeleteAttachment))
 
 	// ==========================================================================
-	// Instruments
+	// Instruments and portfolio, behind one feature
 	// ==========================================================================
 
-	if h.appSettings.InvestmentInstruments {
-		r.Path(finInstrumentPath).Methods(http.MethodGet).Handler(finHndlr.ListInstruments())
+	instruments := r.NewRoute().Subrouter()
+	instruments.Use(h.featureGate(instrumentsFeature))
 
-		r.Path(finInstrumentPath).Methods(http.MethodPost).Handler(finHndlr.CreateInstrument())
+	instruments.Path(finInstrumentPath).Methods(http.MethodGet).Handler(finHndlr.ListInstruments())
 
-		r.Path(finInstrumentPath + "/lookup").Methods(http.MethodGet).Handler(finHndlr.LookupInstrument())
+	instruments.Path(finInstrumentPath).Methods(http.MethodPost).Handler(finHndlr.CreateInstrument())
 
-		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodGet).HandlerFunc(byID(finHndlr.GetInstrument))
+	instruments.Path(finInstrumentPath + "/lookup").Methods(http.MethodGet).Handler(finHndlr.LookupInstrument())
 
-		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodPut).HandlerFunc(byID(finHndlr.UpdateInstrument))
+	instruments.Path(finInstrumentPath + "/{id}").Methods(http.MethodGet).HandlerFunc(byID(finHndlr.GetInstrument))
 
-		r.Path(finInstrumentPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(byID(finHndlr.DeleteInstrument))
-	} else {
-		instrumentsDisabled := StatusErrText(http.StatusForbidden, "financial instruments are disabled")
-		r.PathPrefix(finInstrumentPath).HandlerFunc(instrumentsDisabled)
-	}
+	instruments.Path(finInstrumentPath + "/{id}").Methods(http.MethodPut).HandlerFunc(byID(finHndlr.UpdateInstrument))
 
-	// ==========================================================================
-	// Portfolio
-	// ==========================================================================
+	instruments.Path(finInstrumentPath + "/{id}").Methods(http.MethodDelete).HandlerFunc(byID(finHndlr.DeleteInstrument))
 
-	if h.appSettings.InvestmentInstruments {
-		attachPortfolioRoutes(r, finHndlr)
-	}
+	attachPortfolioRoutes(instruments, finHndlr)
 
 	// ==========================================================================
 	// Report
@@ -472,6 +496,7 @@ func (h *MainAppHandler) backupAPI(r *mux.Router) {
 		ToolsDataStore: h.toolsDataStore,
 		ScheduleStore:  h.scheduleStore,
 		PaperStore:     h.paperTrading,
+		SettingsStore:  h.settings,
 		Logger:         h.logger,
 	}
 	r.Path(backupPath).Methods(http.MethodGet).Handler(backupHndl.List())
@@ -573,49 +598,29 @@ const pensionSimulatorToolType = "pension-simulator"
 
 const mortgageSimulatorToolType = "mortgage-simulator"
 
-// toolsGate refuses a request for a tool type whose simulator flag is off: the tax
-// simulator follows TaxSimulator, the pension simulator follows PensionSimulator, the
-// mortgage simulator follows MortgageSimulator, every other tool type follows
-// FinancialSimulator.
-func (h *MainAppHandler) toolsGate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch mux.Vars(r)["toolType"] {
-		case taxSimulatorToolType:
-			if !h.appSettings.TaxSimulator {
-				StatusErrText(http.StatusForbidden, "tax simulator is disabled")(w, r)
-				return
-			}
-		case pensionSimulatorToolType:
-			if !h.appSettings.PensionSimulator {
-				StatusErrText(http.StatusForbidden, "pension simulator is disabled")(w, r)
-				return
-			}
-		case mortgageSimulatorToolType:
-			if !h.appSettings.MortgageSimulator {
-				StatusErrText(http.StatusForbidden, "mortgage simulator is disabled")(w, r)
-				return
-			}
-		default:
-			if !h.appSettings.FinancialSimulator {
-				StatusErrText(http.StatusForbidden, "financial simulator is disabled")(w, r)
-				return
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
+// toolFeature is the feature of the tool type in the path: the tax, the pension and the mortgage simulator have their own
+// one, and every other tool type follows FinancialSimulator.
+func toolFeature(r *http.Request, s appsettings.Settings) (enabled bool, disabledText string) {
+	switch mux.Vars(r)["toolType"] {
+	case taxSimulatorToolType:
+		return s.TaxSimulator, "tax simulator is disabled"
+	case pensionSimulatorToolType:
+		return s.PensionSimulator, "pension simulator is disabled"
+	case mortgageSimulatorToolType:
+		return s.MortgageSimulator, "mortgage simulator is disabled"
+	default:
+		return s.FinancialSimulator, "financial simulator is disabled"
+	}
 }
 
 func (h *MainAppHandler) toolsDataAPI(api *mux.Router) {
-	anyTool := h.appSettings.FinancialSimulator || h.appSettings.TaxSimulator ||
-		h.appSettings.PensionSimulator || h.appSettings.MortgageSimulator
-	if h.toolsDataStore == nil || !anyTool {
-		toolsDisabled := StatusErrText(http.StatusForbidden, "financial simulator is disabled")
-		api.PathPrefix("/tools/").HandlerFunc(toolsDisabled)
+	if h.toolsDataStore == nil {
+		api.PathPrefix("/tools/").HandlerFunc(StatusErrText(http.StatusForbidden, "financial simulator is disabled"))
 		return
 	}
 	// every route below shares the gate of its tool type
 	r := api.NewRoute().Subrouter()
-	r.Use(h.toolsGate)
+	r.Use(h.featureGate(toolFeature))
 	tdHandler := toolsDataHandler.Handler{Store: h.toolsDataStore, FileStore: h.attachmentStore}
 
 	r.Path(toolsDataPath).Methods(http.MethodGet).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -708,10 +713,11 @@ const paperTradingPath = "/paper-trading"
 
 func (h *MainAppHandler) paperTradingAPI(api *mux.Router) {
 	r := api.PathPrefix(paperTradingPath).Subrouter()
-	if h.paperTrading == nil || !h.appSettings.PaperTrading {
+	if h.paperTrading == nil {
 		r.PathPrefix("/").HandlerFunc(StatusErrText(http.StatusForbidden, "paper trading is disabled"))
 		return
 	}
+	r.Use(h.featureGate(paperTradingFeature))
 	handler := paperTradingHandler.Handler{Store: h.paperTrading, MainCurrency: h.appSettings.MainCurrency, Logger: h.logger}
 	handler.Register(r)
 }

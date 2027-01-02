@@ -1,14 +1,67 @@
-<script setup>
-import { computed } from 'vue'
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
 import Card from 'primevue/card'
 import Tag from 'primevue/tag'
 import Message from 'primevue/message'
+import Select from 'primevue/select'
+import ToggleSwitch from 'primevue/toggleswitch'
 import { useQuery } from '@tanstack/vue-query'
 import { useSettingsStore } from '@/store/settingsStore'
-import { featureTag } from '@/utils/featureTag'
 import { getStats } from '@/lib/api/Stats'
+import { getApiErrorMessage } from '@/utils/apiError'
+import type { FeatureKey, UserSettings } from '@/types/settings'
 
 const settings = useSettingsStore()
+
+const FEATURES: { key: FeatureKey; label: string; icon: string }[] = [
+    { key: 'investmentInstruments', label: 'Investment Instruments', icon: 'ti-chart-line' },
+    { key: 'rsu', label: 'RSU (Restricted Stock Units)', icon: 'ti-gift' },
+    { key: 'financialSimulator', label: 'Financial Simulator', icon: 'ti-calculator' },
+    { key: 'taxSimulator', label: 'Tax Simulator', icon: 'ti-receipt-tax' },
+    { key: 'paperTrading', label: 'Paper Trading', icon: 'ti-test-pipe' },
+    { key: 'pensionSimulator', label: 'Pension Simulator', icon: 'ti-beach' },
+    { key: 'mortgageSimulator', label: 'Mortgage Simulator', icon: 'ti-home-dollar' }
+]
+
+const DATE_FORMATS = [
+    'YYYY-MM-DD',
+    'YYYY/MM/DD',
+    'DD/MM/YYYY',
+    'DD.MM.YYYY',
+    'DD-MM-YYYY',
+    'MM/DD/YYYY',
+    'DD/MM/YY',
+    'DD.MM.YY',
+    'MM/DD/YY'
+]
+
+// The server accepts more formats than the list: also offer the current one.
+const dateFormatOptions = computed(() =>
+    [...new Set([settings.dateFormat, ...DATE_FORMATS])].map((value) => ({ value, label: value }))
+)
+
+const isSaving = ref(false)
+const saveError = ref('')
+// The inputs keep their own value. A new key shows the stored one again after a refused change.
+const inputsKey = ref(0)
+
+async function save(changes: Partial<UserSettings>) {
+    isSaving.value = true
+    saveError.value = ''
+    try {
+        await settings.updateSettings(changes)
+    } catch (err) {
+        saveError.value = getApiErrorMessage(err)
+        inputsKey.value++
+    } finally {
+        isSaving.value = false
+    }
+}
+
+// New accounts change which features are required.
+onMounted(() => {
+    if (!settings.isLoading) settings.fetchSettings()
+})
 
 const statsQuery = useQuery({
     queryKey: ['app-stats'],
@@ -31,7 +84,10 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
         </Message>
 
         <!-- Loading state -->
-        <div v-if="settings.isLoading" class="flex justify-content-center p-5">
+        <div
+            v-if="settings.isLoading && !settings.isLoaded"
+            class="flex justify-content-center p-5"
+        >
             <i class="ti ti-loader-2 spin-icon" style="font-size: 2rem"></i>
         </div>
 
@@ -45,13 +101,13 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
                     </div>
                 </template>
                 <template #content>
-                    <Message severity="info" :closable="false" icon="ti ti-info-circle">
-                        These settings are controlled by the server configuration file and cannot be
-                        changed from the UI. See the
-                        <router-link to="/docs/getting-started/configuration"
-                            >documentation</router-link
-                        >
-                        for details on how to configure these values.
+                    <Message
+                        v-if="saveError"
+                        severity="error"
+                        :closable="false"
+                        icon="ti ti-alert-triangle"
+                    >
+                        Failed to save the setting: {{ saveError }}
                     </Message>
 
                     <h4 class="text-sm font-semibold text-color-secondary mt-3 mb-2">General</h4>
@@ -59,13 +115,62 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
                         <div class="setting-item">
                             <div class="setting-label">
                                 <i class="ti ti-calendar mr-2"></i>
-                                <span>Date Format</span>
+                                <label for="date-format">Date Format</label>
                             </div>
                             <div class="setting-value">
-                                <code>{{ settings.dateFormat }}</code>
+                                <Select
+                                    :key="inputsKey"
+                                    :model-value="settings.dateFormat"
+                                    label-id="date-format"
+                                    :options="dateFormatOptions"
+                                    option-label="label"
+                                    option-value="value"
+                                    :disabled="isSaving"
+                                    @update:model-value="(dateFormat) => save({ dateFormat })"
+                                />
                             </div>
                         </div>
                     </div>
+
+                    <h4 class="text-sm font-semibold text-color-secondary mt-3 mb-2">Features</h4>
+                    <div class="settings-list">
+                        <div v-for="f in FEATURES" :key="f.key" class="setting-item">
+                            <div class="setting-label">
+                                <i :class="['ti', f.icon, 'mr-2']"></i>
+                                <div>
+                                    <label :for="`feature-${f.key}`">{{ f.label }}</label>
+                                    <div
+                                        v-if="settings.required[f.key]"
+                                        class="text-sm font-normal text-color-secondary"
+                                    >
+                                        Cannot be turned off: {{ settings.required[f.key] }}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="setting-value">
+                                <ToggleSwitch
+                                    :key="inputsKey"
+                                    :model-value="settings[f.key]"
+                                    :input-id="`feature-${f.key}`"
+                                    :disabled="isSaving || !!settings.required[f.key]"
+                                    @update:model-value="(on) => save({ [f.key]: on })"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    <Message
+                        severity="info"
+                        :closable="false"
+                        icon="ti ti-info-circle"
+                        class="mt-4"
+                    >
+                        Only the server configuration file changes the settings below. See the
+                        <router-link to="/docs/getting-started/configuration"
+                            >documentation</router-link
+                        >
+                        for details.
+                    </Message>
 
                     <h4 class="text-sm font-semibold text-color-secondary mt-3 mb-2">Currencies</h4>
                     <div class="settings-list">
@@ -97,129 +202,6 @@ const logLevelDisplay = computed(() => statsQuery.data?.value?.logLevel || '—'
                                         "
                                     />
                                 </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <h4 class="text-sm font-semibold text-color-secondary mt-3 mb-2">Features</h4>
-                    <div class="settings-list">
-                        <div class="setting-item">
-                            <div class="setting-label">
-                                <i class="ti ti-chart-line mr-2"></i>
-                                <span>Investment Instruments</span>
-                            </div>
-                            <div class="setting-value">
-                                <Tag
-                                    v-bind="
-                                        featureTag(
-                                            settings.investmentInstruments,
-                                            'investmentInstruments',
-                                            settings.autoEnabled
-                                        )
-                                    "
-                                />
-                            </div>
-                        </div>
-
-                        <div class="setting-item">
-                            <div class="setting-label">
-                                <i class="ti ti-gift mr-2"></i>
-                                <span>RSU (Restricted Stock Units)</span>
-                            </div>
-                            <div class="setting-value">
-                                <Tag
-                                    v-bind="featureTag(settings.rsu, 'rsu', settings.autoEnabled)"
-                                />
-                            </div>
-                        </div>
-
-                        <div class="setting-item">
-                            <div class="setting-label">
-                                <i class="ti ti-calculator mr-2"></i>
-                                <span>Financial Simulator</span>
-                            </div>
-                            <div class="setting-value">
-                                <Tag
-                                    v-bind="
-                                        featureTag(
-                                            settings.financialSimulator,
-                                            'financialSimulator',
-                                            settings.autoEnabled
-                                        )
-                                    "
-                                />
-                            </div>
-                        </div>
-
-                        <div class="setting-item">
-                            <div class="setting-label">
-                                <i class="ti ti-receipt-tax mr-2"></i>
-                                <span>Tax Simulator</span>
-                            </div>
-                            <div class="setting-value">
-                                <Tag
-                                    v-bind="
-                                        featureTag(
-                                            settings.taxSimulator,
-                                            'taxSimulator',
-                                            settings.autoEnabled
-                                        )
-                                    "
-                                />
-                            </div>
-                        </div>
-
-                        <div class="setting-item">
-                            <div class="setting-label">
-                                <i class="ti ti-test-pipe mr-2"></i>
-                                <span>Paper Trading</span>
-                            </div>
-                            <div class="setting-value">
-                                <Tag
-                                    v-bind="
-                                        featureTag(
-                                            settings.paperTrading,
-                                            'paperTrading',
-                                            settings.autoEnabled
-                                        )
-                                    "
-                                />
-                            </div>
-                        </div>
-
-                        <div class="setting-item">
-                            <div class="setting-label">
-                                <i class="ti ti-beach mr-2"></i>
-                                <span>Pension Simulator</span>
-                            </div>
-                            <div class="setting-value">
-                                <Tag
-                                    v-bind="
-                                        featureTag(
-                                            settings.pensionSimulator,
-                                            'pensionSimulator',
-                                            settings.autoEnabled
-                                        )
-                                    "
-                                />
-                            </div>
-                        </div>
-
-                        <div class="setting-item">
-                            <div class="setting-label">
-                                <i class="ti ti-home-dollar mr-2"></i>
-                                <span>Mortgage Simulator</span>
-                            </div>
-                            <div class="setting-value">
-                                <Tag
-                                    v-bind="
-                                        featureTag(
-                                            settings.mortgageSimulator,
-                                            'mortgageSimulator',
-                                            settings.autoEnabled
-                                        )
-                                    "
-                                />
                             </div>
                         </div>
                     </div>

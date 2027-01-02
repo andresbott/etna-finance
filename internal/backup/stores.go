@@ -6,6 +6,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/appsettings"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
@@ -26,6 +27,7 @@ type Stores struct {
 	ToolsData            *toolsdata.Store          // optional
 	Schedules            *taskrunner.ScheduleStore // optional
 	PaperTrading         *papertrading.Store       // optional
+	Settings             *appsettings.Store        // optional
 }
 
 func (s Stores) validate() error {
@@ -77,6 +79,9 @@ func (s Stores) withTx(tx *gorm.DB) (Stores, error) {
 	}
 	if s.PaperTrading != nil {
 		bound.PaperTrading = s.PaperTrading.WithTx(tx)
+	}
+	if s.Settings != nil {
+		bound.Settings = s.Settings.WithTx(tx)
 	}
 	return bound, nil
 }

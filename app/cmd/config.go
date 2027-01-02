@@ -7,7 +7,6 @@ import (
 	"net/netip"
 	"net/url"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"golang.org/x/text/currency"
 
 	"github.com/andresbott/etna/app/router"
+	"github.com/andresbott/etna/internal/appsettings"
 	"github.com/andresbott/etna/internal/marketdata"
 	"github.com/andresbott/etna/internal/marketdata/importer"
 )
@@ -31,6 +31,8 @@ type AppCfg struct {
 	MarketDataImporters MarketDataImportersCfg
 	Msgs                []Msg
 	DataDir             string
+	// InitialSettingsKeys are the keys of initialSettingsKeys that the config sets, see initSettings.
+	InitialSettingsKeys []string
 }
 
 // MarketDataCfg holds the settings of the stored market data.
@@ -96,10 +98,14 @@ type MarketDataImporterConfig struct {
 	APIKeys []string `config:"ApiKeys"` // the tag keeps the config key ApiKeys
 }
 
+// AppSettings is the section Settings. The keys of initialSettingsKeys are only initial values: the user changes these
+// settings in the UI.
 type AppSettings struct {
+	MainCurrency         string
+	AdditionalCurrencies []string // currencies to track; main currency is implicit, do not repeat
+	MaxAttachmentSizeMB  float64  // max upload size in MB; 0 = default (10 MB)
+
 	DateFormat            string
-	MainCurrency          string
-	AdditionalCurrencies  []string // currencies to track; main currency is implicit, do not repeat
 	InvestmentInstruments bool
 	Rsu                   bool
 	FinancialSimulator    bool
@@ -107,7 +113,21 @@ type AppSettings struct {
 	PaperTrading          bool
 	PensionSimulator      bool
 	MortgageSimulator     bool
-	MaxAttachmentSizeMB   float64 // max upload size in MB; 0 = default (10 MB)
+}
+
+// initialSettingsKeys are the keys of the section Settings that Etna reads only on the first start.
+var initialSettingsKeys = []string{
+	"DateFormat", "InvestmentInstruments", "Rsu", "FinancialSimulator", "TaxSimulator", "PaperTrading", "PensionSimulator",
+	"MortgageSimulator",
+}
+
+// initial returns the settings that the first start stores in the database.
+func (s AppSettings) initial() appsettings.Settings {
+	return appsettings.Settings{
+		DateFormat: s.DateFormat, InvestmentInstruments: s.InvestmentInstruments, Rsu: s.Rsu,
+		FinancialSimulator: s.FinancialSimulator, TaxSimulator: s.TaxSimulator, PaperTrading: s.PaperTrading,
+		PensionSimulator: s.PensionSimulator, MortgageSimulator: s.MortgageSimulator,
+	}
 }
 
 // AllCurrencies returns MainCurrency plus AdditionalCurrencies (main is implicit, not repeated in config).
@@ -224,10 +244,6 @@ type Msg struct {
 
 const EnvBarPrefix = "ETNA"
 
-// dateFormatRegex matches date formats composed of tokens YYYY, YY, MM, DD
-// separated by one of: - / .
-var dateFormatRegex = regexp.MustCompile(`^(YYYY|YY|MM|DD)([-/.](YYYY|YY|MM|DD)){2}$`)
-
 // validateCurrency checks that the given string is a recognized ISO 4217 currency code
 // in its canonical uppercase form.
 func validateCurrency(code string) error {
@@ -241,20 +257,8 @@ func validateCurrency(code string) error {
 	return nil
 }
 
+// validateSettings leaves out the date format: only the first start reads it, and appsettings.Store.Init checks it.
 func validateSettings(s AppSettings) error {
-	// Validate date format
-	if !dateFormatRegex.MatchString(s.DateFormat) {
-		return fmt.Errorf("invalid date format %q: must use tokens YYYY, YY, MM, DD separated by - / or . (e.g. YYYY-MM-DD, DD/MM/YYYY)", s.DateFormat)
-	}
-
-	// Ensure all three components (year, month, day) are present
-	hasYear := strings.Contains(s.DateFormat, "YYYY") || strings.Contains(s.DateFormat, "YY")
-	hasMonth := strings.Contains(s.DateFormat, "MM")
-	hasDay := strings.Contains(s.DateFormat, "DD")
-	if !hasYear || !hasMonth || !hasDay {
-		return fmt.Errorf("invalid date format %q: must contain year (YYYY or YY), month (MM) and day (DD)", s.DateFormat)
-	}
-
 	// Validate main currency
 	if err := validateCurrency(s.MainCurrency); err != nil {
 		return fmt.Errorf("main currency: %w", err)
@@ -457,6 +461,26 @@ func normalizeProviderKeys(list string) string {
 	return strings.Join(keys, ",")
 }
 
+// setInitialSettingsKeys returns the keys of initialSettingsKeys that the config sets. It loads the config without the
+// defaults, because with them every key has a value.
+func setInitialSettingsKeys(file string) ([]string, error) {
+	loaded, err := config.Load(
+		config.EnvFile{Path: ".env", Mandatory: false},
+		config.CfgFile{Path: file, Mandatory: false},
+		config.EnvVar{Prefix: EnvBarPrefix},
+	)
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	for _, key := range initialSettingsKeys {
+		if _, err := loaded.GetString("Settings." + key); err == nil {
+			keys = append(keys, key)
+		}
+	}
+	return keys, nil
+}
+
 func getAppCfg(file string) (AppCfg, error) {
 	configMsg := []Msg{}
 	cfg := AppCfg{}
@@ -500,6 +524,11 @@ func getAppCfg(file string) (AppCfg, error) {
 		return cfg, fmt.Errorf("config: %w", err)
 	}
 	cfg.Msgs = append(cfg.Msgs, Msg{Level: "info", Msg: fxInfo})
+
+	cfg.InitialSettingsKeys, err = setInitialSettingsKeys(file)
+	if err != nil {
+		return cfg, fmt.Errorf("config: %w", err)
+	}
 
 	// Validate application settings
 	if err := validateSettings(cfg.Settings); err != nil {

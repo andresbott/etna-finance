@@ -64,12 +64,6 @@ Env:
 # Settings — application settings exposed to the frontend
 # -----------------------------------------------------------------------------
 Settings:
-  # Date display format.
-  # Tokens: YYYY (4-digit year), YY (2-digit year), MM (month), DD (day).
-  # Separators: - / .
-  # Examples: "YYYY-MM-DD", "DD/MM/YYYY", "MM.DD.YY"
-  DateFormat: "YYYY-MM-DD"
-
   # Main currency (ISO 4217 uppercase code, e.g. CHF, USD, EUR).
   # This currency is always included; do not repeat it in AdditionalCurrencies.
   MainCurrency: "CHF"
@@ -79,35 +73,28 @@ Settings:
   # Example: ["USD", "EUR"]
   AdditionalCurrencies: []
 
-  # Enable investment instruments tracking (portfolio, stocks, restricted stock assets).
-  # Automatically enabled if the database already contains investment accounts.
-  InvestmentInstruments: false
-
-  # Enable RSU (Restricted Stock Units) features: vest and forfeit operations,
-  # and restricted stock account type. Automatically enabled if the database already
-  # contains restricted stock accounts or vest/forfeit transactions.
-  # Enabling RSU also enables InvestmentInstruments (required dependency).
-  Rsu: false
-
-  # Enable financial simulator (portfolio simulator, real-estate simulator, etc.).
-  FinancialSimulator: false
-
-  # Enable tax simulator.
-  TaxSimulator: false
-
-  # Enable paper trading: scenarios with hypothetical trades on past dates.
-  # Enabling it also enables InvestmentInstruments (required dependency).
-  PaperTrading: false
-
-  # Enable pension simulator (AHV, 2nd pillar and spending plan for early retirement).
-  PensionSimulator: false
-
-  # Enable mortgage simulator (monthly payments of a mortgage or a private loan).
-  MortgageSimulator: false
-
   # Maximum file upload size for transaction attachments, in MB.
   # 0 or omitted = default (10 MB).
   # MaxAttachmentSizeMB: 10
+
+  # Initial values of the settings that you change in Etna, under Settings > Configuration.
+  # Etna reads these keys only on the first start, and ignores them after that.
+  #
+  # Date display format. Tokens: YYYY, YY, MM, DD. Separators: - / .
+  # DateFormat: "YYYY-MM-DD"
+  # Investment instruments (portfolio, stocks, restricted stock assets).
+  # InvestmentInstruments: false
+  # Restricted Stock Units: vest and forfeit operations. Needs the investment instruments.
+  # Rsu: false
+  # Portfolio simulator, real-estate simulator, etc.
+  # FinancialSimulator: false
+  # TaxSimulator: false
+  # Scenarios with hypothetical trades on past dates. Needs the investment instruments.
+  # PaperTrading: false
+  # AHV, 2nd pillar and spending plan for early retirement.
+  # PensionSimulator: false
+  # Monthly payments of a mortgage or a private loan.
+  # MortgageSimulator: false
 
 # -----------------------------------------------------------------------------
 # Auth — who can use Etna

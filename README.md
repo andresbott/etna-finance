@@ -74,7 +74,7 @@ docker run --rm --network host -e ETNA_AUTH_METHOD=none -e ETNA_SERVER_BINDIP=12
 ```
 
 - **Data:** the volume `/var/lib/etna-finance` holds the database, the attachments, the backups and the task logs.
-- **Settings:** override single values with `ETNA_*` variables, for example `ETNA_SETTINGS_MAINCURRENCY=EUR`, or mount your own file over `/etc/etna-finance/config.yaml`. The defaults are in [zarf/docker/config.yaml](zarf/docker/config.yaml), and [zarf/pkg/deb-config.yaml](zarf/pkg/deb-config.yaml) describes every key.
+- **Settings:** override single values with `ETNA_*` variables, for example `ETNA_SETTINGS_MAINCURRENCY=EUR`, or mount your own file over `/etc/etna-finance/config.yaml`. The defaults are in [zarf/docker/config.yaml](zarf/docker/config.yaml), and [zarf/pkg/deb-config.yaml](zarf/pkg/deb-config.yaml) describes every key. You change the date format and the optional features in Etna, under Settings > Configuration.
 - **Metrics:** port 9090 listens only inside the container. Set `ETNA_OBSERVABILITY_BINDIP=0.0.0.0` to let Prometheus reach it. It has no login.
 
 For Kubernetes:
@@ -87,6 +87,12 @@ For Kubernetes:
 6. `runAsNonRoot: true`, `readOnlyRootFilesystem: true` and dropping all capabilities work. With a read-only root file system, mount an `emptyDir` on `/tmp`.
 
 ## Upgrading
+
+### From v0.12.2 or older
+
+1. **You now change the date format and the optional features in Etna, under Settings > Configuration.** The features are the investment instruments, RSU, paper trading and the simulators. A change needs no restart.
+2. **The first start copies your values from the config file.** After that, Etna ignores the keys `DateFormat`, `InvestmentInstruments`, `Rsu`, `FinancialSimulator`, `TaxSimulator`, `PaperTrading`, `PensionSimulator` and `MortgageSimulator` of the section `Settings`, and their `ETNA_SETTINGS_*` variables. Delete them after the first start: Etna logs a warning while they are set.
+3. **Backups now contain these settings.** The restore of an older backup keeps the current settings.
 
 ### From v0.11.4 or older
 
@@ -111,7 +117,7 @@ For Kubernetes:
 
 ### From v0.10.3 or older
 
-The section above also applies to you.
+The sections above also apply to you.
 
 1. **Other devices can no longer reach Etna if `Server.BindIp` is not set.** The main server now listens on `127.0.0.1` only. To reach it from other devices, set `Server.BindIp` to one specific IP address of the server, or use `Auth.Method: proxy`. Etna starts without an error in this case, so check this first. The server for metrics and health checks does not change: it still listens on all network interfaces on port 9090, unless you set `Observability.BindIp`.
 2. **Etna does not start with `Auth.Enabled: true`.** The login with user name and password is gone. Delete the key. Then set `Auth.Method` to `proxy` behind a reverse proxy that checks the user, or to `none` for no login. This also applies to the environment variable `ETNA_AUTH_ENABLED`.

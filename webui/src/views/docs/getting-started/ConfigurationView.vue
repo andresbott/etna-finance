@@ -95,53 +95,26 @@ import Message from 'primevue/message'
                                 track alongside the main one.
                             </li>
                             <li>
-                                <code>DateFormat</code> — Display format for dates using
-                                <code>YYYY</code>, <code>MM</code>, <code>DD</code> tokens separated
-                                by <code>-</code>, <code>/</code>, or <code>.</code>. Default:
-                                <code>YYYY-MM-DD</code>.
-                            </li>
-                            <li>
-                                <code>InvestmentInstruments</code> — Enable investment tracking
-                                (portfolio, stocks, ETFs). Automatically enabled if the database
-                                already contains investment accounts. Default: <code>false</code>.
-                            </li>
-                            <li>
-                                <code>Rsu</code> — Enable RSU (Restricted Stock Units) features: the
-                                restricted stock account type and vest/forfeit operations. Enabling
-                                this also enables <code>InvestmentInstruments</code> (required
-                                dependency). Automatically enabled if the database already contains
-                                restricted stock accounts or vest/forfeit transactions. Default:
-                                <code>false</code>.
-                            </li>
-                            <li>
-                                <code>FinancialSimulator</code> — Enable financial simulator
-                                (portfolio simulator, real-estate simulator, etc.). Default:
-                                <code>false</code>.
-                            </li>
-                            <li>
-                                <code>TaxSimulator</code> — Enable tax simulator. Default:
-                                <code>false</code>.
-                            </li>
-                            <li>
-                                <code>PaperTrading</code> — Enable paper trading: scenarios with
-                                hypothetical trades on past dates. Enabling this also enables
-                                <code>InvestmentInstruments</code> (required dependency). Default:
-                                <code>false</code>.
-                            </li>
-                            <li>
-                                <code>PensionSimulator</code> — Enable pension simulator. Default:
-                                <code>false</code>.
-                            </li>
-                            <li>
-                                <code>MortgageSimulator</code> — Enable mortgage simulator: the
-                                monthly payments of a mortgage or a private loan. Default:
-                                <code>false</code>.
-                            </li>
-                            <li>
                                 <code>MaxAttachmentSizeMB</code> — Maximum upload size for
                                 attachments in MB. Default: <code>10</code>.
                             </li>
                         </ul>
+                        <p>
+                            You change the date format and the optional features (investment
+                            instruments, RSU, paper trading and the simulators) in Etna, under
+                            <router-link to="/settings/configuration"
+                                >Settings &gt; Configuration</router-link
+                            >. A change needs no restart.
+                        </p>
+                        <p>
+                            The config file can give their initial values, with the keys
+                            <code>DateFormat</code>, <code>InvestmentInstruments</code>,
+                            <code>Rsu</code>, <code>FinancialSimulator</code>,
+                            <code>TaxSimulator</code>, <code>PaperTrading</code>,
+                            <code>PensionSimulator</code> and <code>MortgageSimulator</code>. Etna
+                            reads these keys only on the first start. After that it ignores them,
+                            and logs a warning while they are set.
+                        </p>
 
                         <h4>Auth</h4>
                         <p>
@@ -319,7 +292,6 @@ Auth:
                         </p>
                         <pre><code>ETNA_SERVER_PORT=8085
 ETNA_SETTINGS_MAINCURRENCY=USD
-ETNA_SETTINGS_INVESTMENTINSTRUMENTS=true
 ETNA_AUTH_METHOD=none
 ETNA_ENV_LOGLEVEL=debug</code></pre>
                         <p>

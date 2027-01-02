@@ -169,6 +169,11 @@ func writeBackup(ctx context.Context, zw *zipWriter, stores Stores) (IncompleteE
 		return IncompleteError{}, err
 	}
 
+	err = writeSettings(ctx, zw, stores.Settings)
+	if err != nil {
+		return IncompleteError{}, err
+	}
+
 	_, missingShares := orderTransactions(txs, splitTable(splits))
 	return IncompleteError{Missing: missing, MissingShares: missingShares}, nil
 }

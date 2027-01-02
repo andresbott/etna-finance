@@ -241,6 +241,9 @@ func importData(ctx context.Context, stores Stores, data backupData, staged []st
 	if err := importPaperTrading(ctx, stores.PaperTrading, data.scenarios, m); err != nil {
 		return nil, err
 	}
+	if err := importSettings(ctx, stores.Settings, data.settings); err != nil {
+		return nil, err
+	}
 	return dropped, importSchedules(ctx, stores.Schedules, data.schedules)
 }
 

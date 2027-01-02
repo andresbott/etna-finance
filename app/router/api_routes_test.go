@@ -22,8 +22,8 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/andresbott/etna/app/adapter"
-	handlrs "github.com/andresbott/etna/app/router/handlers"
 	"github.com/andresbott/etna/internal/accounting"
+	"github.com/andresbott/etna/internal/appsettings"
 	"github.com/andresbott/etna/internal/csvimport"
 	"github.com/andresbott/etna/internal/filestore"
 	"github.com/andresbott/etna/internal/marketdata"
@@ -47,7 +47,7 @@ func numericIDRoutes(t *testing.T, r *mux.Router) []routeRequest {
 // The stores are empty, so a request that gets past the check of the ID panics.
 func TestRoutesRefuseABadID(t *testing.T) {
 	root := mux.NewRouter()
-	guardedApp(allowAll).attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
+	guardedApp(t, allowAll).attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
 
 	for _, route := range numericIDRoutes(t, root) {
 		for _, id := range []string{"abc", "-1", "1.5", "99999999999999999999"} {
@@ -127,7 +127,7 @@ func financeAPI(t *testing.T) *mux.Router {
 	}
 	app := &MainAppHandler{
 		authGuard: allowAll, db: db, finStore: finance, marketStore: market, csvImportStore: imports, attachmentStore: files,
-		appSettings: handlrs.AppSettings{InvestmentInstruments: true},
+		settings: newSettings(t, db, appsettings.Settings{InvestmentInstruments: true}),
 	}
 	root := mux.NewRouter()
 	app.attachAPIV0(root.PathPrefix("/api/v0").Subrouter())
